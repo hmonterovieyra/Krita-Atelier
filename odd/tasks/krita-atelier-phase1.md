@@ -1,0 +1,42 @@
+# Krita Atelier — Phase 1 (MVP)
+
+Objective: Krita plugin (docker) that enhances a prompt and runs generate / add / remove / expand / upscale / reference jobs on the local ComfyUI server, delivering non-destructive Krita layers.
+Branch: `feat/phase1-mvp`. Delivery: ask-on-risk. Test runner: stdlib `unittest` (`python3 -m unittest discover -s tests -t .`); Krita-dependent code verified headless with `kritarunner`.
+Full product prompt: `PROMPT_krita_studio.md`.
+
+## Specs
+
+- S1 Plugin installable in Krita (`~/.local/share/krita/pykrita/`), shows a "Krita Atelier" docker. User: "que esta aplicación pueda ser puesta como un plugin dentro de krita".
+- S2 Prompt enhancement: user prompt (often Spanish) becomes a detailed positive + negative prompt; both shown and editable. User: "un prompt puesto por el usuario pero mejorado notablemente".
+- S3 Generate from text, result as a new layer in Krita. User: "generar la imagen que se le diga".
+- S4 Reference images (IP-Adapter) with weight. User: "permotir poner fotos de referencia para obtener imágenes o rostros de referencia" (face identity is Phase 2: needs models not installed).
+- S5 Remove objects in a selected region. User: "Debe además permitir sacar objetos".
+- S6 Add objects/animals/people with the Krita-native pipeline (layers, transform, filter masks, shadows, AI refine). User: "poner objetos, animales o personas".
+- S7 Expand canvas guided by image and prompt. User: "agrandar imágenes creando el espacio vacío en base a la imagen y el prompt".
+- S8 Upscale x2/x4.
+- S9 Use Krita's own tools, never only as a viewer. User: "debes hacer uso de todas las herramientas que Krita tiene para hacer lo solicitado. No tiene sentido usar a Krita unicamente para dejar el contenido gráfico de lo realizado".
+- S10 Each job saves a JSON recipe (inputs, prompts, seeds, models) next to the document.
+
+Assumption: without a local LLM, the enhancer is rule-based and cannot translate Spanish; it flags non-English prompts (Ollama adapter is a later decision).
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+|----|-------|-------|--------|--------|
+| T1 | S1 | inline | done | (this commit) |
+| T2 | S2, S10 | inline | in progress | |
+| T3 | S3, S4, S5, S7, S8 | inline | pending | |
+| T4 | S6, S9 | inline | pending | |
+| T5 | S3-S8 | inline | pending | |
+| T6 | S1, S2 | inline | pending | |
+
+Route evidence: single writer, sequential dependent units; no Writer trigger.
+
+## Log
+
+- L1 (2026-11-08) User request: "haz con opencode y gentle AI una aplicación con una interfaz para texto y gráfica que permita, a través de Krita, generar la imagen que se le diga. La interfaz debe permotir poner fotos  de referencia para obtener imágenes o rostros de referencia y a través de todo esto y un prompt puesto por el usuario pero mejorado notablemente obtener resultados en Krita. [...] Debe además permitir sacar objetos, poner objetos, animales o personas, agrandar imágenes creando el espacio vacío en base a la imagen y el prompt, y toda cosa novedosa y exótica que ninguna otra aplicación del mercado tenga"
+- L2 User: "debes hacer uso de todas las herramientas que Krita tiene para hacer lo solicitado. No tiene sentido usar a Krita unicamente para dejar el contenido gráfico de lo realizado"
+- L3 User: "que esta aplicación pueda ser puesta como un plugin dentro de krita, que además te pregunte, despues de analizar las fotos dibujos de referencia y el rompt, que en particular deseas usar como referencia [...]" (interview, technique menu, per-object color, focus, HDR: Phase 2).
+- L4 User: "Sí, empezá" → Phase 1 started on `feat/phase1-mvp`.
+- L5 Evidence: no pytest on the machine → stdlib unittest. Node names verified via `/object_info`: `IPAdapterAdvanced`, `IPAdapterModelLoader`, `CLIPVisionLoader`, `ImagePadForOutpaint`, `UpscaleModelLoader`, `ImageUpscaleWithModel`, `INPAINT_*` Fooocus nodes.
+- L6 T1 evidence: 4 unittest cases green (install links + kritarc idempotent); headless Krita imports plugin and registers docker (`plugin_loads` → "OK 0.1.0").

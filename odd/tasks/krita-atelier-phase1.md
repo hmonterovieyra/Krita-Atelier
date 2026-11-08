@@ -27,7 +27,7 @@ Assumption: without a local LLM, the enhancer is rule-based and cannot translate
 | T2 | S2, S10 | inline | done | 8316b94 |
 | T3 | S3, S4, S5, S7, S8 | inline | done | 02f9fab |
 | T4 | S6, S9 | delegated (context backstop) | done | d79c141 |
-| T5 | S3-S8, S10 | delegated (context backstop) | done | (this commit) |
+| T5 | S3-S8, S10 | delegated (context backstop) | done | c9cd224 |
 | T6 | S1, S2 | inline | pending | |
 
 Route evidence: single writer, sequential dependent units; no Writer trigger.
@@ -46,3 +46,4 @@ Route evidence: single writer, sequential dependent units; no Writer trigger.
 - L10 Parent spot check of T4: unit suite OK (64, 14 skipped); `ATELIER_KRITA_IT=1` Krita integration 9/9 OK; diff limited to allowed surfaces.
 - L11 T5 evidence: RED (ModuleNotFoundError `krita_atelier.imaging` / `krita_atelier.operations`; 11/11 Krita ops IT failures) → GREEN: unit suite 116 OK (26 skipped; +10 keying, +30 pure ops); `ATELIER_KRITA_IT=1` Krita IT 21/21 OK (9 workbench + 11 ops with fake engine: layer names/order, existing layers byte-identical, transparency masks, canvas 260x170 after expand and 520x340 after x2, recipes in `ops.atelier/`, `document_not_saved` warning); real `generate` 512x512 4 steps with ATELIER_COMFY_IT=1 OK (12/12, 17 s). Pure-Python green key on 832x1216: ~0.48 s. Krita adds a global "Selection Mask" node on `setSelection`; tests ignore `selectionmask` nodes.
 - L12 Parent spot check of T5: unit suite 116 OK (26 skipped); `ATELIER_KRITA_IT=1` operations 11 OK (1 skipped). Real-model quality of remove/expand/upscale/add_object not yet checked by eye (Risk item 6) → real smoke run next.
+- L13 Real-model smoke (headless Krita + ComfyUI, scene gato_perro_cartas.png): add_object ferret integrated with shadows (slightly bright), remove chip stacks → clean continuous felt, expand right=320 → seamless armchair/wall. Checked by eye; Risk item 6 accepted. Open: kritarunner aborts (exit 134) during teardown after work and saves complete.

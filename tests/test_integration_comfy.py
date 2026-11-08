@@ -72,5 +72,21 @@ class RealComfyTest(unittest.TestCase):
         self.assertEqual(self.fetch(wf.upscale(self.image, 2)), (1024, 1024))
 
 
+SMOKE = os.environ.get("ATELIER_TEST_IMAGE",
+                       os.path.expanduser("~/Imágenes/IA/gato_perro_cartas.png"))
+
+
+@unittest.skipUnless(ENABLED and os.path.exists(SMOKE), "needs ATELIER_COMFY_IT and a test image")
+class RealSam3Test(unittest.TestCase):
+    def test_segments_the_cat_of_the_smoke_scene(self):
+        client = ComfyClient()
+        name = client.upload(SMOKE, "atelier_it_smoke.png")
+        masks = client.run(wf.sam3_detect(name, text="cat"), timeout=300)
+        self.assertTrue(masks)
+        data = client.download(masks[0])
+        self.assertEqual(png_size(data), (1216, 832))
+        self.assertGreater(len(data), 500)
+
+
 if __name__ == "__main__":
     unittest.main()

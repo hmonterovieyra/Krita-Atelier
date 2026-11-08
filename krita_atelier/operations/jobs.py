@@ -57,13 +57,18 @@ def normalize_references(references):
 def run_single(engine, graph, timeout, progress=None):
     """Run a graph and return the PNG bytes of its first image. `progress(value, maximum)` is
     passed to the engine only when given, so engines without progress support keep working."""
+    return run_all(engine, graph, timeout, progress)[0]
+
+
+def run_all(engine, graph, timeout, progress=None):
+    """Run a graph and return the PNG bytes of every image it saved, in order."""
     if progress is None:
         images = engine.run(graph, timeout=timeout)
     else:
         images = engine.run(graph, timeout=timeout, progress=progress)
     if not images:
         raise ComfyError("ComfyUI finished without returning an image")
-    return engine.download(images[0])
+    return [engine.download(image) for image in images]
 
 
 def build_recipe(operation, user_prompt, enhanced, settings, seed, params, references=None, model=None):

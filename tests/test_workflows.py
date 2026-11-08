@@ -117,5 +117,29 @@ class UpscaleTest(unittest.TestCase):
             wf.upscale("img.png", 3.5)
 
 
+class Sam3Test(unittest.TestCase):
+    def test_text_prompt_segments_with_the_sam31_checkpoint(self):
+        g = wf.sam3_detect("img.png", text="cat")
+        ckpt = one(g, "CheckpointLoaderSimple")[1]["inputs"]["ckpt_name"]
+        self.assertEqual(ckpt, "sam3.1_multiplex_fp16.safetensors")
+        text = one(g, "CLIPTextEncode")[1]["inputs"]
+        self.assertEqual(text["text"], "cat")
+        detect = one(g, "SAM3_Detect")[1]["inputs"]
+        self.assertEqual((detect["threshold"], detect["refine_iterations"], detect["individual_masks"]),
+                         (0.35, 2, True))
+        self.assertEqual(source(g, one(g, "SaveImage")[1]["inputs"]["images"]), "MaskToImage")
+
+    def test_boxes_are_pixel_rectangles(self):
+        g = wf.sam3_detect("img.png", boxes=[(10, 20, 30, 40)], individual_masks=False)
+        detect = one(g, "SAM3_Detect")[1]["inputs"]
+        self.assertEqual(detect["bboxes"], [{"x": 10, "y": 20, "width": 30, "height": 40}])
+        self.assertNotIn("conditioning", detect)
+        self.assertFalse(detect["individual_masks"])
+
+    def test_needs_a_prompt_or_a_box(self):
+        with self.assertRaises(ValueError):
+            wf.sam3_detect("img.png")
+
+
 if __name__ == "__main__":
     unittest.main()

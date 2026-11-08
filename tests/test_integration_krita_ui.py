@@ -144,6 +144,16 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(any(t.startswith("a castle at dawn") for t in texts), texts)
         self.assertTrue(self.r["stale_prompts"]["positive_field"].startswith("a castle at dawn"))
 
+    def test_second_job_during_a_running_job_is_ignored(self):
+        r = self.r["reentry"]
+        self.assertEqual(r["extra_runs"], 0)
+        self.assertTrue(r["cancel_enabled"])
+        self.assertEqual(r["interrupts"], 1)
+        self.assert_all_enabled(r["buttons"])
+
+    def test_destroying_the_panel_mid_job_raises_nothing(self):
+        self.assertEqual(self.r["destroyed_mid_job"], [])
+
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})
 

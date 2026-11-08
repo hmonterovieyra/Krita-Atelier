@@ -40,9 +40,19 @@ def add_object(doc, prompt, feet_x, feet_y, height, light_from="left", seed=None
                     QImage.Format_RGBA8888).copy()
     root = doc.rootNode()
     existing = root.childNodes()
-    compose_object(doc, cutout, keyed.bbox, height, feet_x, feet_y, name=GROUP_NAME, options=options,
-                   above=existing[-1] if existing else None)
+    group = compose_object(doc, cutout, keyed.bbox, height, feet_x, feet_y, name=GROUP_NAME, options=options,
+                           above=existing[-1] if existing else None)
+    try:
+        return _refine(doc, engine, settings, seed, prompt, light_from, cutout, keyed, height,
+                       feet_x, feet_y, obj_enhanced)
+    except Exception:
+        group.remove()  # never leave a half-built object behind
+        doc.refreshProjection()
+        raise
 
+
+def _refine(doc, engine, settings, seed, prompt, light_from, cutout, keyed, height, feet_x, feet_y,
+            obj_enhanced):
     placement = geometry.place_object(keyed.bbox, height, feet_x, feet_y)
     crop = plan.crop_box((placement.x, placement.y, placement.width, placement.height),
                          doc.width(), doc.height(), margin_ratio=REFINE_MARGIN)

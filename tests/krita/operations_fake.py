@@ -203,6 +203,25 @@ def build(out_dir):
                       "top_level": [n.name() for n in unsaved.rootNode().childNodes()]}
     unsaved.close()
 
+    # A failing refine must not leave a half-built "Added object" group behind.
+    class RefineFails(FakeEngine):
+        def run(self, graph, timeout=600):
+            is_refine = any(n["class_type"] == "KSampler" and n["inputs"]["denoise"] < 1.0
+                            for n in graph.values())
+            if is_refine:
+                raise RuntimeError("refine failed")
+            return super().run(graph, timeout)
+
+    rollback = new_document("rollback", 400, 320)
+    before = [n.name() for n in rollback.rootNode().childNodes()]
+    res["add_object_rollback"] = {
+        "error": capture(lambda: add_object(rollback, "a small ferret", feet_x=200, feet_y=300, height=120,
+                                            seed=9, engine=RefineFails(), settings=settings)),
+        "before": before,
+        "after": [n.name() for n in rollback.rootNode().childNodes() if n.type() != "selectionmask"],
+    }
+    rollback.close()
+
     big = new_document("big", 2000, 1000)
     big_engine = FakeEngine()
     result = generate(big, "a field", seed=1, engine=big_engine, settings=settings)

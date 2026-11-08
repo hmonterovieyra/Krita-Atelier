@@ -362,31 +362,40 @@ class AtelierPanel(QWidget):
     # ----- job plumbing -----
     def _run(self, job_key, job):
         """Run one operation: inputs are read inside `job`, so a missing input shows its message
-        before any engine call; the engine calls run off the GUI thread."""
+        before any engine call; the engine calls run off the GUI thread.
+
+        Only one job runs at a time: a request while busy (e.g. delivered during the nested event
+        loop) is ignored. The panel may be destroyed while the GUI thread waits (its window closed):
+        widget updates after the job then raise RuntimeError, which is swallowed so nothing reaches
+        Krita's exception dialog."""
+        if self._job is not None:
+            return
         self._clear_error()
         name = self._t(job_key)
         engine = ThreadedEngine(self._engine)
         self._set_busy(engine, name)
-        outcome = "job_failed"
+        outcome, error, result = "job_failed", None, None
         try:
             result = job(self._document(), engine)
+            outcome = "job_done"
         except _InputError as exc:
-            outcome = "job_idle"
-            self._show_error(self._t(exc.key))
+            outcome, error = "job_idle", self._t(exc.key)
         except Exception as exc:  # noqa: BLE001 - every failure is shown as readable text
             if engine.cancelled:
-                outcome = "job_cancelled"
-                self._show_error(self._t("cancelled"))
+                outcome, error = "job_cancelled", self._t("cancelled")
             else:
-                self._show_error(payload.error_message(exc, self.lang))
-        else:
-            outcome = "job_done"
-            self.result_label.setText("\n".join(payload.result_lines(
-                result.layer.name(), result.recipe_path, result.warnings, self.lang)))
-            self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in result.warnings)
-        finally:
+                error = payload.error_message(exc, self.lang)
+        try:
+            if error is not None:
+                self._show_error(error)
+            elif result is not None:
+                self.result_label.setText("\n".join(payload.result_lines(
+                    result.layer.name(), result.recipe_path, result.warnings, self.lang)))
+                self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in result.warnings)
             self._set_busy(None)
-        self.job_label.setText(self._t(outcome, job=name))
+            self.job_label.setText(self._t(outcome, job=name))
+        except RuntimeError:  # the panel was deleted while the job ran
+            self._job = None
 
     def _set_busy(self, engine, name=None):
         self._job = engine

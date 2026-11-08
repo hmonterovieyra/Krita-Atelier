@@ -237,6 +237,54 @@ def build(out_dir):
                      "job": panel.job_label.text(), "buttons": buttons_enabled(panel),
                      "cancel_enabled": panel.cancel_button.isEnabled(), "layers_unchanged": top_level(doc) == layers}
 
+    # A second job requested while one runs is ignored; Cancel still reaches the first one.
+    import sys
+    from PyQt5.QtWidgets import QWidget
+    re_engine = PanelEngine()
+    re_engine.block = True
+    re_panel = make_panel(doc, re_engine)
+    re_panel.prompt_edit.setPlainText("a red apple")
+    reentry = {}
+
+    def second_job():
+        runs = len(re_engine.graphs)
+        re_panel.on_upscale(2)
+        reentry["extra_runs"] = len(re_engine.graphs) - runs
+        reentry["cancel_enabled"] = re_panel.cancel_button.isEnabled()
+        re_panel.cancel_button.click()
+
+    QTimer.singleShot(200, second_job)
+    re_panel.generate_button.click()
+    reentry["interrupts"] = re_engine.interrupts
+    reentry["buttons"] = buttons_enabled(re_panel)
+    res["reentry"] = reentry
+
+    # Destroying the panel during a job must not raise into Krita's excepthook.
+    hooked = []
+    old_hook = sys.excepthook
+    sys.excepthook = lambda *exc: hooked.append(f"{exc[0].__name__}: {exc[1]}")
+    try:
+        host = QWidget()
+        gone_engine = PanelEngine()
+        gone_engine.block = True
+        gone = make_panel(doc, gone_engine)
+        gone.setParent(host)
+        gone.prompt_edit.setPlainText("a red apple")
+
+        def destroy():
+            host.deleteLater()
+            gone_engine._released.set()
+
+        QTimer.singleShot(200, destroy)
+        try:
+            gone.generate_button.click()
+        except RuntimeError as exc:  # a raise here would also reach Krita's excepthook
+            hooked.append(f"RuntimeError: {exc}")
+        process_events_until(lambda: False, timeout_ms=300)
+    finally:
+        sys.excepthook = old_hook
+    res["destroyed_mid_job"] = hooked
+
     # Spanish panel: Spanish labels and the visible non-English notice.
     es = make_panel(doc, PanelEngine(reachable=False), language="es")
     res["server_down_es"] = (process_events_until(lambda: "no disponible" in es.server_label.text()),

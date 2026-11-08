@@ -116,6 +116,11 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertIn("factor", self.result["upscale_bad_factor"])
         self.assertTrue(self.result["canvas_after_bad_factor"])
 
+    def test_add_object_failure_leaves_no_partial_group(self):
+        r = self.result["add_object_rollback"]
+        self.assertEqual(r["error"], "RuntimeError: refine failed")
+        self.assertEqual(r["after"], r["before"])
+
     def test_add_object_generates_keyed_object_composes_and_refines(self):
         s = self.steps["add_object"]
         self.assertEqual(s["top_level"][-2:], ["Added object", "AI refine"])

@@ -1,0 +1,141 @@
+"""Reference analysis through the local vision model (Ollama, stdlib only, no Krita or PyQt5).
+
+The model describes one image as a small JSON object; this adapter normalizes it so the interview
+and the operations can trust the shape: text fields are strings, the palette is `#rrggbb`, and
+every bounding box is [x, y, width, height] normalized to the image (0..1).
+"""
+import base64
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..prompting.llm import LlmError, OllamaClient, parse_json_object
+
+ASPECTS = ("subjects", "faces", "pose", "composition", "palette", "lighting", "clothing",
+           "objects", "background", "style")  # what the interview can take from a reference
+
+_HEX = re.compile(r"^#[0-9a-f]{6}$")
+
+
+class VisionError(RuntimeError):
+    pass
+
+
+@dataclass
+class ReferenceAnalysis:
+    data: dict
+    path: str = ""
+    kind: str = "reference"
+
+
+_SYSTEM = (
+    "You analyze reference images for a painting and photo pipeline. Look at the image and "
+    "answer only with a JSON object with these keys:\n"
+    '{"caption": "one sentence", "subjects": ["cat", "table"], '
+    '"faces": [{"description": "front-facing man, beard", "bbox": [x, y, width, height]}], '
+    '"pose": "standing, arms crossed", "composition": "centered, low horizon", '
+    '"palette": ["#aabbcc"], "lighting": "soft window light from the left", '
+    '"style": "photograph", "medium": "digital photo", "clothing": "blue jacket", '
+    '"background": "kitchen with shelves", '
+    '"objects": [{"name": "coffee cup", "bbox": [x, y, width, height]}]}\n'
+    "Rules: describe only what is visible; do not invent people or objects. Every bbox is "
+    "normalized to the image (numbers between 0 and 1). Use [] or \"\" when something is absent. "
+    "The palette has at most six dominant colours as #rrggbb."
+)
+
+
+def _text(value):
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _texts(value):
+    if not isinstance(value, list):
+        return []
+    return [text for text in (_text(item) for item in value) if text]
+
+
+def _box(value):
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        return None
+    try:
+        x, y, width, height = (float(number) for number in value)
+    except (TypeError, ValueError):
+        return None
+    return [min(1.0, max(0.0, round(x, 4))), min(1.0, max(0.0, round(y, 4))),
+            min(1.0, max(0.0, round(width, 4))), min(1.0, max(0.0, round(height, 4)))]
+
+
+def _boxed(value, name_key):
+    """Entries with a non-empty name/description and an optional, valid box."""
+    if not isinstance(value, list):
+        return []
+    entries = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        name = _text(item.get(name_key))
+        if not name:
+            continue
+        entry = {name_key: name}
+        box = _box(item.get("bbox"))
+        if box is not None and box[2] > 0 and box[3] > 0:
+            entry["bbox"] = box
+        entries.append(entry)
+    return entries
+
+
+def _palette(value):
+    if not isinstance(value, list):
+        return []
+    colors = [color.lower() for color in (_text(item) for item in value) if _HEX.match(color.lower())]
+    return colors[:6]
+
+
+def normalize(data):
+    """A dict with every analysis key, cleaned of anything the model got wrong."""
+    return {
+        "caption": _text(data.get("caption")),
+        "subjects": _texts(data.get("subjects")),
+        "faces": _boxed(data.get("faces"), "description"),
+        "pose": _text(data.get("pose")),
+        "composition": _text(data.get("composition")),
+        "palette": _palette(data.get("palette")),
+        "lighting": _text(data.get("lighting")),
+        "clothing": _text(data.get("clothing")),
+        "objects": _boxed(data.get("objects"), "name"),
+        "background": _text(data.get("background")),
+        "style": _text(data.get("style")),
+        "medium": _text(data.get("medium")),
+    }
+
+
+def aspects_present(data):
+    """The aspects of `ASPECTS` this analysis actually found (with content), in a fixed order."""
+    return [aspect for aspect in ASPECTS if data.get(aspect)]
+
+
+def _read(source):
+    if isinstance(source, (bytes, bytearray)):
+        return bytes(source), ""
+    path = Path(source)
+    return path.read_bytes(), str(path)
+
+
+def analyze_image(source, client=None, kind="reference"):
+    """Analyze one image (a path or its bytes); VisionError when the model is unusable."""
+    client = client or OllamaClient()
+    raw, path = _read(source)
+    message = {"role": "user", "content": "Analyze this image.",
+               "images": [base64.b64encode(raw).decode()]}
+    try:
+        content = client.chat([{"role": "system", "content": _SYSTEM}, message], json_mode=True)
+        data = parse_json_object(content)
+    except LlmError as exc:
+        raise VisionError(f"vision model failed: {exc}") from exc
+    return ReferenceAnalysis(data=normalize(data), path=path, kind=kind)
+
+
+def analyze_references(sources, client=None):
+    """One analysis per reference image, in the order the user added them."""
+    client = client or OllamaClient()
+    return [analyze_image(source, client=client) for source in sources]

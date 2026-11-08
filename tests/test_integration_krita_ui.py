@@ -154,6 +154,19 @@ class KritaPanelTest(unittest.TestCase):
     def test_destroying_the_panel_mid_job_raises_nothing(self):
         self.assertEqual(self.r["destroyed_mid_job"], [])
 
+    def test_picker_search_and_menus(self):
+        self.assertEqual(self.r["picker_search_first"], ["pablo_picasso:tauromaquia"])
+        self.assertTrue(self.r["picker_style_mode_has_surrealism"])
+        self.assertTrue(self.r["picker_painter_mode_has_matta"])
+
+    def test_picker_choices_reach_the_enhancer(self):
+        e = self.r["picker_enhance"]
+        self.assertEqual([list(t) for t in e["techniques"]],
+                         [["pablo_picasso:tauromaquia", 1.0], ["salvador_dali", 0.8]])
+        self.assertIn("Pablo Picasso", e["positive"])
+        self.assertIn("Salvador Dal", e["positive"])
+        self.assertEqual(self.r["picker_cleared"], [])
+
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})
 

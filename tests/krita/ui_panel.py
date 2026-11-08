@@ -152,6 +152,26 @@ def build(out_dir):
     panel.enhance_button.click()
     call = enhancer.calls[-1]
     res["enhance_painting"] = {"args": call["args"], "positive": panel.positive_edit.toPlainText()}
+    # Painter/style picker: search, menu modes, chosen items reach the enhancer.
+    for key, _ in (("oil_impasto", 0), ("sfumato", 0)):
+        panel.technique_widgets[key][0].setChecked(False)
+    picker = panel.catalog_picker
+    picker.search_edit.setText("tauromancia")
+    res["picker_search_first"] = picker.visible_ids()[:1]
+    picker.tree.setCurrentItem(picker.tree.topLevelItem(0))
+    picker.add_button.click()
+    picker.search_edit.setText("")
+    res["picker_style_mode_has_surrealism"] = "surrealism" in picker.visible_ids()
+    picker.mode_combo.setCurrentIndex(picker.mode_combo.findData("painter"))
+    res["picker_painter_mode_has_matta"] = "roberto_matta" in picker.visible_ids()
+    picker.choose("salvador_dali", 0.8)
+    panel.enhance_button.click()
+    res["picker_enhance"] = {"techniques": enhancer.calls[-1]["args"][2],
+                             "positive": panel.positive_edit.toPlainText()}
+    picker.unchoose("salvador_dali")
+    picker.unchoose("pablo_picasso:tauromaquia")
+    res["picker_cleared"] = picker.chosen()
+
     panel.photo_radio.click()
     res["techniques_hidden_for_photo"] = panel.techniques_box.isHidden()
 

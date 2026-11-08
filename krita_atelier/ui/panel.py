@@ -19,6 +19,7 @@ from ..comfyui.client import DEFAULT_URL, ComfyClient
 from ..operations.plan import DEFAULT_MODIFY_STRENGTH, MODIFY_STRENGTH_RANGE
 from ..prompting.enhancer import EnhancedPrompt, enhance
 from . import payload
+from .catalog_picker import CatalogPicker
 from .i18n import pick_language, tr
 from .worker import ThreadedEngine, start_async
 
@@ -165,6 +166,8 @@ class AtelierPanel(QWidget):
             grid.addWidget(checkbox, i, 0)
             grid.addWidget(spin, i, 1)
             self.technique_widgets[key] = (checkbox, spin)
+        self.catalog_picker = CatalogPicker(self.lang, self.techniques_box)
+        grid.addWidget(self.catalog_picker, len(self.technique_widgets), 0, 1, 2)
         layout.addWidget(self.techniques_box)
         self.techniques_box.hide()
         return box
@@ -295,8 +298,10 @@ class AtelierPanel(QWidget):
     def _techniques(self):
         if self._style() != "painting":
             return []
-        return payload.selected_techniques(
+        legacy = payload.selected_techniques(
             [(key, cb.isChecked(), spin.value()) for key, (cb, spin) in self.technique_widgets.items()])
+        return list(legacy) + [(item_id, weight) for item_id, weight in self.catalog_picker.chosen()
+                               if item_id not in self.technique_widgets]
 
     def _prompt(self, required=True):
         text = self.prompt_edit.toPlainText().strip()

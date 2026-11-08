@@ -37,9 +37,9 @@ Assumption: without a local LLM, the enhancer is rule-based and cannot translate
 | T5 | S3-S8, S10 | delegated (context backstop) | done | c9cd224 |
 | T6 | S1, S2 (+ S3-S8, S10 via UI) | delegated (context backstop) | done | da97108 |
 
-| T7 | S11-S14 | delegated (context backstop) | done | (this commit) |
+| T7 | S11-S14 | delegated (context backstop) | done | 5b1c864 |
 | T8 | S15, S17 (catalog + search + enhancer) | delegated (parallel with T7, disjoint surfaces) | done | e567411 |
-| T9 | S16, S17 (docker menu + search UI) | pending (after T7: same panel files) | pending | |
+| T9 | S16, S17 (docker menu + search UI) | inline | done | (this commit) |
 
 Route evidence: single writer, sequential dependent units; no Writer trigger.
 
@@ -66,3 +66,4 @@ Route evidence: single writer, sequential dependent units; no Writer trigger.
 - L19 (2026-11-08) User: "te falrta agregar más artistas como picasso en sus diferentes facetas Tauromancia, cubismo, colores, etc, falta Salvador Dali, Matta, algunos fotorealistas, más pintores surealistas, la idea es tener un menu por estilo o por pintor, y tener una lista larga de pintores y todos los estilos posibles y buscadores que permitan hacer la busqueda facil" → S15–S17, T8 (now, parallel), T9 (after T7).
 - L20 T7 evidence: RED at base (scratch copy of HEAD + new tests): ImportError `comfyui.websocket`, `operations.progress`, `operations.mark`; 15/15 Krita mark/progress IT failing → GREEN: unit 233 OK (60 skipped; +12 websocket/progress-over-ws with a fake socketserver ws server incl. 16/64-bit lengths, ping/pong, close, other-prompt filter, fallback to polling; +13 stages/i18n/strength); `ATELIER_KRITA_IT=1` Krita IT 54 OK (1 skipped; 39 existing unchanged + 15 new: bar 467/1000 and "Generating 12/30 (step 2 of 3)" mid-job, reset after done/error/cancel; mark layer on top at opacity 128, reused once; remove/replace/modify masks follow the painted L (inside 255, bbox-only 0), mark hidden at upload and after success, shown again on failure; no mark + no selection → message, 0 graphs; recipes replace/modify with strength 0.4); `ATELIER_COMFY_IT=1` real websocket progress 512² 4 steps OK (26 s). `remove` refactored onto shared `masked.inpaint_selection`; its tests unchanged and green. Not verifiable headless: active node, brush tool switch, color and size (no window/view; checked with a stand-in view). Deviation: stage text in a new label above the bar (the existing job label keeps "running...", pinned by the cancel test); a hidden mark is not used as mask.
 - L21 Parent spot check: unit OK (233, 60 skipped); Krita IT 54 OK (1 skipped) incl. 15 new mark/progress tests. T8 committed e567411 (295 artists, 48 facets, 107 styles; legacy enhancer output identical on 156 cases). Pending: brush tool/color/size activation needs one check in the real Krita window (not observable headless); independent verifier for T7 threads (Risk item 4) not run to save tokens at user's request.
+- L22 T9: CatalogPicker (search + By style\/By painter tree + chosen items with weights) inside the Painting box; choices merge with the quick techniques into enhance(). Pure model tests RED (ImportError) → GREEN 10\/10; Krita UI tests 19 OK incl. 2 picker tests (written with the code, RED not observed). Unit OK (62 skipped); Krita IT ops\/mark\/workbench OK.

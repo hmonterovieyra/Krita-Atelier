@@ -23,10 +23,15 @@ class FakeEngine:
         self._sizes[name] = (img.width(), img.height())
         return name
 
-    def run(self, graph, timeout=600):
+    def run(self, graph, timeout=600, progress=None):
         from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
         from PyQt5.QtGui import QColor, QImage
         types = {n["class_type"]: n["inputs"] for n in graph.values()}
+        if progress is not None and "KSampler" in types:  # sampler steps, like ComfyUI's websocket
+            steps = types["KSampler"]["steps"]
+            for step in range(1, steps + 1):
+                progress(step, steps)
+                self.on_step(step, steps)
         prompts = [n["inputs"]["text"] for n in graph.values() if n["class_type"] == "CLIPTextEncode"]
         self.graphs.append({"types": sorted(types), "prompts": prompts,
                             "inputs": {k: _plain(v) for k, v in types.items()}})
@@ -63,6 +68,9 @@ class FakeEngine:
 
     def download(self, image):
         return self._results[image["filename"]]
+
+    def on_step(self, step, steps):
+        """Hook for subclasses (e.g. pause mid-job so a test can sample the progress bar)."""
 
 
 def _plain(inputs):

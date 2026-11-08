@@ -20,6 +20,9 @@ Full product prompt: `PROMPT_krita_studio.md`.
 - S12 Mark the target with a brush: the docker activates a brush with which the user paints over the object; the painted area is the mask for remove / replace / modify (a rectangular selection still works as fallback). User: "Que el pincel que se mmuestre sea el que permita marcar eol objeto a quitar o cambiar por otro 9o mopdificar".
 - S13 Replace the marked object by another one described by a prompt, as new non-destructive layers. User: "cambiar por otro".
 - S14 Modify the marked area (keep its shape/identity, change it per a prompt with an adjustable strength), as new non-destructive layers. User: "mopdificar".
+- S15 Large catalog of painters and styles: many painters with their facets/periods (e.g. Picasso: Tauromaquia, cubism, color periods), Salvador Dalí, Roberto Matta, photorealists, more surrealists, and all main movements/styles. User: "te falrta agregar más artistas como picasso en sus diferentes facetas Tauromancia, cubismo, colores, etc, falta Salvador Dali, Matta, algunos fotorealistas, más pintores surealistas".
+- S16 Choose from a menu organized by style or by painter. User: "la idea es tener un menu por estilo o por pintor, y tener una lista larga de pintores y todos los estilos posibles".
+- S17 Search that makes finding painters/styles easy (accent- and case-insensitive, Spanish and English names, typo-tolerant). User: "buscadores que permitan hacer la busqueda facil".
 
 Assumption: without a local LLM, the enhancer is rule-based and cannot translate Spanish; it flags non-English prompts (Ollama adapter is a later decision).
 
@@ -34,7 +37,9 @@ Assumption: without a local LLM, the enhancer is rule-based and cannot translate
 | T5 | S3-S8, S10 | delegated (context backstop) | done | c9cd224 |
 | T6 | S1, S2 (+ S3-S8, S10 via UI) | delegated (context backstop) | done | da97108 |
 
-| T7 | S11-S14 | delegated (context backstop) | in progress | |
+| T7 | S11-S14 | delegated (context backstop) | done | (this commit) |
+| T8 | S15, S17 (catalog + search + enhancer) | delegated (parallel with T7, disjoint surfaces) | done | e567411 |
+| T9 | S16, S17 (docker menu + search UI) | pending (after T7: same panel files) | pending | |
 
 Route evidence: single writer, sequential dependent units; no Writer trigger.
 
@@ -58,3 +63,6 @@ Route evidence: single writer, sequential dependent units; no Writer trigger.
 - L16 S2 gap fixed: `generate(enhanced=...)`; panel passes edited fields when prompt/style/techniques match the last Enhance, else re-enhances. RED: 2 new UI tests failed (original prompt used) → GREEN: unit OK (41 skipped), Krita IT 36 OK (1 skipped).
 - L17 Independent verifier (whole feature, baseline c5de702): S1–S10 met. Blocker B1 (panel destroyed mid-job → RuntimeError to Krita excepthook) fixed; advisories fixed: re-entrancy guard in `_run`, add_object rolls back its group when refine fails. RED: 3 new tests failed as reported → GREEN: unit OK (44 skipped), Krita IT 39 OK (1 skipped). Open advisories (documented): Cancel cannot abort an in-flight HTTP request (ends at request_timeout), /interrupt is server-wide, closing the document mid-job gives a generic error. Engram mirror still pending.
 - L18 (2026-11-08) User: "faltan varias cosas, una barra de estado que muestre e avance. Que el pincel que se mmuestre sea el que permita marcar eol objeto a quitar o cambiar por otro 9o mopdificar" → S11–S14, T7.
+- L19 (2026-11-08) User: "te falrta agregar más artistas como picasso en sus diferentes facetas Tauromancia, cubismo, colores, etc, falta Salvador Dali, Matta, algunos fotorealistas, más pintores surealistas, la idea es tener un menu por estilo o por pintor, y tener una lista larga de pintores y todos los estilos posibles y buscadores que permitan hacer la busqueda facil" → S15–S17, T8 (now, parallel), T9 (after T7).
+- L20 T7 evidence: RED at base (scratch copy of HEAD + new tests): ImportError `comfyui.websocket`, `operations.progress`, `operations.mark`; 15/15 Krita mark/progress IT failing → GREEN: unit 233 OK (60 skipped; +12 websocket/progress-over-ws with a fake socketserver ws server incl. 16/64-bit lengths, ping/pong, close, other-prompt filter, fallback to polling; +13 stages/i18n/strength); `ATELIER_KRITA_IT=1` Krita IT 54 OK (1 skipped; 39 existing unchanged + 15 new: bar 467/1000 and "Generating 12/30 (step 2 of 3)" mid-job, reset after done/error/cancel; mark layer on top at opacity 128, reused once; remove/replace/modify masks follow the painted L (inside 255, bbox-only 0), mark hidden at upload and after success, shown again on failure; no mark + no selection → message, 0 graphs; recipes replace/modify with strength 0.4); `ATELIER_COMFY_IT=1` real websocket progress 512² 4 steps OK (26 s). `remove` refactored onto shared `masked.inpaint_selection`; its tests unchanged and green. Not verifiable headless: active node, brush tool switch, color and size (no window/view; checked with a stand-in view). Deviation: stage text in a new label above the bar (the existing job label keeps "running...", pinned by the cancel test); a hidden mark is not used as mask.
+- L21 Parent spot check: unit OK (233, 60 skipped); Krita IT 54 OK (1 skipped) incl. 15 new mark/progress tests. T8 committed e567411 (295 artists, 48 facets, 107 styles; legacy enhancer output identical on 156 cases). Pending: brush tool/color/size activation needs one check in the real Krita window (not observable headless); independent verifier for T7 threads (Risk item 4) not run to save tokens at user's request.

@@ -11,12 +11,16 @@ calls raise ComfyError without running) and interrupts ComfyUI from a short-live
 so a slow or unreachable server never blocks the GUI. Note: ComfyUI's /interrupt stops whatever
 job the server runs now, including one queued by another client.
 
+Progress: the engine reports sampler steps from a worker or websocket thread; `ThreadedEngine`
+hands them to the GUI thread through a queued signal (`_ProgressRelay`), so the callback that
+updates widgets always runs on the GUI thread (during the local event loop).
+
 `start_async` runs a call in a worker thread without blocking and hands the outcome to a
 callback on the GUI thread (used for the server reachability check).
 """
 import threading
 
-from PyQt5.QtCore import QEventLoop, QObject, QThread, pyqtSlot
+from PyQt5.QtCore import QEventLoop, QObject, Qt, QThread, pyqtSignal, pyqtSlot
 
 from ..comfyui.client import ComfyError
 
@@ -50,6 +54,25 @@ class _Relay(QObject):
         self._callback(self._thread.result, self._thread.error)
 
 
+class _ProgressRelay(QObject):
+    """Created on the GUI thread; `report` may be called from any thread, `callback` runs on
+    the GUI thread. Pending reports are dropped if the relay is deleted first."""
+    reported = pyqtSignal(int, int)
+
+    def __init__(self, callback, active):
+        super().__init__()
+        self._callback, self._active = callback, active
+        self.reported.connect(self._deliver, Qt.QueuedConnection)
+
+    def report(self, value, maximum):
+        self.reported.emit(int(value), int(maximum))
+
+    @pyqtSlot(int, int)
+    def _deliver(self, value, maximum):
+        if self._active():
+            self._callback(value, maximum)
+
+
 def call_in_thread(fn, *args, **kwargs):
     """Run fn in a worker QThread; the caller's thread runs a local event loop until it ends."""
     thread = _Call(fn, args, kwargs)
@@ -80,6 +103,7 @@ class ThreadedEngine:
     def __init__(self, engine, runner=call_in_thread):
         self._engine, self._runner = engine, runner
         self.cancelled = False
+        self._relays = []  # kept alive for the job, so queued progress reports are delivered
 
     def _call(self, fn, *args, **kwargs):
         if self.cancelled:
@@ -89,8 +113,13 @@ class ThreadedEngine:
     def upload(self, path, name=None):
         return self._call(self._engine.upload, path, name)
 
-    def run(self, graph, timeout=600):
-        return self._call(self._engine.run, graph, timeout=timeout)
+    def run(self, graph, timeout=600, progress=None):
+        """`progress(value, maximum)` is called on the GUI thread (never after cancel)."""
+        if progress is None:
+            return self._call(self._engine.run, graph, timeout=timeout)
+        relay = _ProgressRelay(progress, lambda: not self.cancelled)
+        self._relays.append(relay)
+        return self._call(self._engine.run, graph, timeout=timeout, progress=relay.report)
 
     def download(self, image):
         return self._call(self._engine.download, image)

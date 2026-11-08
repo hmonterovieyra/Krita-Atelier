@@ -111,3 +111,21 @@ def expand_mask(width, height, left=0, top=0, right=0, bottom=0, feather=32):
         rows.append(old_row if vy == 0 else bytes(max(v, vy) for v in xs))
     rows.extend([new_row] * bottom)
     return b"".join(rows)
+
+
+MODIFY_STRENGTH_RANGE = (0.2, 0.9)  # denoise of "modify": low keeps the shape, high changes more
+DEFAULT_MODIFY_STRENGTH = 0.55
+
+
+def check_strength(strength):
+    """The modify strength as a float inside MODIFY_STRENGTH_RANGE; ValueError otherwise."""
+    low, high = MODIFY_STRENGTH_RANGE
+    value = round(float(strength), 2)
+    if not low <= value <= high:
+        raise ValueError(f"modify strength must be between {low} and {high}, got {strength}")
+    return value
+
+
+def mark_brush_size(width, height):
+    """Brush size (px) for marking an object: about 4 % of the short side, at least 8 px."""
+    return max(8, int(round(0.04 * min(width, height))))

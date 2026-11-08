@@ -12,9 +12,11 @@ from types import SimpleNamespace
 from PyQt5.QtCore import QLocale
 from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
                              QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                             QPlainTextEdit, QPushButton, QRadioButton, QSpinBox, QVBoxLayout, QWidget)
+                             QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QSpinBox,
+                             QVBoxLayout, QWidget)
 
 from ..comfyui.client import DEFAULT_URL, ComfyClient
+from ..operations.plan import DEFAULT_MODIFY_STRENGTH, MODIFY_STRENGTH_RANGE
 from ..prompting.enhancer import EnhancedPrompt, enhance
 from . import payload
 from .i18n import pick_language, tr
@@ -22,18 +24,24 @@ from .worker import ThreadedEngine, start_async
 
 EXPAND_SIDES = ("left", "top", "right", "bottom")
 MAX_EXPAND = 4096
+PROGRESS_SCALE = 1000  # progress bar range: overall advance of the job in thousandths
 
 
 def default_operations():
     """The real use cases (imported here: they need Krita)."""
-    from ..operations import plan
+    from ..operations import mark, plan
     from ..operations.add_object import add_object
     from ..operations.expand_canvas import expand
     from ..operations.generate import generate
+    from ..operations.modify_area import modify
     from ..operations.remove_object import remove
+    from ..operations.replace_object import replace
     from ..operations.upscale import upscale
     return SimpleNamespace(generate=generate, remove=remove, add_object=add_object, expand=expand,
-                           upscale=upscale, placement_from_selection=plan.placement_from_selection)
+                           upscale=upscale, replace=replace, modify=modify,
+                           placement_from_selection=plan.placement_from_selection,
+                           ensure_mark=mark.ensure_mark, clear_mark=mark.clear_mark,
+                           mask_selection=mark.mask_selection, activate_brush=mark.activate_brush)
 
 
 def _krita_instance():
@@ -109,6 +117,12 @@ class AtelierPanel(QWidget):
         self.cancel_button = self._button("cancel", self.on_cancel)
         self.cancel_button.setEnabled(False)
         layout.addWidget(self.cancel_button)
+        self.progress_label = QLabel("", self)
+        self.progress_bar = QProgressBar(self)
+        self.progress_bar.setObjectName("progress")
+        layout.addWidget(self.progress_label)
+        layout.addWidget(self.progress_bar)
+        self._reset_progress()
         self.server_label, self.job_label = QLabel(self._t("server_unknown")), QLabel(self._t("job_idle"))
         self.result_label, self.error_label = QLabel(self._t("result_none")), QLabel("")
         self.error_label.setStyleSheet("color: #c0392b;")
@@ -120,8 +134,10 @@ class AtelierPanel(QWidget):
         layout.addStretch(1)
 
         self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
-                               self.remove_button, self.add_object_button, self.expand_button,
-                               self.upscale2_button, self.upscale4_button, self.check_server_button]
+                               self.mark_button, self.clear_mark_button, self.remove_button,
+                               self.replace_button, self.modify_button, self.add_object_button,
+                               self.expand_button, self.upscale2_button, self.upscale4_button,
+                               self.check_server_button]
 
     def _build_style(self):
         box = QGroupBox(self._t("style"), self)
@@ -167,9 +183,37 @@ class AtelierPanel(QWidget):
         layout = QVBoxLayout(box)
         layout.setContentsMargins(0, 0, 0, 0)
         self.generate_button = self._button("generate", self.on_generate)
-        self.remove_button = self._button("remove_object", self.on_remove)
         layout.addWidget(self.generate_button)
+        mark_row = QHBoxLayout()
+        self.mark_button = self._button("mark_brush", self.on_mark)
+        self.clear_mark_button = self._button("clear_mark", self.on_clear_mark)
+        mark_row.addWidget(self.mark_button)
+        mark_row.addWidget(self.clear_mark_button)
+        layout.addLayout(mark_row)
+        self.remove_button = self._button("remove_object", self.on_remove)
         layout.addWidget(self.remove_button)
+
+        replace_box = QGroupBox(self._t("replace"), box)
+        form = QFormLayout(replace_box)
+        self.replace_edit = QLineEdit(replace_box)
+        form.addRow(self._t("replace_prompt"), self.replace_edit)
+        self.replace_button = self._button("replace", self.on_replace)
+        form.addRow(self.replace_button)
+        layout.addWidget(replace_box)
+
+        modify_box = QGroupBox(self._t("modify"), box)
+        form = QFormLayout(modify_box)
+        self.modify_edit = QLineEdit(modify_box)
+        self.modify_strength = QDoubleSpinBox(modify_box)
+        self.modify_strength.setRange(*MODIFY_STRENGTH_RANGE)
+        self.modify_strength.setSingleStep(0.05)
+        self.modify_strength.setDecimals(2)
+        self.modify_strength.setValue(DEFAULT_MODIFY_STRENGTH)
+        form.addRow(self._t("modify_prompt"), self.modify_edit)
+        form.addRow(self._t("modify_strength"), self.modify_strength)
+        self.modify_button = self._button("modify", self.on_modify)
+        form.addRow(self.modify_button)
+        layout.addWidget(modify_box)
 
         add_box = QGroupBox(self._t("add_object"), box)
         form = QFormLayout(add_box)
@@ -272,6 +316,13 @@ class AtelierPanel(QWidget):
             raise _InputError("error_no_document")
         return doc
 
+    def _mask(self, doc, missing_key):
+        """The painted "Atelier mark", else the active selection (operations.mark)."""
+        selection = self._ops.mask_selection(doc)
+        if selection is None:
+            raise _InputError(missing_key)
+        return selection
+
     @staticmethod
     def _selection(doc, missing_key):
         selection = doc.selection()
@@ -313,17 +364,62 @@ class AtelierPanel(QWidget):
         return enhanced
 
     def on_generate(self):
-        self._run("generate", lambda doc, engine: self._ops.generate(
+        self._run("generate", lambda doc, engine, progress: self._ops.generate(
             doc, self._prompt(), style=self._style(), techniques=self._techniques(),
             references=payload.reference_payload(self.reference_rows()), seed=self._seed(),
-            enhanced=self._enhanced_prompt(), engine=engine))
+            enhanced=self._enhanced_prompt(), engine=engine, on_progress=progress))
 
     def on_remove(self):
-        self._run("remove_object", lambda doc, engine: self._ops.remove(
-            doc, self._selection(doc, "error_no_selection_remove"), seed=self._seed(), engine=engine))
+        self._run("remove_object", lambda doc, engine, progress: self._ops.remove(
+            doc, self._mask(doc, "error_no_selection_remove"), seed=self._seed(), engine=engine,
+            on_progress=progress))
+
+    def on_replace(self):
+        def job(doc, engine, progress):
+            prompt = self.replace_edit.text().strip()
+            if not prompt:
+                raise _InputError("error_empty_replace")
+            return self._ops.replace(doc, self._mask(doc, "error_no_mask_replace"), prompt,
+                                     seed=self._seed(), engine=engine, on_progress=progress)
+        self._run("replace", job)
+
+    def on_modify(self):
+        def job(doc, engine, progress):
+            prompt = self.modify_edit.text().strip()
+            if not prompt:
+                raise _InputError("error_empty_modify")
+            return self._ops.modify(doc, self._mask(doc, "error_no_mask_modify"), prompt,
+                                    strength=round(self.modify_strength.value(), 2), seed=self._seed(),
+                                    engine=engine, on_progress=progress)
+        self._run("modify", job)
+
+    def on_mark(self):
+        """Create or show the "Atelier mark" layer, make it active and switch to the brush."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            doc = self._document()
+            self._ops.ensure_mark(doc)
+            self._ops.activate_brush(self._krita(), doc)
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self.result_label.setText(self._t("mark_ready"))
+
+    def on_clear_mark(self):
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            removed = self._ops.clear_mark(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        self.result_label.setText(self._t("mark_cleared" if removed else "mark_none"))
 
     def on_add_object(self):
-        def job(doc, engine):
+        def job(doc, engine, progress):
             prompt = self.object_edit.text().strip()
             if not prompt:
                 raise _InputError("error_empty_object")
@@ -332,16 +428,18 @@ class AtelierPanel(QWidget):
                                                                         sel.height())
             return self._ops.add_object(doc, prompt, feet_x=feet_x, feet_y=feet_y, height=height,
                                         light_from=self.light_combo.currentData(), seed=self._seed(),
-                                        engine=engine)
+                                        engine=engine, on_progress=progress)
         self._run("add_object", job)
 
     def on_expand(self):
         sides = {side: spin.value() for side, spin in self.expand_spins.items()}
-        self._run("expand", lambda doc, engine: self._ops.expand(
-            doc, prompt=self._prompt(required=False), seed=self._seed(), engine=engine, **sides))
+        self._run("expand", lambda doc, engine, progress: self._ops.expand(
+            doc, prompt=self._prompt(required=False), seed=self._seed(), engine=engine,
+            on_progress=progress, **sides))
 
     def on_upscale(self, factor):
-        self._run(f"upscale_x{factor}", lambda doc, engine: self._ops.upscale(doc, factor, engine=engine))
+        self._run(f"upscale_x{factor}", lambda doc, engine, progress: self._ops.upscale(
+            doc, factor, engine=engine, on_progress=progress))
 
     def on_cancel(self):
         if self._job is not None:
@@ -362,7 +460,9 @@ class AtelierPanel(QWidget):
     # ----- job plumbing -----
     def _run(self, job_key, job):
         """Run one operation: inputs are read inside `job`, so a missing input shows its message
-        before any engine call; the engine calls run off the GUI thread.
+        before any engine call; the engine calls run off the GUI thread. `job(doc, engine,
+        progress)` passes `progress` to the operation as `on_progress`; the progress bar and its
+        label show the stage and sampler steps, and are reset when the job ends however it ends.
 
         Only one job runs at a time: a request while busy (e.g. delivered during the nested event
         loop) is ignored. The panel may be destroyed while the GUI thread waits (its window closed):
@@ -376,7 +476,7 @@ class AtelierPanel(QWidget):
         self._set_busy(engine, name)
         outcome, error, result = "job_failed", None, None
         try:
-            result = job(self._document(), engine)
+            result = job(self._document(), engine, lambda event: self._on_progress(engine, event))
             outcome = "job_done"
         except _InputError as exc:
             outcome, error = "job_idle", self._t(exc.key)
@@ -402,8 +502,43 @@ class AtelierPanel(QWidget):
         for button in self.action_buttons:
             button.setEnabled(engine is None)
         self.cancel_button.setEnabled(engine is not None)
+        if engine is None:
+            self._reset_progress()
+        else:
+            self._stage_index = -1
+            self.progress_bar.setRange(0, 0)  # busy until the first stage reports
+            self.progress_bar.show()
         if name:
             self.job_label.setText(self._t("job_running", job=name))
+
+    def _reset_progress(self):
+        self._stage_index = -1
+        self.progress_bar.setRange(0, PROGRESS_SCALE)
+        self.progress_bar.setValue(0)
+        self.progress_bar.hide()
+        self.progress_label.setText("")
+        self.progress_label.hide()
+
+    def _on_progress(self, engine, event):
+        """GUI thread: one operations.progress.ProgressEvent of the running job. Stage starts
+        show a busy bar (no step count yet: also the fallback without ComfyUI's websocket);
+        sampler steps show the overall advance. Late steps of an earlier stage are ignored."""
+        if self._job is not engine or engine.cancelled or event.index < self._stage_index:
+            return
+        try:
+            self._stage_index = event.index
+            stage = self._t("stage." + event.stage)
+            if event.determinate:
+                stage = self._t("stage_steps", stage=stage, value=event.value, maximum=event.maximum)
+                self.progress_bar.setRange(0, PROGRESS_SCALE)
+                self.progress_bar.setValue(event.overall(PROGRESS_SCALE))
+            else:
+                self.progress_bar.setRange(0, 0)
+            self.progress_label.setText(self._t("stage_line", stage=stage, index=event.index + 1,
+                                                count=event.count))
+            self.progress_label.show()
+        except RuntimeError:  # the panel was deleted while the job ran
+            pass
 
     def _clear_error(self):
         self.error_label.setText("")

@@ -21,6 +21,8 @@ class PanelEngine(FakeEngine):
         self.interrupts = 0
         self.call_threads = []
         self._released = threading.Event()
+        self.pause_at = None  # sampler step at which run() waits for `resume`
+        self.resume = threading.Event()
 
     def _record(self):
         self.call_threads.append(threading.current_thread() is threading.main_thread())
@@ -29,7 +31,7 @@ class PanelEngine(FakeEngine):
         self._record()
         return super().upload(path, name)
 
-    def run(self, graph, timeout=600):
+    def run(self, graph, timeout=600, progress=None):
         from krita_atelier.comfyui.client import ComfyError
         self._record()
         if self.fail_with is not None:
@@ -38,7 +40,11 @@ class PanelEngine(FakeEngine):
             if not self._released.wait(10):
                 raise ComfyError("fake job never interrupted")
             raise ComfyError("ComfyUI job failed: interrupted")
-        return super().run(graph, timeout)
+        return super().run(graph, timeout, progress)
+
+    def on_step(self, step, steps):
+        if step == self.pause_at:
+            self.resume.wait(5)
 
     def download(self, image):
         self._record()
@@ -58,6 +64,10 @@ class FakeKrita:
 
     def activeDocument(self):
         return self.doc
+
+    def __getattr__(self, name):  # action(), activeWindow(): the real Krita
+        from krita import Krita
+        return getattr(Krita.instance(), name)
 
 
 class Recorder:

@@ -10,28 +10,31 @@ from ..prompting.enhancer import enhance
 from ..workbench import geometry, nodes
 from ..workbench.compose import add_refine_layer, compose_object
 from ..workbench.options import ComposeOptions
-from . import _krita, jobs, plan
+from . import _krita, jobs, plan, progress
 
 GROUP_NAME = "Added object"
 OBJECT_SIZE = (832, 1216)
 REFINE_DENOISE = 0.42
 REFINE_MARGIN = 0.35  # crop margin around the object (fraction of its long side), room for shadows
+STAGES = ("generate", "upload", "refine", "layers")
 
 
 def add_object(doc, prompt, feet_x, feet_y, height, light_from="left", seed=None,
-               engine=None, settings=None, options=None):
+               engine=None, settings=None, options=None, on_progress=None):
     """1) generate the object alone on flat green, lit from `light_from`; 2) key it out;
     3) compose_object: group with shadows, filter masks and rim light; 4) low-denoise Fooocus
     refine on an upscaled crop around it, added as "AI refine" with a transparency mask.
     With a selection, plan.placement_from_selection gives feet_x, feet_y and height."""
     geometry.check_light_side(light_from)
+    stages = progress.Stages(on_progress, STAGES)
     engine, settings = _krita.defaults(engine, settings)
     options = options or ComposeOptions(light_from=light_from)
     seed = jobs.resolve_seed(seed)
     obj_enhanced = enhance(plan.object_prompt(prompt, light_from))
     obj_w, obj_h = OBJECT_SIZE
     graph = wf.text_to_image(settings.sampler(seed), obj_enhanced.positive, obj_enhanced.negative, obj_w, obj_h)
-    generated = _krita.run_image(engine, graph, settings).convertToFormat(QImage.Format_RGBA8888)
+    generated = _krita.run_image(engine, graph, settings, progress=stages.start("generate")).convertToFormat(
+        QImage.Format_RGBA8888)
 
     keyed = key_green(nodes._packed(generated, 4), generated.width(), generated.height())
     if keyed.bbox is None:
@@ -44,7 +47,7 @@ def add_object(doc, prompt, feet_x, feet_y, height, light_from="left", seed=None
                            above=existing[-1] if existing else None)
     try:
         return _refine(doc, engine, settings, seed, prompt, light_from, cutout, keyed, height,
-                       feet_x, feet_y, obj_enhanced)
+                       feet_x, feet_y, obj_enhanced, stages)
     except Exception:
         group.remove()  # never leave a half-built object behind
         doc.refreshProjection()
@@ -52,7 +55,7 @@ def add_object(doc, prompt, feet_x, feet_y, height, light_from="left", seed=None
 
 
 def _refine(doc, engine, settings, seed, prompt, light_from, cutout, keyed, height, feet_x, feet_y,
-            obj_enhanced):
+            obj_enhanced, stages):
     placement = geometry.place_object(keyed.bbox, height, feet_x, feet_y)
     crop = plan.crop_box((placement.x, placement.y, placement.width, placement.height),
                          doc.width(), doc.height(), margin_ratio=REFINE_MARGIN)
@@ -64,6 +67,7 @@ def _refine(doc, engine, settings, seed, prompt, light_from, cutout, keyed, heig
                                 crop, grow, feather)
 
     enhanced = enhance(prompt)
+    stages.start("upload")
     with _krita.scratch() as folder:
         image = _krita.upload(engine, _krita.scaled(_krita.projection(doc).copy(*crop), work_w, work_h),
                               folder, "add_object", "image")
@@ -71,7 +75,8 @@ def _refine(doc, engine, settings, seed, prompt, light_from, cutout, keyed, heig
                                   folder, "add_object", "mask")
     graph = wf.inpaint(settings.sampler(seed), image, mask_name, enhanced.positive, enhanced.negative,
                        denoise=REFINE_DENOISE)
-    patch = _krita.run_image(engine, graph, settings, cw, ch)
+    patch = _krita.run_image(engine, graph, settings, cw, ch, progress=stages.start("refine"))
+    stages.start("layers")
     layer = add_refine_layer(doc, patch, mask, x=cx, y=cy)
 
     recipe = jobs.build_recipe(

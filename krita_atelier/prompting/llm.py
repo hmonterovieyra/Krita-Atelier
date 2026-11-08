@@ -12,7 +12,7 @@ import urllib.request
 from . import enhancer
 
 OLLAMA_URL = "http://127.0.0.1:11434"
-DEFAULT_MODEL = "qwen3-vl:4b"
+DEFAULT_MODEL = "gemma3:4b"
 DEFAULT_TIMEOUT = 90
 
 
@@ -112,6 +112,20 @@ def _user_message(text, style, techniques):
     return "\n".join(lines)
 
 
+def _clean_negative(negative, style):
+    """Comma list without repeats; for a photo, never ask to avoid photorealism (the model mixes
+    the painting negative into a photo prompt)."""
+    parts = []
+    for part in negative.split(","):
+        part = part.strip()
+        if not part or part in parts:
+            continue
+        if style == "photo" and part.lower() in ("photorealistic", "photo", "3d render"):
+            continue
+        parts.append(part)
+    return ", ".join(parts)
+
+
 def enhance_with_llm(user_prompt, style="photo", techniques=(), client=None):
     """LLM translation + enhancement; the rule-based enhancer when the model is unavailable.
 
@@ -128,7 +142,7 @@ def enhance_with_llm(user_prompt, style="photo", techniques=(), client=None):
                               json_mode=True)
         data = parse_json_object(content)
         positive = str(data.get("positive") or "").strip()
-        negative = str(data.get("negative") or "").strip()
+        negative = _clean_negative(str(data.get("negative") or ""), style)
         if len(positive) < 8 or not negative:
             raise LlmError("the model returned an empty prompt")
     except (LlmError, TypeError, ValueError):

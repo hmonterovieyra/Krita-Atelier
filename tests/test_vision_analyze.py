@@ -86,7 +86,8 @@ class AnalyzeTest(FakeServer, unittest.TestCase):
     def test_sends_the_image_and_returns_a_normalized_analysis(self):
         result = vision.analyze_image(PNG, self.client())
         body = self.rec.last()
-        self.assertEqual(body["model"], "qwen3-vl:4b")
+        from krita_atelier.prompting.llm import DEFAULT_MODEL
+        self.assertEqual(body["model"], DEFAULT_MODEL)
         self.assertEqual(body["format"], "json")
         self.assertEqual(body["keep_alive"], 0)
         self.assertEqual(body["messages"][-1]["images"], [base64.b64encode(PNG).decode()])

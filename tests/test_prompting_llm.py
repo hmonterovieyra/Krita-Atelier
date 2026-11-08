@@ -185,6 +185,14 @@ class EnhanceWithLlmTest(ServerMixin, unittest.TestCase):
         self.server.RequestHandlerClass.reply = json.dumps({"positive": "", "negative": "x"})
         self.assertEqual(self.enhance().source, "rules")
 
+    def test_photo_negative_never_asks_to_avoid_photorealism(self):
+        self.server.RequestHandlerClass.reply = json.dumps({
+            "positive": "a red apple, photorealistic, sharp focus",
+            "negative": "photorealistic, blurry, photo, blurry, 3d render"})
+        self.assertEqual(self.enhance().negative, "blurry")
+        painting = self.enhance(style="painting")
+        self.assertEqual(painting.negative, "photorealistic, blurry, photo, 3d render")
+
     def test_empty_prompt_is_rejected_before_any_call(self):
         with self.assertRaises(ValueError):
             enhance_with_llm("   ", "photo", client=OllamaClient(self.url, timeout=5))

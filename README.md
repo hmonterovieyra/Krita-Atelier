@@ -17,6 +17,18 @@ scripts/install.sh
 
 The script symlinks the plugin into `~/.local/share/krita/pykrita/` and enables it in `~/.config/kritarc`. Restart Krita, then open **Settings > Dockers > Krita Atelier**.
 
+## Using the docker
+
+Open **Settings > Dockers > Krita Atelier** with a document open. The panel follows Krita's language (English or Spanish).
+
+1. Write a prompt and press **Enhance**: the positive and negative prompts appear and can be edited. A prompt that is not in English is kept as written and a notice says it works best in English.
+2. Pick **Photo** or **Painting**; for Painting, tick techniques (each shows its reference painter) and set their weights (0.1–2.0).
+3. Add **References** (images, weight 0.6 by default) to guide **Generate** through IP-Adapter.
+4. Run an operation: **Generate**; **Remove object** (select it first); **Add object** (describe it, choose the light side, select where it should stand: its feet go at the bottom center of the selection); **Expand** (pixels per side); **Upscale ×2/×4**. Leave **Seed** empty for a random seed.
+5. The status area shows whether ComfyUI is reachable at `http://127.0.0.1:8188`, the running job, the last result (new layer, recipe path or the unsaved-document warning) and errors. **Cancel** interrupts the running ComfyUI job.
+
+Note: operations re-enhance the prompt from the prompt box; edits to the positive/negative fields are not used by the jobs yet.
+
 ## Operations
 
 `krita_atelier/operations/` holds the use cases that run inside Krita on the active document. Each one adds new, named layers made with Krita's tools, never changes existing layers, and returns an `OperationResult` (layer, recipe, recipe path, warnings). The recipe is saved to `<document>.atelier/` next to the `.kra`; an unsaved document gets the `document_not_saved` warning instead.
@@ -29,7 +41,7 @@ The script symlinks the plugin into `~/.local/share/krita/pykrita/` and enables 
 | `upscale(doc, factor)` | `upscale` | document scaled x2/x4 with Krita; "AI upscale" layer on top |
 | `add_object(doc, prompt, feet_x, feet_y, height, light_from)` | `add_object` | "Added object" group (shadows, filter masks, rim light) plus an "AI refine" layer |
 
-Every function also takes `engine` (anything with `upload`, `run`, `download`; default `ComfyClient()`) and `settings` (`jobs.OperationSettings`: checkpoint, steps, CFG, sampler, timeout). With a selection, `plan.placement_from_selection(x, y, w, h)` gives the feet and height for `add_object`. Operations are synchronous; run them off the UI thread.
+Every function also takes `engine` (anything with `upload`, `run`, `download`; default `ComfyClient()`) and `settings` (`jobs.OperationSettings`: checkpoint, steps, CFG, sampler, timeout). With a selection, `plan.placement_from_selection(x, y, w, h)` gives the feet and height for `add_object`. Operations are synchronous and call Krita, so they run on the GUI thread; the docker moves their engine calls to a worker thread (`krita_atelier/ui/worker.py`).
 
 ## Development
 
@@ -60,4 +72,10 @@ The operations run against a fake engine in Krita; add `ATELIER_COMFY_IT=1` (Com
 ```bash
 ATELIER_KRITA_IT=1 python3 -m unittest tests.test_integration_krita_ops -v
 ATELIER_KRITA_IT=1 ATELIER_COMFY_IT=1 python3 -m unittest tests.test_integration_krita_ops -v
+```
+
+The docker panel is driven programmatically in Krita with a fake engine:
+
+```bash
+ATELIER_KRITA_IT=1 python3 -m unittest tests.test_integration_krita_ui -v
 ```

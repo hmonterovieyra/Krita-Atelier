@@ -1,0 +1,383 @@
+"""The Krita Atelier panel: prompt enhancement, style, references and the Phase 1 operations.
+
+`AtelierPanel` is a plain QWidget so it can be built and driven in tests; `docker.AtelierDocker`
+only wraps it. Everything it needs is injectable: the engine factory, the operations, the
+enhancer and the `Krita.instance` accessor. Operations run on the GUI thread (they call Krita),
+with their engine calls moved to a worker thread by `worker.ThreadedEngine` (see `worker`).
+
+Requires PyQt5; import only from code running inside Krita.
+"""
+from types import SimpleNamespace
+
+from PyQt5.QtCore import QLocale
+from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+                             QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+                             QPlainTextEdit, QPushButton, QRadioButton, QSpinBox, QVBoxLayout, QWidget)
+
+from ..comfyui.client import DEFAULT_URL, ComfyClient
+from ..prompting.enhancer import enhance
+from . import payload
+from .i18n import pick_language, tr
+from .worker import ThreadedEngine, start_async
+
+EXPAND_SIDES = ("left", "top", "right", "bottom")
+MAX_EXPAND = 4096
+
+
+def default_operations():
+    """The real use cases (imported here: they need Krita)."""
+    from ..operations import plan
+    from ..operations.add_object import add_object
+    from ..operations.expand_canvas import expand
+    from ..operations.generate import generate
+    from ..operations.remove_object import remove
+    from ..operations.upscale import upscale
+    return SimpleNamespace(generate=generate, remove=remove, add_object=add_object, expand=expand,
+                           upscale=upscale, placement_from_selection=plan.placement_from_selection)
+
+
+def _krita_instance():
+    from krita import Krita
+    return Krita.instance()
+
+
+class _InputError(Exception):
+    """A missing or invalid input; `key` is the i18n message to show."""
+
+    def __init__(self, key):
+        super().__init__(key)
+        self.key = key
+
+
+class AtelierPanel(QWidget):
+    def __init__(self, parent=None, engine_factory=ComfyClient, operations=None, enhancer=None,
+                 krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL):
+        super().__init__(parent)
+        self.lang = language or pick_language(QLocale().name())
+        self._engine = engine_factory()
+        self._ops = operations or default_operations()
+        self._enhance = enhancer or enhance
+        self._krita = krita_instance
+        self._server_url = server_url
+        self._job = None  # ThreadedEngine of the running job
+        self.reference_widgets = []  # (path, weight spin, remove button, row widget)
+        self._build()
+        self.check_server()
+
+    # ----- layout -----
+    def _t(self, key, **values):
+        return tr(key, self.lang, **values)
+
+    def _button(self, key, slot, name=None):
+        button = QPushButton(self._t(key), self)
+        button.setObjectName(name or key)
+        button.clicked.connect(slot)
+        return button
+
+    def _build(self):
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(self._t("prompt")))
+        self.prompt_edit = QPlainTextEdit(self)
+        self.prompt_edit.setPlaceholderText(self._t("prompt_placeholder"))
+        self.prompt_edit.setMaximumHeight(80)
+        layout.addWidget(self.prompt_edit)
+        self.enhance_button = self._button("enhance", self.on_enhance)
+        layout.addWidget(self.enhance_button)
+        self.notice_label = QLabel(self._t("notice_not_english"), self)
+        self.notice_label.setWordWrap(True)
+        self.notice_label.setStyleSheet("color: #b8860b;")
+        self.notice_label.hide()
+        layout.addWidget(self.notice_label)
+        self.positive_edit, self.negative_edit = QPlainTextEdit(self), QPlainTextEdit(self)
+        for key, edit in (("positive", self.positive_edit), ("negative", self.negative_edit)):
+            layout.addWidget(QLabel(self._t(key)))
+            edit.setMaximumHeight(70)
+            layout.addWidget(edit)
+
+        layout.addWidget(self._build_style())
+        layout.addWidget(self._build_references())
+
+        seed_row = QHBoxLayout()
+        seed_row.addWidget(QLabel(self._t("seed")))
+        self.seed_edit = QLineEdit(self)
+        self.seed_edit.setPlaceholderText(self._t("seed_placeholder"))
+        seed_row.addWidget(self.seed_edit)
+        layout.addLayout(seed_row)
+
+        layout.addWidget(self._build_operations())
+
+        self.cancel_button = self._button("cancel", self.on_cancel)
+        self.cancel_button.setEnabled(False)
+        layout.addWidget(self.cancel_button)
+        self.server_label, self.job_label = QLabel(self._t("server_unknown")), QLabel(self._t("job_idle"))
+        self.result_label, self.error_label = QLabel(self._t("result_none")), QLabel("")
+        self.error_label.setStyleSheet("color: #c0392b;")
+        for label in (self.server_label, self.job_label, self.result_label, self.error_label):
+            label.setWordWrap(True)
+            layout.addWidget(label)
+        self.check_server_button = self._button("check_server", self.check_server)
+        layout.addWidget(self.check_server_button)
+        layout.addStretch(1)
+
+        self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
+                               self.remove_button, self.add_object_button, self.expand_button,
+                               self.upscale2_button, self.upscale4_button, self.check_server_button]
+
+    def _build_style(self):
+        box = QGroupBox(self._t("style"), self)
+        layout = QVBoxLayout(box)
+        row = QHBoxLayout()
+        self.photo_radio = QRadioButton(self._t("photo"), box)
+        self.painting_radio = QRadioButton(self._t("painting"), box)
+        self.photo_radio.setChecked(True)
+        group = QButtonGroup(box)
+        for radio in (self.photo_radio, self.painting_radio):
+            group.addButton(radio)
+            row.addWidget(radio)
+            radio.toggled.connect(self._update_style)
+        layout.addLayout(row)
+        self.techniques_box = QWidget(box)
+        grid = QGridLayout(self.techniques_box)
+        grid.setContentsMargins(0, 0, 0, 0)
+        self.technique_widgets = {}
+        for i, (key, label) in enumerate(payload.technique_rows(self.lang)):
+            checkbox, spin = QCheckBox(label, self.techniques_box), QDoubleSpinBox(self.techniques_box)
+            spin.setRange(*payload.TECHNIQUE_WEIGHT_RANGE)
+            spin.setSingleStep(0.1)
+            spin.setDecimals(2)
+            spin.setValue(1.0)
+            grid.addWidget(checkbox, i, 0)
+            grid.addWidget(spin, i, 1)
+            self.technique_widgets[key] = (checkbox, spin)
+        layout.addWidget(self.techniques_box)
+        self.techniques_box.hide()
+        return box
+
+    def _build_references(self):
+        box = QGroupBox(self._t("references"), self)
+        layout = QVBoxLayout(box)
+        self._references_layout = QVBoxLayout()
+        layout.addLayout(self._references_layout)
+        self.add_reference_button = self._button("add_reference", self.on_choose_references)
+        layout.addWidget(self.add_reference_button)
+        return box
+
+    def _build_operations(self):
+        box = QWidget(self)
+        layout = QVBoxLayout(box)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.generate_button = self._button("generate", self.on_generate)
+        self.remove_button = self._button("remove_object", self.on_remove)
+        layout.addWidget(self.generate_button)
+        layout.addWidget(self.remove_button)
+
+        add_box = QGroupBox(self._t("add_object"), box)
+        form = QFormLayout(add_box)
+        self.object_edit = QLineEdit(add_box)
+        self.light_combo = QComboBox(add_box)
+        for side in ("left", "right"):
+            self.light_combo.addItem(self._t(side), side)
+        form.addRow(self._t("object_prompt"), self.object_edit)
+        form.addRow(self._t("light_from"), self.light_combo)
+        self.add_object_button = self._button("add_object", self.on_add_object)
+        form.addRow(self.add_object_button)
+        layout.addWidget(add_box)
+
+        expand_box = QGroupBox(self._t("expand"), box)
+        grid = QGridLayout(expand_box)
+        self.expand_spins = {}
+        for i, side in enumerate(EXPAND_SIDES):
+            spin = QSpinBox(expand_box)
+            spin.setRange(0, MAX_EXPAND)
+            spin.setSingleStep(64)
+            spin.setSuffix(" px")
+            grid.addWidget(QLabel(self._t(side)), i // 2, (i % 2) * 2)
+            grid.addWidget(spin, i // 2, (i % 2) * 2 + 1)
+            self.expand_spins[side] = spin
+        self.expand_button = self._button("expand", self.on_expand)
+        grid.addWidget(self.expand_button, 2, 0, 1, 4)
+        layout.addWidget(expand_box)
+
+        row = QHBoxLayout()
+        self.upscale2_button = self._button("upscale_x2", lambda: self.on_upscale(2))
+        self.upscale4_button = self._button("upscale_x4", lambda: self.on_upscale(4))
+        row.addWidget(self.upscale2_button)
+        row.addWidget(self.upscale4_button)
+        layout.addLayout(row)
+        return box
+
+    def _update_style(self):
+        self.techniques_box.setVisible(self.painting_radio.isChecked())
+
+    # ----- references -----
+    def add_reference(self, path, weight=payload.DEFAULT_REFERENCE_WEIGHT):
+        row = QWidget(self)
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        name = QLabel(str(path).replace("\\", "/").rsplit("/", 1)[-1], row)
+        name.setToolTip(str(path))
+        spin = QDoubleSpinBox(row)
+        spin.setRange(*payload.REFERENCE_WEIGHT_RANGE)
+        spin.setSingleStep(0.05)
+        spin.setDecimals(2)
+        spin.setValue(weight)
+        spin.setToolTip(self._t("reference_weight"))
+        remove = QPushButton(self._t("remove_reference"), row)
+        entry = (str(path), spin, remove, row)
+        remove.clicked.connect(lambda: self._remove_reference(entry))
+        for widget in (name, spin, remove):
+            layout.addWidget(widget)
+        self._references_layout.addWidget(row)
+        self.reference_widgets.append(entry)
+
+    def _remove_reference(self, entry):
+        self.reference_widgets.remove(entry)
+        entry[3].setParent(None)
+        entry[3].deleteLater()
+
+    def reference_rows(self):
+        return [(path, spin.value()) for path, spin, _, _ in self.reference_widgets]
+
+    def on_choose_references(self):
+        paths, _ = QFileDialog.getOpenFileNames(self, self._t("choose_references"), "",
+                                                "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+        for path in paths:
+            self.add_reference(path)
+
+    # ----- inputs -----
+    def _style(self):
+        return "painting" if self.painting_radio.isChecked() else "photo"
+
+    def _techniques(self):
+        if self._style() != "painting":
+            return []
+        return payload.selected_techniques(
+            [(key, cb.isChecked(), spin.value()) for key, (cb, spin) in self.technique_widgets.items()])
+
+    def _prompt(self, required=True):
+        text = self.prompt_edit.toPlainText().strip()
+        if required and not text:
+            raise _InputError("error_empty_prompt")
+        return text
+
+    def _seed(self):
+        try:
+            return payload.parse_seed(self.seed_edit.text())
+        except ValueError:
+            raise _InputError("error_invalid_seed") from None
+
+    def _document(self):
+        doc = self._krita().activeDocument()
+        if doc is None:
+            raise _InputError("error_no_document")
+        return doc
+
+    @staticmethod
+    def _selection(doc, missing_key):
+        selection = doc.selection()
+        if selection is None or selection.width() <= 0 or selection.height() <= 0:
+            raise _InputError(missing_key)
+        return selection
+
+    # ----- actions -----
+    def on_enhance(self):
+        self._clear_error()
+        try:
+            enhanced = self._enhance(self._prompt(), self._style(), self._techniques())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self.positive_edit.setPlainText(enhanced.positive)
+        self.negative_edit.setPlainText(enhanced.negative)
+        self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in enhanced.warnings)
+
+    def on_generate(self):
+        self._run("generate", lambda doc, engine: self._ops.generate(
+            doc, self._prompt(), style=self._style(), techniques=self._techniques(),
+            references=payload.reference_payload(self.reference_rows()), seed=self._seed(),
+            engine=engine))
+
+    def on_remove(self):
+        self._run("remove_object", lambda doc, engine: self._ops.remove(
+            doc, self._selection(doc, "error_no_selection_remove"), seed=self._seed(), engine=engine))
+
+    def on_add_object(self):
+        def job(doc, engine):
+            prompt = self.object_edit.text().strip()
+            if not prompt:
+                raise _InputError("error_empty_object")
+            sel = self._selection(doc, "error_no_selection_add")
+            feet_x, feet_y, height = self._ops.placement_from_selection(sel.x(), sel.y(), sel.width(),
+                                                                        sel.height())
+            return self._ops.add_object(doc, prompt, feet_x=feet_x, feet_y=feet_y, height=height,
+                                        light_from=self.light_combo.currentData(), seed=self._seed(),
+                                        engine=engine)
+        self._run("add_object", job)
+
+    def on_expand(self):
+        sides = {side: spin.value() for side, spin in self.expand_spins.items()}
+        self._run("expand", lambda doc, engine: self._ops.expand(
+            doc, prompt=self._prompt(required=False), seed=self._seed(), engine=engine, **sides))
+
+    def on_upscale(self, factor):
+        self._run(f"upscale_x{factor}", lambda doc, engine: self._ops.upscale(doc, factor, engine=engine))
+
+    def on_cancel(self):
+        if self._job is not None:
+            self._job.cancel()
+            self.cancel_button.setEnabled(False)
+
+    def check_server(self):
+        self.server_label.setText(self._t("server_unknown"))
+        start_async(self._engine.is_reachable, self._server_checked)
+
+    def _server_checked(self, reachable, error):
+        try:
+            key = "server_ok" if reachable and error is None else "server_down"
+            self.server_label.setText(self._t(key, url=self._server_url))
+        except RuntimeError:  # the panel was deleted while the check ran
+            pass
+
+    # ----- job plumbing -----
+    def _run(self, job_key, job):
+        """Run one operation: inputs are read inside `job`, so a missing input shows its message
+        before any engine call; the engine calls run off the GUI thread."""
+        self._clear_error()
+        name = self._t(job_key)
+        engine = ThreadedEngine(self._engine)
+        self._set_busy(engine, name)
+        outcome = "job_failed"
+        try:
+            result = job(self._document(), engine)
+        except _InputError as exc:
+            outcome = "job_idle"
+            self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - every failure is shown as readable text
+            if engine.cancelled:
+                outcome = "job_cancelled"
+                self._show_error(self._t("cancelled"))
+            else:
+                self._show_error(payload.error_message(exc, self.lang))
+        else:
+            outcome = "job_done"
+            self.result_label.setText("\n".join(payload.result_lines(
+                result.layer.name(), result.recipe_path, result.warnings, self.lang)))
+            self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in result.warnings)
+        finally:
+            self._set_busy(None)
+        self.job_label.setText(self._t(outcome, job=name))
+
+    def _set_busy(self, engine, name=None):
+        self._job = engine
+        for button in self.action_buttons:
+            button.setEnabled(engine is None)
+        self.cancel_button.setEnabled(engine is not None)
+        if name:
+            self.job_label.setText(self._t("job_running", job=name))
+
+    def _clear_error(self):
+        self.error_label.setText("")
+
+    def _show_error(self, text):
+        self.error_label.setText(text)

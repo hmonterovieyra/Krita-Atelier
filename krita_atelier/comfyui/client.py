@@ -61,6 +61,17 @@ class ComfyClient:
     def run(self, graph, timeout=600):
         return self.wait(self.queue(graph), timeout)
 
+    def interrupt(self):
+        """Stop the job ComfyUI is running now; a waiting `run` then raises ComfyError."""
+        self._json("POST", "/interrupt", {})
+
+    def is_reachable(self):
+        try:
+            self._json("GET", "/system_stats")
+        except (ComfyError, ValueError):
+            return False
+        return True
+
     def upload(self, path, name=None):
         name = name or Path(path).name
         boundary = uuid.uuid4().hex

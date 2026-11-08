@@ -32,6 +32,9 @@ class FakeComfy(BaseHTTPRequestHandler):
             if "bad" in json.dumps(graph):
                 return self._send(400, {"error": {"message": "invalid prompt"}, "node_errors": {}})
             return self._send(200, {"prompt_id": "abc"})
+        if self.path == "/interrupt":
+            self.state["interrupted"] = self.state.get("interrupted", 0) + 1
+            return self._send(200, b"", "text/plain")
         if self.path == "/upload/image":
             self.state["upload"] = body
             return self._send(200, {"name": "uploaded.png", "subfolder": "", "type": "input"})
@@ -47,6 +50,8 @@ class FakeComfy(BaseHTTPRequestHandler):
                 "status": {"status_str": status, "messages": [["execution_error", {"exception_message": "boom"}]]},
                 "outputs": {"9": {"images": [{"filename": "out_00001_.png", "subfolder": "", "type": "output"}]}},
             }})
+        if self.path == "/system_stats":
+            return self._send(200, {"system": {"comfyui_version": "0.3"}})
         if self.path.startswith("/view?"):
             return self._send(200, b"PNGDATA", "image/png")
         self._send(404, {})
@@ -96,6 +101,18 @@ class ComfyClientTest(unittest.TestCase):
     def test_download_returns_bytes(self):
         data = self.client.download({"filename": "out.png", "subfolder": "", "type": "output"})
         self.assertEqual(data, b"PNGDATA")
+
+    def test_interrupt_posts_to_interrupt_endpoint(self):
+        self.client.interrupt()
+        self.assertEqual(FakeComfy.state["interrupted"], 1)
+
+    def test_interrupt_unreachable_server_raises_comfy_error(self):
+        with self.assertRaises(ComfyError):
+            ComfyClient("http://127.0.0.1:9").interrupt()
+
+    def test_is_reachable(self):
+        self.assertTrue(self.client.is_reachable())
+        self.assertFalse(ComfyClient("http://127.0.0.1:9").is_reachable())
 
     def test_unreachable_server_raises_comfy_error(self):
         client = ComfyClient("http://127.0.0.1:9", poll_interval=0.01)

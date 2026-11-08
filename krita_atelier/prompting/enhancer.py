@@ -49,6 +49,7 @@ class EnhancedPrompt:
     negative: str
     language: str
     warnings: list = field(default_factory=list)
+    source: str = "rules"  # "rules", "llm" or "user" (edited in the docker)
 
 
 def detect_language(text):
@@ -97,6 +98,15 @@ def _technique_terms(techniques):
         if reference:
             terms.append(reference)
     return terms
+
+
+def describe_style(style, techniques=()):
+    """The visual constraints `enhance` adds for a style and technique weights, as phrases."""
+    if style not in STYLES:
+        raise ValueError(f"unknown style {style!r}; expected one of {STYLES}")
+    if style == "photo":
+        return list(_PHOTO_TERMS)
+    return _technique_terms(techniques) + _PAINTING_TERMS
 
 
 def enhance(user_prompt, style="photo", techniques=()):

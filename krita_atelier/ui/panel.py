@@ -16,7 +16,7 @@ from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox,
                              QVBoxLayout, QWidget)
 
 from ..comfyui.client import DEFAULT_URL, ComfyClient
-from ..operations.plan import DEFAULT_MODIFY_STRENGTH, MODIFY_STRENGTH_RANGE
+from ..operations.plan import DEFAULT_MODIFY_STRENGTH, MODIFY_STRENGTH_RANGE, mark_brush_size
 from ..prompting.enhancer import EnhancedPrompt, enhance
 from . import payload
 from .catalog_picker import CatalogPicker
@@ -406,12 +406,16 @@ class AtelierPanel(QWidget):
         try:
             doc = self._document()
             self._ops.ensure_mark(doc)
-            self._ops.activate_brush(self._krita(), doc)
+            info = self._ops.activate_brush(self._krita(), doc) or {}
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
-        self.result_label.setText(self._t("mark_ready"))
+        if info.get("tool") and info.get("view"):  # a real window: the brush is active with its color
+            self.result_label.setText(self._t("mark_ready_brush",
+                                              size=mark_brush_size(doc.width(), doc.height())))
+        else:  # no view (headless) or no brush action: say what to paint and leave the brush alone
+            self.result_label.setText(self._t("mark_ready"))
 
     def on_clear_mark(self):
         if self._job is not None:
@@ -501,6 +505,8 @@ class AtelierPanel(QWidget):
             self.job_label.setText(self._t(outcome, job=name))
         except RuntimeError:  # the panel was deleted while the job ran
             self._job = None
+        finally:
+            engine.close()
 
     def _set_busy(self, engine, name=None):
         self._job = engine

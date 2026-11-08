@@ -77,6 +77,8 @@ STRINGS = {
         "mark_brush": "Mark with brush",
         "clear_mark": "Clear mark",
         "mark_ready": "Paint over the object on the \"Atelier mark\" layer.",
+        "mark_ready_brush": "Paint over the object on the \"Atelier mark\" layer: "
+                            "brush ready, red, {size} px.",
         "mark_cleared": "Mark removed.",
         "mark_none": "There is no mark to clear.",
         "replace": "Replace",
@@ -173,6 +175,8 @@ STRINGS = {
         "mark_brush": "Marcar con pincel",
         "clear_mark": "Borrar marca",
         "mark_ready": "Pinte sobre el objeto en la capa \"Atelier mark\".",
+        "mark_ready_brush": "Pinte sobre el objeto en la capa \"Atelier mark\": "
+                            "pincel listo, rojo, {size} px.",
         "mark_cleared": "Marca eliminada.",
         "mark_none": "No hay ninguna marca para borrar.",
         "replace": "Reemplazar",

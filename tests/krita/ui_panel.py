@@ -23,6 +23,7 @@ class PanelEngine(FakeEngine):
         self._released = threading.Event()
         self.pause_at = None  # sampler step at which run() waits for `resume`
         self.resume = threading.Event()
+        self.block_download = False
 
     def _record(self):
         self.call_threads.append(threading.current_thread() is threading.main_thread())
@@ -48,6 +49,8 @@ class PanelEngine(FakeEngine):
 
     def download(self, image):
         self._record()
+        if self.block_download:
+            self._released.wait(10)
         return super().download(image)
 
     def interrupt(self):
@@ -100,10 +103,11 @@ def buttons_enabled(panel):
     return {b.objectName(): b.isEnabled() for b in panel.action_buttons}
 
 
-def make_panel(doc, engine, language="en", ops=None, enhancer=None):
+def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
-                        enhancer=enhancer, krita_instance=lambda: FakeKrita(doc), language=language)
+                        enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
+                        language=language)
 
 
 def build(out_dir):
@@ -267,6 +271,24 @@ def build(out_dir):
                      "job": panel.job_label.text(), "buttons": buttons_enabled(panel),
                      "cancel_enabled": panel.cancel_button.isEnabled(), "layers_unchanged": top_level(doc) == layers}
 
+    # Cancel during the last engine call (the download): no layer and no recipe may be committed.
+    dl_engine = PanelEngine()
+    dl_engine.block_download = True
+    dl = make_panel(doc, dl_engine)
+    dl.prompt_edit.setPlainText("a red apple")
+    before = top_level(doc)
+    recipe_dir = str(doc.fileName()) + ".atelier"
+    recipes_before = sorted(os.listdir(recipe_dir)) if os.path.isdir(recipe_dir) else []
+    QTimer.singleShot(300, dl.cancel_button.click)
+    dl.generate_button.click()
+    recipes_after = sorted(os.listdir(recipe_dir)) if os.path.isdir(recipe_dir) else []
+    res["cancel_download"] = {"job": dl.job_label.text(), "error": dl.error_label.text(),
+                              "interrupts": dl_engine.interrupts,
+                              "new_layers": [n for n in top_level(doc) if n not in before],
+                              "new_recipes": [n for n in recipes_after if n not in recipes_before],
+                              "buttons": buttons_enabled(dl),
+                              "cancel_enabled": dl.cancel_button.isEnabled()}
+
     # A second job requested while one runs is ignored; Cancel still reaches the first one.
     import sys
     from PyQt5.QtWidgets import QWidget
@@ -360,6 +382,40 @@ def build(out_dir):
     process_events_until(lambda: all(buttons_enabled(ed).values()))
     res["stale_prompts"] = {"texts": clip_texts(ed_engine.graphs[-1]),
                             "positive_field": ed.positive_edit.toPlainText()}
+
+    # "Mark with brush" with a window and a view: the status confirms the brush color and size.
+    class FakeAction:
+        def trigger(self):
+            pass
+
+    class FakeView:
+        def canvas(self):
+            return None
+
+        def setForeGroundColor(self, color):
+            pass
+
+        def setBrushSize(self, size):
+            pass
+
+    class FakeWindow:
+        def activeView(self):
+            return FakeView()
+
+    class FakeBrushKrita:
+        def activeDocument(self):
+            return doc
+
+        def activeWindow(self):
+            return FakeWindow()
+
+        def action(self, name):
+            return FakeAction()
+
+    brush_panel = make_panel(doc, PanelEngine(), krita=lambda: FakeBrushKrita())
+    brush_panel.mark_button.click()
+    res["brush_status"] = {"text": brush_panel.result_label.text(),
+                           "top": top_level(doc)[-1]}
 
     # The docker wraps the panel.
     from krita_atelier.ui import docker

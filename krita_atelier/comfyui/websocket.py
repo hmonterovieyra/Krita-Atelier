@@ -10,6 +10,7 @@ import os
 import socket
 import ssl
 import struct
+import threading
 import urllib.parse
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -79,6 +80,7 @@ def read_frame(read):
 class WebSocket:
     def __init__(self, sock, buffered=b""):
         self._sock, self._buffer = sock, bytearray(buffered)
+        self._send_lock = threading.Lock()  # pongs and the close frame can come from another thread
         self.closed = False
 
     @classmethod
@@ -132,7 +134,9 @@ class WebSocket:
         return data
 
     def send(self, opcode, payload=b""):
-        self._sock.sendall(encode_frame(opcode, payload, mask=os.urandom(4)))
+        frame = encode_frame(opcode, payload, mask=os.urandom(4))
+        with self._send_lock:
+            self._sock.sendall(frame)
 
     def recv(self):
         """Next (opcode, payload) text or binary message; answers pings; None once closed."""

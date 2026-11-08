@@ -71,7 +71,7 @@ class ComfyClient:
         try:
             prompt_id = self.queue(graph)
             if listener is not None:
-                listener.prompt_id = prompt_id
+                listener.set_prompt_id(prompt_id)
             return self.wait(prompt_id, timeout)
         finally:
             if listener is not None:
@@ -107,12 +107,20 @@ class ComfyClient:
 
 
 class _ProgressListener(threading.Thread):
-    """Reads ComfyUI's websocket for one job and forwards its `progress` messages."""
+    """Reads ComfyUI's websocket for one job and forwards its `progress` messages.
+
+    The websocket is open before the prompt is queued, so progress of other clients can arrive
+    while our prompt id is still unknown: those events are buffered and only the ones of our
+    prompt are delivered once `set_prompt_id` is called."""
+
+    MAX_PENDING = 64
 
     def __init__(self, sock, callback):
         super().__init__(daemon=True, name="atelier-comfy-progress")
         self._sock, self._callback = sock, callback
-        self.prompt_id = None  # messages of other prompts are ignored once it is known
+        self._lock = threading.Lock()
+        self._prompt_id = None
+        self._pending = []  # (prompt_id, value, maximum) seen before our id was known
 
     @classmethod
     def start(cls, client, callback):
@@ -125,6 +133,27 @@ class _ProgressListener(threading.Thread):
         threading.Thread.start(listener)
         return listener
 
+    def set_prompt_id(self, prompt_id):
+        """Our prompt id is known: deliver the buffered events of this prompt, drop the rest."""
+        with self._lock:
+            self._prompt_id = prompt_id
+            pending, self._pending = self._pending, []
+        for other, value, maximum in pending:
+            if other == prompt_id:
+                self._callback(value, maximum)
+
+    def _progress(self, data):
+        prompt_id = data.get("prompt_id")
+        value, maximum = int(data["value"]), int(data["max"])
+        with self._lock:
+            known = self._prompt_id
+            if known is None:
+                self._pending.append((prompt_id, value, maximum))
+                del self._pending[:-self.MAX_PENDING]
+                return
+        if prompt_id is None or prompt_id == known:
+            self._callback(value, maximum)
+
     def run(self):
         while True:
             message = self._sock.recv()
@@ -135,12 +164,9 @@ class _ProgressListener(threading.Thread):
                 continue  # binary frames are previews
             try:
                 event = json.loads(payload)
-                data = event.get("data") or {}
                 if event.get("type") != "progress":
                     continue
-                if self.prompt_id is not None and data.get("prompt_id", self.prompt_id) != self.prompt_id:
-                    continue
-                self._callback(int(data["value"]), int(data["max"]))
+                self._progress(event.get("data") or {})
             except Exception:  # noqa: BLE001 - progress is best effort, never breaks the job
                 continue
 

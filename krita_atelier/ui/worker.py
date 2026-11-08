@@ -25,6 +25,8 @@ from PyQt5.QtCore import QEventLoop, QObject, Qt, QThread, pyqtSignal, pyqtSlot
 from ..comfyui.client import ComfyError
 
 _RUNNING = set()  # async calls alive; kept referenced so Qt never destroys a running QThread
+_ABANDONED = set()  # calls still running after Krita quit, kept referenced until they end
+WAIT_ON_EXIT_MS = 200  # a quit must not freeze Krita for the whole in-flight engine call
 
 
 class _Call(QThread):
@@ -74,14 +76,21 @@ class _ProgressRelay(QObject):
 
 
 def call_in_thread(fn, *args, **kwargs):
-    """Run fn in a worker QThread; the caller's thread runs a local event loop until it ends."""
+    """Run fn in a worker QThread; the caller's thread runs a local event loop until it ends.
+
+    `QCoreApplication.quit()` (closing Krita) also ends that loop while fn still runs: rather than
+    blocking the GUI thread until the engine call returns, the call is abandoned (its thread is
+    kept referenced until it ends) and reported as interrupted."""
     thread = _Call(fn, args, kwargs)
     loop = QEventLoop()
     thread.finished.connect(loop.quit)
     thread.start()
     if not thread.isFinished():
         loop.exec_()
-    thread.wait()
+    if not thread.wait(WAIT_ON_EXIT_MS):
+        _ABANDONED.add(thread)
+        thread.finished.connect(lambda: _ABANDONED.discard(thread))
+        raise ComfyError("job interrupted: Krita is closing")
     if thread.error is not None:
         raise thread.error
     return thread.result
@@ -108,7 +117,10 @@ class ThreadedEngine:
     def _call(self, fn, *args, **kwargs):
         if self.cancelled:
             raise ComfyError("job cancelled")
-        return self._runner(fn, *args, **kwargs)
+        result = self._runner(fn, *args, **kwargs)
+        if self.cancelled:  # cancelled during the last call: its result must not reach the document
+            raise ComfyError("job cancelled")
+        return result
 
     def upload(self, path, name=None):
         return self._call(self._engine.upload, path, name)
@@ -125,8 +137,15 @@ class ThreadedEngine:
         return self._call(self._engine.download, image)
 
     def cancel(self):
+        if self.cancelled:  # one interrupt per job: a second one could stop a later job
+            return
         self.cancelled = True
         threading.Thread(target=self._interrupt, daemon=True).start()
+
+    def close(self):
+        """Drop the progress relays on the GUI thread once the job ended, so their QObjects are
+        destroyed by their own thread and late queued reports are discarded."""
+        self._relays.clear()
 
     def _interrupt(self):
         try:

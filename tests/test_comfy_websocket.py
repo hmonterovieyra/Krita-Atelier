@@ -6,6 +6,7 @@ import json
 import socketserver
 import struct
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -48,6 +49,8 @@ class FakeComfyWs(BaseHTTPRequestHandler):
     prompt_id = "p1"
     script = "full"
     wait_queue = False  # stream only after /prompt, like ComfyUI runs a job after queueing it
+    early_progress = False  # stream progress of another prompt right after the upgrade
+    queue_delay = 0.0  # answer /prompt slowly, so the early frames are read before the id is known
 
     def log_message(self, *args):
         pass
@@ -63,6 +66,8 @@ class FakeComfyWs(BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers["Content-Length"]))
         self.rec.queued.set()
+        if self.queue_delay:
+            time.sleep(self.queue_delay)
         self._json({"prompt_id": self.prompt_id})
 
     def do_GET(self):
@@ -76,6 +81,10 @@ class FakeComfyWs(BaseHTTPRequestHandler):
         rec = self.rec
         rec.path, rec.headers = self.path, handshake(self)
         out = self.wfile
+        if self.early_progress:
+            out.write(server_frame(ws.OP_TEXT, json.dumps(
+                {"type": "progress", "data": {"value": 9, "max": 10, "prompt_id": "other"}}).encode()))
+            out.flush()
         if self.wait_queue:
             rec.queued.wait(5)
         try:
@@ -144,11 +153,15 @@ class FrameTest(unittest.TestCase):
 class ServerMixin:
     script = "full"
     wait_queue = False
+    early_progress = False
+    queue_delay = 0.0
 
     def setUp(self):
         self.rec = Recorder()
         handler = type("Handler", (FakeComfyWs,), {"rec": self.rec, "script": self.script,
-                                                  "wait_queue": self.wait_queue})
+                                                  "wait_queue": self.wait_queue,
+                                                  "early_progress": self.early_progress,
+                                                  "queue_delay": self.queue_delay})
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -213,6 +226,19 @@ class ComfyProgressTest(ServerMixin, unittest.TestCase):
         client = ComfyClient(self.base, poll_interval=0.01)
         self.assertEqual(client.run({"1": {}}, timeout=10, progress=lambda v, m: 1 / 0),
                          [{"filename": "a.png"}])
+
+
+class ComfyProgressBeforeQueueTest(ServerMixin, unittest.TestCase):
+    """Another client's progress can arrive between connecting and knowing our prompt id."""
+    early_progress = True
+    queue_delay = 0.3
+
+    def test_progress_of_other_prompts_before_queueing_is_not_reported(self):
+        client = ComfyClient(self.base, poll_interval=0.01)
+        seen = []
+        images = client.run({"1": {}}, timeout=10, progress=lambda v, m: seen.append((v, m)))
+        self.assertEqual(images, [{"filename": "a.png"}])
+        self.assertEqual(seen, [(1, 4), (2, 4), (4, 4)])
 
 
 class ComfyProgressFallbackTest(unittest.TestCase):

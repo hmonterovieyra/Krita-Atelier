@@ -88,7 +88,8 @@ class ProgressStringsTest(unittest.TestCase):
     KEYS = ["stage.upload", "stage.generate", "stage.refine", "stage.upscale", "stage.layers",
             "stage_steps", "stage_line", "mark_brush", "clear_mark", "replace", "replace_prompt",
             "modify", "modify_prompt", "modify_strength", "error_empty_replace", "error_empty_modify",
-            "error_no_mask_replace", "error_no_mask_modify", "mark_ready", "mark_cleared", "mark_none"]
+            "error_no_mask_replace", "error_no_mask_modify", "mark_ready", "mark_ready_brush",
+            "mark_cleared", "mark_none"]
 
     def test_every_new_key_exists_in_english_and_spanish(self):
         for language in ("en", "es"):

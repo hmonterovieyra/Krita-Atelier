@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from krita_atelier.operations.plan import mark_brush_size
 from krita_atelier.ui.i18n import tr
 from tests.test_integration_krita import run_krita_module
 
@@ -130,6 +131,16 @@ class KritaPanelTest(unittest.TestCase):
         self.assertFalse(c["cancel_enabled"])
         self.assertTrue(c["layers_unchanged"])
 
+    def test_cancel_during_the_last_engine_call_commits_nothing(self):
+        c = self.r["cancel_download"]
+        self.assertEqual(c["interrupts"], 1)
+        self.assertEqual(c["job"], tr("job_cancelled", "en", job=tr("generate", "en")))
+        self.assertEqual(c["error"], tr("cancelled", "en"))
+        self.assertEqual(c["new_layers"], [])
+        self.assertEqual(c["new_recipes"], [])
+        self.assert_all_enabled(c["buttons"])
+        self.assertFalse(c["cancel_enabled"])
+
     def test_unsaved_document_warning_is_shown(self):
         u = self.r["unsaved"]
         self.assertIn(tr("warning_document_not_saved", "en"), u["result"])
@@ -167,8 +178,30 @@ class KritaPanelTest(unittest.TestCase):
         self.assertIn("Salvador Dal", e["positive"])
         self.assertEqual(self.r["picker_cleared"], [])
 
+    def test_mark_with_brush_reports_the_brush_color_and_size(self):
+        b = self.r["brush_status"]
+        self.assertEqual(b["text"], tr("mark_ready_brush", "en", size=mark_brush_size(480, 320)))
+        self.assertEqual(b["top"], "Atelier mark")
+
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})
+
+
+@unittest.skipUnless(KRITA, "set ATELIER_KRITA_IT=1 to run against the real Krita")
+class KritaWorkerQuitTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.out_dir = Path(tempfile.mkdtemp(prefix="atelier-krita-quit-"))
+        cls.result = run_krita_module("worker_quit", cls.out_dir)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.out_dir, ignore_errors=True)
+
+    def test_quitting_krita_does_not_wait_for_the_engine_call(self):
+        self.assertTrue(self.result["ok"], self.result.get("error"))
+        self.assertEqual(self.result.get("error"), "ComfyError")
+        self.assertLess(self.result["elapsed_ms"], 1000, self.result)
 
 
 if __name__ == "__main__":

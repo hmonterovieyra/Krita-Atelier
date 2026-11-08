@@ -21,7 +21,8 @@ def inpaint_selection(doc, selection, enhanced, seed, denoise, engine, settings,
     upscaled to plan.CROP_SIDE (small-region inpaint repaints the surroundings otherwise).
     denoise >= 1.0 fills the mask first, so its content is replaced; lower values keep the
     existing content as a guide. The patch is added on top with a transparency mask from the
-    grown, feathered selection; a visible "Atelier mark" is hidden first.
+    grown, feathered selection; every mark layer is hidden first (no mark may reach the engine)
+    and, after success, this operation's mark is discarded while the others are shown again.
     Returns (layer, recipe params)."""
     stages = progress.Stages(on_progress, STAGES)
     bbox = (selection.x(), selection.y(), selection.width(), selection.height())
@@ -31,7 +32,7 @@ def inpaint_selection(doc, selection, enhanced, seed, denoise, engine, settings,
     grow, feather = plan.mask_softening(bbox)
     mask = _krita.softened_mask(selection, crop, grow, feather)
 
-    with mark.hidden_mark(doc):
+    with mark.hidden_marks(doc, operation):
         stages.start("upload")
         with _krita.scratch() as folder:
             image = _krita.upload(engine, _krita.scaled(_krita.projection(doc).copy(*crop), work_w, work_h),
@@ -43,6 +44,7 @@ def inpaint_selection(doc, selection, enhanced, seed, denoise, engine, settings,
         patch = _krita.run_image(engine, graph, settings, cw, ch, progress=stages.start("generate"))
         stages.start("layers")
         layer = add_refine_layer(doc, patch, mask, x=cx, y=cy, name=layer_name, mask_name=mask_name)
+    mark.discard_mark(doc, operation)  # the job succeeded: this mark did its job
     params = {"selection": list(bbox), "crop": list(crop), "work_size": [work_w, work_h],
               "grow": grow, "feather": feather, "denoise": denoise}
     return layer, params

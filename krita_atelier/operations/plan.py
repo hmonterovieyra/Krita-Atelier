@@ -54,6 +54,35 @@ def placement_from_selection(x, y, width, height):
     return x + width // 2, y + height, height
 
 
+def placement_from_bbox(x, y, width, height):
+    """Feet at the bottom center of a painted mark box, object as tall as the box."""
+    if width <= 0 or height <= 0:
+        raise ValueError(f"mark box must have a positive size, got {width}x{height}")
+    return x + width // 2, y + height, height
+
+
+def paint_bbox(width, height, alpha):
+    """(x, y, width, height) of the non-zero pixels of an alpha buffer (one byte per pixel),
+    or None when nothing is painted. Unlike a layer's bounds this ignores transparent padding."""
+    if width <= 0 or height <= 0 or len(alpha) < width * height:
+        return None
+    empty = b"\x00" * width
+    top = next((y for y in range(height) if alpha[y * width:(y + 1) * width] != empty), None)
+    if top is None:
+        return None
+    bottom = next(y for y in range(height - 1, top - 1, -1)
+                  if alpha[y * width:(y + 1) * width] != empty)
+    left, right = width, -1
+    for y in range(top, bottom + 1):
+        row = alpha[y * width:(y + 1) * width]
+        first = len(row) - len(row.lstrip(b"\x00"))
+        if first == width:
+            continue
+        left = min(left, first)
+        right = max(right, width - (len(row) - len(row.rstrip(b"\x00"))) - 1)
+    return left, top, right - left + 1, bottom - top + 1
+
+
 def object_prompt(prompt, light_from):
     """Prompt to generate an object alone, lit like the scene, ready for the green key."""
     check_light_side(light_from)

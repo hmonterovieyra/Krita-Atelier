@@ -41,8 +41,10 @@ def default_operations():
     return SimpleNamespace(generate=generate, remove=remove, add_object=add_object, expand=expand,
                            upscale=upscale, replace=replace, modify=modify,
                            placement_from_selection=plan.placement_from_selection,
+                           placement_from_bbox=plan.placement_from_bbox,
                            ensure_mark=mark.ensure_mark, clear_mark=mark.clear_mark,
-                           mask_selection=mark.mask_selection, activate_brush=mark.activate_brush)
+                           mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
+                           activate_brush=mark.activate_brush)
 
 
 def _krita_instance():
@@ -135,10 +137,10 @@ class AtelierPanel(QWidget):
         layout.addStretch(1)
 
         self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
-                               self.mark_button, self.clear_mark_button, self.remove_button,
-                               self.replace_button, self.modify_button, self.add_object_button,
-                               self.expand_button, self.upscale2_button, self.upscale4_button,
-                               self.check_server_button]
+                               *self.mark_buttons.values(), *self.clear_mark_buttons.values(),
+                               self.remove_button, self.replace_button, self.modify_button,
+                               self.add_object_button, self.expand_button, self.upscale2_button,
+                               self.upscale4_button, self.check_server_button]
 
     def _build_style(self):
         box = QGroupBox(self._t("style"), self)
@@ -181,25 +183,34 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.add_reference_button)
         return box
 
+    def _mark_row(self, operation):
+        """This operation's "Mark with brush" and "Clear mark" buttons, with its own layer/colour."""
+        row = QHBoxLayout()
+        mark = self._button("mark_brush", lambda: self.on_mark(operation))
+        mark.setToolTip(self._t("mark_add_tooltip" if operation == "add" else "mark_tooltip"))
+        clear = self._button("clear_mark", lambda: self.on_clear_mark(operation))
+        self.mark_buttons[operation] = mark
+        self.clear_mark_buttons[operation] = clear
+        row.addWidget(mark)
+        row.addWidget(clear)
+        return row
+
     def _build_operations(self):
         box = QWidget(self)
         layout = QVBoxLayout(box)
         layout.setContentsMargins(0, 0, 0, 0)
+        self.mark_buttons, self.clear_mark_buttons = {}, {}
         self.generate_button = self._button("generate", self.on_generate)
         layout.addWidget(self.generate_button)
-        mark_row = QHBoxLayout()
-        self.mark_button = self._button("mark_brush", self.on_mark)
-        self.clear_mark_button = self._button("clear_mark", self.on_clear_mark)
-        mark_row.addWidget(self.mark_button)
-        mark_row.addWidget(self.clear_mark_button)
-        layout.addLayout(mark_row)
         self.remove_button = self._button("remove_object", self.on_remove)
         layout.addWidget(self.remove_button)
+        layout.addLayout(self._mark_row("remove"))
 
         replace_box = QGroupBox(self._t("replace"), box)
         form = QFormLayout(replace_box)
         self.replace_edit = QLineEdit(replace_box)
         form.addRow(self._t("replace_prompt"), self.replace_edit)
+        form.addRow(self._mark_row("replace"))
         self.replace_button = self._button("replace", self.on_replace)
         form.addRow(self.replace_button)
         layout.addWidget(replace_box)
@@ -214,6 +225,7 @@ class AtelierPanel(QWidget):
         self.modify_strength.setValue(DEFAULT_MODIFY_STRENGTH)
         form.addRow(self._t("modify_prompt"), self.modify_edit)
         form.addRow(self._t("modify_strength"), self.modify_strength)
+        form.addRow(self._mark_row("modify"))
         self.modify_button = self._button("modify", self.on_modify)
         form.addRow(self.modify_button)
         layout.addWidget(modify_box)
@@ -226,9 +238,13 @@ class AtelierPanel(QWidget):
             self.light_combo.addItem(self._t(side), side)
         form.addRow(self._t("object_prompt"), self.object_edit)
         form.addRow(self._t("light_from"), self.light_combo)
+        form.addRow(self._mark_row("add"))
         self.add_object_button = self._button("add_object", self.on_add_object)
         form.addRow(self.add_object_button)
         layout.addWidget(add_box)
+
+        # One mark per operation; the remove one keeps the old attribute names for callers/tests.
+        self.mark_button, self.clear_mark_button = self.mark_buttons["remove"], self.clear_mark_buttons["remove"]
 
         expand_box = QGroupBox(self._t("expand"), box)
         grid = QGridLayout(expand_box)
@@ -321,9 +337,9 @@ class AtelierPanel(QWidget):
             raise _InputError("error_no_document")
         return doc
 
-    def _mask(self, doc, missing_key):
-        """The painted "Atelier mark", else the active selection (operations.mark)."""
-        selection = self._ops.mask_selection(doc)
+    def _mask(self, doc, missing_key, operation):
+        """This operation's painted mark, else the active selection (operations.mark)."""
+        selection = self._ops.mask_selection(doc, operation)
         if selection is None:
             raise _InputError(missing_key)
         return selection
@@ -363,7 +379,8 @@ class AtelierPanel(QWidget):
             last = self._last_enhanced
             return EnhancedPrompt(positive=self.positive_edit.toPlainText().strip(),
                                   negative=self.negative_edit.toPlainText().strip(),
-                                  language=last.language, warnings=list(last.warnings))
+                                  language=last.language, warnings=list(last.warnings),
+                                  source="user")
         enhanced = self._enhance(key[0], key[1], self._techniques())
         self._show_enhanced(enhanced)
         return enhanced
@@ -376,15 +393,15 @@ class AtelierPanel(QWidget):
 
     def on_remove(self):
         self._run("remove_object", lambda doc, engine, progress: self._ops.remove(
-            doc, self._mask(doc, "error_no_selection_remove"), seed=self._seed(), engine=engine,
-            on_progress=progress))
+            doc, self._mask(doc, "error_no_selection_remove", "remove"), seed=self._seed(),
+            engine=engine, on_progress=progress))
 
     def on_replace(self):
         def job(doc, engine, progress):
             prompt = self.replace_edit.text().strip()
             if not prompt:
                 raise _InputError("error_empty_replace")
-            return self._ops.replace(doc, self._mask(doc, "error_no_mask_replace"), prompt,
+            return self._ops.replace(doc, self._mask(doc, "error_no_mask_replace", "replace"), prompt,
                                      seed=self._seed(), engine=engine, on_progress=progress)
         self._run("replace", job)
 
@@ -393,36 +410,36 @@ class AtelierPanel(QWidget):
             prompt = self.modify_edit.text().strip()
             if not prompt:
                 raise _InputError("error_empty_modify")
-            return self._ops.modify(doc, self._mask(doc, "error_no_mask_modify"), prompt,
+            return self._ops.modify(doc, self._mask(doc, "error_no_mask_modify", "modify"), prompt,
                                     strength=round(self.modify_strength.value(), 2), seed=self._seed(),
                                     engine=engine, on_progress=progress)
         self._run("modify", job)
 
-    def on_mark(self):
-        """Create or show the "Atelier mark" layer, make it active and switch to the brush."""
+    def on_mark(self, operation="remove"):
+        """Create or show this operation's mark, make it active and switch to its brush colour."""
         if self._job is not None:
             return
         self._clear_error()
         try:
             doc = self._document()
-            self._ops.ensure_mark(doc)
-            info = self._ops.activate_brush(self._krita(), doc) or {}
+            self._ops.ensure_mark(doc, operation)
+            info = self._ops.activate_brush(self._krita(), doc, operation) or {}
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
         if info.get("tool") and info.get("view"):  # a real window: the brush is active with its color
-            self.result_label.setText(self._t("mark_ready_brush",
-                                              size=mark_brush_size(doc.width(), doc.height())))
+            key = "mark_ready_add" if operation == "add" else "mark_ready_brush"
+            self.result_label.setText(self._t(key, size=mark_brush_size(doc.width(), doc.height())))
         else:  # no view (headless) or no brush action: say what to paint and leave the brush alone
-            self.result_label.setText(self._t("mark_ready"))
+            self.result_label.setText(self._t("mark_ready_add" if operation == "add" else "mark_ready"))
 
-    def on_clear_mark(self):
+    def on_clear_mark(self, operation="remove"):
         if self._job is not None:
             return
         self._clear_error()
         try:
-            removed = self._ops.clear_mark(self._document())
+            removed = self._ops.clear_mark(self._document(), operation)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         self.result_label.setText(self._t("mark_cleared" if removed else "mark_none"))
@@ -432,9 +449,13 @@ class AtelierPanel(QWidget):
             prompt = self.object_edit.text().strip()
             if not prompt:
                 raise _InputError("error_empty_object")
-            sel = self._selection(doc, "error_no_selection_add")
-            feet_x, feet_y, height = self._ops.placement_from_selection(sel.x(), sel.y(), sel.width(),
-                                                                        sel.height())
+            box = self._ops.mark_bbox(doc, "add")
+            if box is not None:  # the "add" mark says where it stands and how tall it is
+                feet_x, feet_y, height = self._ops.placement_from_bbox(*box)
+            else:
+                sel = self._selection(doc, "error_no_selection_add")
+                feet_x, feet_y, height = self._ops.placement_from_selection(
+                    sel.x(), sel.y(), sel.width(), sel.height())
             return self._ops.add_object(doc, prompt, feet_x=feet_x, feet_y=feet_y, height=height,
                                         light_from=self.light_combo.currentData(), seed=self._seed(),
                                         engine=engine, on_progress=progress)

@@ -59,6 +59,33 @@ class SelectionPlacementTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan.placement_from_selection(10, 20, 40, 0)
 
+    def test_placement_from_a_mark_box(self):
+        self.assertEqual(plan.placement_from_bbox(40, 60, 80, 100), (80, 160, 100))
+
+    def test_placement_from_an_empty_box_raises(self):
+        with self.assertRaises(ValueError):
+            plan.placement_from_bbox(10, 10, 0, 20)
+
+
+class PaintBBoxTest(unittest.TestCase):
+    """The painted pixels of a mark (one alpha byte per pixel), not its bounding rectangle."""
+
+    def test_ignores_the_transparent_corners_of_a_painted_shape(self):
+        width, height = 8, 6
+        alpha = bytearray(width * height)
+        for x, y, w, h in ((2, 1, 4, 1), (2, 1, 1, 4)):  # an L: bbox 2..5 x 1..4
+            for yy in range(y, y + h):
+                alpha[yy * width + x:yy * width + x + w] = b"\xff" * w
+        self.assertEqual(plan.paint_bbox(width, height, bytes(alpha)), (2, 1, 4, 4))
+
+    def test_an_empty_mark_has_no_box(self):
+        self.assertIsNone(plan.paint_bbox(8, 6, b"\x00" * 48))
+
+    def test_single_pixel(self):
+        alpha = bytearray(20)
+        alpha[7] = 200  # x=2, y=1 on a 5-wide image
+        self.assertEqual(plan.paint_bbox(5, 4, bytes(alpha)), (2, 1, 1, 1))
+
 
 class ObjectPromptTest(unittest.TestCase):
     def test_says_where_the_light_comes_from_and_asks_for_green_background(self):

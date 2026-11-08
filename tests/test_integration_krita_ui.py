@@ -181,7 +181,7 @@ class KritaPanelTest(unittest.TestCase):
     def test_mark_with_brush_reports_the_brush_color_and_size(self):
         b = self.r["brush_status"]
         self.assertEqual(b["text"], tr("mark_ready_brush", "en", size=mark_brush_size(480, 320)))
-        self.assertEqual(b["top"], "Atelier mark")
+        self.assertEqual(b["top"], "Atelier mark: remove")
 
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})

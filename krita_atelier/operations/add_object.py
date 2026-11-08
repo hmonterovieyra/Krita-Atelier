@@ -10,7 +10,7 @@ from ..prompting.enhancer import enhance
 from ..workbench import geometry, nodes
 from ..workbench.compose import add_refine_layer, compose_object
 from ..workbench.options import ComposeOptions
-from . import _krita, jobs, plan, progress
+from . import _krita, jobs, mark, plan, progress
 
 GROUP_NAME = "Added object"
 OBJECT_SIZE = (832, 1216)
@@ -46,12 +46,15 @@ def add_object(doc, prompt, feet_x, feet_y, height, light_from="left", seed=None
     group = compose_object(doc, cutout, keyed.bbox, height, feet_x, feet_y, name=GROUP_NAME, options=options,
                            above=existing[-1] if existing else None)
     try:
-        return _refine(doc, engine, settings, seed, prompt, light_from, cutout, keyed, height,
-                       feet_x, feet_y, obj_enhanced, stages)
+        with mark.hidden_marks(doc, "add"):  # the yellow placement mark never reaches the engine
+            result = _refine(doc, engine, settings, seed, prompt, light_from, cutout, keyed, height,
+                             feet_x, feet_y, obj_enhanced, stages)
     except Exception:
-        group.remove()  # never leave a half-built object behind
+        group.remove()  # never leave a half-built object behind; the mark is shown again
         doc.refreshProjection()
         raise
+    mark.discard_mark(doc, "add")  # the job succeeded: the placement mark did its job
+    return result
 
 
 def _refine(doc, engine, settings, seed, prompt, light_from, cutout, keyed, height, feet_x, feet_y,

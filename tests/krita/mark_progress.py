@@ -1,24 +1,27 @@
-"""Headless check (run with scripts/krita-headless.sh): progress reporting, the "Atelier mark"
-brush layer, and remove / replace / modify driven by it, directly and through the docker panel,
+"""Headless check (run with scripts/krita-headless.sh): progress reporting and the per-operation
+"Atelier mark" layers (remove, replace, modify, add), driven directly and through the docker panel,
 with fake engines. Writes the observed effects as JSON to $ATELIER_RESULT."""
 import json
 import os
 import traceback
+from types import SimpleNamespace
 
 from operations_fake import FakeEngine, new_document, recipes, snapshot, tree
-from ui_panel import PanelEngine, buttons_enabled, make_panel, top_level
+from ui_panel import PanelEngine, Recorder, buttons_enabled, make_panel, top_level
 
-L_SHAPE = ((40, 40, 80, 16), (40, 40, 16, 80))  # painted strokes: bbox 40..120, (100, 100) unpainted
+L_SHAPE = ((40, 40, 80, 16), (40, 40, 16, 80))  # bbox 40..119, (100, 100) unpainted
+SMALL = (20, 20, 20, 20)  # a second, disjoint painted box for the other operation's mark
 INSIDE, BBOX_ONLY = (48, 100), (100, 100)
+REMOVE, REPLACE, MODIFY, ADD = "remove", "replace", "modify", "add"
 
 
-def paint_l(node):
-    """Paint the L shape on the mark like a brush would (opaque red pixels)."""
+def paint(node, rects=L_SHAPE, color=(230, 30, 30)):
+    """Paint boxes on a mark like a brush would."""
     from PyQt5.QtGui import QColor, QImage
     from krita_atelier.workbench import nodes
-    for x, y, w, h in L_SHAPE:
+    for x, y, w, h in rects:
         img = QImage(w, h, QImage.Format_ARGB32)
-        img.fill(QColor(230, 30, 30))
+        img.fill(QColor(*color))
         node.setPixelData(nodes.bgra_bytes(img), x, y, w, h)
 
 
@@ -34,22 +37,29 @@ def events_of(events):
 
 
 class MarkWatchEngine(FakeEngine):
-    """Records whether the mark was visible whenever an image was uploaded."""
+    """Records the visibility of every mark layer whenever an image is uploaded."""
 
     def __init__(self, doc):
         super().__init__()
-        self.doc, self.mark_visible_at_upload, self.fail = doc, [], False
+        self.doc, self.marks_at_upload, self.fail = doc, [], False
 
     def upload(self, path, name=None):
         from krita_atelier.operations import mark
-        node = mark.find_mark(self.doc)
-        self.mark_visible_at_upload.append(node.visible() if node is not None else None)
+        self.marks_at_upload.append({node.name(): node.visible() for node in mark.marks(self.doc)})
         return super().upload(path, name)
 
     def run(self, graph, timeout=600, progress=None):
         if self.fail:
             raise RuntimeError("engine failed")
         return super().run(graph, timeout, progress)
+
+
+def mark_state(doc, operation):
+    from krita_atelier.operations import mark
+    node = mark.find_mark(doc, operation)
+    return {"exists": node is not None, "visible": node.visible() if node is not None else None,
+            "painted": mark.mark_selection(doc, operation) is not None,
+            "bbox": mark.mark_bbox(doc, operation)}
 
 
 def operations(out_dir):
@@ -79,88 +89,129 @@ def operations(out_dir):
     res["add_object_events"] = events_of(events)
     res["overall_last_step_of_refine"] = next(e.overall() for e in events if e.stage == "refine" and e.value == 3)
 
-    node = mark.ensure_mark(doc)
-    res["mark_created"] = {"top": top_level(doc)[-1], "opacity": node.opacity(), "visible": node.visible(),
+    # One mark per operation, each on its own layer with its own colour.
+    node = mark.ensure_mark(doc, REMOVE)
+    res["mark_created"] = {"name": node.name(), "top": top_level(doc)[-1], "opacity": node.opacity(),
+                           "visible": node.visible(),
                            "active": doc.activeNode().name() if doc.activeNode() else None,
-                           "empty_mask": mark.mask_selection(doc) is None}
-    paint_l(node)
-    sel = mark.mask_selection(doc)
+                           "empty_mask": mark.mask_selection(doc, REMOVE) is None,
+                           "colors": {op: mark.mark_color(op) for op in mark.OPERATIONS},
+                           "names": {op: mark.mark_name(op) for op in mark.OPERATIONS}}
+    paint(node)
+    sel = mark.mark_selection(doc, REMOVE)
     res["mark_selection"] = [sel.x(), sel.y(), sel.width(), sel.height()]
+    res["remove_bbox"] = mark.mark_bbox(doc, REMOVE)
 
-    before, uploads = snapshot(doc), len(engine.mark_visible_at_upload)
+    # A second operation's mark coexists; neither interferes with the other.
+    paint(mark.ensure_mark(doc, REPLACE), [SMALL], (40, 110, 230))
+    res["coexist"] = {"layers": [n.name() for n in mark.marks(doc)],
+                      "remove": mark_state(doc, REMOVE), "replace": mark_state(doc, REPLACE),
+                      "add": mark_state(doc, ADD)}
+    mark.ensure_mark(doc, REMOVE)  # re-showing one mark must not delete or move the other
+    paint(mark.find_mark(doc, REPLACE), [SMALL], (40, 110, 230))  # repaint after it went under
+    res["coexist_after_reshow"] = {"layers": [n.name() for n in mark.marks(doc)],
+                                   "remove": mark_state(doc, REMOVE), "replace": mark_state(doc, REPLACE)}
+
+    before, uploads = snapshot(doc), len(engine.marks_at_upload)
     events = []
-    result = remove(doc, sel, seed=3, engine=engine, settings=settings, on_progress=events.append)
+    result = remove(doc, mark.mark_selection(doc, REMOVE), seed=3, engine=engine, settings=settings,
+                    on_progress=events.append)
     res["remove"] = {"layer": result.layer.name(), "mask": mask_values(result.layer),
-                     "events": events_of(events), "mark_gone_after": mark.find_mark(doc) is None,
-                     "mark_visible_at_upload": engine.mark_visible_at_upload[uploads:],
-                     "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items() if k != mark.MARK_LAYER),
+                     "events": events_of(events),
+                     "marks_at_upload": engine.marks_at_upload[uploads:],
+                     "remove_after": mark_state(doc, REMOVE), "replace_after": mark_state(doc, REPLACE),
                      "top_level": top_level(doc)}
-    res["hidden_mark_not_used"] = mark.mask_selection(doc) is None
 
+    # Selection is the fallback when that operation has no mark.
     rect = Selection()
     rect.select(10, 10, 30, 20, 255)
     doc.setSelection(rect)
-    fallback = mark.mask_selection(doc)
+    fallback = mark.mask_selection(doc, MODIFY)
     res["selection_fallback"] = [fallback.x(), fallback.y(), fallback.width(), fallback.height()]
     doc.setSelection(Selection())
 
-    node = mark.ensure_mark(doc)  # after a successful job the next mark starts empty
-    res["mark_fresh"] = {"count": sum(1 for n in doc.rootNode().childNodes() if n.name() == mark.MARK_LAYER),
-                         "top": top_level(doc)[-1], "visible": node.visible(),
-                         "painted": mark.mark_selection(doc) is not None}
-    paint_l(node)
-    before, graphs = snapshot(doc), len(engine.graphs)
-    result = replace(doc, mark.mask_selection(doc), "a blue ceramic vase", seed=4, engine=engine,
+    # Clear only the requested operation's mark.
+    paint(mark.ensure_mark(doc, REMOVE))
+    res["clear_replace"] = [mark.clear_mark(doc, REPLACE), mark.find_mark(doc, REPLACE) is None,
+                            mark.find_mark(doc, REMOVE) is not None]
+
+    # Replace and modify use and discard only their own mark.
+    mark.clear_mark(doc, REPLACE)
+    paint(mark.ensure_mark(doc, REPLACE))
+    graphs = len(engine.graphs)
+    result = replace(doc, mark.mask_selection(doc, REPLACE), "a blue ceramic vase", seed=4, engine=engine,
                      settings=settings)
     graph = engine.graphs[graphs]
     res["replace"] = {"layer": result.layer.name(), "mask": mask_values(result.layer),
                       "denoise": graph["inputs"]["KSampler"]["denoise"],
                       "masked_fill": "INPAINT_MaskedFill" in graph["types"], "prompt": graph["prompts"][0],
-                      "mark_gone_after": mark.find_mark(doc) is None,
-                      "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items() if k != mark.MARK_LAYER)}
-    res["replace_empty_prompt"] = _error(lambda: replace(doc, sel, "  ", engine=engine, settings=settings))
+                      "replace_after": mark_state(doc, REPLACE)}
+    res["replace_empty_prompt"] = _error(lambda: replace(doc, mark.mark_selection(doc, REPLACE), "  ",
+                                                          engine=engine, settings=settings))
 
-    paint_l(mark.ensure_mark(doc))
-    before, graphs = snapshot(doc), len(engine.graphs)
-    result = modify(doc, mark.mask_selection(doc), "make it golden", strength=0.4, seed=5, engine=engine,
-                    settings=settings)
+    paint(mark.ensure_mark(doc, MODIFY), color=(40, 170, 90))
+    graphs = len(engine.graphs)
+    result = modify(doc, mark.mask_selection(doc, MODIFY), "make it golden", strength=0.4, seed=5,
+                    engine=engine, settings=settings)
     graph = engine.graphs[graphs]
     res["modify"] = {"layer": result.layer.name(), "mask": mask_values(result.layer),
                      "denoise": graph["inputs"]["KSampler"]["denoise"],
                      "masked_fill": "INPAINT_MaskedFill" in graph["types"], "prompt": graph["prompts"][0],
-                     "mark_gone_after": mark.find_mark(doc) is None,
-                     "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items() if k != mark.MARK_LAYER)}
-    res["modify_bad_strength"] = _error(lambda: modify(doc, sel, "x", strength=1.0, engine=engine,
-                                                       settings=settings))
+                     "modify_after": mark_state(doc, MODIFY)}
+    res["modify_bad_strength"] = _error(lambda: modify(doc, mark.mark_selection(doc, MODIFY), "x",
+                                                        strength=1.0, engine=engine, settings=settings))
 
-    paint_l(mark.ensure_mark(doc))
+    # A failed job keeps the mark; the other operations' marks are untouched.
+    paint(mark.ensure_mark(doc, REMOVE))
+    paint(mark.ensure_mark(doc, MODIFY), color=(40, 170, 90))
     layers, engine.fail = top_level(doc), True
-    res["failure"] = {"error": _error(lambda: remove(doc, mark.mask_selection(doc), engine=engine,
+    res["failure"] = {"error": _error(lambda: remove(doc, mark.mark_selection(doc, REMOVE), engine=engine,
                                                      settings=settings)),
-                      "mark_visible": mark.find_mark(doc).visible(),
-                      "mark_still_painted": mark.mark_selection(doc) is not None,
+                      "remove_after": mark_state(doc, REMOVE), "modify_after": mark_state(doc, MODIFY),
                       "layers_unchanged": top_level(doc) == layers}
     engine.fail = False
 
-    res["recipes"] = {r["operation"]: r["params"] for r in recipes(kra) if r["operation"] in ("replace", "modify")}
+    # The add mark defines the placement (feet at the bottom centre, height of the paint).
+    paint(mark.ensure_mark(doc, ADD), [(60, 90, 40, 50)], (235, 190, 30))
+    res["add_mark"] = {"bbox": mark.mark_bbox(doc, ADD),
+                       "placement": list(plan_placement(mark.mark_bbox(doc, ADD)))}
+
+    res["recipes"] = {r["operation"]: r["params"] for r in recipes(kra)
+                      if r["operation"] in ("replace", "modify")}
     res["recipe_prompts"] = {r["operation"]: r["user_prompt"] for r in recipes(kra)
                              if r["operation"] in ("replace", "modify")}
-    res["brush"] = mark.activate_brush(Krita.instance(), doc)
+    res["brush"] = mark.activate_brush(Krita.instance(), doc, REMOVE)
     action = Krita.instance().action(mark.BRUSH_TOOL)
     res["brush_action_checked"] = action.isChecked() if action is not None else None
-    res["brush_fake_view"] = _brush_with_fake_view(doc)
+    res["brush_fake_view"] = _brush_with_fake_view(doc, MODIFY)
     from krita import ManagedColor, View
     res["brush_api"] = {"setBrushSize": hasattr(View, "setBrushSize"),
                         "setForeGroundColor": hasattr(View, "setForeGroundColor"),
                         "fromQColor": hasattr(ManagedColor, "fromQColor")}
-    res["clear"] = [mark.clear_mark(doc), mark.find_mark(doc) is None, mark.clear_mark(doc)]
+
+    # Phase 1 documents: the legacy layer becomes the operation's mark, painted content kept.
+    mark.clear_mark(doc, ADD)
+    legacy = doc.createNode(mark.MARK_LAYER, "paintlayer")
+    doc.rootNode().addChildNode(legacy, None)
+    paint(legacy)
+    renamed = mark.ensure_mark(doc, ADD)
+    res["legacy"] = {"name": renamed.name(), "painted": mark.mark_selection(doc, ADD) is not None,
+                     "layers": [n.name() for n in mark.marks(doc)]}
+    res["clear"] = [mark.clear_mark(doc, op) for op in mark.OPERATIONS]
+    res["clear_again"] = [mark.clear_mark(doc, op) for op in mark.OPERATIONS]
+    res["marks_left"] = [n.name() for n in mark.marks(doc)]
     doc.close()
     return res
 
 
-def _brush_with_fake_view(doc):
+def plan_placement(box):
+    from krita_atelier.operations import plan
+    return plan.placement_from_bbox(*box)
+
+
+def _brush_with_fake_view(doc, operation):
     """activate_brush against a stand-in window/view (headless Krita has none): the tool action
-    is triggered, and the view gets a red ManagedColor and the brush size."""
+    is triggered, and the view gets this operation's colour and the brush size."""
     from krita_atelier.operations import mark
     calls = {}
 
@@ -190,7 +241,7 @@ def _brush_with_fake_view(doc):
         def activeWindow(self):
             return Window()
 
-    return {"result": mark.activate_brush(App(), doc), **calls}
+    return {"result": mark.activate_brush(App(), doc, operation), **calls}
 
 
 def _error(fn):
@@ -207,6 +258,7 @@ def panel_checks(out_dir):
     from krita_atelier.comfyui.client import ComfyError
     from krita_atelier.operations import mark
     from krita_atelier.ui.i18n import tr
+    from krita_atelier.ui.panel import default_operations
 
     res = {}
     doc = new_document("mark-ui", 200, 160)
@@ -214,8 +266,15 @@ def panel_checks(out_dir):
     doc.saveAs(kra)
     doc.waitForDone()
     engine = PanelEngine()
-    panel = make_panel(doc, engine)
+    real = default_operations()
+    ops = SimpleNamespace(**{key: Recorder(value) if callable(value) else value
+                             for key, value in vars(real).items()})
+    panel = make_panel(doc, engine, ops=ops)
     res["idle"] = {"bar_hidden": panel.progress_bar.isHidden(), "label": panel.progress_label.text()}
+    res["mark_buttons"] = {"remove": [panel.mark_buttons[op].text() for op in mark.OPERATIONS],
+                           "clear": [panel.clear_mark_buttons[op].text() for op in mark.OPERATIONS],
+                           "aliases": [panel.mark_button is panel.mark_buttons["remove"],
+                                       panel.clear_mark_button is panel.clear_mark_buttons["remove"]]}
 
     def bar(p=panel):
         return {"hidden": p.progress_bar.isHidden(), "value": p.progress_bar.value(),
@@ -250,59 +309,85 @@ def panel_checks(out_dir):
     engine.block = False
     res["after_cancel"] = {**bar(), "error": panel.error_label.text()}
 
-    # Mark with brush.
-    panel.mark_button.click()
-    node = mark.find_mark(doc)
-    res["mark_button"] = {"top": top_level(doc)[-1], "active": doc.activeNode().name() if doc.activeNode() else None,
+    # Each section has its own mark; the remove one is still the old alias.
+    panel.mark_buttons[REMOVE].click()
+    res["mark_button"] = {"top": top_level(doc)[-1],
+                          "active": doc.activeNode().name() if doc.activeNode() else None,
                           "result": panel.result_label.text(), "error": panel.error_label.text(),
-                          "opacity": node.opacity() if node else None}
-    paint_l(node)
+                          "names": [n.name() for n in mark.marks(doc)]}
+    paint(mark.find_mark(doc, REMOVE))
+    panel.mark_buttons[REPLACE].click()
+    paint(mark.find_mark(doc, REPLACE), [SMALL], (40, 110, 230))
+    res["two_marks"] = {"layers": [n.name() for n in mark.marks(doc)],
+                        "remove_bbox": mark.mark_bbox(doc, REMOVE),
+                        "replace_bbox": mark.mark_bbox(doc, REPLACE)}
     before = snapshot(doc)
     panel.remove_button.click()
     layer = next(n for n in doc.rootNode().childNodes() if n.name() == "Removed object")
     res["remove_with_mark"] = {"mask": mask_values(layer), "error": panel.error_label.text(),
-                               "mark_gone": mark.find_mark(doc) is None,
-                               "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items() if k != mark.MARK_LAYER)}
+                               "remove_after": mark_state(doc, REMOVE),
+                               "replace_after": mark_state(doc, REPLACE)}
 
-    panel.mark_button.click()
-    res["ui_mark_fresh"] = mark.mark_selection(doc) is None
-    paint_l(mark.find_mark(doc))
+    panel.mark_buttons[REPLACE].click()
+    res["ui_mark_kept"] = mark.mark_bbox(doc, REPLACE)  # the other mark's paint survives the remove
+    mark.clear_mark(doc, REPLACE)
+    paint(mark.ensure_mark(doc, REPLACE))
     panel.replace_edit.setText("a blue ceramic vase")
     panel.replace_button.click()
     layer = next(n for n in doc.rootNode().childNodes() if n.name() == "Replaced object")
     res["replace_with_mark"] = {"mask": mask_values(layer), "error": panel.error_label.text(),
-                                "job": panel.job_label.text(), "mark_gone": mark.find_mark(doc) is None}
+                                "job": panel.job_label.text(),
+                                "replace_after": mark_state(doc, REPLACE)}
 
-    panel.mark_button.click()
-    paint_l(mark.find_mark(doc))
+    panel.mark_buttons[MODIFY].click()
+    paint(mark.find_mark(doc, MODIFY), color=(40, 170, 90))
     panel.modify_edit.setText("make it golden")
     panel.modify_strength.setValue(0.4)
     panel.modify_button.click()
     layer = next(n for n in doc.rootNode().childNodes() if n.name() == "Modified area")
     res["modify_with_mark"] = {"mask": mask_values(layer), "error": panel.error_label.text(),
-                               "mark_gone": mark.find_mark(doc) is None,
-                               "strength_range": [panel.modify_strength.minimum(), panel.modify_strength.maximum()]}
-    res["recipes"] = {r["operation"]: {"prompt": r["user_prompt"], "strength": r["params"].get("strength"),
+                               "modify_after": mark_state(doc, MODIFY),
+                               "strength_range": [panel.modify_strength.minimum(),
+                                                  panel.modify_strength.maximum()]}
+
+    # Add object: the yellow mark sets feet_x, feet_y and height; no selection needed.
+    panel.mark_buttons[ADD].click()
+    paint(mark.find_mark(doc, ADD), [(60, 90, 40, 50)], (235, 190, 30))
+    doc.setSelection(Selection())
+    panel.object_edit.setText("a small ferret")
+    panel.light_combo.setCurrentIndex(panel.light_combo.findData("right"))
+    panel.add_object_button.click()
+    call = ops.add_object.calls[-1]
+    res["add_with_mark"] = {"error": panel.error_label.text(),
+                            "call": {k: call[k] for k in ("feet_x", "feet_y", "height", "light_from")},
+                            "add_after": mark_state(doc, ADD)}
+    res["recipes"] = {r["operation"]: {"prompt": r["user_prompt"],
+                                       "strength": r["params"].get("strength"),
                                        "denoise": r["params"]["denoise"]}
                       for r in recipes(kra) if r["operation"] in ("remove", "replace", "modify")}
 
     panel.replace_edit.setText("")
-    panel.mark_button.click()
+    panel.mark_buttons[REPLACE].click()
     panel.replace_button.click()
     res["replace_empty"] = panel.error_label.text()
 
-    # Clear mark; then no mark and no selection: a clear message and no engine call.
-    panel.clear_mark_button.click()
-    res["clear"] = {"gone": mark.find_mark(doc) is None, "result": panel.result_label.text()}
-    panel.clear_mark_button.click()
+    # Clear mark: only that operation's mark; then no mark and no selection: a clear message.
+    paint(mark.ensure_mark(doc, REMOVE))
+    paint(mark.ensure_mark(doc, MODIFY), color=(40, 170, 90))
+    panel.clear_mark_buttons[REMOVE].click()
+    res["clear"] = {"remove_gone": mark.find_mark(doc, REMOVE) is None,
+                    "modify_kept": mark.find_mark(doc, MODIFY) is not None,
+                    "result": panel.result_label.text()}
+    panel.clear_mark_buttons[REMOVE].click()
     res["clear_again"] = panel.result_label.text()
+    mark.clear_mark(doc, MODIFY)  # no marks left for the missing-mask messages
     doc.setSelection(Selection())
     graphs, before = len(engine.graphs), snapshot(doc)
     panel.replace_edit.setText("a vase")
     panel.modify_edit.setText("golden")
     messages = {}
-    for key, button in (("remove", panel.remove_button), ("replace", panel.replace_button),
-                        ("modify", panel.modify_button)):
+    for key, button in ((REMOVE, panel.remove_button), (REPLACE, panel.replace_button),
+                        (MODIFY, panel.modify_button)):
         button.click()
         messages[key] = panel.error_label.text()
     res["no_mask"] = {"messages": messages, "graphs": len(engine.graphs) - graphs,
@@ -312,8 +397,8 @@ def panel_checks(out_dir):
                                "modify": tr("error_no_mask_modify", "en")}
 
     es = make_panel(doc, PanelEngine(), language="es")
-    res["spanish"] = [es.mark_button.text(), es.clear_mark_button.text(), es.replace_button.text(),
-                      es.modify_button.text()]
+    res["spanish"] = [es.mark_buttons[REMOVE].text(), es.clear_mark_buttons[REMOVE].text(),
+                      es.replace_button.text(), es.modify_button.text()]
     res["tree"] = tree(doc.rootNode())
     doc.close()
     return res

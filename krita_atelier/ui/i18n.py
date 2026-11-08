@@ -71,14 +71,20 @@ STRINGS = {
                                 "(no mark and no active selection).",
         "error_empty_replace": "Describe the new object first.",
         "error_empty_modify": "Describe the change first.",
-        "error_no_selection_add": "Select where the object should stand first (no active selection).",
+        "error_no_selection_add": "Mark where the object should stand (its feet at the bottom of "
+                                  "the paint) or select that area first.",
         "error_invalid_seed": "The seed must be a whole number from 0 to 2147483647, or empty.",
         "cancelled": "Cancelled.",
         "mark_brush": "Mark with brush",
         "clear_mark": "Clear mark",
-        "mark_ready": "Paint over the object on the \"Atelier mark\" layer.",
-        "mark_ready_brush": "Paint over the object on the \"Atelier mark\" layer: "
+        "mark_tooltip": "Paints on this operation's own mark layer, in its own colour.",
+        "mark_add_tooltip": "Paint where the object goes: its feet at the bottom of the paint and "
+                            "its height equal to the painted height.",
+        "mark_ready": "Paint over the object on this operation's own mark layer.",
+        "mark_ready_brush": "Paint over the object on this operation's own mark layer: "
                             "brush ready, red, {size} px.",
+        "mark_ready_add": "Paint where the object should stand on the yellow mark layer "
+                          "(feet at the bottom of the paint): brush ready, {size} px.",
         "mark_cleared": "Mark removed.",
         "mark_none": "There is no mark to clear.",
         "replace": "Replace",
@@ -168,15 +174,20 @@ STRINGS = {
                                 "(no hay marca ni selección activa).",
         "error_empty_replace": "Describa primero el objeto nuevo.",
         "error_empty_modify": "Describa primero el cambio.",
-        "error_no_selection_add": "Seleccione primero dónde debe ubicarse el objeto "
-                                  "(no hay una selección activa).",
+        "error_no_selection_add": "Marque dónde debe ubicarse el objeto (sus pies en la parte "
+                                  "inferior de la marca) o seleccione esa zona primero.",
         "error_invalid_seed": "La semilla debe ser un número entero de 0 a 2147483647, o quedar vacía.",
         "cancelled": "Cancelado.",
         "mark_brush": "Marcar con pincel",
         "clear_mark": "Borrar marca",
-        "mark_ready": "Pinte sobre el objeto en la capa \"Atelier mark\".",
-        "mark_ready_brush": "Pinte sobre el objeto en la capa \"Atelier mark\": "
+        "mark_tooltip": "Pinta en la capa de marca propia de esta operación, con su propio color.",
+        "mark_add_tooltip": "Pinte dónde va el objeto: sus pies en la parte inferior de la marca "
+                            "y su altura igual a la altura pintada.",
+        "mark_ready": "Pinte sobre el objeto en la capa de marca propia de esta operación.",
+        "mark_ready_brush": "Pinte sobre el objeto en la capa de marca propia de esta operación: "
                             "pincel listo, rojo, {size} px.",
+        "mark_ready_add": "Pinte dónde debe ubicarse el objeto en la capa de marca amarilla "
+                          "(pies en la parte inferior de la marca): pincel listo, {size} px.",
         "mark_cleared": "Marca eliminada.",
         "mark_none": "No hay ninguna marca para borrar.",
         "replace": "Reemplazar",

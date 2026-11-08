@@ -30,3 +30,13 @@ Run a module with Krita's scripting API headless (used by the Krita tests in `te
 ```bash
 ATELIER_RESULT=/tmp/result.txt KRITA_EXTRA_PATH="$PWD/tests/krita" scripts/krita-headless.sh plugin_loads
 ```
+
+### Krita integration tests
+
+The workbench adapter (`krita_atelier/workbench/`) builds layers, groups, filter masks and transparency masks with Krita's own API. Its integration tests drive the real Krita AppImage headless (they need a display, e.g. `DISPLAY=:0`) and are skipped unless enabled:
+
+```bash
+ATELIER_KRITA_IT=1 python3 -m unittest tests.test_integration_krita -v
+```
+
+Each run writes a `.kra` and a PNG into a fresh temporary directory and removes it afterwards.

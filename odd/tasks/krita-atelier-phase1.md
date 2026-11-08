@@ -25,8 +25,8 @@ Assumption: without a local LLM, the enhancer is rule-based and cannot translate
 |----|-------|-------|--------|--------|
 | T1 | S1 | inline | done | b0d21b0 |
 | T2 | S2, S10 | inline | done | 8316b94 |
-| T3 | S3, S4, S5, S7, S8 | inline | done | (this commit) |
-| T4 | S6, S9 | inline | pending | |
+| T3 | S3, S4, S5, S7, S8 | inline | done | 02f9fab |
+| T4 | S6, S9 | delegated (context backstop) | done | (this commit) |
 | T5 | S3-S8 | inline | pending | |
 | T6 | S1, S2 | inline | pending | |
 
@@ -42,3 +42,5 @@ Route evidence: single writer, sequential dependent units; no Writer trigger.
 - L6 T1 evidence: 4 unittest cases green (install links + kritarc idempotent); headless Krita imports plugin and registers docker (`plugin_loads` → "OK 0.1.0").
 - L7 T2 evidence: RED (ModuleNotFoundError for prompting/recipes) → GREEN 17/17. Rule-based enhancer flags Spanish (`prompt_not_english`), supports 8 painting techniques with weights; recipes saved to `<doc>.atelier/<stamp>-<op>.json` without overwriting.
 - L8 T3 evidence: RED (ModuleNotFoundError comfyui) → GREEN 35 unit tests; real ComfyUI integration (ATELIER_COMFY_IT=1) 5/5 OK in 24 s: txt2img 512², txt2img+IP-Adapter, Fooocus inpaint, outpaint right=128 → 640x512, upscale x2 → 1024². Engram mirror: pending (not written this session).
+- L9 T4 evidence: RED (ModuleNotFoundError `krita_atelier.workbench.geometry`; 8/8 Krita IT failures) → GREEN 15 geometry unit tests + 9/9 headless Krita IT (ATELIER_KRITA_IT=1): `compose_object` builds group "Ferret" = Cast shadow (multiply, 178, gaussian blur) / Contact shadow (multiply, 217) / object + filter masks colorbalance, hsvadjustment / Lamp rim light (overlay, 115, inherit alpha); `add_refine_layer` adds "AI refine" + transparencymask "Refine area"; .kra reopens with the same tree, PNG 160x120 renders the stack.
+- L10 Parent spot check of T4: unit suite OK (64, 14 skipped); `ATELIER_KRITA_IT=1` Krita integration 9/9 OK; diff limited to allowed surfaces.

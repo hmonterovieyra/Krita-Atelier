@@ -2,8 +2,8 @@
 pixels become the mask for remove / replace / modify (a selection is the fallback).
 
 The mark is only an input: operations hide it so it never reaches the image the engine sees,
-and keep it hidden after a successful job (the user can show it again to reuse it). Hidden marks
-are not used, so after a job a new selection works again without clearing the mark.
+and discard it after a successful job, so every new mark starts empty. A failed or cancelled
+job keeps it painted for a retry. Hidden marks are not used as masks.
 
 Requires Krita and PyQt5; import only from code running inside Krita.
 """
@@ -85,8 +85,9 @@ def mask_selection(doc):
 
 @contextmanager
 def hidden_mark(doc):
-    """Hide a visible mark while the operation reads the projection; it stays hidden on
-    success and is shown again if the operation fails."""
+    """Hide a visible mark while the operation reads the projection. On success the mark has
+    done its job and is discarded, so the next "Mark with brush" starts from an empty layer;
+    if the operation fails or is cancelled it is shown again, still painted, to retry."""
     node = find_mark(doc)
     visible = node is not None and node.visible()
     if visible:
@@ -98,6 +99,9 @@ def hidden_mark(doc):
             node.setVisible(True)
             doc.refreshProjection()
         raise
+    if visible:
+        node.remove()
+        doc.refreshProjection()
 
 
 def activate_brush(app, doc):

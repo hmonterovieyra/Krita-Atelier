@@ -91,9 +91,9 @@ def operations(out_dir):
     events = []
     result = remove(doc, sel, seed=3, engine=engine, settings=settings, on_progress=events.append)
     res["remove"] = {"layer": result.layer.name(), "mask": mask_values(result.layer),
-                     "events": events_of(events), "mark_visible_after": mark.find_mark(doc).visible(),
+                     "events": events_of(events), "mark_gone_after": mark.find_mark(doc) is None,
                      "mark_visible_at_upload": engine.mark_visible_at_upload[uploads:],
-                     "unchanged": all(snapshot(doc)[k] == v for k, v in before.items()),
+                     "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items() if k != mark.MARK_LAYER),
                      "top_level": top_level(doc)}
     res["hidden_mark_not_used"] = mark.mask_selection(doc) is None
 
@@ -104,9 +104,11 @@ def operations(out_dir):
     res["selection_fallback"] = [fallback.x(), fallback.y(), fallback.width(), fallback.height()]
     doc.setSelection(Selection())
 
-    node = mark.ensure_mark(doc)  # shows the kept mark again and moves it to the top
-    res["mark_reused"] = {"count": sum(1 for n in doc.rootNode().childNodes() if n.name() == mark.MARK_LAYER),
-                          "top": top_level(doc)[-1], "visible": node.visible()}
+    node = mark.ensure_mark(doc)  # after a successful job the next mark starts empty
+    res["mark_fresh"] = {"count": sum(1 for n in doc.rootNode().childNodes() if n.name() == mark.MARK_LAYER),
+                         "top": top_level(doc)[-1], "visible": node.visible(),
+                         "painted": mark.mark_selection(doc) is not None}
+    paint_l(node)
     before, graphs = snapshot(doc), len(engine.graphs)
     result = replace(doc, mark.mask_selection(doc), "a blue ceramic vase", seed=4, engine=engine,
                      settings=settings)
@@ -114,11 +116,11 @@ def operations(out_dir):
     res["replace"] = {"layer": result.layer.name(), "mask": mask_values(result.layer),
                       "denoise": graph["inputs"]["KSampler"]["denoise"],
                       "masked_fill": "INPAINT_MaskedFill" in graph["types"], "prompt": graph["prompts"][0],
-                      "mark_visible_after": mark.find_mark(doc).visible(),
-                      "unchanged": all(snapshot(doc)[k] == v for k, v in before.items())}
+                      "mark_gone_after": mark.find_mark(doc) is None,
+                      "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items() if k != mark.MARK_LAYER)}
     res["replace_empty_prompt"] = _error(lambda: replace(doc, sel, "  ", engine=engine, settings=settings))
 
-    mark.ensure_mark(doc)
+    paint_l(mark.ensure_mark(doc))
     before, graphs = snapshot(doc), len(engine.graphs)
     result = modify(doc, mark.mask_selection(doc), "make it golden", strength=0.4, seed=5, engine=engine,
                     settings=settings)
@@ -126,16 +128,18 @@ def operations(out_dir):
     res["modify"] = {"layer": result.layer.name(), "mask": mask_values(result.layer),
                      "denoise": graph["inputs"]["KSampler"]["denoise"],
                      "masked_fill": "INPAINT_MaskedFill" in graph["types"], "prompt": graph["prompts"][0],
-                     "mark_visible_after": mark.find_mark(doc).visible(),
-                     "unchanged": all(snapshot(doc)[k] == v for k, v in before.items())}
+                     "mark_gone_after": mark.find_mark(doc) is None,
+                     "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items() if k != mark.MARK_LAYER)}
     res["modify_bad_strength"] = _error(lambda: modify(doc, sel, "x", strength=1.0, engine=engine,
                                                        settings=settings))
 
-    mark.ensure_mark(doc)
+    paint_l(mark.ensure_mark(doc))
     layers, engine.fail = top_level(doc), True
     res["failure"] = {"error": _error(lambda: remove(doc, mark.mask_selection(doc), engine=engine,
                                                      settings=settings)),
-                      "mark_visible": mark.find_mark(doc).visible(), "layers_unchanged": top_level(doc) == layers}
+                      "mark_visible": mark.find_mark(doc).visible(),
+                      "mark_still_painted": mark.mark_selection(doc) is not None,
+                      "layers_unchanged": top_level(doc) == layers}
     engine.fail = False
 
     res["recipes"] = {r["operation"]: r["params"] for r in recipes(kra) if r["operation"] in ("replace", "modify")}
@@ -257,23 +261,26 @@ def panel_checks(out_dir):
     panel.remove_button.click()
     layer = next(n for n in doc.rootNode().childNodes() if n.name() == "Removed object")
     res["remove_with_mark"] = {"mask": mask_values(layer), "error": panel.error_label.text(),
-                               "mark_visible": mark.find_mark(doc).visible(),
-                               "unchanged": all(snapshot(doc)[k] == v for k, v in before.items())}
+                               "mark_gone": mark.find_mark(doc) is None,
+                               "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items() if k != mark.MARK_LAYER)}
 
     panel.mark_button.click()
+    res["ui_mark_fresh"] = mark.mark_selection(doc) is None
+    paint_l(mark.find_mark(doc))
     panel.replace_edit.setText("a blue ceramic vase")
     panel.replace_button.click()
     layer = next(n for n in doc.rootNode().childNodes() if n.name() == "Replaced object")
     res["replace_with_mark"] = {"mask": mask_values(layer), "error": panel.error_label.text(),
-                                "job": panel.job_label.text(), "mark_visible": mark.find_mark(doc).visible()}
+                                "job": panel.job_label.text(), "mark_gone": mark.find_mark(doc) is None}
 
     panel.mark_button.click()
+    paint_l(mark.find_mark(doc))
     panel.modify_edit.setText("make it golden")
     panel.modify_strength.setValue(0.4)
     panel.modify_button.click()
     layer = next(n for n in doc.rootNode().childNodes() if n.name() == "Modified area")
     res["modify_with_mark"] = {"mask": mask_values(layer), "error": panel.error_label.text(),
-                               "mark_visible": mark.find_mark(doc).visible(),
+                               "mark_gone": mark.find_mark(doc) is None,
                                "strength_range": [panel.modify_strength.minimum(), panel.modify_strength.maximum()]}
     res["recipes"] = {r["operation"]: {"prompt": r["user_prompt"], "strength": r["params"].get("strength"),
                                        "denoise": r["params"]["denoise"]}

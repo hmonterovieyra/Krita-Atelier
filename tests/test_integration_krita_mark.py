@@ -76,8 +76,8 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertIn(active, ("Atelier mark", None))  # None: headless Krita has no view to activate in
         self.assertEqual(m, {"top": "Atelier mark", "opacity": 128, "visible": True, "empty_mask": True})
         self.assertEqual(self.ops["mark_selection"], [40, 40, 80, 80])
-        r = self.ops["mark_reused"]
-        self.assertEqual(r, {"count": 1, "top": "Atelier mark", "visible": True})
+        r = self.ops["mark_fresh"]  # after a successful job the next mark starts from scratch
+        self.assertEqual(r, {"count": 1, "top": "Atelier mark", "visible": True, "painted": False})
 
     def test_mark_button_creates_and_activates_the_mark(self):
         b = self.ui["mark_button"]
@@ -99,12 +99,12 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(fake, {"result": {"tool": True, "view": True}, "action": "KritaShape/KisToolBrush",
                                 "triggered": True, "size": 8.0})  # 4 % of the 160 px short side, at least 8
 
-    def test_remove_uses_the_painted_mark_and_hides_it(self):
+    def test_remove_uses_the_painted_mark_and_discards_it(self):
         r = self.ops["remove"]
         self.assertEqual(r["layer"], "Removed object")
         self.assert_mask(r["mask"], "Removed area")
         self.assertEqual(r["mark_visible_at_upload"], [False, False])  # never in the engine's image
-        self.assertFalse(r["mark_visible_after"])
+        self.assertTrue(r["mark_gone_after"])
         self.assertTrue(r["unchanged"])
         self.assertTrue(self.ops["hidden_mark_not_used"])
         self.assertEqual(self.ops["selection_fallback"], [10, 10, 30, 20])
@@ -113,6 +113,7 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         f = self.ops["failure"]
         self.assertEqual(f["error"], "RuntimeError: engine failed")
         self.assertTrue(f["mark_visible"])
+        self.assertTrue(f["mark_still_painted"])  # kept to retry
         self.assertTrue(f["layers_unchanged"])
 
     def test_clear_mark_removes_the_layer(self):
@@ -132,7 +133,8 @@ class KritaMarkAndProgressTest(unittest.TestCase):
                           ("modify_with_mark", "Modified area mask")):
             self.assertEqual(self.ui[key]["error"], "", key)
             self.assert_mask(self.ui[key]["mask"], name)
-            self.assertFalse(self.ui[key]["mark_visible"], key)
+            self.assertTrue(self.ui[key]["mark_gone"], key)
+        self.assertTrue(self.ui["ui_mark_fresh"])  # marking again after a job starts empty
         self.assertTrue(self.ui["remove_with_mark"]["unchanged"])
         self.assertEqual(self.ui["replace_with_mark"]["job"], tr("job_done", "en", job=tr("replace", "en")))
 
@@ -144,7 +146,7 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(r["denoise"], 1.0)
         self.assertTrue(r["masked_fill"])
         self.assertTrue(r["prompt"].startswith("a blue ceramic vase"))
-        self.assertFalse(r["mark_visible_after"])
+        self.assertTrue(r["mark_gone_after"])
         self.assertTrue(r["unchanged"])
         self.assertIn("prompt", self.ops["replace_empty_prompt"])
 

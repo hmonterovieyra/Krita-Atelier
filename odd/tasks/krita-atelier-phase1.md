@@ -23,9 +23,9 @@ Assumption: without a local LLM, the enhancer is rule-based and cannot translate
 
 | ID | Specs | Route | Status | Commit |
 |----|-------|-------|--------|--------|
-| T1 | S1 | inline | done | (this commit) |
-| T2 | S2, S10 | inline | in progress | |
-| T3 | S3, S4, S5, S7, S8 | inline | pending | |
+| T1 | S1 | inline | done | b0d21b0 |
+| T2 | S2, S10 | inline | done | (this commit) |
+| T3 | S3, S4, S5, S7, S8 | inline | in progress | |
 | T4 | S6, S9 | inline | pending | |
 | T5 | S3-S8 | inline | pending | |
 | T6 | S1, S2 | inline | pending | |
@@ -40,3 +40,4 @@ Route evidence: single writer, sequential dependent units; no Writer trigger.
 - L4 User: "Sí, empezá" → Phase 1 started on `feat/phase1-mvp`.
 - L5 Evidence: no pytest on the machine → stdlib unittest. Node names verified via `/object_info`: `IPAdapterAdvanced`, `IPAdapterModelLoader`, `CLIPVisionLoader`, `ImagePadForOutpaint`, `UpscaleModelLoader`, `ImageUpscaleWithModel`, `INPAINT_*` Fooocus nodes.
 - L6 T1 evidence: 4 unittest cases green (install links + kritarc idempotent); headless Krita imports plugin and registers docker (`plugin_loads` → "OK 0.1.0").
+- L7 T2 evidence: RED (ModuleNotFoundError for prompting/recipes) → GREEN 17/17. Rule-based enhancer flags Spanish (`prompt_not_english`), supports 8 painting techniques with weights; recipes saved to `<doc>.atelier/<stamp>-<op>.json` without overwriting.

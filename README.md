@@ -49,6 +49,14 @@ Note: **Generate** uses your edited positive/negative prompts as long as the pro
 
 Every function also takes `engine` (anything with `upload`, `run`, `download`; default `ComfyClient()`; `run(graph, timeout, progress=callback)` is used only when progress is requested) and `settings` (`jobs.OperationSettings`: checkpoint, steps, CFG, sampler, timeout). With a selection, `plan.placement_from_selection(x, y, w, h)` gives the feet and height for `add_object`. Operations are synchronous and call Krita, so they run on the GUI thread; the docker moves their engine calls to a worker thread (`krita_atelier/ui/worker.py`).
 
+## Known limitations (Phase 1)
+
+- **Cancel** marks the job cancelled and sends ComfyUI `/interrupt`, but it cannot abort an HTTP request already in flight: the docker shows the cancellation when the request returns or reaches `request_timeout` (30 s by default).
+- ComfyUI's `/interrupt` is server-wide: it also stops whatever job the server is running, including one queued by another client.
+- Closing or switching the document while a job runs ends that job and shows an error; layers the job already added stay in the document it started on.
+- Sampler-step progress comes from ComfyUI's websocket. When `/ws` is not reachable the job still finishes by polling, but the bar stays busy with no step count until it ends.
+- "Mark with brush" switches Krita to the freehand brush, its color and size only when a real window with a view exists; headless Krita can only create the mark layer.
+
 ## Development
 
 Run the unit tests (stdlib only, no Krita needed):

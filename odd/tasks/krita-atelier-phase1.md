@@ -16,6 +16,10 @@ Full product prompt: `PROMPT_krita_studio.md`.
 - S8 Upscale x2/x4.
 - S9 Use Krita's own tools, never only as a viewer. User: "debes hacer uso de todas las herramientas que Krita tiene para hacer lo solicitado. No tiene sentido usar a Krita unicamente para dejar el contenido gráfico de lo realizado".
 - S10 Each job saves a JSON recipe (inputs, prompts, seeds, models) next to the document.
+- S11 Progress bar in the docker showing the real advance of the running job (stage and sampler steps). User: "una barra de estado que muestre e avance".
+- S12 Mark the target with a brush: the docker activates a brush with which the user paints over the object; the painted area is the mask for remove / replace / modify (a rectangular selection still works as fallback). User: "Que el pincel que se mmuestre sea el que permita marcar eol objeto a quitar o cambiar por otro 9o mopdificar".
+- S13 Replace the marked object by another one described by a prompt, as new non-destructive layers. User: "cambiar por otro".
+- S14 Modify the marked area (keep its shape/identity, change it per a prompt with an adjustable strength), as new non-destructive layers. User: "mopdificar".
 
 Assumption: without a local LLM, the enhancer is rule-based and cannot translate Spanish; it flags non-English prompts (Ollama adapter is a later decision).
 
@@ -29,6 +33,8 @@ Assumption: without a local LLM, the enhancer is rule-based and cannot translate
 | T4 | S6, S9 | delegated (context backstop) | done | d79c141 |
 | T5 | S3-S8, S10 | delegated (context backstop) | done | c9cd224 |
 | T6 | S1, S2 (+ S3-S8, S10 via UI) | delegated (context backstop) | done | da97108 |
+
+| T7 | S11-S14 | delegated (context backstop) | in progress | |
 
 Route evidence: single writer, sequential dependent units; no Writer trigger.
 
@@ -51,3 +57,4 @@ Route evidence: single writer, sequential dependent units; no Writer trigger.
 - L15 Parent spot check of T6: unit 151 OK (39 skipped); UI headless 13 OK. Gap found: edited positive/negative prompts are ignored by operations (S2 'editable') → fix in follow-up commit.
 - L16 S2 gap fixed: `generate(enhanced=...)`; panel passes edited fields when prompt/style/techniques match the last Enhance, else re-enhances. RED: 2 new UI tests failed (original prompt used) → GREEN: unit OK (41 skipped), Krita IT 36 OK (1 skipped).
 - L17 Independent verifier (whole feature, baseline c5de702): S1–S10 met. Blocker B1 (panel destroyed mid-job → RuntimeError to Krita excepthook) fixed; advisories fixed: re-entrancy guard in `_run`, add_object rolls back its group when refine fails. RED: 3 new tests failed as reported → GREEN: unit OK (44 skipped), Krita IT 39 OK (1 skipped). Open advisories (documented): Cancel cannot abort an in-flight HTTP request (ends at request_timeout), /interrupt is server-wide, closing the document mid-job gives a generic error. Engram mirror still pending.
+- L18 (2026-11-08) User: "faltan varias cosas, una barra de estado que muestre e avance. Que el pincel que se mmuestre sea el que permita marcar eol objeto a quitar o cambiar por otro 9o mopdificar" → S11–S14, T7.

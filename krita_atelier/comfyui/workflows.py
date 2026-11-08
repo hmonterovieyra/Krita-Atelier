@@ -1,0 +1,139 @@
+"""ComfyUI workflow graphs built in code (API format: {node_id: {class_type, inputs}}).
+
+Node names and model files were verified against the Krita AI Diffusion managed server
+(`/object_info`). Every graph ends in a SaveImage node.
+"""
+from dataclasses import dataclass
+
+FOOOCUS_HEAD = "fooocus_inpaint_head.pth"
+FOOOCUS_PATCH = "inpaint_v26.fooocus.patch"
+IPADAPTER_SDXL = "ip-adapter_sdxl_vit-h.safetensors"
+CLIP_VISION = "clip-vision_vit-h.safetensors"
+UPSCALE_MODELS = {2: "OmniSR_X2_DIV2K.safetensors", 4: "OmniSR_X4_DIV2K.safetensors"}
+
+
+@dataclass
+class Sampler:
+    checkpoint: str
+    seed: int
+    steps: int = 30
+    cfg: float = 5.0
+    sampler_name: str = "dpmpp_2m"
+    scheduler: str = "karras"
+
+
+@dataclass
+class Reference:
+    image: str  # name of an image already uploaded to ComfyUI
+    weight: float = 0.6
+
+
+class Graph:
+    def __init__(self):
+        self.nodes = {}
+
+    def add(self, class_type, **inputs):
+        node_id = str(len(self.nodes) + 1)
+        self.nodes[node_id] = {"class_type": class_type, "inputs": inputs}
+        return node_id
+
+    @staticmethod
+    def out(node_id, index=0):
+        return [node_id, index]
+
+
+def _base(g, sampler, positive, negative):
+    ckpt = g.add("CheckpointLoaderSimple", ckpt_name=sampler.checkpoint)
+    pos = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=positive)
+    neg = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=negative)
+    return ckpt, pos, neg
+
+
+def _with_references(g, model, references):
+    if not references:
+        return model
+    ipadapter = g.add("IPAdapterModelLoader", ipadapter_file=IPADAPTER_SDXL)
+    vision = g.add("CLIPVisionLoader", clip_name=CLIP_VISION)
+    for ref in references:
+        image = g.add("LoadImage", image=ref.image)
+        adapted = g.add(
+            "IPAdapterAdvanced", model=model, ipadapter=g.out(ipadapter), image=g.out(image),
+            clip_vision=g.out(vision), weight=ref.weight, weight_type="linear",
+            combine_embeds="concat", start_at=0.0, end_at=1.0, embeds_scaling="V only",
+        )
+        model = g.out(adapted)
+    return model
+
+
+def _ksampler(g, sampler, model, pos, neg, latent, denoise):
+    return g.add(
+        "KSampler", model=model, positive=pos, negative=neg, latent_image=latent,
+        seed=sampler.seed, steps=sampler.steps, cfg=sampler.cfg,
+        sampler_name=sampler.sampler_name, scheduler=sampler.scheduler, denoise=denoise,
+    )
+
+
+def text_to_image(sampler, positive, negative, width, height, references=(), prefix="atelier"):
+    g = Graph()
+    ckpt, pos, neg = _base(g, sampler, positive, negative)
+    model = _with_references(g, g.out(ckpt, 0), references)
+    latent = g.add("EmptyLatentImage", width=width, height=height, batch_size=1)
+    ks = _ksampler(g, sampler, model, g.out(pos), g.out(neg), g.out(latent), 1.0)
+    decoded = g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
+    g.add("SaveImage", images=g.out(decoded), filename_prefix=prefix)
+    return g.nodes
+
+
+def _fooocus_inpaint(g, sampler, ckpt, pos, neg, pixels, mask, denoise, references):
+    patch = g.add("INPAINT_LoadFooocusInpaint", head=FOOOCUS_HEAD, patch=FOOOCUS_PATCH)
+    enc = g.add("INPAINT_VAEEncodeInpaintConditioning", positive=g.out(pos), negative=g.out(neg),
+                vae=g.out(ckpt, 2), pixels=pixels, mask=mask)
+    model = _with_references(g, g.out(ckpt, 0), references)
+    patched = g.add("INPAINT_ApplyFooocusInpaint", model=model, patch=g.out(patch), latent=g.out(enc, 2))
+    ks = _ksampler(g, sampler, g.out(patched), g.out(enc, 0), g.out(enc, 1), g.out(enc, 3), denoise)
+    return g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
+
+
+def inpaint(sampler, image, mask, positive, negative, denoise=1.0, references=(), prefix="atelier"):
+    """Fooocus inpaint inside `mask`. denoise=1.0 replaces the content (remove/fill);
+    lower values refine what is there (blend an inserted object)."""
+    g = Graph()
+    ckpt, pos, neg = _base(g, sampler, positive, negative)
+    img = g.add("LoadImage", image=image)
+    msk = g.add("LoadImageMask", image=mask, channel="red")
+    pixels = g.out(img)
+    if denoise >= 1.0:
+        pixels = g.out(g.add("INPAINT_MaskedFill", image=pixels, mask=g.out(msk), fill="navier-stokes", falloff=0))
+    decoded = _fooocus_inpaint(g, sampler, ckpt, pos, neg, pixels, g.out(msk), denoise, references)
+    comp = g.add("ImageCompositeMasked", destination=g.out(img), source=g.out(decoded),
+                 x=0, y=0, resize_source=False, mask=g.out(msk))
+    g.add("SaveImage", images=g.out(comp), filename_prefix=prefix)
+    return g.nodes
+
+
+def outpaint(sampler, image, positive, negative, left=0, top=0, right=0, bottom=0,
+             feathering=48, references=(), prefix="atelier"):
+    if not any((left, top, right, bottom)):
+        raise ValueError("outpaint needs at least one side to expand")
+    g = Graph()
+    ckpt, pos, neg = _base(g, sampler, positive, negative)
+    img = g.add("LoadImage", image=image)
+    pad = g.add("ImagePadForOutpaint", image=g.out(img), left=left, top=top, right=right,
+                bottom=bottom, feathering=feathering)
+    filled = g.add("INPAINT_MaskedFill", image=g.out(pad, 0), mask=g.out(pad, 1), fill="navier-stokes", falloff=0)
+    decoded = _fooocus_inpaint(g, sampler, ckpt, pos, neg, g.out(filled), g.out(pad, 1), 1.0, references)
+    comp = g.add("ImageCompositeMasked", destination=g.out(pad, 0), source=g.out(decoded),
+                 x=0, y=0, resize_source=False, mask=g.out(pad, 1))
+    g.add("SaveImage", images=g.out(comp), filename_prefix=prefix)
+    return g.nodes
+
+
+def upscale(image, factor, prefix="atelier"):
+    if factor not in UPSCALE_MODELS:
+        raise ValueError(f"unsupported upscale factor {factor}; use one of {sorted(UPSCALE_MODELS)}")
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    model = g.add("UpscaleModelLoader", model_name=UPSCALE_MODELS[factor])
+    up = g.add("ImageUpscaleWithModel", upscale_model=g.out(model), image=g.out(img))
+    g.add("SaveImage", images=g.out(up), filename_prefix=prefix)
+    return g.nodes

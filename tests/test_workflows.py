@@ -1,0 +1,121 @@
+import unittest
+
+from krita_atelier.comfyui import workflows as wf
+
+CKPT = "RealVisXL_V5.0_fp16.safetensors"
+
+
+def by_type(graph, class_type):
+    return [(nid, n) for nid, n in graph.items() if n["class_type"] == class_type]
+
+
+def one(graph, class_type):
+    nodes = by_type(graph, class_type)
+    assert len(nodes) == 1, f"expected one {class_type}, got {len(nodes)}"
+    return nodes[0]
+
+
+def source(graph, link):
+    return graph[link[0]]["class_type"]
+
+
+class TextToImageTest(unittest.TestCase):
+    def setUp(self):
+        self.sampler = wf.Sampler(checkpoint=CKPT, seed=7)
+        self.g = wf.text_to_image(self.sampler, "a cat", "blurry", 1216, 832, prefix="atelier")
+
+    def test_sampler_settings_and_size(self):
+        _, ks = one(self.g, "KSampler")
+        i = ks["inputs"]
+        self.assertEqual((i["seed"], i["steps"], i["cfg"]), (7, 30, 5.0))
+        self.assertEqual((i["sampler_name"], i["scheduler"], i["denoise"]), ("dpmpp_2m", "karras", 1.0))
+        _, latent = one(self.g, "EmptyLatentImage")
+        self.assertEqual((latent["inputs"]["width"], latent["inputs"]["height"]), (1216, 832))
+
+    def test_prompts_and_output(self):
+        texts = sorted(n["inputs"]["text"] for _, n in by_type(self.g, "CLIPTextEncode"))
+        self.assertEqual(texts, ["a cat", "blurry"])
+        _, save = one(self.g, "SaveImage")
+        self.assertEqual(save["inputs"]["filename_prefix"], "atelier")
+        self.assertEqual(source(self.g, save["inputs"]["images"]), "VAEDecode")
+
+    def test_all_links_point_to_existing_nodes(self):
+        for node in self.g.values():
+            for value in node["inputs"].values():
+                if isinstance(value, list):
+                    self.assertIn(value[0], self.g)
+
+
+class ReferencesTest(unittest.TestCase):
+    def test_each_reference_chains_an_ip_adapter_into_the_sampler_model(self):
+        refs = [wf.Reference("ref_a.png", 0.6), wf.Reference("ref_b.png", 0.4)]
+        g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024, references=refs)
+        adapters = by_type(g, "IPAdapterAdvanced")
+        self.assertEqual(sorted(n["inputs"]["weight"] for _, n in adapters), [0.4, 0.6])
+        loads = sorted(n["inputs"]["image"] for _, n in by_type(g, "LoadImage"))
+        self.assertEqual(loads, ["ref_a.png", "ref_b.png"])
+        _, ks = one(g, "KSampler")
+        self.assertEqual(source(g, ks["inputs"]["model"]), "IPAdapterAdvanced")
+        _, loader = one(g, "IPAdapterModelLoader")
+        self.assertEqual(loader["inputs"]["ipadapter_file"], "ip-adapter_sdxl_vit-h.safetensors")
+        _, vision = one(g, "CLIPVisionLoader")
+        self.assertEqual(vision["inputs"]["clip_name"], "clip-vision_vit-h.safetensors")
+
+    def test_no_references_means_no_ip_adapter_nodes(self):
+        g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024)
+        self.assertEqual(by_type(g, "IPAdapterAdvanced"), [])
+
+
+class InpaintTest(unittest.TestCase):
+    def test_full_inpaint_uses_fooocus_patch_and_composites_only_the_mask(self):
+        g = wf.inpaint(wf.Sampler(CKPT, seed=3), "img.png", "mask.png", "remove", "neg")
+        one(g, "INPAINT_LoadFooocusInpaint")
+        _, apply = one(g, "INPAINT_ApplyFooocusInpaint")
+        _, ks = one(g, "KSampler")
+        self.assertEqual(ks["inputs"]["denoise"], 1.0)
+        self.assertEqual(source(g, ks["inputs"]["model"]), "INPAINT_ApplyFooocusInpaint")
+        _, fill = one(g, "INPAINT_MaskedFill")
+        self.assertEqual(fill["inputs"]["fill"], "navier-stokes")
+        _, comp = one(g, "ImageCompositeMasked")
+        self.assertEqual(source(g, comp["inputs"]["mask"]), "LoadImageMask")
+
+    def test_refine_keeps_original_pixels_as_start(self):
+        g = wf.inpaint(wf.Sampler(CKPT, seed=3), "img.png", "mask.png", "p", "n", denoise=0.42)
+        _, ks = one(g, "KSampler")
+        self.assertEqual(ks["inputs"]["denoise"], 0.42)
+        self.assertEqual(by_type(g, "INPAINT_MaskedFill"), [])
+
+
+class OutpaintTest(unittest.TestCase):
+    def test_pads_image_and_inpaints_the_new_area(self):
+        g = wf.outpaint(wf.Sampler(CKPT, seed=5), "img.png", "beach", "neg", left=256, right=0, top=0, bottom=128)
+        _, pad = one(g, "ImagePadForOutpaint")
+        i = pad["inputs"]
+        self.assertEqual((i["left"], i["top"], i["right"], i["bottom"]), (256, 0, 0, 128))
+        _, enc = one(g, "INPAINT_VAEEncodeInpaintConditioning")
+        self.assertEqual(enc["inputs"]["mask"], [pad_id(g), 1])
+
+    def test_rejects_no_expansion(self):
+        with self.assertRaises(ValueError):
+            wf.outpaint(wf.Sampler(CKPT, seed=5), "img.png", "p", "n")
+
+
+def pad_id(g):
+    return one(g, "ImagePadForOutpaint")[0]
+
+
+class UpscaleTest(unittest.TestCase):
+    def test_factor_selects_model(self):
+        g2 = wf.upscale("img.png", 2)
+        g4 = wf.upscale("img.png", 4)
+        self.assertEqual(one(g2, "UpscaleModelLoader")[1]["inputs"]["model_name"], "OmniSR_X2_DIV2K.safetensors")
+        self.assertEqual(one(g4, "UpscaleModelLoader")[1]["inputs"]["model_name"], "OmniSR_X4_DIV2K.safetensors")
+        self.assertEqual(source(g2, one(g2, "SaveImage")[1]["inputs"]["images"]), "ImageUpscaleWithModel")
+
+    def test_unsupported_factor(self):
+        with self.assertRaises(ValueError):
+            wf.upscale("img.png", 3.5)
+
+
+if __name__ == "__main__":
+    unittest.main()

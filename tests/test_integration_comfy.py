@@ -1,0 +1,76 @@
+"""Integration tests against the real Krita AI Diffusion ComfyUI server.
+
+Skipped unless ATELIER_COMFY_IT=1. They use few steps and small sizes to stay fast.
+"""
+import os
+import shutil
+import struct
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+from krita_atelier.comfyui import workflows as wf
+from krita_atelier.comfyui.client import ComfyClient
+
+ENABLED = os.environ.get("ATELIER_COMFY_IT") == "1"
+CKPT = os.environ.get("ATELIER_CHECKPOINT", "RealVisXL_V5.0_fp16.safetensors")
+
+
+def png_size(data):
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    return struct.unpack(">II", data[16:24])
+
+
+def write_png(path, width, height, pixel):
+    raw = b"".join(b"\x00" + bytes(pixel) * width for _ in range(height))
+    def chunk(tag, body):
+        return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
+    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    Path(path).write_bytes(data)
+
+
+@unittest.skipUnless(ENABLED, "set ATELIER_COMFY_IT=1 to run against the real ComfyUI")
+class RealComfyTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.client = ComfyClient()
+        cls.tmp = Path(tempfile.mkdtemp())
+        cls.sampler = wf.Sampler(CKPT, seed=1, steps=4)
+        img, mask = cls.tmp / "it_img.png", cls.tmp / "it_mask.png"
+        write_png(img, 512, 512, (120, 90, 60))
+        write_png(mask, 512, 512, (255, 255, 255))
+        cls.image = cls.client.upload(img, "atelier_it_img.png")
+        cls.mask = cls.client.upload(mask, "atelier_it_mask.png")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, True)
+
+    def fetch(self, graph):
+        images = self.client.run(graph, timeout=300)
+        self.assertEqual(len(images), 1)
+        return png_size(self.client.download(images[0]))
+
+    def test_text_to_image(self):
+        self.assertEqual(self.fetch(wf.text_to_image(self.sampler, "a red apple", "blurry", 512, 512)), (512, 512))
+
+    def test_text_to_image_with_reference(self):
+        graph = wf.text_to_image(self.sampler, "an apple", "blurry", 512, 512,
+                                 references=[wf.Reference(self.image, 0.5)])
+        self.assertEqual(self.fetch(graph), (512, 512))
+
+    def test_inpaint(self):
+        self.assertEqual(self.fetch(wf.inpaint(self.sampler, self.image, self.mask, "grass", "blurry")), (512, 512))
+
+    def test_outpaint(self):
+        graph = wf.outpaint(self.sampler, self.image, "a wall", "blurry", right=128)
+        self.assertEqual(self.fetch(graph), (640, 512))
+
+    def test_upscale(self):
+        self.assertEqual(self.fetch(wf.upscale(self.image, 2)), (1024, 1024))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -264,6 +264,25 @@ def build(out_dir):
     res["unsaved"] = {"result": un.result_label.text(), "top_level": top_level(unsaved)}
     unsaved.close()
 
+    # Edited enhanced prompts reach the job; a prompt changed after Enhance is enhanced again.
+    def clip_texts(record):
+        return sorted(record["prompts"])
+
+    ed_engine = PanelEngine()
+    ed = make_panel(doc, ed_engine)
+    ed.prompt_edit.setPlainText("a lighthouse at dusk")
+    ed.enhance_button.click()
+    ed.positive_edit.setPlainText("EDITED POSITIVE lighthouse")
+    ed.negative_edit.setPlainText("EDITED NEGATIVE")
+    ed.generate_button.click()
+    process_events_until(lambda: all(buttons_enabled(ed).values()))
+    res["edited_prompts"] = clip_texts(ed_engine.graphs[-1])
+    ed.prompt_edit.setPlainText("a castle at dawn")
+    ed.generate_button.click()
+    process_events_until(lambda: all(buttons_enabled(ed).values()))
+    res["stale_prompts"] = {"texts": clip_texts(ed_engine.graphs[-1]),
+                            "positive_field": ed.positive_edit.toPlainText()}
+
     # The docker wraps the panel.
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()

@@ -27,7 +27,7 @@ Open **Settings > Dockers > Krita Atelier** with a document open. The panel foll
 4. Run an operation: **Generate**; **Remove object** (select it first); **Add object** (describe it, choose the light side, select where it should stand: its feet go at the bottom center of the selection); **Expand** (pixels per side); **Upscale ×2/×4**. Leave **Seed** empty for a random seed.
 5. The status area shows whether ComfyUI is reachable at `http://127.0.0.1:8188`, the running job, the last result (new layer, recipe path or the unsaved-document warning) and errors. **Cancel** interrupts the running ComfyUI job.
 
-Note: operations re-enhance the prompt from the prompt box; edits to the positive/negative fields are not used by the jobs yet.
+Note: **Generate** uses your edited positive/negative prompts as long as the prompt, style and techniques are unchanged since **Enhance**; otherwise it enhances again and refreshes both fields.
 
 ## Operations
 

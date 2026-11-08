@@ -15,7 +15,7 @@ from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox,
                              QPlainTextEdit, QPushButton, QRadioButton, QSpinBox, QVBoxLayout, QWidget)
 
 from ..comfyui.client import DEFAULT_URL, ComfyClient
-from ..prompting.enhancer import enhance
+from ..prompting.enhancer import EnhancedPrompt, enhance
 from . import payload
 from .i18n import pick_language, tr
 from .worker import ThreadedEngine, start_async
@@ -288,15 +288,35 @@ class AtelierPanel(QWidget):
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
+        self._show_enhanced(enhanced)
+
+    def _enhance_key(self):
+        return self._prompt(), self._style(), tuple(tuple(t) for t in self._techniques())
+
+    def _show_enhanced(self, enhanced):
         self.positive_edit.setPlainText(enhanced.positive)
         self.negative_edit.setPlainText(enhanced.negative)
         self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in enhanced.warnings)
+        self._enhanced_for, self._last_enhanced = self._enhance_key(), enhanced
+
+    def _enhanced_prompt(self):
+        """The positive/negative fields as edited by the user, as long as the prompt, style and
+        techniques are still the ones they were enhanced from; otherwise enhance again."""
+        key = self._enhance_key()
+        if key == getattr(self, "_enhanced_for", None) and self.positive_edit.toPlainText().strip():
+            last = self._last_enhanced
+            return EnhancedPrompt(positive=self.positive_edit.toPlainText().strip(),
+                                  negative=self.negative_edit.toPlainText().strip(),
+                                  language=last.language, warnings=list(last.warnings))
+        enhanced = self._enhance(key[0], key[1], self._techniques())
+        self._show_enhanced(enhanced)
+        return enhanced
 
     def on_generate(self):
         self._run("generate", lambda doc, engine: self._ops.generate(
             doc, self._prompt(), style=self._style(), techniques=self._techniques(),
             references=payload.reference_payload(self.reference_rows()), seed=self._seed(),
-            engine=engine))
+            enhanced=self._enhanced_prompt(), engine=engine))
 
     def on_remove(self):
         self._run("remove_object", lambda doc, engine: self._ops.remove(

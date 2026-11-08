@@ -28,7 +28,7 @@ Assumption: without a local LLM, the enhancer is rule-based and cannot translate
 | T3 | S3, S4, S5, S7, S8 | inline | done | 02f9fab |
 | T4 | S6, S9 | delegated (context backstop) | done | d79c141 |
 | T5 | S3-S8, S10 | delegated (context backstop) | done | c9cd224 |
-| T6 | S1, S2 (+ S3-S8, S10 via UI) | delegated (context backstop) | done | (this commit) |
+| T6 | S1, S2 (+ S3-S8, S10 via UI) | delegated (context backstop) | done | da97108 |
 
 Route evidence: single writer, sequential dependent units; no Writer trigger.
 
@@ -49,3 +49,4 @@ Route evidence: single writer, sequential dependent units; no Writer trigger.
 - L13 Real-model smoke (headless Krita + ComfyUI, scene gato_perro_cartas.png): add_object ferret integrated with shadows (slightly bright), remove chip stacks → clean continuous felt, expand right=320 → seamless armchair/wall. Checked by eye; Risk item 6 accepted. Open: kritarunner aborts (exit 134) during teardown after work and saves complete.
 - L14 T6 evidence: RED (ImportError `krita_atelier.ui.i18n`; AttributeError `ComfyClient.interrupt`/`is_reachable`; 13/13 Krita UI IT failing with ModuleNotFoundError `krita_atelier.ui.panel`) → GREEN: unit suite 151 run OK (39 skipped; +19 pure UI, +3 client); `ATELIER_KRITA_IT=1` Krita IT 34 OK (1 skipped) incl. 13 panel tests: enhance fills editable fields, Spanish notice visible, technique weights reach the enhancer, references reach `generate`, Generate/Remove/Add/Expand/Upscale layers, no-selection messages with no engine call, engine calls off the GUI thread, Cancel mid-job (timer fires during the job) interrupts once and re-enables buttons, errors as text. Open: operations re-enhance from the raw prompt, so edits to the positive/negative fields are not used by jobs (needs an operations change outside T6 surfaces).
 - L15 Parent spot check of T6: unit 151 OK (39 skipped); UI headless 13 OK. Gap found: edited positive/negative prompts are ignored by operations (S2 'editable') → fix in follow-up commit.
+- L16 S2 gap fixed: `generate(enhanced=...)`; panel passes edited fields when prompt/style/techniques match the last Enhance, else re-enhances. RED: 2 new UI tests failed (original prompt used) → GREEN: unit OK (41 skipped), Krita IT 36 OK (1 skipped).

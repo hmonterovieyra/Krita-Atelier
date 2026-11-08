@@ -10,11 +10,12 @@ LAYER_NAME = "Generated"
 
 
 def generate(doc, prompt, style="photo", techniques=(), references=(), seed=None,
-             engine=None, settings=None):
+             engine=None, settings=None, enhanced=None):
     """txt2img at the document size (multiples of 8; long side capped at plan.MAX_SIDE and
-    scaled back up smoothly) added as a new top layer. references: paths or (path, weight)."""
+    scaled back up smoothly) added as a new top layer. references: paths or (path, weight).
+    `enhanced` (an EnhancedPrompt, e.g. edited by the user) replaces automatic enhancement."""
     engine, settings = _krita.defaults(engine, settings)
-    enhanced = enhance(prompt, style, techniques)
+    enhanced = enhanced or enhance(prompt, style, techniques)
     seed = jobs.resolve_seed(seed)
     width, height = doc.width(), doc.height()
     gen_w, gen_h = plan.generation_size(width, height)

@@ -135,6 +135,15 @@ class KritaPanelTest(unittest.TestCase):
         self.assertIn(tr("warning_document_not_saved", "en"), u["result"])
         self.assertEqual(u["top_level"], ["Background", "Generated"])
 
+    def test_edited_enhanced_prompts_are_used_by_generate(self):
+        self.assertEqual(self.r["edited_prompts"], ["EDITED NEGATIVE", "EDITED POSITIVE lighthouse"])
+
+    def test_prompt_changed_after_enhance_is_enhanced_again(self):
+        texts = self.r["stale_prompts"]["texts"]
+        self.assertFalse(any("EDITED" in t for t in texts), texts)
+        self.assertTrue(any(t.startswith("a castle at dawn") for t in texts), texts)
+        self.assertTrue(self.r["stale_prompts"]["positive_field"].startswith("a castle at dawn"))
+
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})
 

@@ -1,0 +1,231 @@
+"""Headless check (run with scripts/krita-headless.sh): run every Krita operation against a fake
+engine on a saved document and on an unsaved one, writing observed effects to $ATELIER_RESULT."""
+import hashlib
+import json
+import os
+import traceback
+
+FAKE_COLORS = {"generate": (30, 90, 200), "remove": (200, 40, 40), "expand": (40, 200, 90),
+               "upscale": (250, 220, 20), "refine": (150, 60, 160)}
+
+
+class FakeEngine:
+    """Answers each graph with a flat PNG sized like the real ComfyUI result would be. The
+    object generation (green-background prompt) returns a brown block on green to be keyed."""
+
+    def __init__(self):
+        self.uploads, self.graphs, self._results, self._sizes = [], [], {}, {}
+
+    def upload(self, path, name=None):
+        from PyQt5.QtGui import QImage
+        img = QImage(str(path))
+        self.uploads.append({"name": name, "size": [img.width(), img.height()]})
+        self._sizes[name] = (img.width(), img.height())
+        return name
+
+    def run(self, graph, timeout=600):
+        from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+        from PyQt5.QtGui import QColor, QImage
+        types = {n["class_type"]: n["inputs"] for n in graph.values()}
+        prompts = [n["inputs"]["text"] for n in graph.values() if n["class_type"] == "CLIPTextEncode"]
+        self.graphs.append({"types": sorted(types), "prompts": prompts,
+                            "inputs": {k: _plain(v) for k, v in types.items()}})
+        if "EmptyLatentImage" in types:
+            w, h = types["EmptyLatentImage"]["width"], types["EmptyLatentImage"]["height"]
+            kind = "object" if "green background" in prompts[0] else "generate"
+        elif "ImagePadForOutpaint" in types:
+            pad = types["ImagePadForOutpaint"]
+            w, h = self._sizes[types["LoadImage"]["image"]]
+            w, h = w + pad["left"] + pad["right"], h + pad["top"] + pad["bottom"]
+            kind = "expand"
+        elif "ImageUpscaleWithModel" in types:
+            factor = 4 if "X4" in types["UpscaleModelLoader"]["model_name"] else 2
+            w, h = (s * factor for s in self._sizes[types["LoadImage"]["image"]])
+            kind = "upscale"
+        else:
+            w, h = self._sizes[types["LoadImage"]["image"]]
+            kind = "remove" if types["KSampler"]["denoise"] >= 1.0 else "refine"
+        img = QImage(w, h, QImage.Format_ARGB32)
+        if kind == "object":
+            img.fill(QColor(40, 180, 60))
+            for y in range(h // 4, h * 3 // 4):
+                for x in range(w // 3, w * 2 // 3):
+                    img.setPixelColor(x, y, QColor(120, 80, 40))
+        else:
+            img.fill(QColor(*FAKE_COLORS[kind]))
+        data = QByteArray()
+        buf = QBuffer(data)
+        buf.open(QIODevice.WriteOnly)
+        img.save(buf, "PNG")
+        key = f"fake-{len(self._results)}.png"
+        self._results[key] = bytes(data)
+        return [{"filename": key}]
+
+    def download(self, image):
+        return self._results[image["filename"]]
+
+
+def _plain(inputs):
+    return {k: v for k, v in inputs.items() if not isinstance(v, list)}
+
+
+def snapshot(doc):
+    """Content hash of every top-level paint layer (position-independent)."""
+    out = {}
+    for node in doc.rootNode().childNodes():
+        if node.type() == "paintlayer":
+            b = node.bounds()
+            data = bytes(node.pixelData(b.x(), b.y(), b.width(), b.height()))
+            out[node.name()] = [b.width(), b.height(), hashlib.sha1(data).hexdigest()]
+    return out
+
+
+def tree(node):
+    return [{"name": c.name(), "type": c.type(), "children": tree(c)} for c in node.childNodes()]
+
+
+def pixel(node, x, y):
+    b, g, r, a = bytes(node.pixelData(x, y, 1, 1))
+    return [r, g, b, a]
+
+
+def recipes(kra):
+    folder = os.path.splitext(kra)[0] + ".atelier"
+    if not os.path.isdir(folder):
+        return []
+    return [json.load(open(os.path.join(folder, f))) for f in sorted(os.listdir(folder))]
+
+
+def new_document(name, w, h):
+    from krita import Krita
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.workbench import nodes
+    doc = Krita.instance().createDocument(w, h, name, "RGBA", "U8", "", 300.0)
+    for default_layer in doc.rootNode().childNodes():
+        default_layer.remove()
+    bg = QImage(w, h, QImage.Format_ARGB32)
+    bg.fill(QColor(200, 180, 150))
+    for x in range(w):  # a stripe so content shifts are detectable
+        bg.setPixelColor(x, h // 2, QColor(10, 20, 30))
+    nodes.add_paint_layer(doc, doc.rootNode(), "Background", bg)
+    return doc
+
+
+def capture(fn):
+    try:
+        fn()
+    except Exception as exc:  # noqa: BLE001 - the error type is the observed effect
+        return f"{type(exc).__name__}: {exc}"
+    return None
+
+
+def build(out_dir):
+    from krita import Selection
+    from krita_atelier.operations.add_object import add_object
+    from krita_atelier.operations.expand_canvas import expand
+    from krita_atelier.operations.generate import generate
+    from krita_atelier.operations.jobs import OperationSettings
+    from krita_atelier.operations.remove_object import remove
+    from krita_atelier.operations.upscale import upscale
+    from PyQt5.QtGui import QColor, QImage
+
+    settings = OperationSettings(steps=3)
+    engine = FakeEngine()
+    res = {"ok": True, "steps": {}}
+    doc = new_document("ops-it", 200, 160)
+    kra = os.path.join(out_dir, "ops.kra")
+    doc.saveAs(kra)
+    doc.waitForDone()
+    ref = os.path.join(out_dir, "ref.png")
+    ref_img = QImage(16, 16, QImage.Format_ARGB32)
+    ref_img.fill(QColor(1, 2, 3))
+    ref_img.save(ref)
+
+    def step(name, call, **extra):
+        before = snapshot(doc)
+        n_graphs, n_uploads = len(engine.graphs), len(engine.uploads)
+        result = call()
+        root = doc.rootNode()
+        res["steps"][name] = {
+            "layer": result.layer.name(),
+            "warnings": result.warnings,
+            "recipe_path": str(result.recipe_path) if result.recipe_path else None,
+            "recipe_operation": result.recipe.operation,
+            "top_level": [n.name() for n in root.childNodes() if n.type() != "selectionmask"],
+            "canvas": [doc.width(), doc.height()],
+            "before": before,
+            "after": snapshot(doc),
+            "graphs": engine.graphs[n_graphs:],
+            "uploads": engine.uploads[n_uploads:],
+            **{k: f(result) for k, f in extra.items()},
+        }
+
+    step("generate", lambda: generate(doc, "a quiet harbour at dawn", references=[(ref, 0.4)],
+                                      seed=11, engine=engine, settings=settings),
+         pixel=lambda r: pixel(r.layer, 100, 80))
+
+    sel = Selection()
+    sel.select(60, 50, 40, 30, 255)
+    doc.setSelection(sel)
+    step("remove", lambda: remove(doc, doc.selection(), seed=3, engine=engine, settings=settings),
+         children=lambda r: tree(r.layer), bounds=lambda r: _bounds(r.layer),
+         mask_inside=lambda r: bytes(r.layer.childNodes()[0].pixelData(80, 65, 1, 1))[0],
+         mask_outside=lambda r: bytes(r.layer.childNodes()[0].pixelData(30, 20, 1, 1))[0])
+    doc.setSelection(Selection())
+    res["remove_without_selection"] = capture(
+        lambda: remove(doc, None, engine=engine, settings=settings))
+
+    step("expand", lambda: expand(doc, left=20, right=40, bottom=10, seed=4, engine=engine,
+                                  settings=settings),
+         children=lambda r: tree(r.layer),
+         mask_new=lambda r: bytes(r.layer.childNodes()[0].pixelData(5, 5, 1, 1))[0],
+         mask_old=lambda r: bytes(r.layer.childNodes()[0].pixelData(120, 80, 1, 1))[0],
+         background_stripe=lambda r: pixel(_named(doc, "Background"), 20 + 5, 80))
+
+    canvas = [doc.width(), doc.height()]
+    res["upscale_bad_factor"] = capture(lambda: upscale(doc, 3, engine=engine, settings=settings))
+    res["canvas_after_bad_factor"] = [doc.width(), doc.height()] == canvas
+    step("upscale", lambda: upscale(doc, 2, engine=engine, settings=settings),
+         background_bounds=lambda r: _bounds(_named(doc, "Background")),
+         pixel=lambda r: pixel(r.layer, 10, 10))
+
+    step("add_object", lambda: add_object(doc, "a small ferret", feet_x=260, feet_y=300, height=120,
+                                          light_from="right", seed=9, engine=engine, settings=settings),
+         children=lambda r: tree(r.layer), group=lambda r: tree(_named(doc, "Added object")))
+
+    res["recipes"] = [r["operation"] for r in recipes(kra)]
+    res["recipe_generate"] = next(r for r in recipes(kra) if r["operation"] == "generate")
+    doc.close()
+
+    unsaved = new_document("unsaved", 64, 48)
+    result = generate(unsaved, "a red apple", seed=1, engine=FakeEngine(), settings=settings)
+    res["unsaved"] = {"warnings": result.warnings, "recipe_path": result.recipe_path,
+                      "top_level": [n.name() for n in unsaved.rootNode().childNodes()]}
+    unsaved.close()
+
+    big = new_document("big", 2000, 1000)
+    big_engine = FakeEngine()
+    result = generate(big, "a field", seed=1, engine=big_engine, settings=settings)
+    res["big"] = {"latent": big_engine.graphs[0]["inputs"]["EmptyLatentImage"],
+                  "layer_bounds": _bounds(result.layer)}
+    big.close()
+    return res
+
+
+def _bounds(node):
+    b = node.bounds()
+    return [b.x(), b.y(), b.width(), b.height()]
+
+
+def _named(doc, name):
+    return next(n for n in doc.rootNode().childNodes() if n.name() == name)
+
+
+def __main__(args):
+    out = os.environ.get("ATELIER_RESULT", "/tmp/atelier_result.json")
+    try:
+        result = build(os.environ["ATELIER_OUT_DIR"])
+    except Exception:
+        result = {"ok": False, "error": traceback.format_exc()}
+    with open(out, "w") as f:
+        json.dump(result, f)

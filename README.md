@@ -17,6 +17,20 @@ scripts/install.sh
 
 The script symlinks the plugin into `~/.local/share/krita/pykrita/` and enables it in `~/.config/kritarc`. Restart Krita, then open **Settings > Dockers > Krita Atelier**.
 
+## Operations
+
+`krita_atelier/operations/` holds the use cases that run inside Krita on the active document. Each one adds new, named layers made with Krita's tools, never changes existing layers, and returns an `OperationResult` (layer, recipe, recipe path, warnings). The recipe is saved to `<document>.atelier/` next to the `.kra`; an unsaved document gets the `document_not_saved` warning instead.
+
+| Function | Module | Result |
+|----------|--------|--------|
+| `generate(doc, prompt, style, techniques, references, seed)` | `generate` | "Generated" layer at the document size; references are IP-Adapter photos (path or `(path, weight)`) |
+| `remove(doc, selection, prompt="")` | `remove_object` | "Removed object" layer with a "Removed area" transparency mask from the grown, feathered selection |
+| `expand(doc, left, top, right, bottom, prompt="")` | `expand_canvas` | canvas grown with Krita's resize; "Expanded area" layer masked to the new area |
+| `upscale(doc, factor)` | `upscale` | document scaled x2/x4 with Krita; "AI upscale" layer on top |
+| `add_object(doc, prompt, feet_x, feet_y, height, light_from)` | `add_object` | "Added object" group (shadows, filter masks, rim light) plus an "AI refine" layer |
+
+Every function also takes `engine` (anything with `upload`, `run`, `download`; default `ComfyClient()`) and `settings` (`jobs.OperationSettings`: checkpoint, steps, CFG, sampler, timeout). With a selection, `plan.placement_from_selection(x, y, w, h)` gives the feet and height for `add_object`. Operations are synchronous; run them off the UI thread.
+
 ## Development
 
 Run the unit tests (stdlib only, no Krita needed):
@@ -40,3 +54,10 @@ ATELIER_KRITA_IT=1 python3 -m unittest tests.test_integration_krita -v
 ```
 
 Each run writes a `.kra` and a PNG into a fresh temporary directory and removes it afterwards.
+
+The operations run against a fake engine in Krita; add `ATELIER_COMFY_IT=1` (ComfyUI at `http://127.0.0.1:8188`) for a real `generate`:
+
+```bash
+ATELIER_KRITA_IT=1 python3 -m unittest tests.test_integration_krita_ops -v
+ATELIER_KRITA_IT=1 ATELIER_COMFY_IT=1 python3 -m unittest tests.test_integration_krita_ops -v
+```

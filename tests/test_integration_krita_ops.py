@@ -1,0 +1,161 @@
+"""Krita operations (generate, remove, expand, upscale, add object) inside the real Krita.
+
+Skipped unless ATELIER_KRITA_IT=1 (fake engine). The real end-to-end `generate` also needs
+ATELIER_COMFY_IT=1 and the ComfyUI server at http://127.0.0.1:8188.
+"""
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests.test_integration_krita import run_krita_module
+
+KRITA = os.environ.get("ATELIER_KRITA_IT") == "1"
+COMFY = os.environ.get("ATELIER_COMFY_IT") == "1"
+REFINE_STACK = ["Cast shadow", "Contact shadow", "Added object", "Lamp rim light"]
+
+
+def names(tree):
+    return [(n["name"], n["type"]) for n in tree]
+
+
+@unittest.skipUnless(KRITA, "set ATELIER_KRITA_IT=1 to run against the real Krita")
+class KritaOperationsFakeEngineTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.out_dir = Path(tempfile.mkdtemp(prefix="atelier-krita-ops-"))
+        cls.result = run_krita_module("operations_fake", cls.out_dir)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.out_dir, ignore_errors=True)
+
+    def setUp(self):
+        self.assertTrue(self.result["ok"], self.result.get("error"))
+        self.steps = self.result["steps"]
+
+    def assert_existing_layers_untouched(self, step):
+        before, after = self.steps[step]["before"], self.steps[step]["after"]
+        for name, content in before.items():
+            self.assertEqual(after[name], content, f"{step} changed layer {name!r}")
+
+    def assert_recipe(self, step):
+        s = self.steps[step]
+        self.assertEqual(s["recipe_operation"], step)
+        self.assertTrue(s["recipe_path"].endswith(f"-{step}.json"), s["recipe_path"])
+        self.assertIn(os.sep + "ops.atelier" + os.sep, s["recipe_path"])
+        self.assertEqual(s["warnings"], [])
+
+    def test_generate_adds_layer_at_document_size_with_references(self):
+        s = self.steps["generate"]
+        self.assertEqual((s["layer"], s["top_level"]), ("Generated", ["Background", "Generated"]))
+        self.assertEqual(s["pixel"], [30, 90, 200, 255])
+        graph = s["graphs"][0]
+        self.assertEqual(graph["inputs"]["EmptyLatentImage"]["width"], 200)
+        self.assertEqual(graph["inputs"]["EmptyLatentImage"]["height"], 160)
+        self.assertEqual(graph["inputs"]["IPAdapterAdvanced"]["weight"], 0.4)
+        self.assertEqual(graph["inputs"]["KSampler"]["steps"], 3)
+        self.assertEqual([u["size"] for u in s["uploads"]], [[16, 16]])
+        self.assert_existing_layers_untouched("generate")
+        self.assert_recipe("generate")
+
+    def test_generate_recipe_records_inputs(self):
+        recipe = self.result["recipe_generate"]
+        self.assertEqual((recipe["seed"], recipe["user_prompt"]), (11, "a quiet harbour at dawn"))
+        self.assertEqual((recipe["params"]["width"], recipe["params"]["height"]), (200, 160))
+        self.assertEqual(recipe["references"][0]["weight"], 0.4)
+        self.assertTrue(recipe["references"][0]["path"].endswith("ref.png"))
+
+    def test_generate_large_document_scales_down_then_up(self):
+        big = self.result["big"]
+        self.assertEqual((big["latent"]["width"], big["latent"]["height"]), (1536, 768))
+        self.assertEqual(big["layer_bounds"], [0, 0, 2000, 1000])
+
+    def test_remove_inpaints_upscaled_crop_and_masks_the_selection(self):
+        s = self.steps["remove"]
+        self.assertEqual(s["layer"], "Removed object")
+        self.assertEqual(s["top_level"], ["Background", "Generated", "Removed object"])
+        self.assertEqual(names(s["children"]), [("Removed area", "transparencymask")])
+        self.assertEqual(s["bounds"], [28, 18, 104, 94])
+        self.assertEqual([u["size"] for u in s["uploads"]], [[1024, 928], [1024, 928]])
+        graph = s["graphs"][0]
+        self.assertEqual(graph["inputs"]["KSampler"]["denoise"], 1.0)
+        self.assertIn("INPAINT_MaskedFill", graph["types"])
+        self.assertIn("clean empty background", graph["prompts"][0])
+        self.assertEqual((s["mask_inside"], s["mask_outside"]), (255, 0))
+        self.assert_existing_layers_untouched("remove")
+        self.assert_recipe("remove")
+
+    def test_remove_requires_a_selection(self):
+        self.assertIn("selection", self.result["remove_without_selection"])
+
+    def test_expand_grows_canvas_with_krita_and_masks_new_area(self):
+        s = self.steps["expand"]
+        self.assertEqual(s["canvas"], [260, 170])
+        self.assertEqual(s["top_level"][-1], "Expanded area")
+        self.assertEqual(names(s["children"]), [("Expanded area mask", "transparencymask")])
+        self.assertEqual((s["mask_new"], s["mask_old"]), (255, 0))
+        self.assertEqual(s["background_stripe"], [10, 20, 30, 255])  # old pixels kept, shifted left+20
+        pad = s["graphs"][0]["inputs"]["ImagePadForOutpaint"]
+        self.assertEqual((pad["left"], pad["top"], pad["right"], pad["bottom"]), (20, 0, 40, 10))
+        self.assertEqual([u["size"] for u in s["uploads"]], [[200, 160]])
+        self.assert_existing_layers_untouched("expand")
+        self.assert_recipe("expand")
+
+    def test_upscale_scales_document_with_krita_and_adds_layer(self):
+        s = self.steps["upscale"]
+        self.assertEqual(s["canvas"], [520, 340])
+        self.assertEqual(s["top_level"][-1], "AI upscale")
+        self.assertEqual(s["background_bounds"], [40, 0, 400, 320])  # x2 of its post-expand extent
+        self.assertEqual(s["pixel"], [250, 220, 20, 255])
+        self.assertEqual([u["size"] for u in s["uploads"]], [[260, 170]])
+        self.assert_recipe("upscale")
+
+    def test_upscale_rejects_unsupported_factor_without_touching_canvas(self):
+        self.assertIn("factor", self.result["upscale_bad_factor"])
+        self.assertTrue(self.result["canvas_after_bad_factor"])
+
+    def test_add_object_generates_keyed_object_composes_and_refines(self):
+        s = self.steps["add_object"]
+        self.assertEqual(s["top_level"][-2:], ["Added object", "AI refine"])
+        self.assertEqual(s["layer"], "AI refine")
+        self.assertEqual(names(s["children"]), [("Refine area", "transparencymask")])
+        self.assertEqual([n["name"] for n in s["group"]], REFINE_STACK)
+        generation, refine = s["graphs"]
+        latent = generation["inputs"]["EmptyLatentImage"]
+        self.assertEqual((latent["width"], latent["height"]), (832, 1216))
+        self.assertIn("light coming from the right", generation["prompts"][0])
+        self.assertEqual(refine["inputs"]["KSampler"]["denoise"], 0.42)
+        self.assertEqual(max(s["uploads"][0]["size"]), 1024)
+        self.assert_existing_layers_untouched("add_object")
+        self.assert_recipe("add_object")
+
+    def test_every_operation_wrote_a_recipe(self):
+        self.assertEqual(sorted(self.result["recipes"]),
+                         sorted(["generate", "remove", "expand", "upscale", "add_object"]))
+
+    def test_unsaved_document_skips_recipe_with_warning(self):
+        unsaved = self.result["unsaved"]
+        self.assertEqual(unsaved["warnings"], ["document_not_saved"])
+        self.assertIsNone(unsaved["recipe_path"])
+        self.assertEqual(unsaved["top_level"], ["Background", "Generated"])
+
+
+@unittest.skipUnless(KRITA and COMFY, "set ATELIER_KRITA_IT=1 and ATELIER_COMFY_IT=1 for the real engine")
+class KritaGenerateRealEngineTest(unittest.TestCase):
+    def test_generate_adds_non_empty_layer(self):
+        out_dir = Path(tempfile.mkdtemp(prefix="atelier-krita-real-"))
+        try:
+            result = run_krita_module("operations_real", out_dir)
+        finally:
+            shutil.rmtree(out_dir, ignore_errors=True)
+        self.assertTrue(result["ok"], result.get("error"))
+        self.assertEqual(result["layer"], "Generated")
+        self.assertIn("Generated", result["top_level"])
+        self.assertEqual(result["opaque_pixels"], 512 * 512)
+        self.assertGreater(result["distinct_colors"], 10)
+
+
+if __name__ == "__main__":
+    unittest.main()

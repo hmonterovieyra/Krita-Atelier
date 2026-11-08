@@ -26,8 +26,8 @@ Assumption: without a local LLM, the enhancer is rule-based and cannot translate
 | T1 | S1 | inline | done | b0d21b0 |
 | T2 | S2, S10 | inline | done | 8316b94 |
 | T3 | S3, S4, S5, S7, S8 | inline | done | 02f9fab |
-| T4 | S6, S9 | delegated (context backstop) | done | (this commit) |
-| T5 | S3-S8 | inline | pending | |
+| T4 | S6, S9 | delegated (context backstop) | done | d79c141 |
+| T5 | S3-S8, S10 | delegated (context backstop) | done | (this commit) |
 | T6 | S1, S2 | inline | pending | |
 
 Route evidence: single writer, sequential dependent units; no Writer trigger.
@@ -44,3 +44,5 @@ Route evidence: single writer, sequential dependent units; no Writer trigger.
 - L8 T3 evidence: RED (ModuleNotFoundError comfyui) → GREEN 35 unit tests; real ComfyUI integration (ATELIER_COMFY_IT=1) 5/5 OK in 24 s: txt2img 512², txt2img+IP-Adapter, Fooocus inpaint, outpaint right=128 → 640x512, upscale x2 → 1024². Engram mirror: pending (not written this session).
 - L9 T4 evidence: RED (ModuleNotFoundError `krita_atelier.workbench.geometry`; 8/8 Krita IT failures) → GREEN 15 geometry unit tests + 9/9 headless Krita IT (ATELIER_KRITA_IT=1): `compose_object` builds group "Ferret" = Cast shadow (multiply, 178, gaussian blur) / Contact shadow (multiply, 217) / object + filter masks colorbalance, hsvadjustment / Lamp rim light (overlay, 115, inherit alpha); `add_refine_layer` adds "AI refine" + transparencymask "Refine area"; .kra reopens with the same tree, PNG 160x120 renders the stack.
 - L10 Parent spot check of T4: unit suite OK (64, 14 skipped); `ATELIER_KRITA_IT=1` Krita integration 9/9 OK; diff limited to allowed surfaces.
+- L11 T5 evidence: RED (ModuleNotFoundError `krita_atelier.imaging` / `krita_atelier.operations`; 11/11 Krita ops IT failures) → GREEN: unit suite 116 OK (26 skipped; +10 keying, +30 pure ops); `ATELIER_KRITA_IT=1` Krita IT 21/21 OK (9 workbench + 11 ops with fake engine: layer names/order, existing layers byte-identical, transparency masks, canvas 260x170 after expand and 520x340 after x2, recipes in `ops.atelier/`, `document_not_saved` warning); real `generate` 512x512 4 steps with ATELIER_COMFY_IT=1 OK (12/12, 17 s). Pure-Python green key on 832x1216: ~0.48 s. Krita adds a global "Selection Mask" node on `setSelection`; tests ignore `selectionmask` nodes.
+- L12 Parent spot check of T5: unit suite 116 OK (26 skipped); `ATELIER_KRITA_IT=1` operations 11 OK (1 skipped). Real-model quality of remove/expand/upscale/add_object not yet checked by eye (Risk item 6) → real smoke run next.

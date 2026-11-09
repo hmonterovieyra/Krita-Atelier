@@ -104,6 +104,14 @@ class KritaPanelTest(unittest.TestCase):
         self.assertIn("Atelier vignette", f["layers"])
         self.assertIn("Atelier focus", f["layers"])
 
+    def test_the_confirm_summary_shows_the_recipe_and_the_estimate(self):
+        c = self.r["confirm"]
+        self.assertIn(tr("summary_style", "en", style=tr("painting", "en")), c)
+        self.assertIn(tr("summary_techniques", "en", techniques="oil_impasto 1, watercolor 1"), c)
+        self.assertIn(tr("summary_colour", "en", colour=tr("colour_sepia", "en")), c)
+        self.assertIn(tr("finish_grain", "en"), c)
+        self.assertIn("Estimate", c)
+
     def test_find_subject_and_mix_techniques_from_the_docker(self):
         s = self.r["subject"]
         self.assertEqual(s["error"], "")

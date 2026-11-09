@@ -331,6 +331,11 @@ def build(out_dir):
     fp.finish_button.click()
     res["finishing"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
                         "result": fp.result_label.text()}
+    fp.technique_widgets["oil_impasto"][0].setChecked(True)
+    fp.technique_widgets["watercolor"][0].setChecked(True)
+    fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("sepia"))
+    fp.finish_checks["grain"].setChecked(True)
+    res["confirm"] = fp.confirm_label.text()
     fp.prompt_edit.setPlainText("a woman in a red dress")
     fp.technique_widgets["oil_impasto"][0].setChecked(True)
     fp.technique_widgets["watercolor"][0].setChecked(True)

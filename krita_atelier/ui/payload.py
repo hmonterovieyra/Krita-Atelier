@@ -7,7 +7,7 @@ from .i18n import tr
 
 __all__ = ["DEFAULT_REFERENCE_WEIGHT", "parse_seed", "technique_rows", "selected_techniques",
            "reference_payload", "result_lines", "error_message", "estimate_seconds",
-           "estimate_text"]
+           "estimate_text", "summary"]
 
 MAX_SEED = 2 ** 31 - 1
 TECHNIQUE_WEIGHT_RANGE = (0.1, 2.0)
@@ -78,3 +78,18 @@ def error_message(exc, language):
     if isinstance(exc, ValueError):
         return tr("error_value", language, detail=str(exc))
     return tr("error_other", language, kind=type(exc).__name__, detail=str(exc))
+
+
+def summary(style, techniques, reference_count, colour, finishing, language, steps=30):
+    """One line with what the next job will do: the recipe summary S11 asks for."""
+    parts = [tr("summary_style", language, style=tr(style, language))]
+    if techniques:
+        chosen = ", ".join(f"{key} {weight:g}" for key, weight in techniques)
+        parts.append(tr("summary_techniques", language, techniques=chosen))
+    parts.append(tr("summary_references", language, count=reference_count))
+    parts.append(tr("summary_colour", language, colour=tr("colour_" + colour, language)))
+    if finishing:
+        parts.append(tr("summary_finishing", language, finishing=", ".join(
+            tr("finish_" + key, language) for key in finishing)))
+    images = max(1, len(techniques))
+    return " · ".join(parts) + " · " + estimate_text(steps, images, language)

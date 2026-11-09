@@ -233,6 +233,12 @@ class AtelierPanel(QWidget):
         layout.addLayout(checks)
         self.finish_button = self._button("apply_finishing", self.on_apply_finishing)
         layout.addWidget(self.finish_button)
+        self.confirm_label = QLabel("", box)
+        self.confirm_label.setWordWrap(True)
+        layout.addWidget(self.confirm_label)
+        self.colour_combo.currentIndexChanged.connect(self._update_confirm)
+        for check in self.finish_checks.values():
+            check.toggled.connect(self._update_confirm)
         return box
 
     def _build_references(self):
@@ -789,6 +795,17 @@ class AtelierPanel(QWidget):
         try:
             techniques = len(self._techniques()) or 1
             self.estimate_label.setText(payload.estimate_text(30, techniques, self.lang))
+            self._update_confirm()
+        except Exception:  # noqa: BLE001 - a half-built panel in tests
+            pass
+
+    def _update_confirm(self, *args):
+        """The recipe summary and estimate shown before running (S11)."""
+        try:
+            finishing = [key for key, check in self.finish_checks.items() if check.isChecked()]
+            self.confirm_label.setText(payload.summary(
+                self._style(), self._techniques(), len(self.reference_rows()),
+                self.colour_combo.currentData() or "full", finishing, self.lang))
         except Exception:  # noqa: BLE001 - a half-built panel in tests
             pass
 

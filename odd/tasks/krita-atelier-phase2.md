@@ -81,3 +81,25 @@ Route evidence: sequential dependent units on one machine and one GPU; no parall
 - L15 (2026-11-08) T12 first slice: the docker can enhance with the local model. A "Use the local LLM (Ollama)" checkbox runs `enhance_with_llm` on a worker thread (`start_async`, Enhance disabled with "Enhancing with the local model..."), shows the model prompts and, when Ollama is down, falls back to the rules with a visible notice and "Enhanced with the rules engine". With the checkbox off nothing changes. Tests inject a fake client (success and LlmError) in the headless panel; unit 367 OK (105 skipped), Krita IT 92 OK (1 skipped). Still pending for T12: interview screens, thumbnail grid, weights/mixing UI, per-object colour and finishing controls from the segmentation masks, confirm/estimate and recipe summary.
 - L16 (2026-11-08) T10 evidence: D5 approved and downloaded (`ip-adapter-plus-face_sdxl_vit-h.safetensors`, 809 MB in `models/ipadapter`). `wf.Reference` gained `face=True`, which loads a second IPAdapterModelLoader with the plus-face file while generic references keep `ip-adapter_sdxl_vit-h`; `generate(face_references=...)` uploads face crops with a 0.75 default weight and records `face: true` in the recipe. `vision.face.crop` turns a normalized analysis box into a 512 px square with a 35 % margin (clamped to the image), `center` handles faces the analysis saw without a box, and `crop_from_analysis` raises a clear error when no face was detected. RED: the crop test and the missing face adapter → GREEN: unit 377 OK (115 skipped), Krita IT 101 OK (1 skipped, 6 new face tests), real ComfyUI 8/8 (portrait then face-guided generation, 17.8 s).
 - L17 (2026-11-08) New requirement: "los textos para los modificadores tambien deberían tener un mejorador de prompt y traductor" → S16/T15. Each modifier (replace, modify, add object) has an "Improve text" button next to its field; with the LLM toggle on it runs `enhance_with_llm` off the GUI thread, otherwise the rules enhancer; the field is rewritten with the English positive prompt and a visible notice appears if the model fell back. `replace`, `modify` and `add_object` accept `enhanced=` and use it verbatim (no second enhancement); the panel passes it only while the field still holds the improved text, so editing it re-enhances with the rules. Tests: the LLM path passes the model prompt to the operation unchanged; the rules path rewrites in place; explicit `enhanced=` reaches the graph and the recipe. Commit pending at the time of writing.
+- L18 (2026-11-08) Protocol audit of every commit since b096954, done on a detached worktree with each commit checked out against its parent (`gentle-ai review assess --cwd . --agent opencode --base-ref <parent> --committed-only --untracked-scope=exclude --json`). Result: no commit reached the review threshold, so no receipt-driven review is due or was declined; the last reviewed boundary stays b096954 and the whole slice is pending under budget. Models, panel and marks first, then the rest:
+  | Commit | Area | Risk | review_due |
+  |---|---|---|---|
+  | 3e23b70 | local model switch (gemma3:4b) | medium | false (under_budget) |
+  | 595e1d0 | LLM adapter / enhancer | medium | false (under_budget) |
+  | 0bea8b7 | plus-face model + modifier prompts | medium | false (under_budget) |
+  | 77a6af5 | SAM 3.1 segmentation | medium | false (under_budget) |
+  | 2ea1bc3 | per-operation marks (panel + layers) | medium | false (under_budget) |
+  | 89270df | panel: LLM enhance off the GUI thread | medium | false (under_budget) |
+  | 5788d47 | brush mark resets after success (phase 1 fix) | medium | false (under_budget) |
+  | abb6e23 | vision analysis | medium | false (under_budget) |
+  | acd4837 | interview | medium | false (under_budget) |
+  | df1f0ff | recipe v2 | medium | false (under_budget) |
+  | 890bac0 | selective colour | medium | false (under_budget) |
+  | e04fb80 | finishing | medium | false (under_budget) |
+  | cdddfc8 | technique thumbnails | medium | false (under_budget) |
+  | fd171ab | technique mixing | medium | false (under_budget) |
+  | 11b5bb6 | result verification | medium | false (under_budget) |
+  | 589041c | phase 1 docs | passive | false (passive) |
+  | 5215d23 | phase 2 docs | passive | false (passive) |
+  | 4acf3f0 | README marks | passive | false (passive) |
+  No commit in the range touches the phase 1 thread code (9ca2011 is before b096954); the only thread work here is the panel's `start_async` in 89270df, assessed medium.

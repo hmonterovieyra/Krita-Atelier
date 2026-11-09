@@ -87,6 +87,22 @@ class PaintBBoxTest(unittest.TestCase):
         self.assertEqual(plan.paint_bbox(5, 4, bytes(alpha)), (2, 1, 1, 1))
 
 
+class MaskCombineTest(unittest.TestCase):
+    def test_union_takes_the_painted_pixel_of_either_mask(self):
+        a = bytes([255, 0, 0, 255])
+        b = bytes([0, 255, 0, 255])
+        self.assertEqual(plan.union_masks(2, 2, [a, b]), bytes([255, 255, 0, 255]))
+        self.assertEqual(plan.union_masks(2, 2, [a]), a)
+        self.assertEqual(plan.union_masks(2, 2, []), b"\x00" * 4)
+
+    def test_invert(self):
+        self.assertEqual(plan.invert_mask(bytes([0, 10, 128, 255])), bytes([255, 245, 127, 0]))
+
+    def test_wrong_mask_size_raises(self):
+        with self.assertRaises(ValueError):
+            plan.union_masks(2, 2, [b"\x00" * 3])
+
+
 class ObjectPromptTest(unittest.TestCase):
     def test_says_where_the_light_comes_from_and_asks_for_green_background(self):
         text = plan.object_prompt("a ferret", "right")

@@ -83,6 +83,25 @@ def paint_bbox(width, height, alpha):
     return left, top, right - left + 1, bottom - top + 1
 
 
+def union_masks(width, height, masks):
+    """Per-pixel maximum of document-sized 0/255 masks (empty list: an all-black mask)."""
+    size = width * height
+    for mask in masks:
+        if len(mask) != size:
+            raise ValueError(f"mask must be {width}x{height} bytes, got {len(mask)}")
+    if not masks:
+        return b"\x00" * size
+    combined = bytes(masks[0])
+    for mask in masks[1:]:
+        combined = bytes(map(max, combined, mask))
+    return combined
+
+
+def invert_mask(mask):
+    """255 - value, so a white region becomes black (used to keep objects in colour)."""
+    return bytes(255 - value for value in mask)
+
+
 def object_prompt(prompt, light_from):
     """Prompt to generate an object alone, lit like the scene, ready for the green key."""
     check_light_side(light_from)

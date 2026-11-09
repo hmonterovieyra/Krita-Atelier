@@ -35,6 +35,21 @@ class FakeEngine:
         prompts = [n["inputs"]["text"] for n in graph.values() if n["class_type"] == "CLIPTextEncode"]
         self.graphs.append({"types": sorted(types), "prompts": prompts,
                             "inputs": {k: _plain(v) for k, v in types.items()}})
+        if "SAM3_Detect" in types:  # a white box in the middle, like a segmented subject
+            from PyQt5.QtGui import QColor
+            w, h = self._sizes[types["LoadImage"]["image"]]
+            mask = QImage(w, h, QImage.Format_Grayscale8)
+            mask.fill(QColor(0, 0, 0))
+            for yy in range(h // 4, h * 3 // 4):
+                for xx in range(w // 4, w * 3 // 4):
+                    mask.setPixelColor(xx, yy, QColor(255, 255, 255))
+            data = QByteArray()
+            buf = QBuffer(data)
+            buf.open(QIODevice.WriteOnly)
+            mask.save(buf, "PNG")
+            key = f"fake-mask-{len(self._results)}.png"
+            self._results[key] = bytes(data)
+            return [{"filename": key}]
         if "EmptyLatentImage" in types:
             w, h = types["EmptyLatentImage"]["width"], types["EmptyLatentImage"]["height"]
             kind = "object" if "green background" in prompts[0] else "generate"

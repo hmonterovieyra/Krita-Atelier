@@ -205,6 +205,46 @@ def build(out_dir):
     res["improve_rules"] = {"field": rp.replace_edit.text(), "result": rp.result_label.text()}
     improve_doc.close()
 
+    # Colour, finishing, subject and technique mixing from the docker.
+    finish_doc = new_document("finish-ui", 200, 160)
+    finish_doc.saveAs(os.path.join(out_dir, "finish.kra"))
+    finish_doc.waitForDone()
+    fp = make_panel(finish_doc, PanelEngine())
+    fp.painting_radio.click()  # updates the estimate
+    res["estimate"] = fp.estimate_label.text()
+    fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("bw"))
+    fp.colour_button.click()
+    res["colour_bw"] = {"layers": top_level(finish_doc), "result": fp.result_label.text(),
+                        "error": fp.error_label.text()}
+    fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("per_object"))
+    fp.colour_button.click()
+    res["colour_no_subject"] = fp.error_label.text()
+    fp.finish_checks["focus"].setChecked(True)
+    fp.finish_button.click()
+    res["finish_no_subject"] = fp.error_label.text()
+    fp.finish_checks["focus"].setChecked(False)
+    fp.finish_button.click()
+    res["finish_none"] = fp.error_label.text()
+    fp.subject_edit.setText("cat")
+    fp.find_subject_button.click()
+    res["subject"] = {"label": fp.subject_label.text(), "mask": fp._subject_mask is not None,
+                      "result": fp.result_label.text(), "error": fp.error_label.text()}
+    fp.colour_button.click()
+    res["colour_per_object"] = {"layers": top_level(finish_doc), "error": fp.error_label.text()}
+    for key in ("tone", "vignette", "focus"):
+        fp.finish_checks[key].setChecked(True)
+    fp.finish_button.click()
+    res["finishing"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
+                        "result": fp.result_label.text()}
+    fp.prompt_edit.setPlainText("a woman in a red dress")
+    fp.technique_widgets["oil_impasto"][0].setChecked(True)
+    fp.technique_widgets["watercolor"][0].setChecked(True)
+    fp.mix_button.click()
+    res["mix"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
+                  "result": fp.result_label.text(), "job": fp.job_label.text(),
+                  "buttons": buttons_enabled(fp)}
+    finish_doc.close()
+
     # Painting techniques with weights reach the enhancer.
     panel.painting_radio.click()
     res["techniques_shown"] = not panel.techniques_box.isHidden()

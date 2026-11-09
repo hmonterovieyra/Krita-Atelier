@@ -6,12 +6,14 @@ from ..prompting.enhancer import TECHNIQUES
 from .i18n import tr
 
 __all__ = ["DEFAULT_REFERENCE_WEIGHT", "parse_seed", "technique_rows", "selected_techniques",
-           "reference_payload", "result_lines", "error_message"]
+           "reference_payload", "result_lines", "error_message", "estimate_seconds",
+           "estimate_text"]
 
 MAX_SEED = 2 ** 31 - 1
 TECHNIQUE_WEIGHT_RANGE = (0.1, 2.0)
 REFERENCE_WEIGHT_RANGE = (0.0, 2.0)
 NOT_ENGLISH_WARNING = "prompt_not_english"
+SECONDS_PER_STEP = 1.3  # measured on the RTX 3060 at 1216x832 (about 40 s for 30 steps)
 
 
 def parse_seed(text):
@@ -44,6 +46,18 @@ def selected_techniques(rows):
 def reference_payload(rows):
     """rows: (path, weight) -> [(path, weight)] as `generate` takes for its references."""
     return [(str(path), _weight(w, REFERENCE_WEIGHT_RANGE, "reference")) for path, w in rows]
+
+
+def estimate_seconds(steps, images=1):
+    """Rough time on this GPU for `images` generations of `steps` sampler steps each."""
+    steps, images = int(steps), int(images)
+    if steps <= 0 or images <= 0:
+        raise ValueError(f"steps and images must be positive, got {steps} and {images}")
+    return max(1, round(SECONDS_PER_STEP * steps)) * images
+
+
+def estimate_text(steps, images, language):
+    return tr("estimate", language, seconds=estimate_seconds(steps, images), images=images, steps=steps)
 
 
 def result_lines(layer_name, recipe_path, warnings, language):

@@ -84,6 +84,38 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(r["field"].startswith("un jarrón azul, photorealistic"), r)
         self.assertEqual(r["result"], tr("enhanced_with", "en", engine="rules"))
 
+    def test_the_estimate_is_shown(self):
+        self.assertIn("Estimate", self.r["estimate"])
+
+    def test_colour_from_the_docker(self):
+        bw = self.r["colour_bw"]
+        self.assertEqual(bw["error"], "")
+        self.assertEqual(bw["layers"], ["Background", "Atelier desaturate"])
+        self.assertEqual(self.r["colour_no_subject"], tr("error_no_subject", "en"))
+        self.assertEqual(self.r["colour_per_object"]["error"], "")
+        self.assertIn("Atelier desaturate", self.r["colour_per_object"]["layers"])
+
+    def test_finishing_from_the_docker_needs_effects_and_the_subject(self):
+        self.assertEqual(self.r["finish_no_subject"], tr("error_no_subject", "en"))
+        self.assertEqual(self.r["finish_none"], tr("error_no_finishing", "en"))
+        f = self.r["finishing"]
+        self.assertEqual(f["error"], "")
+        self.assertIn("Atelier tone", f["layers"])
+        self.assertIn("Atelier vignette", f["layers"])
+        self.assertIn("Atelier focus", f["layers"])
+
+    def test_find_subject_and_mix_techniques_from_the_docker(self):
+        s = self.r["subject"]
+        self.assertEqual(s["error"], "")
+        self.assertEqual(s["label"], tr("subject_found", "en", name="cat", count=1))
+        self.assertTrue(s["mask"])
+        m = self.r["mix"]
+        self.assertEqual(m["error"], "")
+        self.assertEqual([n for n in m["layers"] if n.startswith("Technique: ")],
+                         ["Technique: Oil impasto", "Technique: Watercolor"])
+        self.assertTrue(m["result"].startswith(tr("mix_done", "en", layers="").strip()), m["result"])
+        self.assertTrue(all(m["buttons"].values()))
+
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
         self.assertTrue(self.r["techniques_shown"])
         self.assertTrue(self.r["techniques_hidden_for_photo"])

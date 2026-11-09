@@ -33,6 +33,10 @@ def default_operations():
     """The real use cases (imported here: they need Krita)."""
     from ..operations import mark, plan
     from ..operations.add_object import add_object
+    from ..operations.finishing import apply_finishing
+    from ..operations.selective_color import apply_color
+    from ..operations.technique_mix import mix
+    from ..vision import segment
     from ..operations.expand_canvas import expand
     from ..operations.generate import generate
     from ..operations.modify_area import modify
@@ -45,7 +49,8 @@ def default_operations():
                            placement_from_bbox=plan.placement_from_bbox,
                            ensure_mark=mark.ensure_mark, clear_mark=mark.clear_mark,
                            mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
-                           activate_brush=mark.activate_brush)
+                           activate_brush=mark.activate_brush, apply_color=apply_color,
+                           apply_finishing=apply_finishing, find_subject=segment.find, mix=mix)
 
 
 def _krita_instance():
@@ -71,6 +76,7 @@ class AtelierPanel(QWidget):
         self._ops = operations or default_operations()
         self._enhance = enhancer or enhance
         self._llm_client = llm_client or OllamaClient
+        self._subject_mask = None
         self._krita = krita_instance
         self._server_url = server_url
         self._job = None  # ThreadedEngine of the running job
@@ -122,6 +128,7 @@ class AtelierPanel(QWidget):
         layout.addLayout(seed_row)
 
         layout.addWidget(self._build_operations())
+        layout.addWidget(self._build_finish())
 
         self.cancel_button = self._button("cancel", self.on_cancel)
         self.cancel_button.setEnabled(False)
@@ -144,7 +151,8 @@ class AtelierPanel(QWidget):
 
         self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
                                self.replace_improve_button, self.modify_improve_button,
-                               self.object_improve_button,
+                               self.object_improve_button, self.mix_button, self.find_subject_button,
+                               self.colour_button, self.finish_button,
                                *self.mark_buttons.values(), *self.clear_mark_buttons.values(),
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.expand_button, self.upscale2_button,
@@ -178,8 +186,44 @@ class AtelierPanel(QWidget):
             self.technique_widgets[key] = (checkbox, spin)
         self.catalog_picker = CatalogPicker(self.lang, self.techniques_box)
         grid.addWidget(self.catalog_picker, len(self.technique_widgets), 0, 1, 2)
+        self.mix_button = self._button("mix", self.on_mix)
+        grid.addWidget(self.mix_button, len(self.technique_widgets) + 1, 0, 1, 2)
+        self.estimate_label = QLabel("", self.techniques_box)
+        grid.addWidget(self.estimate_label, len(self.technique_widgets) + 2, 0, 1, 2)
         layout.addWidget(self.techniques_box)
         self.techniques_box.hide()
+        return box
+
+    def _build_finish(self):
+        box = QGroupBox(self._t("finish"), self)
+        layout = QVBoxLayout(box)
+        row = QHBoxLayout()
+        self.subject_edit = QLineEdit(box)
+        self.subject_edit.setPlaceholderText(self._t("subject_placeholder"))
+        self.find_subject_button = self._button("find_subject", self.on_find_subject)
+        row.addWidget(self.subject_edit)
+        row.addWidget(self.find_subject_button)
+        layout.addLayout(row)
+        self.subject_label = QLabel(self._t("subject_none"), box)
+        layout.addWidget(self.subject_label)
+        colour_row = QHBoxLayout()
+        self.colour_combo = QComboBox(box)
+        for key in ("full", "bw", "sepia", "per_object"):
+            self.colour_combo.addItem(self._t("colour_" + key), key)
+        self.colour_button = self._button("apply_colour", self.on_apply_colour)
+        colour_row.addWidget(QLabel(self._t("colour"), box))
+        colour_row.addWidget(self.colour_combo)
+        colour_row.addWidget(self.colour_button)
+        layout.addLayout(colour_row)
+        checks = QHBoxLayout()
+        self.finish_checks = {}
+        for key in ("tone", "focus", "depth_of_field", "vignette", "grain"):
+            check = QCheckBox(self._t("finish_" + key), box)
+            self.finish_checks[key] = check
+            checks.addWidget(check)
+        layout.addLayout(checks)
+        self.finish_button = self._button("apply_finishing", self.on_apply_finishing)
+        layout.addWidget(self.finish_button)
         return box
 
     def _build_references(self):
@@ -293,6 +337,7 @@ class AtelierPanel(QWidget):
 
     def _update_style(self):
         self.techniques_box.setVisible(self.painting_radio.isChecked())
+        self._update_estimate()
 
     # ----- references -----
     def add_reference(self, path, weight=payload.DEFAULT_REFERENCE_WEIGHT):
@@ -562,6 +607,87 @@ class AtelierPanel(QWidget):
                                         enhanced=self._improved_text(self.object_edit, "_object_enhanced"))
         self._run("add_object", job)
 
+    def on_mix(self):
+        def job(doc, engine, progress):
+            prompt = self._prompt()
+            techniques = self._techniques()
+            if not techniques:
+                raise _InputError("error_no_techniques")
+            choices = [SimpleNamespace(technique=key, weight=weight, region="")
+                       for key, weight in techniques]
+            return self._ops.mix(doc, prompt, choices, seed=self._seed(), engine=engine,
+                                 on_progress=progress)
+        self._run("mix", job, done=self._mix_done)
+
+    def _mix_done(self, result):
+        names = ", ".join(layer.name() for layer in result.layers)
+        self.result_label.setText(self._t("mix_done", layers=names))
+        if result.recipe_path:
+            self.result_label.setText(self.result_label.text() + "\n" +
+                                      self._t("result_recipe", path=str(result.recipe_path)))
+
+    def on_find_subject(self):
+        def job(doc, engine, progress):
+            text = self.subject_edit.text().strip() or self._prompt(required=False)
+            if not text:
+                raise _InputError("error_empty_subject")
+            return self._ops.find_subject(doc, text, engine=engine, on_progress=progress)
+        self._run("find_subject", job, done=self._subject_found)
+
+    def _subject_found(self, objects):
+        if not objects:
+            self._subject_mask = None
+            self.subject_label.setText(self._t("subject_none"))
+            self.result_label.setText(self._t("subject_none"))
+            return
+        best = max(objects, key=lambda obj: obj.bbox[2] * obj.bbox[3])
+        self._subject_mask = best.mask
+        text = self._t("subject_found", name=best.name, count=len(objects))
+        self.subject_label.setText(text)
+        self.result_label.setText(text)
+
+    def on_apply_colour(self):
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            mode = self.colour_combo.currentData()
+            if mode == "per_object" and self._subject_mask is None:
+                raise _InputError("error_no_subject")
+            masks = [self._subject_mask] if mode == "per_object" else []
+            layers = self._ops.apply_color(self._document(), mode, masks=masks)
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self.result_label.setText(self._t("colour_done", count=len(layers)))
+
+    def on_apply_finishing(self):
+        if self._job is not None:
+            return
+        self._clear_error()
+        flags = {key: check.isChecked() for key, check in self.finish_checks.items()}
+        try:
+            if not any(flags.values()):
+                raise _InputError("error_no_finishing")
+            if (flags["focus"] or flags["depth_of_field"]) and self._subject_mask is None:
+                raise _InputError("error_no_subject")
+            options = SimpleNamespace(**flags)
+            layers = self._ops.apply_finishing(self._document(), options,
+                                               subject_mask=self._subject_mask)
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self.result_label.setText(self._t("finishing_done", count=len(layers)))
+
+    def _update_estimate(self):
+        try:
+            techniques = len(self._techniques()) or 1
+            self.estimate_label.setText(payload.estimate_text(30, techniques, self.lang))
+        except Exception:  # noqa: BLE001 - a half-built panel in tests
+            pass
+
     def on_expand(self):
         sides = {side: spin.value() for side, spin in self.expand_spins.items()}
         self._run("expand", lambda doc, engine, progress: self._ops.expand(
@@ -589,7 +715,7 @@ class AtelierPanel(QWidget):
             pass
 
     # ----- job plumbing -----
-    def _run(self, job_key, job):
+    def _run(self, job_key, job, done=None):
         """Run one operation: inputs are read inside `job`, so a missing input shows its message
         before any engine call; the engine calls run off the GUI thread. `job(doc, engine,
         progress)` passes `progress` to the operation as `on_progress`; the progress bar and its
@@ -619,6 +745,8 @@ class AtelierPanel(QWidget):
         try:
             if error is not None:
                 self._show_error(error)
+            elif result is not None and done is not None:
+                done(result)
             elif result is not None:
                 self.result_label.setText("\n".join(payload.result_lines(
                     result.layer.name(), result.recipe_path, result.warnings, self.lang)))

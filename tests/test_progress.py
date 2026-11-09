@@ -92,6 +92,8 @@ class ProgressStringsTest(unittest.TestCase):
             "mark_ready_add", "mark_tooltip", "mark_add_tooltip", "llm_toggle",
             "llm_tooltip", "enhancing", "improve", "improving", "enhanced_with",
             "notice_llm_fallback",
+            "estimate", "finish", "subject", "find_subject", "colour", "apply_colour",
+            "apply_finishing", "mix", "error_no_subject", "error_no_techniques",
             "mark_cleared", "mark_none"]
 
     def test_every_new_key_exists_in_english_and_spanish(self):

@@ -152,6 +152,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(self.r["llm_state_ready"])
         ready = self.r["llm_ready"]
         self.assertTrue(ready["checked"])
+        self.assertTrue(self.r["llm_uncheck_kept"])  # a status probe does not override the user
         self.assertEqual(ready["label"], tr("llm_ready", "en", model="gemma3:4b"))
         self.assertFalse(ready["start_visible"])
         self.assertTrue(self.r["llm_down_ready"])

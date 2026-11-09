@@ -167,7 +167,7 @@ def ensure_server(client=None, binary=None, wait=20, spawn=None, sleep=time.slee
     the server never comes up. The caller decides when to call it (the docker does it from a
     button, never silently)."""
     client = client or OllamaClient()
-    if client.status() == "ready":
+    if client.status() in ("ready", "missing"):  # the server is up; missing is a pull, not a start
         return True
     path = binary or shutil.which("ollama") or DEFAULT_OLLAMA_BIN
     if not os.path.isfile(path):

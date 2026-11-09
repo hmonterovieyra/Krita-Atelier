@@ -82,6 +82,8 @@ class AtelierPanel(QWidget):
         self._llm_starter = llm_starter or ensure_server
         self._analyzer = analyzer
         self._thumbnail_renderer = thumbnail_renderer
+        self._llm_preference = None  # explicit user choice; a status probe never overrides it
+        self._llm_programmatic = False
         self._subject_mask = None
         self._interview_questions, self._interview_widgets, self._interview_section = [], {}, None
         self._analyses = []
@@ -113,6 +115,7 @@ class AtelierPanel(QWidget):
         self.llm_toggle = QCheckBox(self._t("llm_toggle"), self)
         self.llm_toggle.setToolTip(self._t("llm_tooltip"))
         self.llm_toggle.setChecked(False)
+        self.llm_toggle.toggled.connect(self._llm_choice)
         self.llm_label = QLabel(self._t("llm_unknown"), self)
         self.llm_start_button = self._button("start_llm", self.on_start_llm)
         self.llm_start_button.hide()
@@ -1000,14 +1003,20 @@ class AtelierPanel(QWidget):
         client = self._llm_client() if callable(self._llm_client) else self._llm_client
         return client.status(), getattr(client, "model", "")
 
+    def _llm_choice(self, checked):
+        if not self._llm_programmatic:
+            self._llm_preference = checked
+
     def _llm_checked(self, state, error=None):
         try:
             if error is not None or state is None:
                 state = ("down", "")
             status, model = state
             self.llm_toggle.setEnabled(True)  # the user can always force the model attempt
-            if status == "ready":
+            if status == "ready" and self._llm_preference is not False:
+                self._llm_programmatic = True
                 self.llm_toggle.setChecked(True)
+                self._llm_programmatic = False
             self.llm_label.setText(self._t("llm_" + status, model=model))
             self.llm_start_button.setVisible(status == "down")
         except RuntimeError:  # the panel was deleted while the check ran

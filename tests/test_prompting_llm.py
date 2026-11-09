@@ -160,6 +160,12 @@ class EnsureServerTest(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(spawned, [[sys.executable, "serve"]])
 
+    def test_an_up_server_without_the_model_is_not_spawned_again(self):
+        spawned = []
+        self.assertTrue(llm.ensure_server(client=FakeStatusClient(["missing"]),
+                                          binary=sys.executable, spawn=spawned.append, wait=0))
+        self.assertEqual(spawned, [])
+
     def test_missing_binary_or_never_up(self):
         self.assertFalse(llm.ensure_server(client=FakeStatusClient(["down"]),
                                            binary="/nope/ollama", wait=0))

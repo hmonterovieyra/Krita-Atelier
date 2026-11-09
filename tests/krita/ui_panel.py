@@ -269,6 +269,10 @@ def build(out_dir):
     res["llm_ready"] = {"checked": state_panel.llm_toggle.isChecked(),
                         "label": state_panel.llm_label.text(),
                         "start_visible": not state_panel.llm_start_button.isHidden()}
+    state_panel.llm_toggle.setChecked(False)  # the user turns it off
+    state_panel.check_server()
+    process_events_until(lambda: False, timeout_ms=300)
+    res["llm_uncheck_kept"] = not state_panel.llm_toggle.isChecked()
     down = FakeLlm(status="down")
 
     def starter(client=None):

@@ -21,7 +21,7 @@ The script symlinks the plugin into `~/.local/share/krita/pykrita/` and enables 
 
 Open **Settings > Dockers > Krita Atelier** with a document open. The panel follows Krita's language (English or Spanish).
 
-1. Write a prompt and press **Enhance**: the positive and negative prompts appear and can be edited. A prompt that is not in English is kept as written and a notice says it works best in English.
+1. Write a prompt and press **Enhance**: the positive and negative prompts appear and can be edited. With **Use the local LLM (Ollama)** ticked the local model translates and rewrites it (off the GUI thread) and a notice says which engine wrote the prompts; without it, a prompt that is not in English is kept as written. The modifier texts (**Replace**, **Modify**, **Add object**) are also translated and improved automatically before their job, or on demand with **Improve text**; the recipe keeps the original typed text.
 2. Pick **Photo** or **Painting**. For Painting, tick the quick techniques or use **Painters and styles**: browse **By style** (movements and techniques with their painters) or **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia), or type in the search box (accent- and typo-tolerant, English or Spanish names). Add items with double-click or **Add selected** and set each weight (0.1–2.0). The catalog has 295 painters, 48 periods and 107 styles (`krita_atelier/catalog/catalog.json`).
 3. Add **References** (images, weight 0.6 by default) to guide **Generate** through IP-Adapter.
 4. Mark a target with **Mark with brush**: each operation has its own mark layer and colour — remove red (`Atelier mark: remove`), replace blue (`Atelier mark: replace`), modify green (`Atelier mark: modify`) and add-object yellow (`Atelier mark: add`). The button creates (or shows again) that semi-transparent layer, makes it active and switches to Krita's freehand brush with the operation's colour; paint over the target. **Remove object**, **Replace** and **Modify** use the painted pixels of their own mark as their mask (without a visible mark they use the active selection); **Add object** takes the feet (bottom centre) and height of the object from the yellow mark, so no selection is needed. Every mark is hidden while a job reads the image, so none of them reaches the result; after a successful job only that operation's mark is discarded, and a failed or cancelled job keeps it to retry. **Clear mark** deletes only that operation's mark. A Phase 1 document with a single `Atelier mark` layer gets it renamed to the operation's mark with its paint intact.
@@ -58,6 +58,17 @@ Every function also takes `engine` (anything with `upload`, `run`, `download`; d
 - Closing or switching the document while a job runs ends that job and shows an error; layers the job already added stay in the document it started on.
 - Sampler-step progress comes from ComfyUI's websocket. When `/ws` is not reachable the job still finishes by polling, but the bar stays busy with no step count until it ends.
 - "Mark with brush" switches Krita to the freehand brush, its color and size only when a real window with a view exists; headless Krita can only create the mark layer.
+
+## Local LLM (optional)
+
+The local model powers prompt translation and enhancement, reference analysis, the vision check and the interview. It is optional: without it the rule-based enhancer runs and nothing is translated (the docker says so).
+
+This machine has a **user-space** install, no sudo and no systemd service:
+
+- Ollama v0.40.15 at `~/.local/opt/ollama`, server at `http://127.0.0.1:11434`.
+- `scripts/ollama.sh start|stop|status` starts it after a reboot (it does not start by itself).
+- `gemma3:4b` (3.4 GB, text + image) is the model; `qwen3-vl:4b` is installed but unused. `~/.local/opt/ollama/bin/ollama pull gemma3:4b` if it is missing.
+- The client sends `keep_alive: 0`, so the model leaves the 6 GB of VRAM after each answer and never shares it with SDXL.
 
 ## Development
 

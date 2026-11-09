@@ -72,6 +72,18 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(f["visible"])
         self.assertEqual(f["result"], tr("enhanced_with", "en", engine="rules"))
 
+    def test_modifier_text_can_be_improved_with_the_local_model(self):
+        self.assertTrue(self.r["improve_ready"])
+        r = self.r["replace_improved"]
+        self.assertEqual(r["field"], "LLM POSITIVE a red apple")
+        self.assertEqual(r["enhanced"], "LLM POSITIVE a red apple")  # used as is, no second pass
+        self.assertEqual(r["error"], "")
+
+    def test_modifier_text_improves_with_the_rules_when_the_llm_is_off(self):
+        r = self.r["improve_rules"]
+        self.assertTrue(r["field"].startswith("un jarrón azul, photorealistic"), r)
+        self.assertEqual(r["result"], tr("enhanced_with", "en", engine="rules"))
+
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
         self.assertTrue(self.r["techniques_shown"])
         self.assertTrue(self.r["techniques_hidden_for_photo"])

@@ -143,6 +143,8 @@ class AtelierPanel(QWidget):
         layout.addStretch(1)
 
         self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
+                               self.replace_improve_button, self.modify_improve_button,
+                               self.object_improve_button,
                                *self.mark_buttons.values(), *self.clear_mark_buttons.values(),
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.expand_button, self.upscale2_button,
@@ -189,6 +191,14 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.add_reference_button)
         return box
 
+    @staticmethod
+    def _field_row(parent, field, button):
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(field)
+        row.addWidget(button)
+        return row
+
     def _mark_row(self, operation):
         """This operation's "Mark with brush" and "Clear mark" buttons, with its own layer/colour."""
         row = QHBoxLayout()
@@ -215,7 +225,9 @@ class AtelierPanel(QWidget):
         replace_box = QGroupBox(self._t("replace"), box)
         form = QFormLayout(replace_box)
         self.replace_edit = QLineEdit(replace_box)
-        form.addRow(self._t("replace_prompt"), self.replace_edit)
+        self.replace_improve_button = self._button("improve", lambda: self.on_improve("replace"))
+        form.addRow(self._t("replace_prompt"), self._field_row(replace_box, self.replace_edit,
+                                                               self.replace_improve_button))
         form.addRow(self._mark_row("replace"))
         self.replace_button = self._button("replace", self.on_replace)
         form.addRow(self.replace_button)
@@ -229,7 +241,9 @@ class AtelierPanel(QWidget):
         self.modify_strength.setSingleStep(0.05)
         self.modify_strength.setDecimals(2)
         self.modify_strength.setValue(DEFAULT_MODIFY_STRENGTH)
-        form.addRow(self._t("modify_prompt"), self.modify_edit)
+        self.modify_improve_button = self._button("improve", lambda: self.on_improve("modify"))
+        form.addRow(self._t("modify_prompt"), self._field_row(modify_box, self.modify_edit,
+                                                              self.modify_improve_button))
         form.addRow(self._t("modify_strength"), self.modify_strength)
         form.addRow(self._mark_row("modify"))
         self.modify_button = self._button("modify", self.on_modify)
@@ -242,7 +256,9 @@ class AtelierPanel(QWidget):
         self.light_combo = QComboBox(add_box)
         for side in ("left", "right"):
             self.light_combo.addItem(self._t(side), side)
-        form.addRow(self._t("object_prompt"), self.object_edit)
+        self.object_improve_button = self._button("improve", lambda: self.on_improve("add"))
+        form.addRow(self._t("object_prompt"), self._field_row(add_box, self.object_edit,
+                                                              self.object_improve_button))
         form.addRow(self._t("light_from"), self.light_combo)
         form.addRow(self._mark_row("add"))
         self.add_object_button = self._button("add_object", self.on_add_object)
@@ -382,6 +398,55 @@ class AtelierPanel(QWidget):
         start_async(lambda: enhance_with_llm(prompt, style, techniques, client=client),
                     self._llm_enhanced)
 
+    def _modifier(self, key):
+        return {
+            "replace": (self.replace_edit, self.replace_improve_button, "error_empty_replace",
+                        "_replace_enhanced"),
+            "modify": (self.modify_edit, self.modify_improve_button, "error_empty_modify",
+                       "_modify_enhanced"),
+            "add": (self.object_edit, self.object_improve_button, "error_empty_object",
+                    "_object_enhanced"),
+        }[key]
+
+    def on_improve(self, key):
+        """Translate and improve a modifier's text with the local model or the rules."""
+        field, button, empty_key, store = self._modifier(key)
+        self._clear_error()
+        text = field.text().strip()
+        if not text:
+            return self._show_error(self._t(empty_key))
+        if self.llm_toggle.isChecked():
+            client = self._llm_client() if callable(self._llm_client) else self._llm_client
+            button.setEnabled(False)
+            self.result_label.setText(self._t("improving"))
+            start_async(lambda: enhance_with_llm(text, "photo", client=client),
+                        lambda enhanced, error: self._improved(field, button, store, enhanced, error))
+            return
+        try:
+            enhanced = self._enhance(text, "photo", ())
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._improved(field, button, store, enhanced, None)
+
+    def _improved(self, field, button, store, enhanced, error):
+        try:
+            button.setEnabled(True)
+            if error is not None or enhanced is None:
+                return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
+            field.setText(enhanced.positive)
+            setattr(self, store, (enhanced.positive, enhanced))
+            fallback = self.llm_toggle.isChecked() and enhanced.source != "llm"
+            self.notice_label.setText(self._t("notice_llm_fallback" if fallback else "notice_not_english"))
+            self.notice_label.setVisible(fallback)
+            self.result_label.setText(self._t("enhanced_with",
+                                              engine="llm" if enhanced.source == "llm" else "rules"))
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
+
+    def _improved_text(self, field, store):
+        entry = getattr(self, store, None)
+        return entry[1] if entry is not None and entry[0] == field.text().strip() else None
+
     def _llm_enhanced(self, enhanced, error):
         try:
             self.enhance_button.setEnabled(True)
@@ -435,7 +500,8 @@ class AtelierPanel(QWidget):
             if not prompt:
                 raise _InputError("error_empty_replace")
             return self._ops.replace(doc, self._mask(doc, "error_no_mask_replace", "replace"), prompt,
-                                     seed=self._seed(), engine=engine, on_progress=progress)
+                                     seed=self._seed(), engine=engine, on_progress=progress,
+                                     enhanced=self._improved_text(self.replace_edit, "_replace_enhanced"))
         self._run("replace", job)
 
     def on_modify(self):
@@ -445,7 +511,8 @@ class AtelierPanel(QWidget):
                 raise _InputError("error_empty_modify")
             return self._ops.modify(doc, self._mask(doc, "error_no_mask_modify", "modify"), prompt,
                                     strength=round(self.modify_strength.value(), 2), seed=self._seed(),
-                                    engine=engine, on_progress=progress)
+                                    engine=engine, on_progress=progress,
+                                    enhanced=self._improved_text(self.modify_edit, "_modify_enhanced"))
         self._run("modify", job)
 
     def on_mark(self, operation="remove"):
@@ -491,7 +558,8 @@ class AtelierPanel(QWidget):
                     sel.x(), sel.y(), sel.width(), sel.height())
             return self._ops.add_object(doc, prompt, feet_x=feet_x, feet_y=feet_y, height=height,
                                         light_from=self.light_combo.currentData(), seed=self._seed(),
-                                        engine=engine, on_progress=progress)
+                                        engine=engine, on_progress=progress,
+                                        enhanced=self._improved_text(self.object_edit, "_object_enhanced"))
         self._run("add_object", job)
 
     def on_expand(self):

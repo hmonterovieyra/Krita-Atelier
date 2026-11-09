@@ -14,6 +14,8 @@ STRINGS = {
         "llm_tooltip": "Translate and rewrite the prompt with the local model; it falls back to "
                        "the rules when Ollama is not running.",
         "enhancing": "Enhancing with the local model...",
+        "improve": "Improve text",
+        "improving": "Improving the text...",
         "enhanced_with": "Enhanced with the {engine} engine.",
         "notice_llm_fallback": "The local model is not available: the rule-based enhancer was used.",
         "positive": "Positive prompt",
@@ -125,6 +127,8 @@ STRINGS = {
         "llm_tooltip": "Traduce y reescribe el prompt con el modelo local; si Ollama no está "
                        "corriendo, usa las reglas.",
         "enhancing": "Mejorando con el modelo local...",
+        "improve": "Mejorar texto",
+        "improving": "Mejorando el texto...",
         "enhanced_with": "Mejorado con el motor {engine}.",
         "notice_llm_fallback": "El modelo local no está disponible: se usó el mejorador por reglas.",
         "positive": "Prompt positivo",

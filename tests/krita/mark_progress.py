@@ -161,6 +161,23 @@ def operations(out_dir):
     res["modify_bad_strength"] = _error(lambda: modify(doc, mark.mark_selection(doc, MODIFY), "x",
                                                         strength=1.0, engine=engine, settings=settings))
 
+    # An already improved text (LLM or user) is used verbatim, without a second enhancement.
+    from krita_atelier.prompting.enhancer import EnhancedPrompt
+    paint(mark.ensure_mark(doc, REPLACE))
+    graphs = len(engine.graphs)
+    result = replace(doc, mark.mark_selection(doc, REPLACE), "ignored", engine=engine,
+                     settings=settings, enhanced=EnhancedPrompt("CUSTOM POSITIVE vase",
+                                                                "CUSTOM NEGATIVE", "en"))
+    res["replace_enhanced"] = {"prompt": engine.graphs[graphs]["prompts"][0],
+                               "positive": result.recipe.positive}
+    paint(mark.ensure_mark(doc, MODIFY), color=(40, 170, 90))
+    graphs = len(engine.graphs)
+    result = modify(doc, mark.mark_selection(doc, MODIFY), "ignored", strength=0.3, engine=engine,
+                    settings=settings, enhanced=EnhancedPrompt("CUSTOM POSITIVE golden",
+                                                               "CUSTOM NEGATIVE", "en"))
+    res["modify_enhanced"] = {"prompt": engine.graphs[graphs]["prompts"][0],
+                              "positive": result.recipe.positive}
+
     # A failed job keeps the mark; the other operations' marks are untouched.
     paint(mark.ensure_mark(doc, REMOVE))
     paint(mark.ensure_mark(doc, MODIFY), color=(40, 170, 90))

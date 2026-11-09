@@ -210,6 +210,12 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertFalse(m["modify_after"]["exists"])
         self.assertIn("strength", self.ops["modify_bad_strength"])
 
+    def test_an_improved_modifier_text_is_used_verbatim(self):
+        for key, positive in (("replace_enhanced", "CUSTOM POSITIVE vase"),
+                              ("modify_enhanced", "CUSTOM POSITIVE golden")):
+            self.assertTrue(self.ops[key]["prompt"].startswith(positive), key)
+            self.assertEqual(self.ops[key]["positive"], positive, key)
+
     def test_recipes_record_replace_and_modify(self):
         self.assertEqual(self.ops["recipe_prompts"], {"replace": "a blue ceramic vase",
                                                       "modify": "make it golden"})

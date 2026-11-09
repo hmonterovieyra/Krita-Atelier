@@ -181,6 +181,30 @@ def build(out_dir):
                            "visible": not dp.notice_label.isHidden(),
                            "result": dp.result_label.text()}
 
+    # Modifier texts: improved with the same engine and passed without double enhancement.
+    mod_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                 for k, v in vars(real_ops).items()})
+    improve_doc = new_document("improve-ui", 120, 80)
+    ip = make_panel(improve_doc, PanelEngine(), ops=mod_ops, llm_client=lambda: llm)
+    ip.replace_edit.setText("un jarrón azul")
+    ip.llm_toggle.setChecked(True)
+    ip.replace_improve_button.click()
+    res["improve_ready"] = process_events_until(lambda: ip.replace_edit.text() == "LLM POSITIVE a red apple")
+    sel = Selection()
+    sel.select(20, 20, 30, 30, 255)
+    improve_doc.setSelection(sel)
+    ip.replace_button.click()
+    call = mod_ops.replace.calls[-1]
+    res["replace_improved"] = {"field": ip.replace_edit.text(),
+                               "enhanced": getattr(call.get("enhanced"), "positive", None),
+                               "error": ip.error_label.text()}
+    improve_doc.setSelection(Selection())
+    rp = make_panel(improve_doc, PanelEngine(), ops=mod_ops)
+    rp.replace_edit.setText("un jarrón azul")
+    rp.replace_improve_button.click()
+    res["improve_rules"] = {"field": rp.replace_edit.text(), "result": rp.result_label.text()}
+    improve_doc.close()
+
     # Painting techniques with weights reach the enhancer.
     panel.painting_radio.click()
     res["techniques_shown"] = not panel.techniques_box.isHidden()

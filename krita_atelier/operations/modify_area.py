@@ -11,7 +11,7 @@ MASK_NAME = "Modified area mask"
 
 
 def modify(doc, selection, prompt, strength=plan.DEFAULT_MODIFY_STRENGTH, seed=None, engine=None,
-           settings=None, on_progress=None):
+           settings=None, on_progress=None, enhanced=None):
     """Fooocus inpaint with denoise = strength (plan.MODIFY_STRENGTH_RANGE) and no masked fill,
     so the existing content guides the result: low strength keeps it close, high changes more."""
     prompt = (prompt or "").strip()
@@ -20,7 +20,7 @@ def modify(doc, selection, prompt, strength=plan.DEFAULT_MODIFY_STRENGTH, seed=N
     strength = plan.check_strength(strength)
     masked.check_selection(selection, "modify needs a brush mark or a selection around the area")
     engine, settings = _krita.defaults(engine, settings)
-    enhanced = enhance(prompt)
+    enhanced = enhanced or enhance(prompt)
     seed = jobs.resolve_seed(seed)
     layer, params = masked.inpaint_selection(doc, selection, enhanced, seed, strength, engine, settings,
                                              "modify", LAYER_NAME, MASK_NAME, on_progress)

@@ -109,5 +109,23 @@ class RealThumbnailTest(unittest.TestCase):
         self.assertEqual(len(list(cache.glob("*.png"))), 1)
 
 
+@unittest.skipUnless(ENABLED, "set ATELIER_COMFY_IT=1 to run against the real ComfyUI")
+class RealFaceReferenceTest(unittest.TestCase):
+    def test_a_portrait_guides_the_plus_face_adapter(self):
+        client = ComfyClient()
+        sampler = wf.Sampler(CKPT, seed=3, steps=6)
+        images = client.run(wf.text_to_image(sampler, "portrait of a woman", "blurry", 512, 512),
+                            timeout=300)
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        path = folder / "face.png"
+        path.write_bytes(client.download(images[0]))
+        name = client.upload(path, "atelier_it_face.png")
+        graph = wf.text_to_image(sampler, "the same woman in a garden", "blurry", 512, 512,
+                                 references=[wf.Reference(name, 0.8, face=True)])
+        out = client.run(graph, timeout=300)
+        self.assertEqual(png_size(client.download(out[0])), (512, 512))
+
+
 if __name__ == "__main__":
     unittest.main()

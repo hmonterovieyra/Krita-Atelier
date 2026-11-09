@@ -43,14 +43,14 @@ def resolve_seed(seed):
     return random.randrange(2 ** 31) if seed is None else int(seed)
 
 
-def normalize_references(references):
+def normalize_references(references, default_weight=DEFAULT_REFERENCE_WEIGHT):
     """Reference photos as (path, weight): accepts plain paths or (path, weight) pairs."""
     out = []
     for ref in references or ():
         if isinstance(ref, (tuple, list)):
             out.append((str(ref[0]), float(ref[1])))
         else:
-            out.append((str(ref), DEFAULT_REFERENCE_WEIGHT))
+            out.append((str(ref), default_weight))
     return out
 
 

@@ -90,7 +90,8 @@ class ProgressStringsTest(unittest.TestCase):
             "modify", "modify_prompt", "modify_strength", "error_empty_replace", "error_empty_modify",
             "error_no_mask_replace", "error_no_mask_modify", "mark_ready", "mark_ready_brush",
             "mark_ready_add", "mark_tooltip", "mark_add_tooltip", "llm_toggle",
-            "llm_tooltip", "enhancing", "enhanced_with", "notice_llm_fallback",
+            "llm_tooltip", "enhancing", "improve", "improving", "enhanced_with",
+            "notice_llm_fallback",
             "mark_cleared", "mark_none"]
 
     def test_every_new_key_exists_in_english_and_spanish(self):

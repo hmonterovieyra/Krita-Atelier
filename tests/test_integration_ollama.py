@@ -62,5 +62,18 @@ class AnalyzeTest(unittest.TestCase):
                         data["palette"])
 
 
+@unittest.skipUnless(ENABLED and os.path.exists(IMAGE), "needs ATELIER_TEST_IMAGE and Ollama")
+class RealVerdictTest(unittest.TestCase):
+    def test_the_cat_is_there_and_the_blue_elephant_is_not(self):
+        from krita_atelier.vision.verify import verify_result
+
+        client = OllamaClient(timeout=180)
+        cat = verify_result(IMAGE, "a cat on the table", client=client)
+        self.assertTrue(cat.met, cat)
+        self.assertGreater(cat.confidence, 0.5, cat)
+        elephant = verify_result(IMAGE, "a blue elephant in the room", client=client)
+        self.assertFalse(elephant.met, elephant)
+
+
 if __name__ == "__main__":
     unittest.main()

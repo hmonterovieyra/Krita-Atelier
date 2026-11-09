@@ -18,7 +18,7 @@ from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox,
 from ..comfyui.client import DEFAULT_URL, ComfyClient
 from ..operations.plan import DEFAULT_MODIFY_STRENGTH, MODIFY_STRENGTH_RANGE, mark_brush_size
 from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
-from ..prompting.llm import OllamaClient, enhance_with_llm
+from ..prompting.llm import OllamaClient, enhance_with_llm, ensure_server
 from . import payload
 from .catalog_picker import CatalogPicker
 from .i18n import pick_language, tr
@@ -69,13 +69,14 @@ class _InputError(Exception):
 class AtelierPanel(QWidget):
     def __init__(self, parent=None, engine_factory=ComfyClient, operations=None, enhancer=None,
                  krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL,
-                 llm_client=None):
+                 llm_client=None, llm_starter=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._engine = engine_factory()
         self._ops = operations or default_operations()
         self._enhance = enhancer or enhance
         self._llm_client = llm_client or OllamaClient
+        self._llm_starter = llm_starter or ensure_server
         self._subject_mask = None
         self._krita = krita_instance
         self._server_url = server_url
@@ -101,9 +102,17 @@ class AtelierPanel(QWidget):
         self.prompt_edit.setPlaceholderText(self._t("prompt_placeholder"))
         self.prompt_edit.setMaximumHeight(80)
         layout.addWidget(self.prompt_edit)
+        llm_row = QHBoxLayout()
         self.llm_toggle = QCheckBox(self._t("llm_toggle"), self)
         self.llm_toggle.setToolTip(self._t("llm_tooltip"))
-        layout.addWidget(self.llm_toggle)
+        self.llm_toggle.setChecked(False)
+        self.llm_label = QLabel(self._t("llm_unknown"), self)
+        self.llm_start_button = self._button("start_llm", self.on_start_llm)
+        self.llm_start_button.hide()
+        llm_row.addWidget(self.llm_toggle)
+        llm_row.addWidget(self.llm_label)
+        llm_row.addWidget(self.llm_start_button)
+        layout.addLayout(llm_row)
         self.enhance_button = self._button("enhance", self.on_enhance)
         layout.addWidget(self.enhance_button)
         self.notice_label = QLabel(self._t("notice_not_english"), self)
@@ -576,10 +585,49 @@ class AtelierPanel(QWidget):
         return enhanced
 
     def on_generate(self):
-        self._run("generate", lambda doc, engine, progress: self._ops.generate(
-            doc, self._prompt(), style=self._style(), techniques=self._techniques(),
-            references=payload.reference_payload(self.reference_rows()), seed=self._seed(),
-            enhanced=self._enhanced_prompt(), engine=engine, on_progress=progress))
+        def job(enhanced):
+            def run(doc, engine, progress):
+                return self._ops.generate(
+                    doc, self._prompt(), style=self._style(), techniques=self._techniques(),
+                    references=payload.reference_payload(self.reference_rows()), seed=self._seed(),
+                    enhanced=enhanced, engine=engine, on_progress=progress)
+            self._run("generate", run)
+        self._prepare_prompt(job)
+
+    def _prepare_prompt(self, then):
+        """Translate/improve the main prompt before a job when the fields are stale."""
+        try:
+            prompt, style, techniques = self._prompt(), self._style(), self._techniques()
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        key = self._enhance_key()
+        if key == getattr(self, "_enhanced_for", None) and self.positive_edit.toPlainText().strip():
+            last = self._last_enhanced
+            return then(EnhancedPrompt(positive=self.positive_edit.toPlainText().strip(),
+                                       negative=self.negative_edit.toPlainText().strip(),
+                                       language=last.language, warnings=list(last.warnings),
+                                       source="user"))
+        if self.llm_toggle.isChecked():
+            client = self._llm_client() if callable(self._llm_client) else self._llm_client
+            self._set_preparing(True)
+            start_async(lambda: enhance_with_llm(prompt, style, techniques, client=client),
+                        lambda enhanced, error: self._prompt_ready(enhanced, error, then))
+            return
+        try:
+            enhanced = self._enhance(prompt, style, techniques)
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._prompt_ready(enhanced, None, then)
+
+    def _prompt_ready(self, enhanced, error, then):
+        try:
+            self._set_preparing(False)
+            if error is not None or enhanced is None:
+                return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
+            self._show_enhanced(enhanced)
+            then(enhanced)
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
 
     def on_remove(self):
         self._run("remove_object", lambda doc, engine, progress: self._ops.remove(
@@ -762,6 +810,40 @@ class AtelierPanel(QWidget):
     def check_server(self):
         self.server_label.setText(self._t("server_unknown"))
         start_async(self._engine.is_reachable, self._server_checked)
+        start_async(self._llm_state, self._llm_checked)
+
+    def _llm_state(self):
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        return client.status(), getattr(client, "model", "")
+
+    def _llm_checked(self, state, error=None):
+        try:
+            if error is not None or state is None:
+                state = ("down", "")
+            status, model = state
+            ready = status == "ready"
+            self.llm_toggle.setEnabled(ready)
+            self.llm_toggle.setChecked(ready)
+            self.llm_label.setText(self._t("llm_" + status, model=model))
+            self.llm_start_button.setVisible(status == "down")
+        except RuntimeError:  # the panel was deleted while the check ran
+            pass
+
+    def on_start_llm(self):
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self.llm_start_button.setEnabled(False)
+        self.llm_label.setText(self._t("llm_starting"))
+        start_async(lambda: self._llm_starter(client=client), self._llm_started)
+
+    def _llm_started(self, started, error):
+        try:
+            self.llm_start_button.setEnabled(True)
+            if started and error is None:
+                self.check_server()
+            else:
+                self.llm_label.setText(self._t("llm_start_failed"))
+        except RuntimeError:
+            pass
 
     def _server_checked(self, reachable, error):
         try:

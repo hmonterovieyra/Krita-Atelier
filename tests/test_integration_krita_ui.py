@@ -68,7 +68,8 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(self.r["llm_fallback_ready"])
         f = self.r["llm_fallback"]
         self.assertTrue(f["positive"].startswith("un gato naranja"))
-        self.assertEqual(f["notice"], tr("notice_llm_fallback", "en"))
+        # The model is down, so the panel shows the accurate non-English notice.
+        self.assertEqual(f["notice"], tr("notice_not_english", "en"))
         self.assertTrue(f["visible"])
         self.assertEqual(f["result"], tr("enhanced_with", "en", engine="rules"))
 
@@ -137,6 +138,30 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(a["enhanced"].startswith("un jarrón azul"), a)
         self.assertEqual(a["notice"], tr("notice_not_english", "en"))
         self.assertTrue(a["visible"])
+
+    def test_local_model_status_and_start_button(self):
+        self.assertTrue(self.r["llm_state_ready"])
+        ready = self.r["llm_ready"]
+        self.assertTrue(ready["checked"])
+        self.assertEqual(ready["label"], tr("llm_ready", "en", model="gemma3:4b"))
+        self.assertFalse(ready["start_visible"])
+        self.assertTrue(self.r["llm_down_ready"])
+        down = self.r["llm_down"]
+        self.assertFalse(down["checked"])
+        self.assertFalse(down["enabled"])
+        self.assertEqual(down["label"], tr("llm_down", "en"))
+        self.assertTrue(down["start_visible"])
+        self.assertTrue(self.r["llm_started_ready"])
+        self.assertEqual(self.r["llm_started"]["label"], tr("llm_ready", "en", model="gemma3:4b"))
+        self.assertTrue(self.r["llm_started"]["checked"])
+
+    def test_generate_translates_the_prompt_before_the_job(self):
+        self.assertTrue(self.r["gen_llm_ready"])
+        self.assertTrue(self.r["gen_ready"])
+        g = self.r["generate_translated"]
+        self.assertEqual(g["field"], "LLM POSITIVE a red apple")
+        self.assertEqual(g["enhanced"], "LLM POSITIVE a red apple")
+        self.assertEqual(g["error"], "")
 
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
         self.assertTrue(self.r["techniques_shown"])

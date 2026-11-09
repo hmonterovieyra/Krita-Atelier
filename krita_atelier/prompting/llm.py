@@ -6,6 +6,10 @@ arrives and an image job can use the GPU afterwards. When Ollama is missing, slo
 garbage, `enhance_with_llm` falls back to the rule-based enhancer unchanged.
 """
 import json
+import os
+import shutil
+import subprocess
+import time
 import urllib.error
 import urllib.request
 
@@ -14,6 +18,7 @@ from . import enhancer
 OLLAMA_URL = "http://127.0.0.1:11434"
 DEFAULT_MODEL = "gemma3:4b"
 DEFAULT_TIMEOUT = 90
+DEFAULT_OLLAMA_BIN = os.path.join(os.path.expanduser("~"), ".local", "opt", "ollama", "bin", "ollama")
 
 
 class LlmError(RuntimeError):
@@ -72,14 +77,18 @@ class OllamaClient:
             raise LlmError("the model answer has no text")
         return content
 
-    def available(self):
-        """True when the server answers and has this model pulled."""
+    def status(self):
+        """'ready' (server and model), 'missing' (server without this model) or 'down'."""
         try:
             data = self._request("GET", "/api/tags")
         except LlmError:
-            return False
+            return "down"
         names = [entry.get("name") or entry.get("model") for entry in data.get("models", [])]
-        return self.model in names
+        return "ready" if self.model in names else "missing"
+
+    def available(self):
+        """True when the server answers and has this model pulled."""
+        return self.status() == "ready"
 
     def unload(self):
         """Release the model from VRAM now (also covered by chat's keep_alive: 0)."""
@@ -149,3 +158,25 @@ def enhance_with_llm(user_prompt, style="photo", techniques=(), client=None):
         return enhancer.enhance(text, style, techniques)
     return enhancer.EnhancedPrompt(positive=positive, negative=negative,
                                    language=enhancer.detect_language(text), warnings=[], source="llm")
+
+
+def ensure_server(client=None, binary=None, wait=20, spawn=None, sleep=time.sleep):
+    """Start the local Ollama server when it is down; True once it answers.
+
+    Uses the `ollama` on PATH or the user-space install; returns False when there is no binary or
+    the server never comes up. The caller decides when to call it (the docker does it from a
+    button, never silently)."""
+    client = client or OllamaClient()
+    if client.status() == "ready":
+        return True
+    path = binary or shutil.which("ollama") or DEFAULT_OLLAMA_BIN
+    if not os.path.isfile(path):
+        return False
+    (spawn or subprocess.Popen)([path, "serve"], stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        if client.status() in ("ready", "missing"):
+            return True
+        sleep(0.5)
+    return client.status() in ("ready", "missing")

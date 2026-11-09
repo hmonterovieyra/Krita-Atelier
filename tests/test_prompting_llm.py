@@ -4,11 +4,12 @@ No Ollama needed: the fake answers `/api/chat`, `/api/tags` and `/api/generate` 
 request bodies. The real server is checked only by the `ATELIER_OLLAMA_IT=1` integration test.
 """
 import json
+import sys
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from krita_atelier.prompting import enhancer
+from krita_atelier.prompting import enhancer, llm
 from krita_atelier.prompting.llm import (DEFAULT_MODEL, LlmError, OllamaClient, enhance_with_llm,
                                          parse_json_object)
 
@@ -124,6 +125,46 @@ class AvailableTest(ServerMixin, unittest.TestCase):
 
     def test_server_down_is_not_available(self):
         self.assertFalse(OllamaClient("http://127.0.0.1:9", timeout=1).available())
+
+
+class StatusTest(ServerMixin, unittest.TestCase):
+    tags = [DEFAULT_MODEL]
+
+    def test_ready_missing_and_down(self):
+        self.assertEqual(OllamaClient(self.url, timeout=2).status(), "ready")
+        self.assertEqual(OllamaClient(self.url, timeout=2, model="other:1b").status(), "missing")
+        self.assertEqual(OllamaClient("http://127.0.0.1:9", timeout=1).status(), "down")
+
+
+class FakeStatusClient:
+    def __init__(self, statuses):
+        self.statuses, self.calls = list(statuses), 0
+
+    def status(self):
+        self.calls += 1
+        return self.statuses[min(self.calls - 1, len(self.statuses) - 1)]
+
+
+class EnsureServerTest(unittest.TestCase):
+    def test_ready_never_spawns(self):
+        spawned = []
+        self.assertTrue(llm.ensure_server(client=FakeStatusClient(["ready"]), binary=sys.executable,
+                                          spawn=spawned.append, wait=0))
+        self.assertEqual(spawned, [])
+
+    def test_down_starts_the_server_and_waits_until_it_answers(self):
+        spawned = []
+        ok = llm.ensure_server(client=FakeStatusClient(["down", "down", "ready"]),
+                               binary=sys.executable, spawn=lambda args, **kw: spawned.append(args),
+                               wait=1, sleep=lambda seconds: None)
+        self.assertTrue(ok)
+        self.assertEqual(spawned, [[sys.executable, "serve"]])
+
+    def test_missing_binary_or_never_up(self):
+        self.assertFalse(llm.ensure_server(client=FakeStatusClient(["down"]),
+                                           binary="/nope/ollama", wait=0))
+        self.assertFalse(llm.ensure_server(client=FakeStatusClient(["down"]), binary=sys.executable,
+                                           spawn=lambda *a, **k: None, wait=0, sleep=lambda s: None))
 
 
 class JsonParsingTest(unittest.TestCase):

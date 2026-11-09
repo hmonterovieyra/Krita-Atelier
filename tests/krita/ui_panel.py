@@ -103,18 +103,27 @@ def buttons_enabled(panel):
     return {b.objectName(): b.isEnabled() for b in panel.action_buttons}
 
 
-def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None):
+def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
+               llm_starter=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
-                        language=language, llm_client=llm_client)
+                        language=language, llm_client=llm_client or (lambda: FakeLlm()),
+                        llm_starter=llm_starter)
 
 
 class FakeLlm:
     """Local-model stand-in: answers the prompt JSON the enhancer expects, or fails like Ollama."""
 
-    def __init__(self, reply=None, fail=False):
+    def __init__(self, reply=None, fail=False, status="down", model="gemma3:4b"):
         self.reply, self.fail, self.calls = reply, fail, []
+        self.status_value, self.model = status, model
+
+    def status(self):
+        return self.status_value
+
+    def available(self):
+        return self.status_value == "ready"
 
     def chat(self, messages, json_mode=False, temperature=0.4):
         from krita_atelier.prompting.llm import LlmError
@@ -205,7 +214,9 @@ def build(out_dir):
     res["improve_rules"] = {"field": rp.replace_edit.text(), "result": rp.result_label.text()}
 
     # Typing Spanish and running the operation must translate/improve it without pressing Improve.
-    auto = make_panel(improve_doc, PanelEngine(), ops=mod_ops, llm_client=lambda: FakeLlm())
+    auto_llm = FakeLlm(status="ready")
+    auto = make_panel(improve_doc, PanelEngine(), ops=mod_ops, llm_client=lambda: auto_llm)
+    process_events_until(lambda: auto.llm_toggle.isChecked())
     auto.llm_toggle.setChecked(True)
     auto.replace_edit.setText("un jarrón azul")
     improve_doc.setSelection(sel)
@@ -248,6 +259,46 @@ def build(out_dir):
                          "visible": not rules_auto.notice_label.isHidden()}
     improve_doc.setSelection(Selection())
     improve_doc.close()
+
+    # Local model status, the start button, and automatic translation before Generate.
+    llm_doc = new_document("llm-ui", 160, 120)
+    ready = FakeLlm(status="ready")
+    state_panel = make_panel(llm_doc, PanelEngine(), llm_client=lambda: ready)
+    res["llm_state_ready"] = process_events_until(lambda: state_panel.llm_toggle.isChecked())
+    res["llm_ready"] = {"checked": state_panel.llm_toggle.isChecked(),
+                        "label": state_panel.llm_label.text(),
+                        "start_visible": not state_panel.llm_start_button.isHidden()}
+    down = FakeLlm(status="down")
+
+    def starter(client=None):
+        client.status_value = "ready"
+        return True
+
+    down_panel = make_panel(llm_doc, PanelEngine(), llm_client=lambda: down, llm_starter=starter)
+    res["llm_down_ready"] = process_events_until(lambda: not down_panel.llm_start_button.isHidden())
+    res["llm_down"] = {"checked": down_panel.llm_toggle.isChecked(),
+                       "enabled": down_panel.llm_toggle.isEnabled(),
+                       "label": down_panel.llm_label.text(),
+                       "start_visible": not down_panel.llm_start_button.isHidden()}
+    down_panel.llm_start_button.click()
+    res["llm_started_ready"] = process_events_until(lambda: down_panel.llm_toggle.isChecked())
+    res["llm_started"] = {"label": down_panel.llm_label.text(),
+                          "checked": down_panel.llm_toggle.isChecked()}
+
+    gen_llm = FakeLlm(status="ready")
+    gen_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                 for k, v in vars(real_ops).items()})
+    gp = make_panel(llm_doc, PanelEngine(), ops=gen_ops, llm_client=lambda: gen_llm)
+    res["gen_llm_ready"] = process_events_until(lambda: gp.llm_toggle.isChecked())
+    gp.prompt_edit.setPlainText("un gato naranja")
+    calls = len(gen_ops.generate.calls)
+    gp.generate_button.click()
+    res["gen_ready"] = process_events_until(lambda: len(gen_ops.generate.calls) > calls)
+    call = gen_ops.generate.calls[-1]
+    res["generate_translated"] = {"field": gp.positive_edit.toPlainText(),
+                                  "enhanced": getattr(call.get("enhanced"), "positive", None),
+                                  "error": gp.error_label.text(), "job": gp.job_label.text()}
+    llm_doc.close()
 
     # Colour, finishing, subject and technique mixing from the docker.
     finish_doc = new_document("finish-ui", 200, 160)

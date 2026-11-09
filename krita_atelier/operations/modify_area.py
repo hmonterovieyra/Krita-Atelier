@@ -11,7 +11,7 @@ MASK_NAME = "Modified area mask"
 
 
 def modify(doc, selection, prompt, strength=plan.DEFAULT_MODIFY_STRENGTH, seed=None, engine=None,
-           settings=None, on_progress=None, enhanced=None):
+           settings=None, on_progress=None, enhanced=None, original_prompt=None):
     """Fooocus inpaint with denoise = strength (plan.MODIFY_STRENGTH_RANGE) and no masked fill,
     so the existing content guides the result: low strength keeps it close, high changes more."""
     prompt = (prompt or "").strip()
@@ -24,5 +24,5 @@ def modify(doc, selection, prompt, strength=plan.DEFAULT_MODIFY_STRENGTH, seed=N
     seed = jobs.resolve_seed(seed)
     layer, params = masked.inpaint_selection(doc, selection, enhanced, seed, strength, engine, settings,
                                              "modify", LAYER_NAME, MASK_NAME, on_progress)
-    recipe = jobs.build_recipe("modify", prompt, enhanced, settings, seed, dict(params, strength=strength))
+    recipe = jobs.build_recipe("modify", original_prompt or prompt, enhanced, settings, seed, dict(params, strength=strength))
     return _krita.finish(doc, layer, recipe, enhanced.warnings)

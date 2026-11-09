@@ -17,7 +17,7 @@ from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox,
 
 from ..comfyui.client import DEFAULT_URL, ComfyClient
 from ..operations.plan import DEFAULT_MODIFY_STRENGTH, MODIFY_STRENGTH_RANGE, mark_brush_size
-from ..prompting.enhancer import EnhancedPrompt, enhance
+from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
 from ..prompting.llm import OllamaClient, enhance_with_llm
 from . import payload
 from .catalog_picker import CatalogPicker
@@ -478,19 +478,66 @@ class AtelierPanel(QWidget):
             button.setEnabled(True)
             if error is not None or enhanced is None:
                 return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
-            field.setText(enhanced.positive)
-            setattr(self, store, (enhanced.positive, enhanced))
-            fallback = self.llm_toggle.isChecked() and enhanced.source != "llm"
-            self.notice_label.setText(self._t("notice_llm_fallback" if fallback else "notice_not_english"))
-            self.notice_label.setVisible(fallback)
-            self.result_label.setText(self._t("enhanced_with",
-                                              engine="llm" if enhanced.source == "llm" else "rules"))
+            self._apply_improved(field, store, enhanced, field.text())
         except RuntimeError:  # the panel was deleted while the model answered
             pass
+
+    def _apply_improved(self, field, store, enhanced, original):
+        field.setText(enhanced.positive)
+        setattr(self, store, (enhanced.positive, enhanced, original))
+        fallback = self.llm_toggle.isChecked() and enhanced.source != "llm"
+        untranslated = detect_language(original) != "en"
+        self.notice_label.setText(self._t("notice_llm_fallback" if fallback else "notice_not_english"))
+        self.notice_label.setVisible(fallback or untranslated)
+        self.result_label.setText(self._t("enhanced_with",
+                                          engine="llm" if enhanced.source == "llm" else "rules"))
+
+    def _prepare_modifier(self, field, store, empty_key, then):
+        """Translate/improve a modifier text before its job when the user did not press Improve.
+
+        With the local model on this runs off the GUI thread; without it the rules improve the text
+        and the non-English notice stays visible. When the text is already improved, the job starts
+        at once."""
+        text = field.text().strip()
+        if not text:
+            return self._show_error(self._t(empty_key))
+        if self._improved_text(field, store) is not None:
+            return then()
+        if self.llm_toggle.isChecked():
+            client = self._llm_client() if callable(self._llm_client) else self._llm_client
+            self._set_preparing(True)
+            start_async(lambda: enhance_with_llm(text, "photo", client=client),
+                        lambda enhanced, error: self._after_prepare(field, store, then, text,
+                                                                    enhanced, error))
+            return
+        try:
+            enhanced = self._enhance(text, "photo", ())
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._after_prepare(field, store, then, text, enhanced, None)
+
+    def _after_prepare(self, field, store, then, original, enhanced, error):
+        try:
+            self._set_preparing(False)
+            if error is not None or enhanced is None:
+                return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
+            self._apply_improved(field, store, enhanced, original)
+            then()
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
+
+    def _set_preparing(self, flag):
+        for button in self.action_buttons:
+            button.setEnabled(not flag)
+        self.cancel_button.setEnabled(False)
 
     def _improved_text(self, field, store):
         entry = getattr(self, store, None)
         return entry[1] if entry is not None and entry[0] == field.text().strip() else None
+
+    def _original_text(self, field, store):
+        entry = getattr(self, store, None)
+        return entry[2] if entry is not None and entry[0] == field.text().strip() else None
 
     def _llm_enhanced(self, enhanced, error):
         try:
@@ -546,8 +593,11 @@ class AtelierPanel(QWidget):
                 raise _InputError("error_empty_replace")
             return self._ops.replace(doc, self._mask(doc, "error_no_mask_replace", "replace"), prompt,
                                      seed=self._seed(), engine=engine, on_progress=progress,
-                                     enhanced=self._improved_text(self.replace_edit, "_replace_enhanced"))
-        self._run("replace", job)
+                                     enhanced=self._improved_text(self.replace_edit, "_replace_enhanced"),
+                                     original_prompt=self._original_text(self.replace_edit,
+                                                                         "_replace_enhanced"))
+        self._prepare_modifier(self.replace_edit, "_replace_enhanced", "error_empty_replace",
+                               lambda: self._run("replace", job))
 
     def on_modify(self):
         def job(doc, engine, progress):
@@ -557,8 +607,11 @@ class AtelierPanel(QWidget):
             return self._ops.modify(doc, self._mask(doc, "error_no_mask_modify", "modify"), prompt,
                                     strength=round(self.modify_strength.value(), 2), seed=self._seed(),
                                     engine=engine, on_progress=progress,
-                                    enhanced=self._improved_text(self.modify_edit, "_modify_enhanced"))
-        self._run("modify", job)
+                                    enhanced=self._improved_text(self.modify_edit, "_modify_enhanced"),
+                                    original_prompt=self._original_text(self.modify_edit,
+                                                                        "_modify_enhanced"))
+        self._prepare_modifier(self.modify_edit, "_modify_enhanced", "error_empty_modify",
+                               lambda: self._run("modify", job))
 
     def on_mark(self, operation="remove"):
         """Create or show this operation's mark, make it active and switch to its brush colour."""
@@ -604,8 +657,11 @@ class AtelierPanel(QWidget):
             return self._ops.add_object(doc, prompt, feet_x=feet_x, feet_y=feet_y, height=height,
                                         light_from=self.light_combo.currentData(), seed=self._seed(),
                                         engine=engine, on_progress=progress,
-                                        enhanced=self._improved_text(self.object_edit, "_object_enhanced"))
-        self._run("add_object", job)
+                                        enhanced=self._improved_text(self.object_edit, "_object_enhanced"),
+                                        original_prompt=self._original_text(self.object_edit,
+                                                                            "_object_enhanced"))
+        self._prepare_modifier(self.object_edit, "_object_enhanced", "error_empty_object",
+                               lambda: self._run("add_object", job))
 
     def on_mix(self):
         def job(doc, engine, progress):

@@ -193,10 +193,10 @@ def operations(out_dir):
     res["add_mark"] = {"bbox": mark.mark_bbox(doc, ADD),
                        "placement": list(plan_placement(mark.mark_bbox(doc, ADD)))}
 
-    res["recipes"] = {r["operation"]: r["params"] for r in recipes(kra)
-                      if r["operation"] in ("replace", "modify")}
-    res["recipe_prompts"] = {r["operation"]: r["user_prompt"] for r in recipes(kra)
-                             if r["operation"] in ("replace", "modify")}
+    original = [r for r in recipes(kra) if r["operation"] in ("replace", "modify")
+                and r["user_prompt"] != "ignored"]  # ignore the explicit enhanced= runs
+    res["recipes"] = {r["operation"]: r["params"] for r in original}
+    res["recipe_prompts"] = {r["operation"]: r["user_prompt"] for r in original}
     res["brush"] = mark.activate_brush(Krita.instance(), doc, REMOVE)
     action = Krita.instance().action(mark.BRUSH_TOOL)
     res["brush_action_checked"] = action.isChecked() if action is not None else None

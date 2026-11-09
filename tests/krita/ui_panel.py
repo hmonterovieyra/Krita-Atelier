@@ -203,6 +203,50 @@ def build(out_dir):
     rp.replace_edit.setText("un jarrón azul")
     rp.replace_improve_button.click()
     res["improve_rules"] = {"field": rp.replace_edit.text(), "result": rp.result_label.text()}
+
+    # Typing Spanish and running the operation must translate/improve it without pressing Improve.
+    auto = make_panel(improve_doc, PanelEngine(), ops=mod_ops, llm_client=lambda: FakeLlm())
+    auto.llm_toggle.setChecked(True)
+    auto.replace_edit.setText("un jarrón azul")
+    improve_doc.setSelection(sel)
+    calls = len(mod_ops.replace.calls)
+    auto.replace_button.click()
+    res["auto_ready"] = process_events_until(lambda: len(mod_ops.replace.calls) > calls)
+    call = mod_ops.replace.calls[-1]
+    res["auto_replace"] = {"field": auto.replace_edit.text(),
+                           "enhanced": getattr(call.get("enhanced"), "positive", None),
+                           "error": auto.error_label.text(), "job": auto.job_label.text()}
+    improve_doc.setSelection(sel)
+    auto.modify_edit.setText("hacerlo dorado")
+    calls = len(mod_ops.modify.calls)
+    auto.modify_button.click()
+    res["auto_modify_ready"] = process_events_until(lambda: len(mod_ops.modify.calls) > calls)
+    call = mod_ops.modify.calls[-1]
+    res["auto_modify"] = {"field": auto.modify_edit.text(),
+                          "enhanced": getattr(call.get("enhanced"), "positive", None),
+                          "error": auto.error_label.text()}
+    improve_doc.setSelection(sel)
+    auto.object_edit.setText("un hurón pequeño")
+    calls = len(mod_ops.add_object.calls)
+    auto.add_object_button.click()
+    res["auto_add_ready"] = process_events_until(lambda: len(mod_ops.add_object.calls) > calls)
+    call = mod_ops.add_object.calls[-1]
+    res["auto_add"] = {"field": auto.object_edit.text(),
+                       "enhanced": getattr(call.get("enhanced"), "positive", None),
+                       "error": auto.error_label.text()}
+    improve_doc.setSelection(Selection())
+
+    rules_auto = make_panel(improve_doc, PanelEngine(), ops=mod_ops)
+    rules_auto.replace_edit.setText("un jarrón azul")
+    improve_doc.setSelection(sel)
+    calls = len(mod_ops.replace.calls)
+    rules_auto.replace_button.click()
+    call = mod_ops.replace.calls[-1]
+    res["auto_rules"] = {"field": rules_auto.replace_edit.text(),
+                         "enhanced": getattr(call.get("enhanced"), "positive", None),
+                         "notice": rules_auto.notice_label.text(),
+                         "visible": not rules_auto.notice_label.isHidden()}
+    improve_doc.setSelection(Selection())
     improve_doc.close()
 
     # Colour, finishing, subject and technique mixing from the docker.

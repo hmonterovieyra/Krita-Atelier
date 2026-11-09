@@ -11,7 +11,7 @@ MASK_NAME = "Replaced area"
 
 
 def replace(doc, selection, prompt, seed=None, engine=None, settings=None, on_progress=None,
-            enhanced=None):
+            enhanced=None, original_prompt=None):
     """Like `remove`, but the masked area is filled (denoise 1.0) with the enhanced prompt of
     the new object instead of background."""
     prompt = (prompt or "").strip()
@@ -23,5 +23,5 @@ def replace(doc, selection, prompt, seed=None, engine=None, settings=None, on_pr
     seed = jobs.resolve_seed(seed)
     layer, params = masked.inpaint_selection(doc, selection, enhanced, seed, 1.0, engine, settings,
                                              "replace", LAYER_NAME, MASK_NAME, on_progress)
-    recipe = jobs.build_recipe("replace", prompt, enhanced, settings, seed, params)
+    recipe = jobs.build_recipe("replace", original_prompt or prompt, enhanced, settings, seed, params)
     return _krita.finish(doc, layer, recipe, enhanced.warnings)

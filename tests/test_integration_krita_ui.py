@@ -116,6 +116,28 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(m["result"].startswith(tr("mix_done", "en", layers="").strip()), m["result"])
         self.assertTrue(all(m["buttons"].values()))
 
+    def test_a_modifier_text_is_translated_automatically_before_the_job(self):
+        self.assertTrue(self.r["auto_ready"])
+        a = self.r["auto_replace"]
+        self.assertEqual(a["field"], "LLM POSITIVE a red apple")
+        self.assertEqual(a["enhanced"], "LLM POSITIVE a red apple")
+        self.assertEqual(a["error"], "")
+
+    def test_modify_and_add_object_texts_are_translated_too(self):
+        self.assertTrue(self.r["auto_modify_ready"])
+        self.assertTrue(self.r["auto_add_ready"])
+        for key, field in (("auto_modify", "modify_edit"), ("auto_add", "object_edit")):
+            a = self.r[key]
+            self.assertEqual(a["field"], "LLM POSITIVE a red apple", key)
+            self.assertEqual(a["enhanced"], "LLM POSITIVE a red apple", key)
+            self.assertEqual(a["error"], "", key)
+
+    def test_without_the_llm_the_text_is_improved_by_rules_and_flagged(self):
+        a = self.r["auto_rules"]
+        self.assertTrue(a["enhanced"].startswith("un jarrón azul"), a)
+        self.assertEqual(a["notice"], tr("notice_not_english", "en"))
+        self.assertTrue(a["visible"])
+
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
         self.assertTrue(self.r["techniques_shown"])
         self.assertTrue(self.r["techniques_hidden_for_photo"])
@@ -162,7 +184,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(a["error"], "")
         self.assertEqual(a["top_level"][-2:], ["Added object", "AI refine"])
         self.assertEqual(a["call"], {"feet_x": 80, "feet_y": 80, "height": 30, "light_from": "right"})
-        self.assertEqual(a["prompt"], ["a small ferret"])
+        self.assertTrue(a["prompt"][0].startswith("a small ferret, photorealistic"), a["prompt"])
 
     def test_expand_and_upscale(self):
         self.assertEqual(self.r["expand"], {"canvas": [240, 160], "top": "Expanded area", "error": ""})

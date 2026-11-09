@@ -62,7 +62,7 @@ class KritaTechniqueMixTest(unittest.TestCase):
         self.assertEqual([(t["technique"], t["weight"], t["region"], t["seed"])
                           for t in recipe["techniques"]],
                          [("oil_impasto", 0.7, "background", 5),
-                          ("watercolor", 0.3, "subject", 6)])
+                          ("watercolor", 0.3, "subject", 5)])
         self.assertEqual(self.r["recipes"], [{"operation": "technique_mix", "count": 2}])
 
     def test_clear_removes_only_the_technique_layers(self):

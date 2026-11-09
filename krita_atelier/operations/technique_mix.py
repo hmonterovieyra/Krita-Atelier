@@ -94,7 +94,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
     for index, choice in enumerate(choices):
         report("generate", index)
         enhanced = enhance(text, "painting", [(choice.technique, 1.0)])
-        graph = wf.text_to_image(settings.sampler(seed + index), enhanced.positive, enhanced.negative,
+        # the same seed keeps the composition aligned between techniques, so blending does not ghost
+        graph = wf.text_to_image(settings.sampler(seed), enhanced.positive, enhanced.negative,
                                  gen_w, gen_h, prefix="atelier_mix",
                                  references=[wf.Reference(name, weight) for name, weight in uploaded])
         steps = (lambda value, maximum, i=index: report("generate", i, value, maximum)
@@ -108,7 +109,7 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
         per_choice.append({"technique": choice.technique, "weight": choice.weight,
                            "region": choice.region, "opacity": opacities[index],
                            "positive": enhanced.positive, "negative": enhanced.negative,
-                           "seed": seed + index})
+                           "seed": seed})
     report("layers", len(choices))
     doc.refreshProjection()
     base = enhance(text, "painting", [])

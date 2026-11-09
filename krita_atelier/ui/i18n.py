@@ -10,6 +10,12 @@ STRINGS = {
         "prompt": "Prompt",
         "prompt_placeholder": "Describe the image (works best in English)",
         "enhance": "Enhance",
+        "llm_toggle": "Use the local LLM (Ollama)",
+        "llm_tooltip": "Translate and rewrite the prompt with the local model; it falls back to "
+                       "the rules when Ollama is not running.",
+        "enhancing": "Enhancing with the local model...",
+        "enhanced_with": "Enhanced with the {engine} engine.",
+        "notice_llm_fallback": "The local model is not available: the rule-based enhancer was used.",
         "positive": "Positive prompt",
         "negative": "Negative prompt",
         "notice_not_english": "Your prompt is not in English: it is kept as written. "
@@ -115,6 +121,12 @@ STRINGS = {
         "prompt": "Prompt",
         "prompt_placeholder": "Describa la imagen (funciona mejor en inglés)",
         "enhance": "Mejorar",
+        "llm_toggle": "Usar el LLM local (Ollama)",
+        "llm_tooltip": "Traduce y reescribe el prompt con el modelo local; si Ollama no está "
+                       "corriendo, usa las reglas.",
+        "enhancing": "Mejorando con el modelo local...",
+        "enhanced_with": "Mejorado con el motor {engine}.",
+        "notice_llm_fallback": "El modelo local no está disponible: se usó el mejorador por reglas.",
         "positive": "Prompt positivo",
         "negative": "Prompt negativo",
         "notice_not_english": "El prompt no está en inglés: se conserva tal como fue escrito. "

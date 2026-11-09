@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox,
 from ..comfyui.client import DEFAULT_URL, ComfyClient
 from ..operations.plan import DEFAULT_MODIFY_STRENGTH, MODIFY_STRENGTH_RANGE, mark_brush_size
 from ..prompting.enhancer import EnhancedPrompt, enhance
+from ..prompting.llm import OllamaClient, enhance_with_llm
 from . import payload
 from .catalog_picker import CatalogPicker
 from .i18n import pick_language, tr
@@ -62,12 +63,14 @@ class _InputError(Exception):
 
 class AtelierPanel(QWidget):
     def __init__(self, parent=None, engine_factory=ComfyClient, operations=None, enhancer=None,
-                 krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL):
+                 krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL,
+                 llm_client=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._engine = engine_factory()
         self._ops = operations or default_operations()
         self._enhance = enhancer or enhance
+        self._llm_client = llm_client or OllamaClient
         self._krita = krita_instance
         self._server_url = server_url
         self._job = None  # ThreadedEngine of the running job
@@ -92,6 +95,9 @@ class AtelierPanel(QWidget):
         self.prompt_edit.setPlaceholderText(self._t("prompt_placeholder"))
         self.prompt_edit.setMaximumHeight(80)
         layout.addWidget(self.prompt_edit)
+        self.llm_toggle = QCheckBox(self._t("llm_toggle"), self)
+        self.llm_toggle.setToolTip(self._t("llm_tooltip"))
+        layout.addWidget(self.llm_toggle)
         self.enhance_button = self._button("enhance", self.on_enhance)
         layout.addWidget(self.enhance_button)
         self.notice_label = QLabel(self._t("notice_not_english"), self)
@@ -354,6 +360,8 @@ class AtelierPanel(QWidget):
     # ----- actions -----
     def on_enhance(self):
         self._clear_error()
+        if self.llm_toggle.isChecked():
+            return self._enhance_with_llm()
         try:
             enhanced = self._enhance(self._prompt(), self._style(), self._techniques())
         except _InputError as exc:
@@ -362,13 +370,38 @@ class AtelierPanel(QWidget):
             return self._show_error(payload.error_message(exc, self.lang))
         self._show_enhanced(enhanced)
 
+    def _enhance_with_llm(self):
+        """The local model is slow: enhance off the GUI thread and show the result when it returns."""
+        try:
+            prompt, style, techniques = self._prompt(), self._style(), self._techniques()
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self.enhance_button.setEnabled(False)
+        self.result_label.setText(self._t("enhancing"))
+        start_async(lambda: enhance_with_llm(prompt, style, techniques, client=client),
+                    self._llm_enhanced)
+
+    def _llm_enhanced(self, enhanced, error):
+        try:
+            self.enhance_button.setEnabled(True)
+            if error is not None or enhanced is None:
+                return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
+            self._show_enhanced(enhanced)
+            self.result_label.setText(self._t("enhanced_with",
+                                              engine="llm" if enhanced.source == "llm" else "rules"))
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
+
     def _enhance_key(self):
         return self._prompt(), self._style(), tuple(tuple(t) for t in self._techniques())
 
     def _show_enhanced(self, enhanced):
         self.positive_edit.setPlainText(enhanced.positive)
         self.negative_edit.setPlainText(enhanced.negative)
-        self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in enhanced.warnings)
+        fallback = self.llm_toggle.isChecked() and enhanced.source != "llm"
+        self.notice_label.setText(self._t("notice_llm_fallback" if fallback else "notice_not_english"))
+        self.notice_label.setVisible(bool(enhanced.warnings) or fallback)
         self._enhanced_for, self._last_enhanced = self._enhance_key(), enhanced
 
     def _enhanced_prompt(self):

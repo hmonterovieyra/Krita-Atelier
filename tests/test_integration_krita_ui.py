@@ -54,6 +54,24 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(s["positive"].startswith("un gato jugando con un perro"))
         self.assertEqual(self.r["spanish_empty"], tr("error_empty_prompt", "es"))
 
+    def test_llm_enhance_uses_the_local_model(self):
+        self.assertTrue(self.r["llm_ready"])
+        llm = self.r["llm"]
+        self.assertEqual(llm["positive"], "LLM POSITIVE a red apple")
+        self.assertEqual(llm["negative"], "LLM NEGATIVE")
+        self.assertTrue(llm["notice_hidden"])
+        self.assertTrue(llm["button"])
+        self.assertEqual(llm["result"], tr("enhanced_with", "en", engine="llm"))
+        self.assertEqual(llm["calls"], 1)
+
+    def test_llm_failure_falls_back_with_a_notice(self):
+        self.assertTrue(self.r["llm_fallback_ready"])
+        f = self.r["llm_fallback"]
+        self.assertTrue(f["positive"].startswith("un gato naranja"))
+        self.assertEqual(f["notice"], tr("notice_llm_fallback", "en"))
+        self.assertTrue(f["visible"])
+        self.assertEqual(f["result"], tr("enhanced_with", "en", engine="rules"))
+
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
         self.assertTrue(self.r["techniques_shown"])
         self.assertTrue(self.r["techniques_hidden_for_photo"])

@@ -103,11 +103,26 @@ def buttons_enabled(panel):
     return {b.objectName(): b.isEnabled() for b in panel.action_buttons}
 
 
-def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None):
+def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
-                        language=language)
+                        language=language, llm_client=llm_client)
+
+
+class FakeLlm:
+    """Local-model stand-in: answers the prompt JSON the enhancer expects, or fails like Ollama."""
+
+    def __init__(self, reply=None, fail=False):
+        self.reply, self.fail, self.calls = reply, fail, []
+
+    def chat(self, messages, json_mode=False, temperature=0.4):
+        from krita_atelier.prompting.llm import LlmError
+        self.calls.append(messages)
+        if self.fail:
+            raise LlmError("fake llm down")
+        return self.reply or ('{"positive": "LLM POSITIVE a red apple", '
+                              '"negative": "LLM NEGATIVE"}')
 
 
 def build(out_dir):
@@ -142,6 +157,29 @@ def build(out_dir):
                          "negative": panel.negative_edit.toPlainText(),
                          "notice_hidden": panel.notice_label.isHidden(),
                          "editable": not panel.positive_edit.isReadOnly() and not panel.negative_edit.isReadOnly()}
+
+    # Local LLM: enhanced off the GUI thread; the model answer wins, a failure falls back.
+    llm = FakeLlm()
+    lp = make_panel(doc, PanelEngine(), llm_client=lambda: llm)
+    lp.prompt_edit.setPlainText("un gato naranja")
+    lp.llm_toggle.setChecked(True)
+    lp.enhance_button.click()
+    res["llm_ready"] = process_events_until(lambda: "LLM POSITIVE" in lp.positive_edit.toPlainText())
+    res["llm"] = {"positive": lp.positive_edit.toPlainText(),
+                  "negative": lp.negative_edit.toPlainText(),
+                  "notice_hidden": lp.notice_label.isHidden(),
+                  "button": lp.enhance_button.isEnabled(), "result": lp.result_label.text(),
+                  "calls": len(llm.calls)}
+    down = FakeLlm(fail=True)
+    dp = make_panel(doc, PanelEngine(), llm_client=lambda: down)
+    dp.prompt_edit.setPlainText("un gato naranja")
+    dp.llm_toggle.setChecked(True)
+    dp.enhance_button.click()
+    res["llm_fallback_ready"] = process_events_until(lambda: dp.positive_edit.toPlainText() != "")
+    res["llm_fallback"] = {"positive": dp.positive_edit.toPlainText(),
+                           "notice": dp.notice_label.text(),
+                           "visible": not dp.notice_label.isHidden(),
+                           "result": dp.result_label.text()}
 
     # Painting techniques with weights reach the enhancer.
     panel.painting_radio.click()

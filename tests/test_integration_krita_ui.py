@@ -68,8 +68,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(self.r["llm_fallback_ready"])
         f = self.r["llm_fallback"]
         self.assertTrue(f["positive"].startswith("un gato naranja"))
-        # The model is down, so the panel shows the accurate non-English notice.
-        self.assertEqual(f["notice"], tr("notice_not_english", "en"))
+        self.assertEqual(f["notice"], tr("notice_llm_fallback", "en"))
         self.assertTrue(f["visible"])
         self.assertEqual(f["result"], tr("enhanced_with", "en", engine="rules"))
 
@@ -148,7 +147,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(self.r["llm_down_ready"])
         down = self.r["llm_down"]
         self.assertFalse(down["checked"])
-        self.assertFalse(down["enabled"])
+        self.assertTrue(down["enabled"])  # the user can still force the model attempt
         self.assertEqual(down["label"], tr("llm_down", "en"))
         self.assertTrue(down["start_visible"])
         self.assertTrue(self.r["llm_started_ready"])

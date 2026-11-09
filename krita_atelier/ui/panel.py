@@ -821,9 +821,9 @@ class AtelierPanel(QWidget):
             if error is not None or state is None:
                 state = ("down", "")
             status, model = state
-            ready = status == "ready"
-            self.llm_toggle.setEnabled(ready)
-            self.llm_toggle.setChecked(ready)
+            self.llm_toggle.setEnabled(True)  # the user can always force the model attempt
+            if status == "ready":
+                self.llm_toggle.setChecked(True)
             self.llm_label.setText(self._t("llm_" + status, model=model))
             self.llm_start_button.setVisible(status == "down")
         except RuntimeError:  # the panel was deleted while the check ran

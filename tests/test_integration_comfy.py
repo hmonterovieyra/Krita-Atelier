@@ -88,5 +88,26 @@ class RealSam3Test(unittest.TestCase):
         self.assertGreater(len(data), 500)
 
 
+@unittest.skipUnless(ENABLED, "set ATELIER_COMFY_IT=1 to run against the real ComfyUI")
+class RealThumbnailTest(unittest.TestCase):
+    def test_renders_a_thumbnail_once_and_reuses_the_cache(self):
+        from krita_atelier import thumbnails
+        from krita_atelier.operations.jobs import OperationSettings
+
+        cache = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, cache, True)
+        engine = ComfyClient()
+        settings = OperationSettings(steps=6, timeout=300)
+
+        def render():
+            return thumbnails.thumbnail("a red apple on a table", "oil_impasto", engine,
+                                        settings=settings, size=320, steps=6, cache_dir=cache)
+        path = render()
+        self.assertTrue(path.exists())
+        self.assertEqual(png_size(path.read_bytes()), (320, 320))
+        self.assertEqual(render(), path)
+        self.assertEqual(len(list(cache.glob("*.png"))), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -102,6 +102,33 @@ def invert_mask(mask):
     return bytes(255 - value for value in mask)
 
 
+def radial_mask(width, height, inner=0.45, feather=0.25):
+    """Vignette mask: 0 in the centre, 255 at the edges, ramping over `feather`.
+
+    `inner` is the fraction of the half-diagonal that stays untouched and `feather` the width of
+    the ramp; both are fractions of the half-diagonal, clamped to 0..1."""
+    if width <= 0 or height <= 0:
+        raise ValueError(f"mask must have a positive size, got {width}x{height}")
+    if not 0.0 <= inner <= 1.0 or not 0.0 <= feather <= 1.0:
+        raise ValueError(f"inner and feather must be 0..1, got {inner} and {feather}")
+    cx, cy = (width - 1) / 2.0, (height - 1) / 2.0
+    longest = (cx ** 2 + cy ** 2) ** 0.5 or 1.0
+    start, end = inner, min(1.0, inner + feather)
+    rows = []
+    for y in range(height):
+        row = bytearray(width)
+        for x in range(width):
+            d = (((x - cx) ** 2 + (y - cy) ** 2) ** 0.5) / longest
+            if d <= start:
+                row[x] = 0
+            elif d >= end or end <= start:
+                row[x] = 255
+            else:
+                row[x] = int(round(255 * (d - start) / (end - start)))
+        rows.append(bytes(row))
+    return b"".join(rows)
+
+
 def object_prompt(prompt, light_from):
     """Prompt to generate an object alone, lit like the scene, ready for the green key."""
     check_light_side(light_from)

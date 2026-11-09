@@ -47,6 +47,8 @@ Note: **Generate** uses your edited positive/negative prompts as long as the pro
 
 `mark.mask_selection(doc, operation)` gives the selection for remove / replace / modify: the painted pixels of that operation's visible mark (`mark.ensure_mark(doc, operation)`, `mark.clear_mark(doc, operation)`), else the active selection; `mark.mark_bbox(doc, "add")` gives the yellow placement box. Each operation also takes `on_progress`, called with `progress.ProgressEvent` (stage, index, count, sampler value/maximum) for every stage and step.
 
+The colour and finishing use cases add or remove only their own named layers: `selective_color.apply_color(doc, mode, masks, keep_in_colour=True)` adds "Atelier desaturate" (Saturation blend) and, for sepia, "Atelier sepia tint" (Color blend), with a transparency mask for per-object colour; `finishing.apply_finishing(doc, options, subject_mask)` adds "Atelier tone", "Atelier focus", "Atelier depth of field", "Atelier vignette" and "Atelier grain". Focus and depth of field need the subject mask from `vision.segment`; `clear_colour`/`clear_finishing` remove them.
+
 Every function also takes `engine` (anything with `upload`, `run`, `download`; default `ComfyClient()`; `run(graph, timeout, progress=callback)` is used only when progress is requested) and `settings` (`jobs.OperationSettings`: checkpoint, steps, CFG, sampler, timeout). With a selection, `plan.placement_from_selection(x, y, w, h)` gives the feet and height for `add_object`. Operations are synchronous and call Krita, so they run on the GUI thread; the docker moves their engine calls to a worker thread (`krita_atelier/ui/worker.py`).
 
 ## Known limitations (Phase 1)

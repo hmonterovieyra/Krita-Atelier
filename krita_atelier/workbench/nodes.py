@@ -2,7 +2,7 @@
 
 Requires Krita (krita) and PyQt5; import only from code running inside Krita.
 """
-from krita import InfoObject, Krita
+from krita import InfoObject, Krita, Selection
 from PyQt5.QtGui import QImage
 
 
@@ -83,6 +83,18 @@ def add_filter_mask(doc, node, mask_name, filter_name, properties=None, above=No
     mask = doc.createFilterMask(mask_name, configured_filter(filter_name, properties), node)
     node.addChildNode(mask, above)
     return mask
+
+
+def add_filter_layer(doc, name, filter_name, properties=None, above=None, selection=None):
+    """Top-level filter layer (applies to the image below it), above `above` when given."""
+    layer = doc.createFilterLayer(name, configured_filter(filter_name, properties),
+                                  selection or Selection())
+    if layer is None:
+        raise ValueError(f"Krita could not create a filter layer for {filter_name!r}")
+    if above is not None:
+        layer.remove()
+        doc.rootNode().addChildNode(layer, above)
+    return layer
 
 
 def add_transparency_mask(doc, node, mask_name, mask_image, x=0, y=0):

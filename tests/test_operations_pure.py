@@ -103,6 +103,26 @@ class MaskCombineTest(unittest.TestCase):
             plan.union_masks(2, 2, [b"\x00" * 3])
 
 
+class RadialMaskTest(unittest.TestCase):
+    def test_center_is_black_and_edges_are_white(self):
+        mask = plan.radial_mask(41, 41, inner=0.4, feather=0.2)
+        self.assertEqual(mask[20 * 41 + 20], 0)  # center: no vignette
+        self.assertEqual(mask[0], 255)           # corner: full vignette
+        self.assertEqual(mask[41 * 41 - 1], 255)
+
+    def test_ramp_is_symmetric_and_darker_in_the_centre(self):
+        mask = plan.radial_mask(21, 21, inner=0.2, feather=0.6)
+        row = mask[10 * 21:(10 + 1) * 21]
+        self.assertEqual(row, row[::-1])  # symmetric around the centre
+        self.assertEqual(row[0], row[-1])
+        self.assertLess(min(row), row[0])
+        self.assertEqual(row[10], 0)
+
+    def test_bad_size_raises(self):
+        with self.assertRaises(ValueError):
+            plan.radial_mask(0, 10)
+
+
 class ObjectPromptTest(unittest.TestCase):
     def test_says_where_the_light_comes_from_and_asks_for_green_background(self):
         text = plan.object_prompt("a ferret", "right")

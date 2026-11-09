@@ -170,6 +170,19 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(g["enhanced"], "LLM POSITIVE a red apple")
         self.assertEqual(g["error"], "")
 
+    def test_the_interview_analyzes_references_and_applies_the_answers(self):
+        self.assertEqual(self.r["interview_no_refs"], tr("error_no_references", "en"))
+        self.assertTrue(self.r["interview_ready"])
+        kinds = [kind for _, kind in self.r["interview_questions"]]
+        self.assertEqual(kinds.count("checklist"), 2)
+        self.assertIn("interview.color", [key for key, _ in self.r["interview_questions"]])
+        i = self.r["interview"]
+        self.assertEqual([(ref["reference"], "faces" in ref["take"])
+                          for ref in i["section"]["references"]], [(1, False), (2, False)])
+        self.assertEqual(i["colour"], "full")
+        self.assertEqual(i["finishing"], [])
+        self.assertTrue(i["summary"].startswith(tr("interview_ready", "en", take="")), i["summary"])
+
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
         self.assertTrue(self.r["techniques_shown"])
         self.assertTrue(self.r["techniques_hidden_for_photo"])

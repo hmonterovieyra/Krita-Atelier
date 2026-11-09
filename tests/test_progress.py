@@ -94,7 +94,8 @@ class ProgressStringsTest(unittest.TestCase):
             "llm_missing", "llm_unknown", "llm_starting", "llm_start_failed", "start_llm",
             "notice_llm_fallback",
             "estimate", "finish", "subject", "find_subject", "colour", "apply_colour",
-            "apply_finishing", "mix", "error_no_subject", "error_no_techniques",
+            "apply_finishing", "mix", "interview", "analyze_references", "apply_answers",
+            "interview_ready", "interview_analyzed", "error_no_references", "error_no_subject", "error_no_techniques",
             "mark_cleared", "mark_none"]
 
     def test_every_new_key_exists_in_english_and_spanish(self):

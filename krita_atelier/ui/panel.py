@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox,
 from ..comfyui.client import DEFAULT_URL, ComfyClient
 from ..operations.plan import DEFAULT_MODIFY_STRENGTH, MODIFY_STRENGTH_RANGE, mark_brush_size
 from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
+from ..interview.questions import build_interview, interview_section
 from ..prompting.llm import OllamaClient, enhance_with_llm, ensure_server
 from . import payload
 from .catalog_picker import CatalogPicker
@@ -69,7 +70,7 @@ class _InputError(Exception):
 class AtelierPanel(QWidget):
     def __init__(self, parent=None, engine_factory=ComfyClient, operations=None, enhancer=None,
                  krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL,
-                 llm_client=None, llm_starter=None):
+                 llm_client=None, llm_starter=None, analyzer=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._engine = engine_factory()
@@ -77,7 +78,9 @@ class AtelierPanel(QWidget):
         self._enhance = enhancer or enhance
         self._llm_client = llm_client or OllamaClient
         self._llm_starter = llm_starter or ensure_server
+        self._analyzer = analyzer
         self._subject_mask = None
+        self._interview_questions, self._interview_widgets, self._interview_section = [], {}, None
         self._krita = krita_instance
         self._server_url = server_url
         self._job = None  # ThreadedEngine of the running job
@@ -136,6 +139,7 @@ class AtelierPanel(QWidget):
         seed_row.addWidget(self.seed_edit)
         layout.addLayout(seed_row)
 
+        layout.addWidget(self._build_interview())
         layout.addWidget(self._build_operations())
         layout.addWidget(self._build_finish())
 
@@ -161,7 +165,8 @@ class AtelierPanel(QWidget):
         self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
                                self.replace_improve_button, self.modify_improve_button,
                                self.object_improve_button, self.mix_button, self.find_subject_button,
-                               self.colour_button, self.finish_button,
+                               self.colour_button, self.finish_button, self.analyze_button,
+                               self.apply_interview_button,
                                *self.mark_buttons.values(), *self.clear_mark_buttons.values(),
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.expand_button, self.upscale2_button,
@@ -201,6 +206,20 @@ class AtelierPanel(QWidget):
         grid.addWidget(self.estimate_label, len(self.technique_widgets) + 2, 0, 1, 2)
         layout.addWidget(self.techniques_box)
         self.techniques_box.hide()
+        return box
+
+    def _build_interview(self):
+        box = QGroupBox(self._t("interview"), self)
+        layout = QVBoxLayout(box)
+        self.analyze_button = self._button("analyze_references", self.on_analyze_references)
+        layout.addWidget(self.analyze_button)
+        self.interview_layout = QVBoxLayout()
+        layout.addLayout(self.interview_layout)
+        self.interview_summary = QLabel("", box)
+        self.interview_summary.setWordWrap(True)
+        layout.addWidget(self.interview_summary)
+        self.apply_interview_button = self._button("apply_answers", self.on_apply_interview)
+        layout.addWidget(self.apply_interview_button)
         return box
 
     def _build_finish(self):
@@ -716,6 +735,97 @@ class AtelierPanel(QWidget):
                                                                             "_object_enhanced"))
         self._prepare_modifier(self.object_edit, "_object_enhanced", "error_empty_object",
                                lambda: self._run("add_object", job))
+
+    def on_analyze_references(self):
+        paths = [path for path, _ in self.reference_rows()]
+        if not paths:
+            return self._show_error(self._t("error_no_references"))
+        analyzer = self._analyzer
+        if analyzer is None:
+            from ..vision.analyze import analyze_references as analyzer
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self.analyze_button.setEnabled(False)
+        self.interview_summary.setText(self._t("analyzing"))
+        start_async(lambda: analyzer(paths, client=client), self._analyzed)
+
+    def _analyzed(self, analyses, error):
+        try:
+            self.analyze_button.setEnabled(True)
+            if error is not None or analyses is None:
+                return self._show_error(payload.error_message(error or RuntimeError("no analysis"), self.lang))
+            self._interview_questions = build_interview(analyses, self._prompt(required=False) or "",
+                                                        self._style())
+            self._render_interview()
+            self.interview_summary.setText(self._t("interview_analyzed", count=len(analyses)))
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
+
+    def _render_interview(self):
+        while self.interview_layout.count():
+            item = self.interview_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+        self._interview_widgets = {}
+        for question in self._interview_questions:
+            if question.kind == "checklist":
+                box = QGroupBox(self._t(question.label, **question.params))
+                form = QVBoxLayout(box)
+                widgets = {}
+                for option in question.options:
+                    check = QCheckBox(self._t("aspect_" + option), box)
+                    check.setChecked(bool(question.default.get(option, False)))
+                    form.addWidget(check)
+                    widgets[option] = check
+                self._interview_widgets[question.key] = widgets
+            elif question.kind == "choice":
+                row = QHBoxLayout()
+                row.addWidget(QLabel(self._t(question.label)))
+                combo = QComboBox()
+                for option in question.options:
+                    combo.addItem(self._t("colour_" + option), option)
+                combo.setCurrentIndex(max(0, combo.findData(question.default)))
+                row.addWidget(combo)
+                box = QWidget()
+                box.setLayout(row)
+                self._interview_widgets[question.key] = combo
+            else:
+                box = QGroupBox(self._t(question.label))
+                form = QVBoxLayout(box)
+                widgets = {}
+                for option in question.options:
+                    check = QCheckBox(self._t("finish_" + option), box)
+                    check.setChecked(option in (question.default or ()))
+                    form.addWidget(check)
+                    widgets[option] = check
+                self._interview_widgets[question.key] = widgets
+            self.interview_layout.addWidget(box)
+
+    def on_apply_interview(self):
+        self._clear_error()
+        if not self._interview_questions:
+            return self._show_error(self._t("interview_none"))
+        answers = {}
+        for question in self._interview_questions:
+            widgets = self._interview_widgets[question.key]
+            if question.kind == "checklist":
+                answers[question.key] = {option: check.isChecked() for option, check in widgets.items()}
+            elif question.kind == "choice":
+                answers[question.key] = widgets.currentData()
+            else:
+                answers[question.key] = [option for option, check in widgets.items() if check.isChecked()]
+        try:
+            section = interview_section(self._interview_questions, answers)
+        except ValueError as exc:
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._interview_section = section
+        self.colour_combo.setCurrentIndex(max(0, self.colour_combo.findData(section["color"])))
+        for key, check in self.finish_checks.items():
+            check.setChecked(key in section["finishing"])
+        take = "; ".join(f"{item['reference']}: {', '.join(item['take'])}"
+                         for item in section["references"]) or "-"
+        self.interview_summary.setText(self._t("interview_ready", take=take))
 
     def on_mix(self):
         def job(doc, engine, progress):

@@ -104,12 +104,12 @@ def buttons_enabled(panel):
 
 
 def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
-               llm_starter=None):
+               llm_starter=None, analyzer=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
                         language=language, llm_client=llm_client or (lambda: FakeLlm()),
-                        llm_starter=llm_starter)
+                        llm_starter=llm_starter, analyzer=analyzer)
 
 
 class FakeLlm:
@@ -299,6 +299,38 @@ def build(out_dir):
                                   "enhanced": getattr(call.get("enhanced"), "positive", None),
                                   "error": gp.error_label.text(), "job": gp.job_label.text()}
     llm_doc.close()
+
+    # Creative interview: analyze two references, answer the questions, apply the answers.
+    from krita_atelier.vision.analyze import ReferenceAnalysis, normalize
+    interview_calls = []
+
+    def fake_analyzer(paths, client=None):
+        interview_calls.append(list(paths))
+        return [ReferenceAnalysis(normalize({"subjects": ["woman"],
+                                             "faces": [{"description": "front-facing woman"}],
+                                             "palette": ["#aa1122"]}), paths[0]),
+                ReferenceAnalysis(normalize({"subjects": ["cafe"],
+                                             "objects": [{"name": "cup"}],
+                                             "background": "cafe interior"}), paths[1])]
+
+    interview_doc = new_document("interview-ui", 120, 80)
+    iv = make_panel(interview_doc, PanelEngine(), analyzer=fake_analyzer)
+    iv.analyze_button.click()
+    res["interview_no_refs"] = iv.error_label.text()
+    for name in ("face.png", "cafe.png"):
+        iv.add_reference(os.path.join(out_dir, name))
+    iv.analyze_button.click()
+    res["interview_ready"] = process_events_until(lambda: bool(iv._interview_questions))
+    res["interview_questions"] = [[q.key, q.kind] for q in iv._interview_questions]
+    checklist = next(q for q in iv._interview_questions if q.kind == "checklist")
+    iv._interview_widgets[checklist.key]["faces"].setChecked(False)
+    iv.apply_interview_button.click()
+    res["interview"] = {"section": iv._interview_section,
+                        "colour": iv.colour_combo.currentData(),
+                        "finishing": [k for k, c in iv.finish_checks.items() if c.isChecked()],
+                        "summary": iv.interview_summary.text(),
+                        "calls": interview_calls}
+    interview_doc.close()
 
     # Colour, finishing, subject and technique mixing from the docker.
     finish_doc = new_document("finish-ui", 200, 160)

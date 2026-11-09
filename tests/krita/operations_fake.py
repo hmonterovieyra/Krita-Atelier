@@ -183,8 +183,12 @@ def build(out_dir):
             **{k: f(result) for k, f in extra.items()},
         }
 
+    analysis = [{"path": ref, "kind": "reference", "data": {"subjects": ["harbour"]}}]
+    interview = {"references": [{"reference": 1, "take": ["subjects"]}], "color": "bw",
+                 "finishing": ["grain"]}
     step("generate", lambda: generate(doc, "a quiet harbour at dawn", references=[(ref, 0.4)],
-                                      seed=11, engine=engine, settings=settings),
+                                      seed=11, engine=engine, settings=settings,
+                                      analysis=analysis, interview=interview),
          pixel=lambda r: pixel(r.layer, 100, 80))
 
     sel = Selection()

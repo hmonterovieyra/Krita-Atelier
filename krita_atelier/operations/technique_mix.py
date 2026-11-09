@@ -56,7 +56,7 @@ def _opacity(share):
 
 
 def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None, references=(),
-        on_progress=None, lang="en"):
+        on_progress=None, lang="en", analysis=None, interview=None):
     """Render each technique and stack the layers mixed at their weights; returns a MixResult.
 
     `masks` maps region names to document-sized grayscale images (from `vision.segment`)."""
@@ -117,6 +117,6 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
         {"techniques": per_choice, "width": width, "height": height,
          "generation_width": gen_w, "generation_height": gen_h},
         [{"path": path, "weight": weight, "uploaded": name} for (name, weight), (path, _) in
-         zip(uploaded, refs)])
+         zip(uploaded, refs)], analysis=analysis, interview=interview)
     path, warnings = jobs.save_recipe(recipe, doc.fileName())
     return MixResult(layers=layers, recipe=recipe, recipe_path=path, warnings=list(warnings))

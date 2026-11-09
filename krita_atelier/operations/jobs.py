@@ -71,8 +71,10 @@ def run_all(engine, graph, timeout, progress=None):
     return [engine.download(image) for image in images]
 
 
-def build_recipe(operation, user_prompt, enhanced, settings, seed, params, references=None, model=None):
-    """Recipe for one job; `model` replaces the checkpoint for jobs without a sampler (upscale)."""
+def build_recipe(operation, user_prompt, enhanced, settings, seed, params, references=None, model=None,
+                 analysis=None, interview=None):
+    """Recipe for one job; `model` replaces the checkpoint for jobs without a sampler (upscale).
+    `analysis` is the reference analysis list and `interview` the answers section (Phase 2)."""
     all_params = dict(params)
     if model is None:
         all_params.update(steps=settings.steps, cfg=settings.cfg, sampler=settings.sampler_name,
@@ -81,7 +83,8 @@ def build_recipe(operation, user_prompt, enhanced, settings, seed, params, refer
         operation=operation, user_prompt=user_prompt,
         positive=enhanced.positive if enhanced else "", negative=enhanced.negative if enhanced else "",
         checkpoint=model or settings.checkpoint, seed=seed, params=all_params,
-        references=list(references or []),
+        references=list(references or []), analysis=list(analysis or []),
+        interview=dict(interview or {}),
     )
 
 

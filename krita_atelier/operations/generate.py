@@ -10,7 +10,8 @@ LAYER_NAME = "Generated"
 
 
 def generate(doc, prompt, style="photo", techniques=(), references=(), face_references=(),
-             seed=None, engine=None, settings=None, enhanced=None, on_progress=None):
+             seed=None, engine=None, settings=None, enhanced=None, on_progress=None,
+             analysis=None, interview=None):
     """txt2img at the document size (multiples of 8; long side capped at plan.MAX_SIDE and
     scaled back up smoothly) added as a new top layer. references: paths or (path, weight).
     `enhanced` (an EnhancedPrompt, e.g. edited by the user) replaces automatic enhancement.
@@ -44,5 +45,6 @@ def generate(doc, prompt, style="photo", techniques=(), references=(), face_refe
          "height": height, "generation_width": gen_w, "generation_height": gen_h},
         [{"path": path, "weight": w, "uploaded": name} for (path, w), name in zip(refs, uploaded)]
         + [{"path": path, "weight": w, "uploaded": name, "face": True}
-           for (path, w), name in zip(faces, uploaded_faces)])
+           for (path, w), name in zip(faces, uploaded_faces)],
+        analysis=analysis, interview=interview)
     return _krita.finish(doc, layer, recipe, enhanced.warnings)

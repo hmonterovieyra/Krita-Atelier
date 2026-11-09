@@ -81,6 +81,7 @@ class AtelierPanel(QWidget):
         self._analyzer = analyzer
         self._subject_mask = None
         self._interview_questions, self._interview_widgets, self._interview_section = [], {}, None
+        self._analyses = []
         self._krita = krita_instance
         self._server_url = server_url
         self._job = None  # ThreadedEngine of the running job
@@ -615,7 +616,8 @@ class AtelierPanel(QWidget):
                 return self._ops.generate(
                     doc, self._prompt(), style=self._style(), techniques=self._techniques(),
                     references=payload.reference_payload(self.reference_rows()), seed=self._seed(),
-                    enhanced=enhanced, engine=engine, on_progress=progress)
+                    enhanced=enhanced, engine=engine, on_progress=progress,
+                    analysis=self._analysis_payload(), interview=self._interview_section)
             self._run("generate", run)
         self._prepare_prompt(job)
 
@@ -736,6 +738,10 @@ class AtelierPanel(QWidget):
         self._prepare_modifier(self.object_edit, "_object_enhanced", "error_empty_object",
                                lambda: self._run("add_object", job))
 
+    def _analysis_payload(self):
+        return [{"path": analysis.path, "kind": analysis.kind, "data": analysis.data}
+                for analysis in self._analyses]
+
     def on_analyze_references(self):
         paths = [path for path, _ in self.reference_rows()]
         if not paths:
@@ -753,6 +759,7 @@ class AtelierPanel(QWidget):
             self.analyze_button.setEnabled(True)
             if error is not None or analyses is None:
                 return self._show_error(payload.error_message(error or RuntimeError("no analysis"), self.lang))
+            self._analyses = list(analyses)
             self._interview_questions = build_interview(analyses, self._prompt(required=False) or "",
                                                         self._style())
             self._render_interview()
@@ -836,7 +843,8 @@ class AtelierPanel(QWidget):
             choices = [SimpleNamespace(technique=key, weight=weight, region="")
                        for key, weight in techniques]
             return self._ops.mix(doc, prompt, choices, seed=self._seed(), engine=engine,
-                                 on_progress=progress)
+                                 on_progress=progress, analysis=self._analysis_payload(),
+                                 interview=self._interview_section)
         self._run("mix", job, done=self._mix_done)
 
     def _mix_done(self, result):

@@ -182,6 +182,10 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(i["colour"], "full")
         self.assertEqual(i["finishing"], [])
         self.assertTrue(i["summary"].startswith(tr("interview_ready", "en", take="")), i["summary"])
+        self.assertEqual([item["data"]["subjects"] for item in i["generate_analysis"]],
+                         [["woman"], ["cafe"]])
+        self.assertEqual(i["generate_interview"]["color"], "full")
+        self.assertEqual(i["generate_interview"]["references"][0]["reference"], 1)
 
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
         self.assertTrue(self.r["techniques_shown"])

@@ -314,7 +314,9 @@ def build(out_dir):
                                              "background": "cafe interior"}), paths[1])]
 
     interview_doc = new_document("interview-ui", 120, 80)
-    iv = make_panel(interview_doc, PanelEngine(), analyzer=fake_analyzer)
+    interview_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                       for k, v in vars(real_ops).items()})
+    iv = make_panel(interview_doc, PanelEngine(), ops=interview_ops, analyzer=fake_analyzer)
     iv.analyze_button.click()
     res["interview_no_refs"] = iv.error_label.text()
     for name in ("face.png", "cafe.png"):
@@ -325,11 +327,16 @@ def build(out_dir):
     checklist = next(q for q in iv._interview_questions if q.kind == "checklist")
     iv._interview_widgets[checklist.key]["faces"].setChecked(False)
     iv.apply_interview_button.click()
+    iv.prompt_edit.setPlainText("a woman in a red dress")
+    iv.generate_button.click()
+    call = interview_ops.generate.calls[-1]
     res["interview"] = {"section": iv._interview_section,
                         "colour": iv.colour_combo.currentData(),
                         "finishing": [k for k, c in iv.finish_checks.items() if c.isChecked()],
                         "summary": iv.interview_summary.text(),
-                        "calls": interview_calls}
+                        "calls": interview_calls,
+                        "generate_analysis": call.get("analysis"),
+                        "generate_interview": call.get("interview")}
     interview_doc.close()
 
     # Colour, finishing, subject and technique mixing from the docker.

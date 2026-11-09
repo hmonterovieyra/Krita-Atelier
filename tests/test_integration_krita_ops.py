@@ -66,6 +66,9 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual((recipe["params"]["width"], recipe["params"]["height"]), (200, 160))
         self.assertEqual(recipe["references"][0]["weight"], 0.4)
         self.assertTrue(recipe["references"][0]["path"].endswith("ref.png"))
+        self.assertEqual(recipe["analysis"][0]["data"], {"subjects": ["harbour"]})
+        self.assertEqual(recipe["interview"]["color"], "bw")
+        self.assertEqual(recipe["version"], 2)
 
     def test_generate_large_document_scales_down_then_up(self):
         big = self.result["big"]

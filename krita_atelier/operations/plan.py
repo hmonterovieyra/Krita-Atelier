@@ -204,3 +204,23 @@ def check_strength(strength):
 def mark_brush_size(width, height):
     """Brush size (px) for marking an object: about 4 % of the short side, at least 8 px."""
     return max(8, int(round(0.04 * min(width, height))))
+
+
+def layer_opacities(weights):
+    """Per-layer opacity (0..1, bottom to top) so the stack mixes the images at `weights`.
+
+    The bottom layer is fully opaque and every layer above is what is left of its own weight over
+    the remaining one, which reproduces the requested proportions with normal blending."""
+    if not weights:
+        raise ValueError("at least one technique weight is needed")
+    values = [float(weight) for weight in weights]
+    if any(weight < 0 for weight in values) or sum(values) <= 0:
+        raise ValueError(f"technique weights must be positive, got {weights}")
+    total = sum(values)
+    remaining = 1.0
+    opacities = []
+    for weight in reversed(values):
+        share = weight / total
+        opacities.append(round(share / remaining, 4) if remaining > 0 else 1.0)
+        remaining -= share
+    return list(reversed(opacities))

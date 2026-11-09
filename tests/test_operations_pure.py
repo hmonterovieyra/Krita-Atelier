@@ -123,6 +123,26 @@ class RadialMaskTest(unittest.TestCase):
             plan.radial_mask(0, 10)
 
 
+class LayerOpacitiesTest(unittest.TestCase):
+    def test_two_techniques_mix_at_their_weights(self):
+        self.assertEqual(plan.layer_opacities([0.7, 0.3]), [1.0, 0.3])
+        self.assertEqual(plan.layer_opacities([0.5, 0.5]), [1.0, 0.5])
+
+    def test_three_equal_techniques_each_show_one_third(self):
+        opacity = plan.layer_opacities([1, 1, 1])
+        self.assertEqual(opacity[0], 1.0)
+        self.assertEqual(opacity[1], 0.5)
+        self.assertAlmostEqual(opacity[2], 1 / 3, places=4)
+
+    def test_weights_are_normalised(self):
+        self.assertEqual(plan.layer_opacities([7, 3]), plan.layer_opacities([0.7, 0.3]))
+
+    def test_bad_weights_raise(self):
+        for weights in ([], [0, 0], [-1, 2]):
+            with self.assertRaises(ValueError, msg=weights):
+                plan.layer_opacities(weights)
+
+
 class ObjectPromptTest(unittest.TestCase):
     def test_says_where_the_light_comes_from_and_asks_for_green_background(self):
         text = plan.object_prompt("a ferret", "right")

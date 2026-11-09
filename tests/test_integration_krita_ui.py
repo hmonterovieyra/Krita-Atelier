@@ -122,6 +122,8 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual([n for n in m["layers"] if n.startswith("Technique: ")],
                          ["Technique: Oil impasto", "Technique: Watercolor"])
         self.assertTrue(m["result"].startswith(tr("mix_done", "en", layers="").strip()), m["result"])
+        self.assertEqual(m["regions"], ["subject", "background"])
+        self.assertEqual(m["masks"], ["background", "subject"])
         self.assertTrue(all(m["buttons"].values()))
 
     def test_a_modifier_text_is_translated_automatically_before_the_job(self):
@@ -186,6 +188,15 @@ class KritaPanelTest(unittest.TestCase):
                          [["woman"], ["cafe"]])
         self.assertEqual(i["generate_interview"]["color"], "full")
         self.assertEqual(i["generate_interview"]["references"][0]["reference"], 1)
+
+    def test_technique_examples_render_in_the_grid(self):
+        self.assertTrue(self.r["examples_ready"])
+        e = self.r["examples"]
+        self.assertEqual(e["labels"], [True, True])
+        self.assertEqual(e["pixmaps"], [True, True])
+        self.assertEqual(e["results"], ["oil_impasto", "watercolor"])
+        self.assertEqual(e["result"], tr("examples_done", "en", count=2))
+        self.assertTrue(all(e["buttons"].values()))
 
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
         self.assertTrue(self.r["techniques_shown"])

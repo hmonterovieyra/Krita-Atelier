@@ -104,12 +104,13 @@ def buttons_enabled(panel):
 
 
 def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
-               llm_starter=None, analyzer=None):
+               llm_starter=None, analyzer=None, thumbnail_renderer=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
                         language=language, llm_client=llm_client or (lambda: FakeLlm()),
-                        llm_starter=llm_starter, analyzer=analyzer)
+                        llm_starter=llm_starter, analyzer=analyzer,
+                        thumbnail_renderer=thumbnail_renderer)
 
 
 class FakeLlm:
@@ -339,11 +340,54 @@ def build(out_dir):
                         "generate_interview": call.get("interview")}
     interview_doc.close()
 
+    # Technique examples: the grid fills from the injected renderer.
+    def fake_renderer(subject, technique_ids, engine, cache_dir=None, steps=12, size=384,
+                      references=()):
+        made = {}
+        for key in technique_ids:
+            path = os.path.join(out_dir, f"thumb-{key}.png")
+            image = QImage(32, 24, QImage.Format_ARGB32)
+            image.fill(QColor(120, 40, 40))
+            image.save(path)
+            made[key] = path
+        return made
+
+    examples_doc = new_document("examples-ui", 120, 80)
+    ex = make_panel(examples_doc, PanelEngine(), thumbnail_renderer=fake_renderer)
+    ex.painting_radio.click()
+    ex.technique_widgets["oil_impasto"][0].setChecked(True)
+    ex.technique_widgets["watercolor"][0].setChecked(True)
+    ex.prompt_edit.setPlainText("a woman in a red dress")
+    ex.examples_button.click()
+    res["examples_ready"] = process_events_until(lambda: ex.examples_button.isEnabled())
+    pixmaps, labels = [], []
+    for key in ("oil_impasto", "watercolor"):
+        label = ex.thumbnail_grid.label_for(key)
+        labels.append(label is not None)
+        pixmap = label.pixmap() if label is not None else None
+        pixmaps.append(bool(pixmap) and not pixmap.isNull())
+    res["examples"] = {"labels": labels, "pixmaps": pixmaps,
+                       "results": sorted(ex.thumbnail_grid.results()),
+                       "result": ex.result_label.text(), "buttons": buttons_enabled(ex)}
+    examples_doc.close()
+
     # Colour, finishing, subject and technique mixing from the docker.
     finish_doc = new_document("finish-ui", 200, 160)
     finish_doc.saveAs(os.path.join(out_dir, "finish.kra"))
     finish_doc.waitForDone()
-    fp = make_panel(finish_doc, PanelEngine())
+    class MixRecorder:
+        def __init__(self, fn):
+            self.fn, self.calls = fn, []
+
+        def __call__(self, *args, **kwargs):
+            self.calls.append({"regions": [choice.region for choice in args[2]],
+                               "masks": sorted(kwargs.get("masks", {}))})
+            return self.fn(*args, **kwargs)
+
+    finish_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                    for k, v in vars(real_ops).items()})
+    finish_ops.mix = MixRecorder(real_ops.mix)
+    fp = make_panel(finish_doc, PanelEngine(), ops=finish_ops)
     fp.painting_radio.click()  # updates the estimate
     res["estimate"] = fp.estimate_label.text()
     fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("bw"))
@@ -378,10 +422,13 @@ def build(out_dir):
     fp.prompt_edit.setPlainText("a woman in a red dress")
     fp.technique_widgets["oil_impasto"][0].setChecked(True)
     fp.technique_widgets["watercolor"][0].setChecked(True)
+    fp.mix_regions_check.setChecked(True)
     fp.mix_button.click()
+    mix_call = finish_ops.mix.calls[-1]
     res["mix"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
                   "result": fp.result_label.text(), "job": fp.job_label.text(),
-                  "buttons": buttons_enabled(fp)}
+                  "buttons": buttons_enabled(fp), "regions": mix_call["regions"],
+                  "masks": mix_call["masks"]}
     finish_doc.close()
 
     # Painting techniques with weights reach the enhancer.

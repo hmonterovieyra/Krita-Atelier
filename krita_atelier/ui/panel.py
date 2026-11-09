@@ -10,6 +10,7 @@ Requires PyQt5; import only from code running inside Krita.
 from types import SimpleNamespace
 
 from PyQt5.QtCore import QLocale
+from PyQt5.QtGui import QImage
 from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
                              QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                              QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QSpinBox,
@@ -22,6 +23,7 @@ from ..interview.questions import build_interview, interview_section
 from ..prompting.llm import OllamaClient, enhance_with_llm, ensure_server
 from . import payload
 from .catalog_picker import CatalogPicker
+from .thumbnail_grid import ThumbnailGrid
 from .i18n import pick_language, tr
 from .worker import ThreadedEngine, start_async
 
@@ -70,7 +72,7 @@ class _InputError(Exception):
 class AtelierPanel(QWidget):
     def __init__(self, parent=None, engine_factory=ComfyClient, operations=None, enhancer=None,
                  krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL,
-                 llm_client=None, llm_starter=None, analyzer=None):
+                 llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._engine = engine_factory()
@@ -79,6 +81,7 @@ class AtelierPanel(QWidget):
         self._llm_client = llm_client or OllamaClient
         self._llm_starter = llm_starter or ensure_server
         self._analyzer = analyzer
+        self._thumbnail_renderer = thumbnail_renderer
         self._subject_mask = None
         self._interview_questions, self._interview_widgets, self._interview_section = [], {}, None
         self._analyses = []
@@ -167,7 +170,7 @@ class AtelierPanel(QWidget):
                                self.replace_improve_button, self.modify_improve_button,
                                self.object_improve_button, self.mix_button, self.find_subject_button,
                                self.colour_button, self.finish_button, self.analyze_button,
-                               self.apply_interview_button,
+                               self.apply_interview_button, self.examples_button,
                                *self.mark_buttons.values(), *self.clear_mark_buttons.values(),
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.expand_button, self.upscale2_button,
@@ -201,10 +204,17 @@ class AtelierPanel(QWidget):
             self.technique_widgets[key] = (checkbox, spin)
         self.catalog_picker = CatalogPicker(self.lang, self.techniques_box)
         grid.addWidget(self.catalog_picker, len(self.technique_widgets), 0, 1, 2)
+        self.mix_regions_check = QCheckBox(self._t("mix_regions"), self.techniques_box)
+        grid.addWidget(self.mix_regions_check, len(self.technique_widgets) + 1, 0, 1, 2)
         self.mix_button = self._button("mix", self.on_mix)
-        grid.addWidget(self.mix_button, len(self.technique_widgets) + 1, 0, 1, 2)
+        grid.addWidget(self.mix_button, len(self.technique_widgets) + 2, 0, 1, 2)
         self.estimate_label = QLabel("", self.techniques_box)
-        grid.addWidget(self.estimate_label, len(self.technique_widgets) + 2, 0, 1, 2)
+        grid.addWidget(self.estimate_label, len(self.technique_widgets) + 3, 0, 1, 2)
+        self.examples_button = self._button("show_examples", self.on_show_examples)
+        grid.addWidget(self.examples_button, len(self.technique_widgets) + 4, 0, 1, 2)
+        self.thumbnail_grid = ThumbnailGrid(self.lang, self._engine, self.techniques_box,
+                                            renderer=self._thumbnail_renderer)
+        grid.addWidget(self.thumbnail_grid, len(self.technique_widgets) + 5, 0, 1, 2)
         layout.addWidget(self.techniques_box)
         self.techniques_box.hide()
         return box
@@ -738,6 +748,13 @@ class AtelierPanel(QWidget):
         self._prepare_modifier(self.object_edit, "_object_enhanced", "error_empty_object",
                                lambda: self._run("add_object", job))
 
+    def _inverted_subject(self):
+        from ..operations.plan import invert_mask
+        from ..workbench import nodes
+        data = invert_mask(nodes.gray_bytes(self._subject_mask))
+        return QImage(bytes(data), self._subject_mask.width(), self._subject_mask.height(),
+                      self._subject_mask.width(), QImage.Format_Grayscale8).copy()
+
     def _analysis_payload(self):
         return [{"path": analysis.path, "kind": analysis.kind, "data": analysis.data}
                 for analysis in self._analyses]
@@ -834,15 +851,47 @@ class AtelierPanel(QWidget):
                          for item in section["references"]) or "-"
         self.interview_summary.setText(self._t("interview_ready", take=take))
 
+    def on_show_examples(self):
+        if self._job is not None:
+            return
+        self._clear_error()
+        techniques = [key for key, _ in self._techniques()]
+        if not techniques:
+            return self._show_error(self._t("error_no_techniques"))
+        prompt = self._prompt(required=False)
+        if not prompt:
+            return self._show_error(self._t("error_empty_prompt"))
+        self._set_preparing(True)
+        self.result_label.setText(self._t("rendering_examples"))
+        self.thumbnail_grid.render(prompt, techniques, on_done=self._examples_done)
+
+    def _examples_done(self, results):
+        try:
+            self._set_preparing(False)
+            self.result_label.setText(self._t("examples_done", count=len(results)))
+        except RuntimeError:  # the panel was deleted while the engine worked
+            pass
+
     def on_mix(self):
         def job(doc, engine, progress):
             prompt = self._prompt()
             techniques = self._techniques()
             if not techniques:
                 raise _InputError("error_no_techniques")
-            choices = [SimpleNamespace(technique=key, weight=weight, region="")
-                       for key, weight in techniques]
-            return self._ops.mix(doc, prompt, choices, seed=self._seed(), engine=engine,
+            region = self.mix_regions_check.isChecked()
+            if region and self._subject_mask is None:
+                raise _InputError("error_no_subject")
+            choices, masks = [], {}
+            for index, (key, weight) in enumerate(techniques):
+                name = ""
+                if region and index == 0:
+                    name = "subject"
+                elif region and index == 1:
+                    name = "background"
+                choices.append(SimpleNamespace(technique=key, weight=weight, region=name))
+            if region:
+                masks = {"subject": self._subject_mask, "background": self._inverted_subject()}
+            return self._ops.mix(doc, prompt, choices, masks=masks, seed=self._seed(), engine=engine,
                                  on_progress=progress, analysis=self._analysis_payload(),
                                  interview=self._interview_section)
         self._run("mix", job, done=self._mix_done)

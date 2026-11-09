@@ -94,7 +94,7 @@ class ProgressStringsTest(unittest.TestCase):
             "llm_missing", "llm_unknown", "llm_starting", "llm_start_failed", "start_llm",
             "notice_llm_fallback",
             "estimate", "finish", "subject", "find_subject", "colour", "apply_colour",
-            "apply_finishing", "mix", "interview", "analyze_references", "apply_answers",
+            "apply_finishing", "mix", "interview", "analyze_references", "apply_answers", "show_examples", "examples_done", "mix_regions",
             "interview_ready", "interview_analyzed", "error_no_references", "error_no_subject", "error_no_techniques",
             "mark_cleared", "mark_none"]
 

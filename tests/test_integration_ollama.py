@@ -62,6 +62,17 @@ class AnalyzeTest(unittest.TestCase):
                         data["palette"])
 
 
+@unittest.skipUnless(ENABLED, "set ATELIER_OLLAMA_IT=1 to run against the local Ollama")
+class NounFidelityTest(unittest.TestCase):
+    def test_huron_becomes_ferret_not_monkey(self):
+        result = enhance_with_llm("un hurón blanco sentado sobre la mesa", "photo",
+                                  client=OllamaClient(timeout=180))
+        positive = result.positive.lower()
+        self.assertEqual(result.source, "llm")
+        self.assertIn("ferret", positive)
+        self.assertNotIn("monkey", positive)
+
+
 @unittest.skipUnless(ENABLED and os.path.exists(IMAGE), "needs ATELIER_TEST_IMAGE and Ollama")
 class RealVerdictTest(unittest.TestCase):
     def test_the_cat_is_there_and_the_blue_elephant_is_not(self):

@@ -223,16 +223,36 @@ def build(out_dir):
     improve_doc.setSelection(sel)
     calls = len(mod_ops.replace.calls)
     auto.replace_button.click()
-    res["auto_ready"] = process_events_until(lambda: len(mod_ops.replace.calls) > calls)
+    res["auto_translation_shown"] = process_events_until(lambda: not auto.translation_box.isHidden())
+    res["auto_translation"] = {"original": auto.translation_original.text(),
+                               "translation": auto.translation_text.text(),
+                               "calls": len(mod_ops.replace.calls) - calls}
+    auto.use_translation_button.click()
+    res["auto_ready"] = len(mod_ops.replace.calls) > calls
     call = mod_ops.replace.calls[-1]
     res["auto_replace"] = {"field": auto.replace_edit.text(),
                            "enhanced": getattr(call.get("enhanced"), "positive", None),
                            "error": auto.error_label.text(), "job": auto.job_label.text()}
+    calls = len(mod_ops.replace.calls)
+    auto.replace_button.click()  # already confirmed once: no second prompt
+    res["translation_once"] = {"box_hidden": auto.translation_box.isHidden(),
+                               "calls": len(mod_ops.replace.calls) - calls}
+    auto.replace_edit.setText("otro jarrón azul")
+    improve_doc.setSelection(sel)
+    calls = len(mod_ops.replace.calls)
+    auto.replace_button.click()
+    process_events_until(lambda: not auto.translation_box.isHidden())
+    auto.edit_translation_button.click()
+    res["translation_edit"] = {"box_hidden": auto.translation_box.isHidden(),
+                               "calls": len(mod_ops.replace.calls) - calls,
+                               "field": auto.replace_edit.text()}
     improve_doc.setSelection(sel)
     auto.modify_edit.setText("hacerlo dorado")
     calls = len(mod_ops.modify.calls)
     auto.modify_button.click()
-    res["auto_modify_ready"] = process_events_until(lambda: len(mod_ops.modify.calls) > calls)
+    process_events_until(lambda: not auto.translation_box.isHidden())
+    auto.use_translation_button.click()
+    res["auto_modify_ready"] = len(mod_ops.modify.calls) > calls
     call = mod_ops.modify.calls[-1]
     res["auto_modify"] = {"field": auto.modify_edit.text(),
                           "enhanced": getattr(call.get("enhanced"), "positive", None),
@@ -241,7 +261,9 @@ def build(out_dir):
     auto.object_edit.setText("un hurón pequeño")
     calls = len(mod_ops.add_object.calls)
     auto.add_object_button.click()
-    res["auto_add_ready"] = process_events_until(lambda: len(mod_ops.add_object.calls) > calls)
+    process_events_until(lambda: not auto.translation_box.isHidden())
+    auto.use_translation_button.click()
+    res["auto_add_ready"] = len(mod_ops.add_object.calls) > calls
     call = mod_ops.add_object.calls[-1]
     res["auto_add"] = {"field": auto.object_edit.text(),
                        "enhanced": getattr(call.get("enhanced"), "positive", None),
@@ -253,6 +275,7 @@ def build(out_dir):
     improve_doc.setSelection(sel)
     calls = len(mod_ops.replace.calls)
     rules_auto.replace_button.click()
+    res["rules_no_translation_box"] = rules_auto.translation_box.isHidden()
     call = mod_ops.replace.calls[-1]
     res["auto_rules"] = {"field": rules_auto.replace_edit.text(),
                          "enhanced": getattr(call.get("enhanced"), "positive", None),
@@ -298,7 +321,9 @@ def build(out_dir):
     gp.prompt_edit.setPlainText("un gato naranja")
     calls = len(gen_ops.generate.calls)
     gp.generate_button.click()
-    res["gen_ready"] = process_events_until(lambda: len(gen_ops.generate.calls) > calls)
+    res["gen_translation_shown"] = process_events_until(lambda: not gp.translation_box.isHidden())
+    gp.use_translation_button.click()
+    res["gen_ready"] = len(gen_ops.generate.calls) > calls
     call = gen_ops.generate.calls[-1]
     res["generate_translated"] = {"field": gp.positive_edit.toPlainText(),
                                   "enhanced": getattr(call.get("enhanced"), "positive", None),
@@ -389,8 +414,10 @@ def build(out_dir):
     expand_llm_panel.prompt_edit.setPlainText("un gato en una mesa")
     graphs = len(expand_llm_panel._engine.graphs)
     expand_llm_panel.expand_button.click()
-    res["expand_llm_ready"] = process_events_until(
-        lambda: len(expand_llm_panel._engine.graphs) > graphs)
+    res["expand_translation_shown"] = process_events_until(
+        lambda: not expand_llm_panel.translation_box.isHidden())
+    expand_llm_panel.use_translation_button.click()
+    res["expand_llm_ready"] = len(expand_llm_panel._engine.graphs) > graphs
     res["expand_llm"] = {"prompts": expand_llm_panel._engine.graphs[graphs]["prompts"],
                          "canvas": [expand_doc.width(), expand_doc.height()],
                          "error": expand_llm_panel.error_label.text()}

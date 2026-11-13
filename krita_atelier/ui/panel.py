@@ -84,6 +84,7 @@ class AtelierPanel(QWidget):
         self._thumbnail_renderer = thumbnail_renderer
         self._llm_preference = None  # explicit user choice; a status probe never overrides it
         self._llm_programmatic = False
+        self._pending_translation = None
         self._subject_mask = None
         self._interview_questions, self._interview_widgets, self._interview_section = [], {}, None
         self._analyses = []
@@ -123,6 +124,22 @@ class AtelierPanel(QWidget):
         llm_row.addWidget(self.llm_label)
         llm_row.addWidget(self.llm_start_button)
         layout.addLayout(llm_row)
+        self.translation_box = QGroupBox(self._t("translation_title"), self)
+        translation_form = QVBoxLayout(self.translation_box)
+        self.translation_original = QLabel(self.translation_box)
+        self.translation_original.setWordWrap(True)
+        self.translation_text = QLabel(self.translation_box)
+        self.translation_text.setWordWrap(True)
+        translation_form.addWidget(self.translation_original)
+        translation_form.addWidget(self.translation_text)
+        translation_buttons = QHBoxLayout()
+        self.use_translation_button = self._button("use_translation", self.on_use_translation)
+        self.edit_translation_button = self._button("edit_translation", self.on_edit_translation)
+        translation_buttons.addWidget(self.use_translation_button)
+        translation_buttons.addWidget(self.edit_translation_button)
+        translation_form.addLayout(translation_buttons)
+        self.translation_box.hide()
+        layout.addWidget(self.translation_box)
         self.enhance_button = self._button("enhance", self.on_enhance)
         layout.addWidget(self.enhance_button)
         self.notice_label = QLabel(self._t("notice_not_english"), self)
@@ -570,9 +587,48 @@ class AtelierPanel(QWidget):
             if error is not None or enhanced is None:
                 return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
             self._apply_improved(field, store, enhanced, original)
+            if self._confirm_translation("field", field, store, original, enhanced, then):
+                return
             then()
         except RuntimeError:  # the panel was deleted while the model answered
             pass
+
+    def _confirm_translation(self, kind, field, store, original, enhanced, then):
+        """A job is about to use a translation: show original and translation and wait for the
+        user the first time (a non-English text that the model translated)."""
+        if enhanced.source != "llm" or detect_language(original) == "en":
+            return False
+        self._pending_translation = (kind, field, store, original, enhanced, then)
+        self.translation_original.setText(self._t("translation_original", text=original))
+        self.translation_text.setText(self._t("translation_text", text=enhanced.positive))
+        self.translation_box.show()
+        self._set_preparing(True)
+        return True
+
+    def on_use_translation(self):
+        pending = self._pending_translation
+        if pending is None:
+            return
+        kind, field, store, original, enhanced, then = pending
+        self._pending_translation = None
+        self.translation_box.hide()
+        self._set_preparing(False)
+        if kind == "prompt":
+            then(enhanced)
+        else:
+            then()
+
+    def on_edit_translation(self):
+        pending = self._pending_translation
+        if pending is None:
+            return
+        kind, field, store, original, enhanced, then = pending
+        self._pending_translation = None
+        self.translation_box.hide()
+        self._set_preparing(False)
+        if kind == "field":  # keep the translation in the field so the user can correct it
+            setattr(self, store, (field.text().strip(), enhanced, original))
+        field.setFocus()
 
     def _set_preparing(self, flag):
         for button in self.action_buttons:
@@ -651,20 +707,22 @@ class AtelierPanel(QWidget):
             client = self._llm_client() if callable(self._llm_client) else self._llm_client
             self._set_preparing(True)
             start_async(lambda: enhance_with_llm(prompt, style, techniques, client=client),
-                        lambda enhanced, error: self._prompt_ready(enhanced, error, then))
+                        lambda enhanced, error: self._prompt_ready(enhanced, error, then, prompt))
             return
         try:
             enhanced = self._enhance(prompt, style, techniques)
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
-        self._prompt_ready(enhanced, None, then)
+        self._prompt_ready(enhanced, None, then, prompt)
 
-    def _prompt_ready(self, enhanced, error, then):
+    def _prompt_ready(self, enhanced, error, then, original=""):
         try:
             self._set_preparing(False)
             if error is not None or enhanced is None:
                 return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
             self._show_enhanced(enhanced)
+            if self._confirm_translation("prompt", self.prompt_edit, None, original, enhanced, then):
+                return
             then(enhanced)
         except RuntimeError:  # the panel was deleted while the model answered
             pass

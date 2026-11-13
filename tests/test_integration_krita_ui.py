@@ -72,6 +72,24 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(f["visible"])
         self.assertEqual(f["result"], tr("enhanced_with", "en", engine="rules"))
 
+    def test_an_auto_translation_is_shown_and_confirmed_before_the_job(self):
+        self.assertTrue(self.r["auto_translation_shown"])
+        t = self.r["auto_translation"]
+        self.assertIn("un jarrón azul", t["original"])
+        self.assertIn("LLM POSITIVE a red apple", t["translation"])
+        self.assertEqual(t["calls"], 0)  # nothing ran before the confirmation
+        self.assertTrue(self.r["translation_once"]["box_hidden"])
+        self.assertEqual(self.r["translation_once"]["calls"], 1)  # confirmed once, later runs go on
+        self.assertTrue(self.r["rules_no_translation_box"])  # rules do not translate
+        self.assertTrue(self.r["gen_translation_shown"])
+        self.assertTrue(self.r["expand_translation_shown"])
+
+    def test_editing_the_translation_keeps_it_in_the_field_without_running(self):
+        e = self.r["translation_edit"]
+        self.assertTrue(e["box_hidden"])
+        self.assertEqual(e["calls"], 0)
+        self.assertEqual(e["field"], "LLM POSITIVE a red apple")
+
     def test_modifier_text_can_be_improved_with_the_local_model(self):
         self.assertTrue(self.r["improve_ready"])
         r = self.r["replace_improved"]

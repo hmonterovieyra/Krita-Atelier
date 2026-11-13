@@ -173,6 +173,23 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(g["enhanced"], "LLM POSITIVE a red apple")
         self.assertEqual(g["error"], "")
 
+    def test_expand_translates_the_prompt_with_the_model(self):
+        self.assertTrue(self.r["expand_llm_ready"])
+        e = self.r["expand_llm"]
+        self.assertIn("LLM POSITIVE a red apple", e["prompts"])
+        self.assertFalse(any("un gato" in text for text in e["prompts"]), e["prompts"])
+        self.assertEqual(e["error"], "")
+
+    def test_expand_without_the_model_flags_the_spanish_prompt(self):
+        e = self.r["expand_rules"]
+        self.assertTrue(e["prompts"][0].startswith("un gato en una mesa"), e["prompts"])
+        self.assertEqual(e["notice"], tr("notice_not_english", "en"))
+        self.assertTrue(e["visible"])
+
+    def test_expand_with_an_empty_prompt_keeps_the_context_prompt(self):
+        e = self.r["expand_empty"]
+        self.assertIn(e["context"], e["prompts"][0])
+
     def test_the_interview_analyzes_references_and_applies_the_answers(self):
         self.assertEqual(self.r["interview_no_refs"], tr("error_no_references", "en"))
         self.assertTrue(self.r["interview_ready"])

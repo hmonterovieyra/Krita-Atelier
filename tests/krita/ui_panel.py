@@ -375,6 +375,43 @@ def build(out_dir):
                        "result": ex.result_label.text(), "buttons": buttons_enabled(ex)}
     examples_doc.close()
 
+    # Expand canvas uses the same prompt path as the modifiers.
+    from krita_atelier.operations.expand_canvas import CONTEXT_PROMPT
+
+    def expand_panel(llm_client=None):
+        document = new_document("expand-ui", 120, 80)
+        widget = make_panel(document, PanelEngine(), llm_client=llm_client)
+        widget.expand_spins["right"].setValue(40)
+        return document, widget
+
+    expand_doc, expand_llm_panel = expand_panel(lambda: FakeLlm(status="ready"))
+    process_events_until(lambda: expand_llm_panel.llm_toggle.isChecked())
+    expand_llm_panel.prompt_edit.setPlainText("un gato en una mesa")
+    graphs = len(expand_llm_panel._engine.graphs)
+    expand_llm_panel.expand_button.click()
+    res["expand_llm_ready"] = process_events_until(
+        lambda: len(expand_llm_panel._engine.graphs) > graphs)
+    res["expand_llm"] = {"prompts": expand_llm_panel._engine.graphs[graphs]["prompts"],
+                         "canvas": [expand_doc.width(), expand_doc.height()],
+                         "error": expand_llm_panel.error_label.text()}
+    expand_doc.close()
+
+    rules_doc, expand_rules_panel = expand_panel()
+    expand_rules_panel.prompt_edit.setPlainText("un gato en una mesa")
+    graphs = len(expand_rules_panel._engine.graphs)
+    expand_rules_panel.expand_button.click()
+    res["expand_rules"] = {"prompts": expand_rules_panel._engine.graphs[graphs]["prompts"],
+                           "notice": expand_rules_panel.notice_label.text(),
+                           "visible": not expand_rules_panel.notice_label.isHidden()}
+    rules_doc.close()
+
+    empty_doc, expand_empty_panel = expand_panel()
+    graphs = len(expand_empty_panel._engine.graphs)
+    expand_empty_panel.expand_button.click()
+    res["expand_empty"] = {"prompts": expand_empty_panel._engine.graphs[graphs]["prompts"],
+                           "context": CONTEXT_PROMPT}
+    empty_doc.close()
+
     # Colour, finishing, subject and technique mixing from the docker.
     finish_doc = new_document("finish-ui", 200, 160)
     finish_doc.saveAs(os.path.join(out_dir, "finish.kra"))

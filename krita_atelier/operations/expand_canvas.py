@@ -14,7 +14,7 @@ FEATHER = 32
 
 
 def expand(doc, left=0, top=0, right=0, bottom=0, prompt="", seed=None, engine=None, settings=None,
-           on_progress=None):
+           on_progress=None, enhanced=None, original_prompt=None):
     """Outpaint the current projection, then grow the canvas with doc.resizeImage (existing
     layers keep their pixels) and add the result masked to the new area, feathered into the
     old edge. The engine runs before the canvas changes, so a failed job leaves it untouched."""
@@ -22,7 +22,7 @@ def expand(doc, left=0, top=0, right=0, bottom=0, prompt="", seed=None, engine=N
     stages = progress.Stages(on_progress, ("upload", "generate", "layers"))
     resize = plan.expand_canvas(width, height, left, top, right, bottom)
     engine, settings = _krita.defaults(engine, settings)
-    enhanced = enhance(prompt or CONTEXT_PROMPT)
+    enhanced = enhanced or enhance(prompt or CONTEXT_PROMPT)
     seed = jobs.resolve_seed(seed)
     src_w, src_h, *pads = plan.scale_expansion(width, height, left, top, right, bottom)
     new_w, new_h = resize[2], resize[3]
@@ -42,7 +42,7 @@ def expand(doc, left=0, top=0, right=0, bottom=0, prompt="", seed=None, engine=N
                              new_w, new_h)
     layer = add_refine_layer(doc, result, mask, name=LAYER_NAME, mask_name=MASK_NAME)
     recipe = jobs.build_recipe(
-        "expand", prompt, enhanced, settings, seed,
+        "expand", original_prompt or prompt, enhanced, settings, seed,
         {"left": left, "top": top, "right": right, "bottom": bottom, "old_size": [width, height],
          "new_size": [new_w, new_h], "job_size": [src_w, src_h], "job_padding": pads,
          "feather": FEATHER})

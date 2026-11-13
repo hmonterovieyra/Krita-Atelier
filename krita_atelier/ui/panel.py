@@ -980,10 +980,17 @@ class AtelierPanel(QWidget):
             pass
 
     def on_expand(self):
+        prompt = self._prompt(required=False)
+        if not prompt:  # keep the built-in context prompt, with nothing to translate
+            return self._expand_job(None)
+        self._prepare_prompt(lambda enhanced: self._expand_job(enhanced))
+
+    def _expand_job(self, enhanced):
         sides = {side: spin.value() for side, spin in self.expand_spins.items()}
+        original = self._prompt(required=False)
         self._run("expand", lambda doc, engine, progress: self._ops.expand(
-            doc, prompt=self._prompt(required=False), seed=self._seed(), engine=engine,
-            on_progress=progress, **sides))
+            doc, prompt=original, enhanced=enhanced, original_prompt=original,
+            seed=self._seed(), engine=engine, on_progress=progress, **sides))
 
     def on_upscale(self, factor):
         self._run(f"upscale_x{factor}", lambda doc, engine, progress: self._ops.upscale(

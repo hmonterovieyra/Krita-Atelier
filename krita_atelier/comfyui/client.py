@@ -140,7 +140,7 @@ class _ProgressListener(threading.Thread):
             pending, self._pending = self._pending, []
         for other, value, maximum in pending:
             if other == prompt_id:
-                self._callback(value, maximum)
+                self._deliver(value, maximum)
 
     def _progress(self, data):
         prompt_id = data.get("prompt_id")
@@ -152,7 +152,14 @@ class _ProgressListener(threading.Thread):
                 del self._pending[:-self.MAX_PENDING]
                 return
         if prompt_id is None or prompt_id == known:
+            self._deliver(value, maximum)
+
+    def _deliver(self, value, maximum):
+        """One progress report; a callback that raises never breaks the job (a closed panel does)."""
+        try:
             self._callback(value, maximum)
+        except Exception:  # noqa: BLE001 - progress is best effort
+            pass
 
     def run(self):
         while True:

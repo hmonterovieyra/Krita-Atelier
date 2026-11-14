@@ -228,6 +228,16 @@ class ComfyProgressTest(ServerMixin, unittest.TestCase):
                          [{"filename": "a.png"}])
 
 
+class ProgressReplayTest(unittest.TestCase):
+    def test_a_raising_callback_never_escapes_the_buffered_replay(self):
+        """The buffered events are replayed on the caller's thread; the callback may raise there."""
+        from krita_atelier.comfyui.client import _ProgressListener
+        listener = _ProgressListener(None, lambda value, maximum: 1 / 0)
+        listener._pending = [("p1", 1, 4), ("other", 2, 4)]
+        listener.set_prompt_id("p1")
+        listener._progress({"prompt_id": "p1", "value": 3, "max": 4})
+
+
 class ComfyProgressBeforeQueueTest(ServerMixin, unittest.TestCase):
     """Another client's progress can arrive between connecting and knowing our prompt id."""
     early_progress = True

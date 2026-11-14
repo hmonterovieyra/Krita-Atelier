@@ -37,6 +37,8 @@ from .thumbnail_grid import ThumbnailGrid
 from .i18n import pick_language, tr
 from .worker import ThreadedEngine, start_async
 
+MARK_COLOUR_NAMES = {"remove": "red", "replace": "blue", "modify": "green", "add": "yellow"}
+
 EXPAND_SIDES = ("left", "top", "right", "bottom")
 MAX_EXPAND = 4096
 PROGRESS_SCALE = 1000  # progress bar range: overall advance of the job in thousandths
@@ -117,6 +119,8 @@ class AtelierPanel(QWidget):
         self._analyses = []
         self._krita = krita_instance
         self._job = None  # ThreadedEngine of the running job
+        self._prep_token = 0  # bumped by Cancel: a late answer of a cancelled preparation is dropped
+        self._prep_job = self._last_prep_job = None  # job being prepared, shown in the job line
         self._checkpoints = []  # checkpoint files the server lists, read after each server check
         self._controlnets = []  # ControlNet files the server lists, read with the checkpoints
         self._doc_family = {}  # document key -> model family of its last generation or technique
@@ -141,7 +145,6 @@ class AtelierPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.addLayout(self._build_llm_row())
-        layout.addWidget(self._build_translation_box())
         self.notice_label = QLabel(self._t("notice_not_english"), self)
         self.notice_label.setWordWrap(True)
         self.notice_label.setStyleSheet("color: #b8860b;")
@@ -172,6 +175,7 @@ class AtelierPanel(QWidget):
         # One mark per operation; the remove one keeps the old attribute names for callers/tests.
         self.mark_button, self.clear_mark_button = self.mark_buttons["remove"], self.clear_mark_buttons["remove"]
         layout.addWidget(self.tabs, 1)
+        layout.addWidget(self._build_translation_box())
 
         layout.addWidget(self._build_job_box())
         self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
@@ -707,6 +711,28 @@ class AtelierPanel(QWidget):
             raise _InputError(missing_key)
         return selection
 
+    def _has_mask(self, missing_key, operation):
+        """Say at once that a mark or selection is missing, before any slow translation."""
+        self._clear_error()
+        try:
+            self._mask(self._document(), missing_key, operation)
+        except _InputError as exc:
+            self._show_error(self._t(exc.key))
+            return False
+        return True
+
+    def _has_place(self):
+        """Add object needs its mark or a selection; said before any slow translation."""
+        self._clear_error()
+        try:
+            doc = self._document()
+            if self._ops.mark_bbox(doc, "add") is None:
+                self._selection(doc, "error_no_selection_add")
+        except _InputError as exc:
+            self._show_error(self._t(exc.key))
+            return False
+        return True
+
     @staticmethod
     def _selection(doc, missing_key):
         selection = doc.selection()
@@ -790,7 +816,7 @@ class AtelierPanel(QWidget):
         self.result_label.setText(self._t("enhanced_with",
                                           engine="llm" if enhanced.source == "llm" else "rules"))
 
-    def _prepare_modifier(self, field, store, empty_key, then, style="photo"):
+    def _prepare_modifier(self, field, store, empty_key, then, style="photo", job_key=None):
         """Translate/improve a modifier text before its job when the user did not press Improve.
 
         With the local model on this runs off the GUI thread; without it the rules improve the text
@@ -803,10 +829,10 @@ class AtelierPanel(QWidget):
             return then()
         if self.llm_toggle.isChecked():
             client = self._llm_client() if callable(self._llm_client) else self._llm_client
-            self._set_preparing(True)
+            self._set_preparing(True, "prepare.translate", job_key)
             start_async(lambda: enhance_with_llm(text, style, client=client),
-                        lambda enhanced, error: self._after_prepare(field, store, then, text,
-                                                                    enhanced, error))
+                        self._guarded(lambda enhanced, error: self._after_prepare(
+                            field, store, then, text, enhanced, error)))
             return
         try:
             enhanced = self._enhance(text, style, ())
@@ -831,11 +857,13 @@ class AtelierPanel(QWidget):
         user the first time (a non-English text that the model translated)."""
         if enhanced.source != "llm" or detect_language(original) == "en":
             return False
+        job = self._last_prep_job
         self._pending_translation = (kind, field, store, original, enhanced, then)
         self.translation_original.setText(self._t("translation_original", text=original))
         self.translation_text.setText(self._t("translation_text", text=enhanced.positive))
         self.translation_box.show()
-        self._set_preparing(True)
+        self._set_preparing(True, "prepare.confirm", job)
+        self._reveal(self.translation_box)
         return True
 
     def on_use_translation(self):
@@ -863,10 +891,43 @@ class AtelierPanel(QWidget):
             setattr(self, store, (field.text().strip(), enhanced, original))
         field.setFocus()
 
-    def _set_preparing(self, flag):
+    def _set_preparing(self, flag, stage=None, job_key=None):
+        """Lock the actions while the local model prepares a job. With a `stage` the progress bar
+        runs from the click (busy, with what is being prepared) and Cancel drops the preparation."""
         for button in self.action_buttons:
             button.setEnabled(not flag)
-        self.cancel_button.setEnabled(False)
+        self.cancel_button.setEnabled(bool(flag and stage))
+        if flag and stage:
+            self._stage_index = -1
+            self.progress_bar.setRange(0, 0)
+            self.progress_bar.show()
+            self.progress_label.setText(self._t(stage))
+            self.progress_label.show()
+            self._prep_job = job_key or getattr(self, "_prep_job", None)
+            self._last_prep_job = self._prep_job
+            if self._prep_job:
+                self.job_label.setText(self._t("job_preparing", job=self._t(self._prep_job)))
+        elif not flag and self._job is None:
+            self._prep_job = None
+            self._reset_progress()
+            self.job_label.setText(self._t("job_idle"))
+
+    def _guarded(self, callback):
+        """`callback` for an async answer, dropped when Cancel ran since it was asked."""
+        token = self._prep_token
+
+        def deliver(*args):
+            if token == self._prep_token:
+                callback(*args)
+        return deliver
+
+    def _reveal(self, widget):
+        """Scroll every enclosing scroll area (the docker's) so `widget` is on screen."""
+        parent = widget.parentWidget()
+        while parent is not None:
+            if isinstance(parent, QScrollArea):
+                parent.ensureWidgetVisible(widget)
+            parent = parent.parentWidget()
 
     def _improved_text(self, field, store):
         entry = getattr(self, store, None)
@@ -941,9 +1002,10 @@ class AtelierPanel(QWidget):
                                        source="user"))
         if self.llm_toggle.isChecked():
             client = self._llm_client() if callable(self._llm_client) else self._llm_client
-            self._set_preparing(True)
+            self._set_preparing(True, "prepare.translate", "generate")
             start_async(lambda: enhance_with_llm(prompt, style, techniques, client=client),
-                        lambda enhanced, error: self._prompt_ready(enhanced, error, then, prompt))
+                        self._guarded(lambda enhanced, error: self._prompt_ready(
+                            enhanced, error, then, prompt)))
             return
         try:
             enhanced = self._enhance(prompt, style, techniques)
@@ -980,8 +1042,9 @@ class AtelierPanel(QWidget):
                                      enhanced=self._improved_text(self.replace_edit, "_replace_enhanced"),
                                      original_prompt=self._original_text(self.replace_edit,
                                                                          "_replace_enhanced"))
-        self._prepare_modifier(self.replace_edit, "_replace_enhanced", "error_empty_replace",
-                               lambda: self._run("replace", job))
+        if self._has_mask("error_no_mask_replace", "replace"):
+            self._prepare_modifier(self.replace_edit, "_replace_enhanced", "error_empty_replace",
+                                   lambda: self._run("replace", job), job_key="replace")
 
     def on_modify(self):
         def job(doc, engine, progress):
@@ -995,8 +1058,9 @@ class AtelierPanel(QWidget):
                                     enhanced=self._improved_text(self.modify_edit, "_modify_enhanced"),
                                     original_prompt=self._original_text(self.modify_edit,
                                                                         "_modify_enhanced"))
-        self._prepare_modifier(self.modify_edit, "_modify_enhanced", "error_empty_modify",
-                               lambda: self._run("modify", job))
+        if self._has_mask("error_no_mask_modify", "modify"):
+            self._prepare_modifier(self.modify_edit, "_modify_enhanced", "error_empty_modify",
+                                   lambda: self._run("modify", job), job_key="modify")
 
     def on_mark(self, operation="remove"):
         """Create or show this operation's mark, make it active and switch to its brush colour."""
@@ -1011,11 +1075,15 @@ class AtelierPanel(QWidget):
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
+        colour = self._t("colour." + MARK_COLOUR_NAMES[operation])
         if info.get("tool") and info.get("view"):  # a real window: the brush is active with its color
             key = "mark_ready_add" if operation == "add" else "mark_ready_brush"
-            self.result_label.setText(self._t(key, size=mark_brush_size(doc.width(), doc.height())))
+            self.result_label.setText(self._t(key, size=mark_brush_size(doc.width(), doc.height()),
+                                              colour=colour))
         else:  # no view (headless) or no brush action: say what to paint and leave the brush alone
-            self.result_label.setText(self._t("mark_ready_add" if operation == "add" else "mark_ready"))
+            self.result_label.setText(self._t("mark_ready_add" if operation == "add" else "mark_ready",
+                                              colour=colour))
+        self._reveal(self.result_label)
 
     def on_clear_mark(self, operation="remove"):
         if self._job is not None:
@@ -1046,8 +1114,9 @@ class AtelierPanel(QWidget):
                                         enhanced=self._improved_text(self.object_edit, "_object_enhanced"),
                                         original_prompt=self._original_text(self.object_edit,
                                                                             "_object_enhanced"))
-        self._prepare_modifier(self.object_edit, "_object_enhanced", "error_empty_object",
-                               lambda: self._run("add_object", job))
+        if self._has_place():
+            self._prepare_modifier(self.object_edit, "_object_enhanced", "error_empty_object",
+                                   lambda: self._run("add_object", job), job_key="add_object")
 
     def _inverted_subject(self):
         from ..operations.plan import invert_mask
@@ -1346,7 +1415,7 @@ class AtelierPanel(QWidget):
         if not self.expand_edit.text().strip():
             return self._expand_job()
         self._prepare_modifier(self.expand_edit, "_expand_enhanced", "error_empty_prompt",
-                               self._expand_job)
+                               self._expand_job, job_key="expand")
 
     def _expand_job(self):
         sides = {side: spin.value() for side, spin in self.expand_spins.items()}
@@ -1366,6 +1435,12 @@ class AtelierPanel(QWidget):
         if self._job is not None:
             self._job.cancel()
             self.cancel_button.setEnabled(False)
+            return
+        self._prep_token += 1  # a preparation: its pending answer or confirmation is dropped
+        self._pending_translation = None
+        self.translation_box.hide()
+        self._set_preparing(False)
+        self.result_label.setText(self._t("cancelled"))
 
     def check_server(self):
         self.server_label.setText(self._t("server_unknown"))

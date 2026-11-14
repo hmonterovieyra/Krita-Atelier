@@ -160,9 +160,17 @@ STRINGS = {
         "mark_tooltip": "Paints on this operation's own mark layer, in its own colour.",
         "mark_add_tooltip": "Paint where the object goes: its feet at the bottom of the paint and "
                             "its height equal to the painted height.",
-        "mark_ready": "Paint over the object on this operation's own mark layer.",
+        "mark_ready": "Paint over the object on this operation's own {colour} mark layer.",
         "mark_ready_brush": "Paint over the object on this operation's own mark layer: "
-                            "brush ready, red, {size} px.",
+                            "brush ready, {colour}, {size} px.",
+        "colour.red": "red",
+        "colour.blue": "blue",
+        "colour.green": "green",
+        "colour.yellow": "yellow",
+        "prepare.translate": "Preparing: the local model translates and improves the text...",
+        "prepare.describe": "Preparing: the local model describes the canvas...",
+        "prepare.confirm": "Waiting for you: check the translation under the tabs and confirm it.",
+        "job_preparing": "Job: {job} preparing...",
         "mark_ready_add": "Paint where the object should stand on the yellow mark layer "
                           "(feet at the bottom of the paint): brush ready, {size} px.",
         "mark_cleared": "Mark removed.",
@@ -408,9 +416,17 @@ STRINGS = {
         "mark_tooltip": "Pinta en la capa de marca propia de esta operación, con su propio color.",
         "mark_add_tooltip": "Pinte dónde va el objeto: sus pies en la parte inferior de la marca "
                             "y su altura igual a la altura pintada.",
-        "mark_ready": "Pinte sobre el objeto en la capa de marca propia de esta operación.",
+        "mark_ready": "Pinte sobre el objeto en la capa de marca {colour} propia de esta operación.",
         "mark_ready_brush": "Pinte sobre el objeto en la capa de marca propia de esta operación: "
-                            "pincel listo, rojo, {size} px.",
+                            "pincel listo, {colour}, {size} px.",
+        "colour.red": "roja",
+        "colour.blue": "azul",
+        "colour.green": "verde",
+        "colour.yellow": "amarilla",
+        "prepare.translate": "Preparando: el modelo local traduce y mejora el texto...",
+        "prepare.describe": "Preparando: el modelo local describe el lienzo...",
+        "prepare.confirm": "Esperando su confirmación: revise la traducción bajo las pestañas y confírmela.",
+        "job_preparing": "Trabajo: {job} en preparación...",
         "mark_ready_add": "Pinte dónde debe ubicarse el objeto en la capa de marca amarilla "
                           "(pies en la parte inferior de la marca): pincel listo, {size} px.",
         "mark_cleared": "Marca eliminada.",

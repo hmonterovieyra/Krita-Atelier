@@ -111,6 +111,30 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(self.r["gen_translation_shown"])
         self.assertTrue(self.r["expand_translation_shown"])
 
+    def test_a_missing_mark_is_reported_before_the_model_translates(self):
+        p = self.r["prep_no_mark"]
+        self.assertEqual(p["error"], tr("error_no_mask_replace", "en"))
+        self.assertEqual((p["llm"], p["box_hidden"], p["buttons"]), (0, True, True))
+
+    def test_the_progress_starts_at_the_click_and_cancel_drops_the_preparation(self):
+        r = self.r["prep_running"]
+        self.assertTrue(r["bar"])
+        self.assertEqual(r["label"], tr("prepare.translate", "en"))
+        self.assertTrue(r["cancel"])
+        self.assertEqual(r["job"], tr("job_preparing", "en", job=tr("replace", "en")))
+        c = self.r["prep_confirm"]
+        self.assertEqual(c["label"], tr("prepare.confirm", "en"))
+        self.assertEqual(c["job"], tr("job_preparing", "en", job=tr("replace", "en")))
+        self.assertTrue(c["below_tabs"])
+        self.assertTrue(c["cancel"])
+        x = self.r["prep_cancelled"]
+        self.assertEqual((x["box_hidden"], x["bar_hidden"], x["buttons"], x["calls"]),
+                         (True, True, True, 0))
+        self.assertEqual(x["job"], tr("job_idle", "en"))
+
+    def test_the_mark_message_names_the_operation_colour(self):
+        self.assertIn(tr("colour.blue", "en"), self.r["prep_mark_replace"])
+
     def test_editing_the_translation_keeps_it_in_the_field_without_running(self):
         e = self.r["translation_edit"]
         self.assertTrue(e["box_hidden"])
@@ -439,7 +463,8 @@ class KritaPanelTest(unittest.TestCase):
 
     def test_mark_with_brush_reports_the_brush_color_and_size(self):
         b = self.r["brush_status"]
-        self.assertEqual(b["text"], tr("mark_ready_brush", "en", size=mark_brush_size(480, 320)))
+        self.assertEqual(b["text"], tr("mark_ready_brush", "en", size=mark_brush_size(480, 320),
+                                             colour=tr("colour.red", "en")))
         self.assertEqual(b["top"], "Atelier mark: remove")
 
     def test_docker_wraps_the_panel(self):

@@ -301,6 +301,36 @@ def build(out_dir):
                        "error": auto.error_label.text()}
     improve_doc.setSelection(Selection())
 
+    # Feedback from the click: a missing mark is said before translating; while the model works the
+    # progress shows it; the confirmation sits under the tabs and Cancel drops it.
+    prep_llm = FakeLlm(status="ready")
+    prep = make_panel(improve_doc, PanelEngine(), ops=mod_ops, llm_client=lambda: prep_llm)
+    process_events_until(lambda: prep.llm_toggle.isChecked())
+    prep.replace_edit.setText("una lámpara verde")
+    llm_calls, calls = len(prep_llm.calls), len(mod_ops.replace.calls)
+    prep.replace_button.click()
+    res["prep_no_mark"] = {"error": prep.error_label.text(), "llm": len(prep_llm.calls) - llm_calls,
+                           "box_hidden": prep.translation_box.isHidden(),
+                           "buttons": all(b.isEnabled() for b in prep.action_buttons)}
+    improve_doc.setSelection(sel)
+    prep.replace_button.click()
+    res["prep_running"] = {"bar": not prep.progress_bar.isHidden(), "label": prep.progress_label.text(),
+                           "cancel": prep.cancel_button.isEnabled(), "job": prep.job_label.text()}
+    process_events_until(lambda: not prep.translation_box.isHidden())
+    res["prep_confirm"] = {"label": prep.progress_label.text(), "job": prep.job_label.text(),
+                           "below_tabs": prep.layout().indexOf(prep.translation_box)
+                           > prep.layout().indexOf(prep.tabs),
+                           "cancel": prep.cancel_button.isEnabled()}
+    prep.cancel_button.click()
+    res["prep_cancelled"] = {"box_hidden": prep.translation_box.isHidden(),
+                             "bar_hidden": prep.progress_bar.isHidden(),
+                             "buttons": all(b.isEnabled() for b in prep.action_buttons),
+                             "calls": len(mod_ops.replace.calls) - calls,
+                             "job": prep.job_label.text()}
+    prep.mark_buttons["replace"].click()
+    res["prep_mark_replace"] = prep.result_label.text()
+    improve_doc.setSelection(Selection())
+
     rules_auto = make_panel(improve_doc, PanelEngine(), ops=mod_ops)
     rules_auto.replace_edit.setText("un jarrón azul")
     improve_doc.setSelection(sel)

@@ -117,6 +117,31 @@ class UpscaleTest(unittest.TestCase):
             wf.upscale("img.png", 3.5)
 
 
+class ImageToImageTest(unittest.TestCase):
+    def test_encodes_the_source_image_and_samples_it_at_the_strength(self):
+        g = wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "oil", "blurry", 0.55)
+        _, load = one(g, "LoadImage")
+        self.assertEqual(load["inputs"]["image"], "canvas.png")
+        _, enc = one(g, "VAEEncode")
+        self.assertEqual(source(g, enc["inputs"]["pixels"]), "LoadImage")
+        _, ks = one(g, "KSampler")
+        self.assertEqual(ks["inputs"]["denoise"], 0.55)
+        self.assertEqual(source(g, ks["inputs"]["latent_image"]), "VAEEncode")
+        self.assertEqual(by_type(g, "EmptyLatentImage"), [])
+        self.assertEqual(source(g, one(g, "SaveImage")[1]["inputs"]["images"]), "VAEDecode")
+
+    def test_references_guide_the_model(self):
+        g = wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", 0.5,
+                              references=[wf.Reference("ref.png", 0.4)])
+        _, ks = one(g, "KSampler")
+        self.assertEqual(source(g, ks["inputs"]["model"]), "IPAdapterAdvanced")
+
+    def test_strength_must_be_a_partial_denoise(self):
+        for value in (0, -0.1, 1.2):
+            with self.assertRaises(ValueError, msg=value):
+                wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", value)
+
+
 class Sam3Test(unittest.TestCase):
     def test_text_prompt_segments_with_the_sam31_checkpoint(self):
         g = wf.sam3_detect("img.png", text="cat")

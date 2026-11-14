@@ -273,5 +273,22 @@ class RunSingleTest(unittest.TestCase):
             jobs.run_single(FakeEngine([]), {}, timeout=1)
 
 
+class CanvasPlanTest(unittest.TestCase):
+    def test_a_single_colour_canvas_is_blank(self):
+        self.assertTrue(plan.canvas_is_blank(bytes([255, 255, 255, 255]) * 64))
+        self.assertTrue(plan.canvas_is_blank(b""))
+
+    def test_any_other_colour_means_there_is_something_to_paint_over(self):
+        pixels = bytes([255, 255, 255, 255]) * 63 + bytes([10, 20, 30, 255])
+        self.assertFalse(plan.canvas_is_blank(pixels))
+
+    def test_technique_strength_range(self):
+        self.assertEqual(plan.DEFAULT_TECHNIQUE_STRENGTH, 0.55)
+        self.assertEqual(plan.check_technique_strength(0.3), 0.3)
+        for value in (0.05, 0.96):
+            with self.assertRaises(ValueError, msg=value):
+                plan.check_technique_strength(value)
+
+
 if __name__ == "__main__":
     unittest.main()

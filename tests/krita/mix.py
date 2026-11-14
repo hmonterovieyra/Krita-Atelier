@@ -64,6 +64,37 @@ def build(out_dir):
     res["clear"] = [clear_mix(doc), clear_mix(doc)]
     res["after_clear"] = top_level(doc)
 
+    canvas_engine = FakeEngine()
+    mark = doc.createNode("Atelier mark: remove", "paintlayer")  # a visible mark never reaches it
+    doc.rootNode().addChildNode(mark, None)
+    before = snapshot(doc)
+    canvas = mix(doc, "", [Choice("oil_impasto", 0.7), Choice("watercolor", 0.3)],
+                 seed=8, engine=canvas_engine, source="canvas", strength=0.4)
+    res["canvas"] = {
+        "layers": [[layer.name(), layer.opacity()] for layer in canvas.layers],
+        "uploads": canvas_engine.uploads,
+        "types": [graph["types"] for graph in canvas_engine.graphs],
+        "denoise": [graph["inputs"]["KSampler"]["denoise"] for graph in canvas_engine.graphs],
+        "prompts": [graph["prompts"][0] for graph in canvas_engine.graphs],
+        "params": {k: canvas.recipe.params[k] for k in ("source", "strength")},
+        "mark_visible": mark.visible(),
+        "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items()),
+    }
+    mark.remove()
+    clear_mix(doc)
+
+    blank = new_document("blank-it", 64, 48)
+    for node in blank.rootNode().childNodes():
+        node.remove()
+    blank_engine = FakeEngine()
+    res["canvas_blank"] = _error(lambda: mix(blank, "", [Choice("oil_impasto")],
+                                             engine=blank_engine, source="canvas"))
+    res["canvas_blank_graphs"] = len(blank_engine.graphs)
+    res["canvas_bad_strength"] = _error(lambda: mix(doc, "", [Choice("oil_impasto")],
+                                                    engine=blank_engine, source="canvas",
+                                                    strength=1.5))
+    blank.close()
+
     empty = FakeEngine()
     res["errors"] = {
         "no_prompt": _error(lambda: mix(doc, "  ", [Choice("oil_impasto")], engine=empty)),

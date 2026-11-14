@@ -91,6 +91,22 @@ def text_to_image(sampler, positive, negative, width, height, references=(), pre
     return g.nodes
 
 
+def image_to_image(sampler, image, positive, negative, denoise, references=(), prefix="atelier"):
+    """Repaint a whole uploaded image: `denoise` (0 < d <= 1) is how far the result may move away
+    from it (low keeps the composition, high follows the prompt)."""
+    if not 0 < denoise <= 1:
+        raise ValueError(f"image_to_image needs 0 < denoise <= 1, got {denoise}")
+    g = Graph()
+    ckpt, pos, neg = _base(g, sampler, positive, negative)
+    model = _with_references(g, g.out(ckpt, 0), references)
+    img = g.add("LoadImage", image=image)
+    latent = g.add("VAEEncode", pixels=g.out(img), vae=g.out(ckpt, 2))
+    ks = _ksampler(g, sampler, model, g.out(pos), g.out(neg), g.out(latent), denoise)
+    decoded = g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
+    g.add("SaveImage", images=g.out(decoded), filename_prefix=prefix)
+    return g.nodes
+
+
 def _fooocus_inpaint(g, sampler, ckpt, pos, neg, pixels, mask, denoise, references):
     patch = g.add("INPAINT_LoadFooocusInpaint", head=FOOOCUS_HEAD, patch=FOOOCUS_PATCH)
     enc = g.add("INPAINT_VAEEncodeInpaintConditioning", positive=g.out(pos), negative=g.out(neg),

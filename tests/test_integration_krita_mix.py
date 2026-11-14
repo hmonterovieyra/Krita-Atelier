@@ -69,6 +69,25 @@ class KritaTechniqueMixTest(unittest.TestCase):
         self.assertEqual(self.r["clear"], [True, False])
         self.assertEqual(self.r["after_clear"], ["Background"])
 
+    def test_canvas_source_repaints_the_visible_image_once_per_technique(self):
+        c = self.r["canvas"]
+        self.assertEqual(c["layers"], [["Technique: Oil impasto", 255], ["Technique: Watercolor", 77]])
+        self.assertEqual([u["size"] for u in c["uploads"]], [[200, 160]])  # the canvas, uploaded once
+        for types in c["types"]:
+            self.assertIn("VAEEncode", types)
+            self.assertNotIn("EmptyLatentImage", types)
+        self.assertEqual(c["denoise"], [0.4, 0.4])
+        self.assertTrue(all("same composition" in p for p in c["prompts"]), c["prompts"])
+        self.assertIn("thick oil paint impasto", c["prompts"][0])
+        self.assertEqual(c["params"], {"source": "canvas", "strength": 0.4})
+        self.assertTrue(c["mark_visible"])  # hidden while the canvas is read, shown again
+        self.assertTrue(c["unchanged"])
+
+    def test_canvas_source_rejects_an_empty_canvas_and_a_bad_strength(self):
+        self.assertIn("empty", self.r["canvas_blank"])
+        self.assertEqual(self.r["canvas_blank_graphs"], 0)
+        self.assertIn("strength", self.r["canvas_bad_strength"])
+
     def test_bad_inputs_fail_before_any_engine_call(self):
         errors = self.r["errors"]
         self.assertIn("prompt", errors["no_prompt"])

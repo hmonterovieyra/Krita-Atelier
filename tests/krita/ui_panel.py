@@ -104,13 +104,13 @@ def buttons_enabled(panel):
 
 
 def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
-               llm_starter=None, analyzer=None, thumbnail_renderer=None):
+               llm_starter=None, analyzer=None, thumbnail_renderer=None, server_starter=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
                         language=language, llm_client=llm_client or (lambda: FakeLlm()),
                         llm_starter=llm_starter, analyzer=analyzer,
-                        thumbnail_renderer=thumbnail_renderer)
+                        thumbnail_renderer=thumbnail_renderer, server_starter=server_starter)
 
 
 class FakeLlm:
@@ -161,6 +161,23 @@ def build(out_dir):
     panel = make_panel(doc, engine, ops=ops, enhancer=enhancer)
     res["server_label"] = (process_events_until(lambda: "reachable" in panel.server_label.text()),
                            panel.server_label.text())
+    offline_engine = PanelEngine(reachable=False)
+
+    def start_comfy(client=None):
+        offline_engine.reachable = True
+        return True
+
+    offline_panel = make_panel(doc, offline_engine, server_starter=start_comfy)
+    res["server_offline_ready"] = process_events_until(
+        lambda: not offline_panel.server_start_button.isHidden())
+    res["server_offline"] = {"label": offline_panel.server_label.text(),
+                             "visible": not offline_panel.server_start_button.isHidden()}
+    offline_panel.server_start_button.click()
+    res["server_started_ready"] = process_events_until(
+        lambda: "reachable" in offline_panel.server_label.text())
+    res["server_started"] = {"label": offline_panel.server_label.text(),
+                             "visible": not offline_panel.server_start_button.isHidden()}
+
     panel.prompt_edit.setPlainText("a cat sleeping on a red sofa")
     panel.enhance_button.click()
     res["enhance_en"] = {"positive": panel.positive_edit.toPlainText(),

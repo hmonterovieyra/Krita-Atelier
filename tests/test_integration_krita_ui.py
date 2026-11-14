@@ -39,6 +39,16 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["server_down_es"],
                          [True, tr("server_down", "es", url="http://127.0.0.1:8188")])
 
+    def test_a_down_comfyui_server_can_be_started_from_the_panel(self):
+        self.assertTrue(self.r["server_offline_ready"])
+        self.assertEqual(self.r["server_offline"]["label"],
+                         tr("server_down", "en", url="http://127.0.0.1:8188"))
+        self.assertTrue(self.r["server_offline"]["visible"])
+        self.assertTrue(self.r["server_started_ready"])
+        self.assertEqual(self.r["server_started"]["label"],
+                         tr("server_ok", "en", url="http://127.0.0.1:8188"))
+        self.assertFalse(self.r["server_started"]["visible"])
+
     def test_enhance_fills_editable_positive_and_negative(self):
         e = self.r["enhance_en"]
         self.assertTrue(e["positive"].startswith("a cat sleeping on a red sofa, photorealistic"))

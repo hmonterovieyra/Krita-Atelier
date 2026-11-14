@@ -17,6 +17,7 @@ from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox,
                              QVBoxLayout, QWidget)
 
 from ..comfyui.client import DEFAULT_URL, ComfyClient
+from ..comfyui.server import ensure_server as ensure_comfy_server
 from ..operations.plan import DEFAULT_MODIFY_STRENGTH, MODIFY_STRENGTH_RANGE, mark_brush_size
 from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
 from ..interview.questions import build_interview, interview_section
@@ -72,7 +73,8 @@ class _InputError(Exception):
 class AtelierPanel(QWidget):
     def __init__(self, parent=None, engine_factory=ComfyClient, operations=None, enhancer=None,
                  krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL,
-                 llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None):
+                 llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None,
+                 server_starter=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._engine = engine_factory()
@@ -80,6 +82,7 @@ class AtelierPanel(QWidget):
         self._enhance = enhancer or enhance
         self._llm_client = llm_client or OllamaClient
         self._llm_starter = llm_starter or ensure_server
+        self._server_starter = server_starter or ensure_comfy_server
         self._analyzer = analyzer
         self._thumbnail_renderer = thumbnail_renderer
         self._llm_preference = None  # explicit user choice; a status probe never overrides it
@@ -184,6 +187,9 @@ class AtelierPanel(QWidget):
             layout.addWidget(label)
         self.check_server_button = self._button("check_server", self.check_server)
         layout.addWidget(self.check_server_button)
+        self.server_start_button = self._button("start_server", self.on_start_server)
+        self.server_start_button.hide()
+        layout.addWidget(self.server_start_button)
         layout.addStretch(1)
 
         self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
@@ -194,7 +200,8 @@ class AtelierPanel(QWidget):
                                *self.mark_buttons.values(), *self.clear_mark_buttons.values(),
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.expand_button, self.upscale2_button,
-                               self.upscale4_button, self.check_server_button]
+                               self.upscale4_button, self.check_server_button,
+                               self.server_start_button]
 
     def _build_style(self):
         box = QGroupBox(self._t("style"), self)
@@ -1107,7 +1114,23 @@ class AtelierPanel(QWidget):
         try:
             key = "server_ok" if reachable and error is None else "server_down"
             self.server_label.setText(self._t(key, url=self._server_url))
+            self.server_start_button.setVisible(not (reachable and error is None))
         except RuntimeError:  # the panel was deleted while the check ran
+            pass
+
+    def on_start_server(self):
+        self.server_start_button.setEnabled(False)
+        self.server_label.setText(self._t("starting_server"))
+        start_async(lambda: self._server_starter(client=self._engine), self._server_started)
+
+    def _server_started(self, started, error):
+        try:
+            self.server_start_button.setEnabled(True)
+            if started and error is None:
+                self.check_server()
+            else:
+                self.server_label.setText(self._t("server_start_failed"))
+        except RuntimeError:  # the panel was deleted while the server started
             pass
 
     # ----- job plumbing -----
@@ -1149,6 +1172,7 @@ class AtelierPanel(QWidget):
                 self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in result.warnings)
             self._set_busy(None)
             self.job_label.setText(self._t(outcome, job=name))
+            self.check_server()  # the server state can change around a job: refresh both labels
         except RuntimeError:  # the panel was deleted while the job ran
             self._job = None
         finally:

@@ -83,6 +83,21 @@ def build(out_dir):
     mark.remove()
     clear_mix(doc)
 
+    kept_engine = FakeEngine()
+    kept = mix(doc, "", [Choice("oil_impasto")], seed=8, engine=kept_engine, source="canvas",
+               strength=0.85, fidelity=0.7)
+    res["canvas_kept"] = {
+        "types": kept_engine.graphs[0]["types"],
+        "control": kept_engine.graphs[0]["inputs"].get("ControlNetApplyAdvanced", {}).get("strength"),
+        "denoise": kept_engine.graphs[0]["inputs"]["KSampler"]["denoise"],
+        "fidelity": kept.recipe.params.get("fidelity"),
+        "plain_fidelity": canvas.recipe.params.get("fidelity", "missing"),
+    }
+    clear_mix(doc)
+    res["canvas_bad_fidelity"] = _error(lambda: mix(doc, "", [Choice("oil_impasto")],
+                                                    engine=FakeEngine(), source="canvas",
+                                                    fidelity=2.0))
+
     blank = new_document("blank-it", 64, 48)
     for node in blank.rootNode().childNodes():
         node.remove()

@@ -205,6 +205,21 @@ def check_technique_strength(strength):
     return value
 
 
+FIDELITY_RANGE = (0.0, 1.0)
+DEFAULT_FIDELITY = 0.65  # the canvas edges hold the drawing while the strength restyles it
+
+
+def check_fidelity(fidelity):
+    """How strictly a technique keeps the canvas edges (ControlNet strength); 0 or None: off."""
+    if fidelity is None:
+        return None
+    low, high = FIDELITY_RANGE
+    value = round(float(fidelity), 2)
+    if not low <= value <= high:
+        raise ValueError(f"technique fidelity must be between {low} and {high}, got {fidelity}")
+    return value or None
+
+
 def canvas_is_blank(rgba):
     """True when the pixels (4 bytes each, any channel order) are all one colour, or there are
     none: there is nothing on the canvas for a technique to repaint."""

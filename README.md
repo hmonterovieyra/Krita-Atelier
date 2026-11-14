@@ -41,7 +41,8 @@ The **Settings** tab holds the parameters every operation shares:
 
 | Field | Default | Notes |
 |-------|---------|-------|
-| Checkpoint | `RealVisXL_V5.0_fp16.safetensors` | the diffusion model file in ComfyUI |
+| Checkpoint | `RealVisXL_V5.0_fp16.safetensors` | the diffusion model file in ComfyUI; with the next switch on, used only when no installed model fits |
+| Choose the model by style | on | photos use RealVisXL, painters and styles ZavyChroma XL, anime or manga Nova Anime XL (Illustrious, Animagine also match), among the checkpoints ComfyUI lists; edits keep the model of the document's last generation or technique; the tab shows the model of each kind |
 | Steps | 30 | 1–150; the time estimate uses this value |
 | CFG | 5.0 | 0–30 |
 | Sampler | `dpmpp_2m` | the usual ComfyUI samplers |
@@ -54,6 +55,10 @@ atomically and applies the values immediately; a new URL rebuilds the client and
 The file is optional and validated field by field: an unknown key, a wrong type, an out-of-range
 number, an unknown sampler or a malformed URL falls back to its default instead of failing a job.
 Edit it by hand if you prefer, then reopen Krita.
+
+Only SDXL checkpoints are chosen: the operations use SDXL IP-Adapter, Fooocus inpaint and ControlNet
+models, so SD 1.5 files (DreamShaper 8, Serenity) and v-prediction files (NoobAI-XL Vpred) installed
+for Krita AI Diffusion are left alone. Every result line and recipe names the checkpoint it used.
 
 ## Using the docker
 
@@ -78,7 +83,11 @@ bar and the status lines, shared by every tab.
    search box (accent- and typo-tolerant, English or Spanish names). Add items with double-click or
    **Add selected** and set each weight (0.1–2.0). **Apply to canvas** repaints what the canvas shows
    with every chosen technique (image-to-image at **Strength** 0.1–0.95, default 0.7: low keeps the
-   picture, high lets the technique repaint it); each technique becomes a "Technique: …" layer mixed
+   picture, high lets the technique repaint it). **Keep the image** (0–1, default 0.65; 0 is off)
+   holds the outlines of the canvas with the SDXL union ControlNet
+   (`xinsir-controlnet-union-sdxl-1.0-promax`, installed by Krita AI Diffusion), so a high strength
+   changes the painting technique without redrawing the scene; without that file the technique
+   repaints without it. Each technique becomes a "Technique: …" layer mixed
    at its weight, and **Per region** puts the first technique on the subject found in **Finish** and
    the second on the background. The **Description** says what the canvas shows, so the subjects are
    kept: it is translated like the other texts, and when it is empty the local model describes the
@@ -151,7 +160,7 @@ next to the `.kra`; an unsaved document gets the `document_not_saved` warning in
 | `add_object(doc, prompt, feet_x, feet_y, height, light_from)` | `add_object` | "Added object" group (shadows, filter masks, rim light) plus an "AI refine" layer |
 | `replace(doc, selection, prompt)` | `replace_object` | "Replaced object" layer (inpaint at denoise 1.0 with the prompt) with a "Replaced area" transparency mask |
 | `modify(doc, selection, prompt, strength=0.55)` | `modify_area` | "Modified area" layer (inpaint at denoise = strength, 0.2–0.9, guided by the existing content) with a "Modified area mask" |
-| `mix(doc, prompt, choices, masks, source="prompt", strength=0.55)` | `technique_mix` | one "Technique: …" layer per chosen technique, mixed at its weight; `source="canvas"` repaints the visible canvas (image-to-image) instead of generating from the prompt |
+| `mix(doc, prompt, choices, masks, source="prompt", strength=0.7, fidelity=None)` | `technique_mix` | one "Technique: …" layer per chosen technique, mixed at its weight; `source="canvas"` repaints the visible canvas (image-to-image) instead of generating from the prompt, and `fidelity` (0–1) keeps its edges through the SDXL union ControlNet |
 
 `mark.mask_selection(doc, operation)` gives the selection for remove / replace / modify: the painted
 pixels of that operation's visible mark (`mark.ensure_mark(doc, operation)`,

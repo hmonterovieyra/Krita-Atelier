@@ -83,6 +83,14 @@ class KritaTechniqueMixTest(unittest.TestCase):
         self.assertTrue(c["mark_visible"])  # hidden while the canvas is read, shown again
         self.assertTrue(c["unchanged"])
 
+    def test_fidelity_keeps_the_canvas_edges_at_a_high_strength(self):
+        k = self.r["canvas_kept"]
+        self.assertIn("ControlNetApplyAdvanced", k["types"])
+        self.assertIn("Canny", k["types"])
+        self.assertEqual((k["control"], k["denoise"], k["fidelity"]), (0.7, 0.85, 0.7))
+        self.assertIsNone(k["plain_fidelity"])
+        self.assertIn("fidelity", self.r["canvas_bad_fidelity"])
+
     def test_canvas_source_rejects_an_empty_canvas_and_a_bad_strength(self):
         self.assertIn("empty", self.r["canvas_blank"])
         self.assertEqual(self.r["canvas_blank_graphs"], 0)

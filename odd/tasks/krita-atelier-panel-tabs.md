@@ -25,7 +25,7 @@ Branch: feat/panel-tabs (from feat/phase2-interview at 0faf4c7). Delivery: singl
 | T2 | S1, S2, S5, S6 | inline | done (Krita UI 46 OK, full suite 419 OK with ATELIER_KRITA_IT=1) | 176bb01 |
 | T3 | S3, S7 | inline | done (RED then GREEN: Krita UI + pure) | feat(techniques): describe the canvas |
 | T4 | S8 | inline | done (RED then GREEN: 15 pure, client, config, Krita UI; 487 + 51 OK) | feat(models): choose the checkpoint by style |
-| T5 | S9 | inline | in progress | |
+| T5 | S9 | inline | done (RED then GREEN: workflows, plan, Krita mix + UI; real engine) | feat(techniques): keep the canvas edges |
 
 ## Log
 
@@ -37,3 +37,4 @@ Branch: feat/panel-tabs (from feat/phase2-interview at 0faf4c7). Delivery: singl
 - L6 (2026-11-14, user, verbatim): "parta el otro plugin ya descargué varios modelos, mbúscalos y haz uso de ellos dependiendo lo que se esté solicitando o el estilmpictórico requerido"
 - L7 (2026-11-14, user, verbatim): "cuando se le pone mayor intensidad al artista, no solo aplica con mayor intensidad la técnica pistórica sino que cambia la imagen. La idea es aplicar la técnica pero conservando la imagen de referencia que pa este caso es el lienzo"
 - L8: Installed checkpoints read from the headers: SDXL RealVisXL, ZavyChroma XL v8, Nova Anime XL (Illustrious), NoobAI-XL Vpred (v-prediction); SD 1.5 DreamShaper 8 and Serenity. ControlNet: xinsir union SDXL promax is installed, so T5 uses it with ComfyUI's core Canny node.
+- L9: Real engine, Van Gogh on gato_perro_cartas.png, strength 0.85, seed 4: RealVisXL without fidelity turned the cat into a dog; ZavyChroma without fidelity painted it but moved the scene; ZavyChroma with fidelity 0.65 kept the lamp, the cat, the dog, the table and the chips, painted. Verification: `python3 -m unittest` OK; Krita UI 52 OK, Krita mix 10 OK with ATELIER_KRITA_IT=1. Risk: none of the high-risk items (an optional settings field and an optional mix argument are added; every changed behaviour has a test).

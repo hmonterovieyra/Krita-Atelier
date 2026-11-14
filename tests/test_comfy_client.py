@@ -55,6 +55,9 @@ class FakeComfy(BaseHTTPRequestHandler):
         if self.path == "/object_info/CheckpointLoaderSimple":
             return self._send(200, {"CheckpointLoaderSimple": {"input": {"required": {
                 "ckpt_name": [["a.safetensors", "b.safetensors"], {}]}}}})
+        if self.path == "/object_info/ControlNetLoader":
+            return self._send(200, {"ControlNetLoader": {"input": {"required": {
+                "control_net_name": [["union.safetensors"], {}]}}}})
         if self.path.startswith("/view?"):
             return self._send(200, b"PNGDATA", "image/png")
         self._send(404, {})
@@ -119,6 +122,9 @@ class ComfyClientTest(unittest.TestCase):
 
     def test_checkpoints_lists_the_installed_files(self):
         self.assertEqual(self.client.checkpoints(), ["a.safetensors", "b.safetensors"])
+
+    def test_controlnets_lists_the_installed_files(self):
+        self.assertEqual(self.client.controlnets(), ["union.safetensors"])
 
     def test_checkpoints_of_an_unreachable_server_raise_comfy_error(self):
         with self.assertRaises(ComfyError):

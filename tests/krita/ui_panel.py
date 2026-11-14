@@ -481,7 +481,7 @@ def build(out_dir):
             self.calls.append({"regions": [choice.region for choice in args[2]],
                                "masks": sorted(kwargs.get("masks", {})),
                                "source": kwargs.get("source"), "strength": kwargs.get("strength"),
-                               "prompt": args[1]})
+                               "prompt": args[1], "fidelity": kwargs.get("fidelity")})
             return self.fn(*args, **kwargs)
 
     finish_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
@@ -547,6 +547,7 @@ def build(out_dir):
     dp.catalog_picker.choose("vincent_van_gogh")
     dp.mix_button.click()
     res["mix_described_ready"] = process_events_until(lambda: len(described_ops.mix.calls) == 1)
+    res["mix_without_controlnet"] = described_ops.mix.calls[-1].get("fidelity") if described_ops.mix.calls else "none"
     res["mix_described"] = {"field": dp.technique_description_edit.text(),
                             "prompt": described_ops.mix.calls[-1]["prompt"] if described_ops.mix.calls else None,
                             "png": [bytes(head) == b"\x89PNG\r\n\x1a\n" for head in seen],
@@ -872,6 +873,10 @@ def build(out_dir):
                     "dreamshaper_8.safetensors", "novaAnimeXL_ilV125.safetensors",
                     "zavychromaxl_v80.safetensors"]
 
+        def controlnets(self):
+            return ["control_v11p_sd15_canny_fp16.safetensors",
+                    "xinsir-controlnet-union-sdxl-1.0-promax.safetensors"]
+
     model_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
                                    for k, v in vars(real_ops).items()})
     model_doc = new_document("models-ui", 120, 80)
@@ -891,6 +896,12 @@ def build(out_dir):
     mp.technique_description_edit.setText("a cat on a sofa")
     mp.mix_button.click()
     res["model_mix"] = used("mix")
+    res["mix_fidelity"] = {"default": mp.technique_fidelity.value(),
+                           "sent": model_ops.mix.calls[-1].get("fidelity")}
+    mp.technique_fidelity.setValue(0)
+    mp.mix_button.click()
+    res["mix_fidelity"]["off"] = model_ops.mix.calls[-1].get("fidelity")
+    mp.technique_fidelity.setValue(0.8)
     model_selection = Selection()
     model_selection.select(10, 10, 20, 20, 255)
     model_doc.setSelection(model_selection)

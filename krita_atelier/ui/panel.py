@@ -26,7 +26,7 @@ from ..comfyui.client import ComfyClient
 from ..comfyui.server import ensure_server as ensure_comfy_server
 from ..comfyui.server import is_startable as can_start_comfy_server
 from ..operations import models as model_choice
-from ..operations.plan import (DEFAULT_MODIFY_STRENGTH, DEFAULT_TECHNIQUE_STRENGTH,
+from ..operations.plan import (DEFAULT_FIDELITY, FIDELITY_RANGE, DEFAULT_MODIFY_STRENGTH, DEFAULT_TECHNIQUE_STRENGTH,
                                MODIFY_STRENGTH_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size)
 from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
 from ..interview.questions import build_interview, interview_section
@@ -118,6 +118,7 @@ class AtelierPanel(QWidget):
         self._krita = krita_instance
         self._job = None  # ThreadedEngine of the running job
         self._checkpoints = []  # checkpoint files the server lists, read after each server check
+        self._controlnets = []  # ControlNet files the server lists, read with the checkpoints
         self._doc_family = {}  # document key -> model family of its last generation or technique
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
         self.tab_pages = {}  # tab key -> page widget
@@ -326,6 +327,14 @@ class AtelierPanel(QWidget):
         self.technique_strength.setValue(DEFAULT_TECHNIQUE_STRENGTH)
         self.technique_strength.setToolTip(self._t("technique_strength_tooltip"))
         form.addRow(self._t("technique_strength"), self.technique_strength)
+        self.technique_fidelity = QDoubleSpinBox(page)
+        self.technique_fidelity.setRange(*FIDELITY_RANGE)
+        self.technique_fidelity.setSingleStep(0.05)
+        self.technique_fidelity.setDecimals(2)
+        self.technique_fidelity.setValue(DEFAULT_FIDELITY)
+        self.technique_fidelity.setSpecialValueText(self._t("technique_fidelity_off"))
+        self.technique_fidelity.setToolTip(self._t("technique_fidelity_tooltip"))
+        form.addRow(self._t("technique_fidelity"), self.technique_fidelity)
         layout.addLayout(form)
         self.mix_regions_check = QCheckBox(self._t("mix_regions"), page)
         self.mix_regions_check.setToolTip(self._t("mix_regions_tooltip"))
@@ -531,10 +540,14 @@ class AtelierPanel(QWidget):
         self.settings_status.setText(self._t("settings_saved", path=str(written)))
 
     # ----- model per style -----
-    def _models_listed(self, names, error):
+    def _list_models(self):
+        controlnets = self._engine.controlnets() if hasattr(self._engine, "controlnets") else []
+        return self._engine.checkpoints(), controlnets
+
+    def _models_listed(self, listed, error):
         try:
-            if error is None and names:
-                self._checkpoints = list(names)
+            if error is None and listed and listed[0]:
+                self._checkpoints, self._controlnets = list(listed[0]), list(listed[1])
             self._show_models()
         except RuntimeError:  # the panel was deleted while the server answered
             pass
@@ -549,6 +562,14 @@ class AtelierPanel(QWidget):
                                                           self._settings.checkpoint)
                   for family in model_choice.FAMILIES}
         self.models_label.setText(self._t("models_by_style", **chosen))
+
+    def _fidelity(self):
+        """The canvas-edge strength for a technique, or None when it is off or the SDXL union
+        ControlNet is not installed (the technique then repaints without it)."""
+        value = round(self.technique_fidelity.value(), 2)
+        if not value or wf.CONTROLNET_UNION_SDXL not in self._controlnets:
+            return None
+        return value
 
     @staticmethod
     def _doc_key(doc):
@@ -1224,7 +1245,8 @@ class AtelierPanel(QWidget):
                                  references=payload.reference_payload(self.reference_rows()),
                                  on_progress=progress, analysis=self._analysis_payload(),
                                  interview=self._interview_section, source="canvas",
-                                 strength=round(self.technique_strength.value(), 2))
+                                 strength=round(self.technique_strength.value(), 2),
+                                 fidelity=self._fidelity())
         self._run("mix", job, done=self._mix_done)
 
     def _mix_done(self, result):
@@ -1395,7 +1417,7 @@ class AtelierPanel(QWidget):
             self.server_label.setText(self._t(key, url=self._server_url))
             self.server_start_button.setVisible(not (reachable and error is None) and self._can_start())
             if reachable and error is None and hasattr(self._engine, "checkpoints"):
-                start_async(self._engine.checkpoints, self._models_listed)
+                start_async(self._list_models, self._models_listed)
         except RuntimeError:  # the panel was deleted while the check ran
             pass
 

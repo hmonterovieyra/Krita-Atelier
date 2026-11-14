@@ -96,11 +96,13 @@ def canvas_png(doc, max_side=768):
 
 def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None, references=(),
         on_progress=None, lang="en", analysis=None, interview=None, source="prompt",
-        strength=plan.DEFAULT_TECHNIQUE_STRENGTH):
+        strength=plan.DEFAULT_TECHNIQUE_STRENGTH, fidelity=None):
     """Render each technique and stack the layers mixed at their weights; returns a MixResult.
 
     `source="prompt"` generates every technique from the prompt. `source="canvas"` repaints what
-    the canvas shows (image-to-image at `strength`; the prompt is optional and only describes it).
+    the canvas shows (image-to-image at `strength`; the prompt is optional and only describes it);
+    `fidelity` (0..1, needs the SDXL union ControlNet) keeps the canvas edges, so a high strength
+    changes the painting technique without redrawing the image.
     `masks` maps region names to document-sized grayscale images (from `vision.segment`)."""
     if source not in SOURCES:
         raise ValueError(f"unknown technique source {source!r}; expected one of {SOURCES}")
@@ -108,6 +110,7 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
     from_canvas = source == "canvas"
     if from_canvas:
         strength = plan.check_technique_strength(strength)
+        fidelity = plan.check_fidelity(fidelity)
         text = f"{text}, {CANVAS_PROMPT}" if text else CANVAS_PROMPT
     if not text:
         raise ValueError("technique mixing needs a prompt")
@@ -158,7 +161,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
         if from_canvas:
             graph = wf.image_to_image(settings.sampler(seed), canvas_name, enhanced.positive,
                                       enhanced.negative, strength, references=guides,
-                                      prefix="atelier_mix")
+                                      prefix="atelier_mix",
+                                      structure=wf.Structure(strength=fidelity) if fidelity else None)
         else:
             graph = wf.text_to_image(settings.sampler(seed), enhanced.positive, enhanced.negative,
                                      gen_w, gen_h, prefix="atelier_mix", references=guides)
@@ -181,7 +185,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
         MIX_OPERATION, text, base, settings, seed,
         {"techniques": per_choice, "width": width, "height": height,
          "generation_width": gen_w, "generation_height": gen_h, "source": source,
-         "strength": strength if from_canvas else None},
+         "strength": strength if from_canvas else None,
+         "fidelity": fidelity if from_canvas else None},
         [{"path": path, "weight": weight, "uploaded": name} for (name, weight), (path, _) in
          zip(uploaded, refs)], analysis=analysis, interview=interview)
     path, warnings = jobs.save_recipe(recipe, doc.fileName())

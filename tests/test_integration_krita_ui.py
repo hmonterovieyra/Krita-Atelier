@@ -199,6 +199,11 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["model_after_mix"], "zavychromaxl_v80.safetensors")
         self.assertEqual(self.r["model_off"], "RealVisXL_V5.0_fp16.safetensors")
 
+    def test_the_canvas_edges_are_kept_when_the_controlnet_is_installed(self):
+        f = self.r["mix_fidelity"]
+        self.assertEqual((f["default"], f["sent"], f["off"]), (0.65, 0.65, None))
+        self.assertIsNone(self.r["mix_without_controlnet"])
+
     def test_applying_techniques_needs_a_choice_and_something_on_the_canvas(self):
         self.assertEqual(self.r["mix_no_techniques"], tr("error_no_techniques", "en"))
         b = self.r["mix_blank"]

@@ -218,7 +218,10 @@ STRINGS = {
         "technique_description": "Description (optional)",
         "technique_description_placeholder": "what the canvas shows, e.g. a woman in a café",
         "technique_strength": "Strength",
-        "technique_strength_tooltip": "Low keeps the picture, high lets the technique repaint it.",
+        "technique_strength_tooltip": "How much the technique repaints the canvas. With \"Keep the image\" on, a high strength changes the painting, not the drawing.",
+        "technique_fidelity": "Keep the image",
+        "technique_fidelity_tooltip": "How strictly the outlines of the canvas are kept (SDXL union ControlNet). With it you can raise the strength to get more of the technique without changing what is drawn. 0 turns it off.",
+        "technique_fidelity_off": "Off",
         "apply_technique": "Apply to canvas",
         "mix_regions_tooltip": "Find the subject in the Finish tab first.",
         "expand_prompt": "Description",
@@ -462,8 +465,12 @@ STRINGS = {
         "technique_description": "Descripción (opcional)",
         "technique_description_placeholder": "qué muestra el lienzo, p. ej. una mujer en un café",
         "technique_strength": "Intensidad",
-        "technique_strength_tooltip": "Baja conserva la imagen; alta deja que la técnica la "
-                                      "repinte.",
+        "technique_strength_tooltip": "Cuánto repinta la técnica el lienzo. Con \"Conservar la "
+                                      "imagen\" activado, una intensidad alta cambia la pintura, "
+                                      "no el dibujo.",
+        "technique_fidelity": "Conservar la imagen",
+        "technique_fidelity_tooltip": "Qué tan fielmente se conservan los contornos del lienzo (ControlNet unión SDXL). Así puede subir la intensidad para que la técnica se note más sin cambiar lo que está dibujado. 0 lo desactiva.",
+        "technique_fidelity_off": "Desactivado",
         "apply_technique": "Aplicar al lienzo",
         "mix_regions_tooltip": "Primero busque el sujeto en la pestaña Acabado.",
         "expand_prompt": "Descripción",

@@ -274,6 +274,15 @@ class RunSingleTest(unittest.TestCase):
 
 
 class CanvasPlanTest(unittest.TestCase):
+    def test_fidelity_is_off_or_a_controlnet_strength(self):
+        self.assertIsNone(plan.check_fidelity(0))
+        self.assertIsNone(plan.check_fidelity(None))
+        self.assertEqual(plan.check_fidelity(0.654), 0.65)
+        self.assertEqual(plan.check_fidelity(1), 1.0)
+        for bad in (-0.1, 1.01):
+            with self.assertRaises(ValueError):
+                plan.check_fidelity(bad)
+
     def test_a_single_colour_canvas_is_blank(self):
         self.assertTrue(plan.canvas_is_blank(bytes([255, 255, 255, 255]) * 64))
         self.assertTrue(plan.canvas_is_blank(b""))

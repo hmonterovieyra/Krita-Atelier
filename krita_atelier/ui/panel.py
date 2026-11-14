@@ -1095,7 +1095,7 @@ class AtelierPanel(QWidget):
             self.result_label.setText(self._t(key, size=mark_brush_size(doc.width(), doc.height()),
                                               colour=colour))
         else:  # no view (headless) or no brush action: say what to paint and leave the brush alone
-            self.result_label.setText(self._t("mark_ready_add" if operation == "add" else "mark_ready",
+            self.result_label.setText(self._t("mark_ready_place" if operation == "add" else "mark_ready",
                                               colour=colour))
         self._reveal(self.result_label)
 

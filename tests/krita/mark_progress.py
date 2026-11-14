@@ -369,6 +369,7 @@ def panel_checks(out_dir):
 
     # Add object: the yellow mark sets feet_x, feet_y and height; no selection needed.
     panel.mark_buttons[ADD].click()
+    res["add_mark_message"] = panel.result_label.text()
     paint(mark.find_mark(doc, ADD), [(60, 90, 40, 50)], (235, 190, 30))
     doc.setSelection(Selection())
     panel.object_edit.setText("a small ferret")

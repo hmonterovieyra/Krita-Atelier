@@ -171,6 +171,8 @@ STRINGS = {
         "prepare.describe": "Preparing: the local model describes the canvas...",
         "prepare.confirm": "Waiting for you: check the translation under the tabs and confirm it.",
         "job_preparing": "Job: {job} preparing...",
+        "mark_ready_place": "Paint where the object should stand on the {colour} mark layer "
+                            "(feet at the bottom of the paint).",
         "mark_ready_add": "Paint where the object should stand on the yellow mark layer "
                           "(feet at the bottom of the paint): brush ready, {size} px.",
         "mark_cleared": "Mark removed.",
@@ -434,6 +436,8 @@ STRINGS = {
         "prepare.describe": "Preparando: el modelo local describe el lienzo...",
         "prepare.confirm": "Esperando su confirmación: revise la traducción bajo las pestañas y confírmela.",
         "job_preparing": "Trabajo: {job} en preparación...",
+        "mark_ready_place": "Pinte dónde debe ubicarse el objeto en la capa de marca {colour} "
+                            "(pies en la parte inferior de la marca).",
         "mark_ready_add": "Pinte dónde debe ubicarse el objeto en la capa de marca amarilla "
                           "(pies en la parte inferior de la marca): pincel listo, {size} px.",
         "mark_cleared": "Marca eliminada.",

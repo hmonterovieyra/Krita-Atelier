@@ -155,6 +155,10 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(b["clear"], ["Clear mark"] * 4)
         self.assertEqual(b["aliases"], [True, True])  # the old attributes point at the remove mark
 
+    def test_the_add_mark_without_a_view_says_where_to_paint(self):
+        self.assertEqual(self.ui["add_mark_message"],
+                         tr("mark_ready_place", "en", colour=tr("colour.yellow", "en")))
+
     def test_mark_button_creates_and_activates_the_mark(self):
         b = self.ui["mark_button"]
         self.assertEqual((b["top"], b["error"]), ("Atelier mark: remove", ""))

@@ -236,6 +236,20 @@ def check_strength(strength):
     return value
 
 
+def technique_shares(weights):
+    """Each technique's share of the mixed image in whole percent (adding up to 100), the same
+    proportions `layer_opacities` mixes the layers at."""
+    layer_opacities(weights)  # the same validation as the mix itself
+    values = [float(weight) for weight in weights]
+    total = sum(values)
+    exact = [100 * weight / total for weight in values]
+    shares = [int(value) for value in exact]
+    order = sorted(range(len(exact)), key=lambda i: (-(exact[i] - shares[i]), i))
+    for i in order[:100 - sum(shares)]:
+        shares[i] += 1
+    return shares
+
+
 def mark_brush_size(width, height):
     """Brush size (px) for marking an object: about 4 % of the short side, at least 8 px."""
     return max(8, int(round(0.04 * min(width, height))))

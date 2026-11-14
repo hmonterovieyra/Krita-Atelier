@@ -562,7 +562,8 @@ def build(out_dir):
                   "strength": mix_call["strength"], "prompt": mix_call["prompt"]}
     finish_doc.close()
 
-    # With the local model on, an empty description is written by the vision model from the canvas.
+    # The description is written on request (Describe), never on Apply; the chosen techniques are
+    # described with their share of the image.
     described_doc = new_document("described-ui", 120, 80)
     seen = []
 
@@ -574,14 +575,29 @@ def build(out_dir):
     dp = make_panel(described_doc, PanelEngine(), ops=described_ops,
                     llm_client=lambda: FakeLlm(status="ready"), canvas_describer=describer)
     process_events_until(lambda: dp.llm_toggle.isChecked())
-    dp.catalog_picker.choose("vincent_van_gogh")
-    dp.mix_button.click()
-    res["mix_described_ready"] = process_events_until(lambda: len(described_ops.mix.calls) == 1)
-    res["mix_without_controlnet"] = described_ops.mix.calls[-1].get("fidelity") if described_ops.mix.calls else "none"
+    dp.catalog_picker.choose("vincent_van_gogh", 0.7)
+    dp.catalog_picker.choose("watercolor", 0.3)
+    res["technique_summary"] = dp.technique_summary.text()
+    dp.mix_button.click()  # empty description, no ControlNet: asks for one, describes nothing
+    res["mix_not_described"] = {"error": dp.error_label.text(), "described": len(seen),
+                                "calls": len(described_ops.mix.calls)}
+    dp.describe_button.click()
+    res["describe_running"] = {"label": dp.progress_label.text(), "bar": not dp.progress_bar.isHidden(),
+                               "job": dp.job_label.text()}
+    res["describe_ready"] = process_events_until(lambda: bool(dp.technique_description_edit.text()))
     res["mix_described"] = {"field": dp.technique_description_edit.text(),
-                            "prompt": described_ops.mix.calls[-1]["prompt"] if described_ops.mix.calls else None,
+                            "result": dp.result_label.text(), "calls": len(described_ops.mix.calls),
                             "png": [bytes(head) == b"\x89PNG\r\n\x1a\n" for head in seen],
-                            "error": dp.error_label.text(), "default_strength": dp.technique_strength.value()}
+                            "bar_hidden": dp.progress_bar.isHidden(),
+                            "default_strength": dp.technique_strength.value()}
+    dp.mix_button.click()
+    res["mix_after_describe"] = process_events_until(lambda: len(described_ops.mix.calls) == 1)
+    res["mix_without_controlnet"] = described_ops.mix.calls[-1].get("fidelity") if described_ops.mix.calls else "none"
+    res["mix_described"]["prompt"] = described_ops.mix.calls[-1]["prompt"] if described_ops.mix.calls else None
+    res["mix_described"]["error"] = dp.error_label.text()
+    off = make_panel(described_doc, PanelEngine(), ops=described_ops, canvas_describer=describer)
+    off.describe_button.click()
+    res["describe_needs_model"] = off.error_label.text()
     described_doc.close()
 
     blank_doc = new_document("blank-ui", 64, 48)
@@ -926,6 +942,11 @@ def build(out_dir):
     mp.technique_description_edit.setText("a cat on a sofa")
     mp.mix_button.click()
     res["model_mix"] = used("mix")
+    mp.technique_description_edit.setText("")
+    mp.mix_button.click()  # with the edges kept, an empty description is enough
+    res["mix_empty_kept"] = {"prompt": model_ops.mix.calls[-1]["args"][0],
+                             "error": mp.error_label.text()}
+    mp.technique_description_edit.setText("a cat on a sofa")
     res["mix_fidelity"] = {"default": mp.technique_fidelity.value(),
                            "sent": model_ops.mix.calls[-1].get("fidelity")}
     mp.technique_fidelity.setValue(0)

@@ -69,7 +69,7 @@ The panel has one tab per operation, each with its own inputs and its own run bu
 **References**, **Painters and styles**, **Remove**, **Replace**, **Modify**, **Add object**,
 **Expand**, **Upscale**, **Finish** and **Settings**. Above the tabs sit the local-model switch and
 the translation check; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
-bar and the status lines, shared by every tab.
+bar and the status lines, shared by every tab. The progress bar starts at the click: while the local model translates a text or describes the canvas it says so, Cancel drops that preparation, and a translation to confirm appears under the tabs, scrolled into view.
 
 1. **Create**: write a prompt and press **Enhance**: the positive and negative prompts appear and can
    be edited. With **Use the local LLM (Ollama)** ticked the local model translates and rewrites it
@@ -89,10 +89,7 @@ bar and the status lines, shared by every tab.
    changes the painting technique without redrawing the scene; without that file the technique
    repaints without it. Each technique becomes a "Technique: …" layer mixed
    at its weight, and **Per region** puts the first technique on the subject found in **Finish** and
-   the second on the background. The **Description** says what the canvas shows, so the subjects are
-   kept: it is translated like the other texts, and when it is empty the local model describes the
-   canvas (the sentence appears in the field, editable); with the local model off you are asked to
-   write it. An empty canvas is refused. **Show technique examples** renders a thumbnail per
+   the second on the background. The **Description** says what the canvas shows, so the subjects are kept. **Describe** asks the local vision model to write it (only when you press it; read and edit the sentence before applying). Under it, **Techniques** lists each chosen painter or style with its share of the image in percent and what it brings. A description you write is translated like the other texts. With **Keep the image** on, the description may stay empty; otherwise you are asked to write it or press Describe. An empty canvas is refused. **Show technique examples** renders a thumbnail per
    technique. The catalog has 295 painters, 48 periods and 107 styles
    (`krita_atelier/catalog/catalog.json`).
 4. **Remove**, **Replace**, **Modify** and **Add object** each have their own **Mark with brush** and

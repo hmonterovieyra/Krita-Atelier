@@ -159,7 +159,7 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         b = self.ui["mark_button"]
         self.assertEqual((b["top"], b["error"]), ("Atelier mark: remove", ""))
         self.assertIn(b["active"], ("Atelier mark: remove", None))  # None: headless Krita has no view
-        self.assertEqual(b["result"], tr("mark_ready", "en"))
+        self.assertEqual(b["result"], tr("mark_ready", "en", colour=tr("colour.red", "en")))
         self.assertEqual(b["names"], ["Atelier mark: remove"])
 
     def test_panel_jobs_use_their_own_mark_shape(self):

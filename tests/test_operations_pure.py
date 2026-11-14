@@ -273,6 +273,29 @@ class RunSingleTest(unittest.TestCase):
             jobs.run_single(FakeEngine([]), {}, timeout=1)
 
 
+class TechniqueSharesTest(unittest.TestCase):
+    def test_weights_become_whole_percentages_that_add_up_to_100(self):
+        self.assertEqual(plan.technique_shares([1.0]), [100])
+        self.assertEqual(plan.technique_shares([0.7, 0.3]), [70, 30])
+        self.assertEqual(plan.technique_shares([1.0, 1.0, 1.0]), [34, 33, 33])
+        self.assertEqual(plan.technique_shares([2.0, 0.5]), [80, 20])
+
+    def test_shares_match_the_layer_mix(self):
+        weights = [0.7, 0.2, 0.1]
+        opacities = plan.layer_opacities(weights)
+        remaining, visible = 1.0, []
+        for opacity in reversed(opacities):  # what each layer contributes, top to bottom
+            visible.append(remaining * opacity)
+            remaining -= remaining * opacity
+        self.assertEqual(plan.technique_shares(weights),
+                         [round(100 * v) for v in reversed(visible)])
+
+    def test_no_or_bad_weights_are_refused(self):
+        for bad in ([], [0, 0], [-1, 2]):
+            with self.assertRaises(ValueError):
+                plan.technique_shares(bad)
+
+
 class CanvasPlanTest(unittest.TestCase):
     def test_fidelity_is_off_or_a_controlnet_strength(self):
         self.assertIsNone(plan.check_fidelity(0))

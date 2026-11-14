@@ -26,7 +26,7 @@ from ..comfyui.client import ComfyClient
 from ..comfyui.server import ensure_server as ensure_comfy_server
 from ..comfyui.server import is_startable as can_start_comfy_server
 from ..operations import models as model_choice
-from ..operations.plan import (DEFAULT_FIDELITY, FIDELITY_RANGE, DEFAULT_MODIFY_STRENGTH, DEFAULT_TECHNIQUE_STRENGTH,
+from ..operations.plan import (DEFAULT_FIDELITY, FIDELITY_RANGE, technique_shares, DEFAULT_MODIFY_STRENGTH, DEFAULT_TECHNIQUE_STRENGTH,
                                MODIFY_STRENGTH_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size)
 from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
 from ..interview.questions import build_interview, interview_section
@@ -184,6 +184,7 @@ class AtelierPanel(QWidget):
                                self.mix_button, self.find_subject_button,
                                self.colour_button, self.finish_button, self.analyze_button,
                                self.apply_interview_button, self.examples_button,
+                               self.describe_button,
                                *self.mark_buttons.values(), *self.clear_mark_buttons.values(),
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.expand_button, self.upscale2_button,
@@ -318,12 +319,19 @@ class AtelierPanel(QWidget):
 
     def _build_techniques_tab(self, page, layout):
         self.catalog_picker = CatalogPicker(self.lang, page)
-        self.catalog_picker.selection_changed = self._update_estimate
+        self.catalog_picker.selection_changed = self._techniques_changed
         layout.addWidget(self.catalog_picker)
         form = QFormLayout()
         self.technique_description_edit = QLineEdit(page)
         self.technique_description_edit.setPlaceholderText(self._t("technique_description_placeholder"))
-        form.addRow(self._t("technique_description"), self.technique_description_edit)
+        self.describe_button = self._button("describe_canvas", self.on_describe_canvas)
+        self.describe_button.setToolTip(self._t("describe_canvas_tooltip"))
+        form.addRow(self._t("technique_description"),
+                    self._field_row(page, self.technique_description_edit, self.describe_button))
+        self.technique_summary = QLabel(self._t("technique_summary_none"), page)
+        self.technique_summary.setWordWrap(True)
+        self.technique_summary.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        form.addRow(self._t("technique_summary"), self.technique_summary)
         self.technique_strength = QDoubleSpinBox(page)
         self.technique_strength.setRange(*TECHNIQUE_STRENGTH_RANGE)
         self.technique_strength.setSingleStep(0.05)
@@ -711,6 +719,12 @@ class AtelierPanel(QWidget):
             raise _InputError(missing_key)
         return selection
 
+    def _has_text(self, field, empty_key):
+        if field.text().strip():
+            return True
+        self._show_error(self._t(empty_key))
+        return False
+
     def _has_mask(self, missing_key, operation):
         """Say at once that a mark or selection is missing, before any slow translation."""
         self._clear_error()
@@ -1042,7 +1056,7 @@ class AtelierPanel(QWidget):
                                      enhanced=self._improved_text(self.replace_edit, "_replace_enhanced"),
                                      original_prompt=self._original_text(self.replace_edit,
                                                                          "_replace_enhanced"))
-        if self._has_mask("error_no_mask_replace", "replace"):
+        if self._has_text(self.replace_edit, "error_empty_replace") and self._has_mask("error_no_mask_replace", "replace"):
             self._prepare_modifier(self.replace_edit, "_replace_enhanced", "error_empty_replace",
                                    lambda: self._run("replace", job), job_key="replace")
 
@@ -1058,7 +1072,7 @@ class AtelierPanel(QWidget):
                                     enhanced=self._improved_text(self.modify_edit, "_modify_enhanced"),
                                     original_prompt=self._original_text(self.modify_edit,
                                                                         "_modify_enhanced"))
-        if self._has_mask("error_no_mask_modify", "modify"):
+        if self._has_text(self.modify_edit, "error_empty_modify") and self._has_mask("error_no_mask_modify", "modify"):
             self._prepare_modifier(self.modify_edit, "_modify_enhanced", "error_empty_modify",
                                    lambda: self._run("modify", job), job_key="modify")
 
@@ -1114,7 +1128,7 @@ class AtelierPanel(QWidget):
                                         enhanced=self._improved_text(self.object_edit, "_object_enhanced"),
                                         original_prompt=self._original_text(self.object_edit,
                                                                             "_object_enhanced"))
-        if self._has_place():
+        if self._has_text(self.object_edit, "error_empty_object") and self._has_place():
             self._prepare_modifier(self.object_edit, "_object_enhanced", "error_empty_object",
                                    lambda: self._run("add_object", job), job_key="add_object")
 
@@ -1250,16 +1264,22 @@ class AtelierPanel(QWidget):
         if not self._chosen():
             return self._show_error(self._t("error_no_techniques"))
         if not self.technique_description_edit.text().strip():
-            return self._describe_canvas_then_mix()
+            # Without a description only the kept edges hold the subjects; without them the model
+            # would invent another scene, so the user describes the canvas (or presses Describe).
+            if self._fidelity() is None:
+                return self._show_error(self._t("error_describe_canvas"))
+            return self._mix_job()
         self._prepare_modifier(self.technique_description_edit, "_technique_enhanced",
-                               "error_empty_prompt", self._mix_job, style="painting")
+                               "error_empty_prompt", self._mix_job, style="painting", job_key="mix")
 
-    def _describe_canvas_then_mix(self):
-        """Without a description the model cannot tell what to keep (it invents a new scene):
-        the local vision model describes the canvas, the user sees and may edit the sentence,
-        and the job runs with it. With the model off the user is asked to write it."""
+    def on_describe_canvas(self):
+        """Describe button: the local vision model writes what the canvas shows into the
+        description, where the user can read and edit it. It never applies anything."""
+        if self._job is not None:
+            return
+        self._clear_error()
         if not self.llm_toggle.isChecked():
-            return self._show_error(self._t("error_describe_canvas"))
+            return self._show_error(self._t("error_describe_needs_model"))
         try:
             png = self._ops.canvas_png(self._document())
         except _InputError as exc:
@@ -1267,21 +1287,41 @@ class AtelierPanel(QWidget):
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
         client = self._llm_client() if callable(self._llm_client) else self._llm_client
-        self._set_preparing(True)
-        self.result_label.setText(self._t("describing_canvas"))
-        start_async(lambda: self._canvas_describer(png, client), self._canvas_described)
+        self._set_preparing(True, "prepare.describe", "describe_canvas")
+        start_async(lambda: self._canvas_describer(png, client), self._guarded(self._canvas_described))
 
     def _canvas_described(self, caption, error):
         try:
             self._set_preparing(False)
             caption = (caption or "").strip() if error is None else ""
             if not caption:
-                return self._show_error(self._t("error_describe_canvas"))
+                return self._show_error(self._t("error_describe_failed"))
             self.technique_description_edit.setText(caption)
-            self.result_label.setText(self._t("canvas_described", text=caption))
-            self._mix_job()
+            # the vision model writes English: Apply uses the sentence as it is, untranslated
+            self._technique_enhanced = (caption, EnhancedPrompt(
+                positive=caption, negative="", language="en", source="user"), caption)
+            self.result_label.setText("\n".join([self._t("canvas_described", text=caption),
+                                                 self.technique_summary.text()]))
         except RuntimeError:  # the panel was deleted while the model answered
             pass
+
+    def _techniques_changed(self):
+        self._update_estimate()
+        self._update_technique_summary()
+
+    def _update_technique_summary(self):
+        """What each chosen painter or style brings and its share of the image, in percent."""
+        chosen = self._chosen()
+        if not chosen:
+            return self.technique_summary.setText(self._t("technique_summary_none"))
+        from ..catalog import search as catalog_search
+        shares = technique_shares([weight for _, weight in chosen])
+        parts = []
+        for (key, _), share in zip(chosen, shares):
+            entry = catalog_search.get(key)
+            parts.append(self._t("technique_share", share=share, name=entry.display_name(self.lang),
+                                 phrase=entry.phrase))
+        self.technique_summary.setText("\n".join(parts))
 
     def _technique_text(self):
         """The description as the techniques read it: translated and improved as a painting

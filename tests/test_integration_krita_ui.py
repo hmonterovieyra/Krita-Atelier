@@ -202,14 +202,37 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(n["error"], tr("error_describe_canvas", "en"))
         self.assertEqual(n["calls"], 0)
 
-    def test_the_local_model_describes_the_canvas_when_the_description_is_empty(self):
-        self.assertTrue(self.r["mix_described_ready"])
+    def test_the_techniques_are_described_with_their_share_of_the_image(self):
+        text = self.r["technique_summary"]
+        self.assertIn("70 % Vincent van Gogh", text)
+        self.assertIn("30 % Watercolor", text)
+        self.assertIn("swirling", text)  # each technique's own description
+
+    def test_describe_runs_only_on_request(self):
+        n = self.r["mix_not_described"]
+        self.assertEqual(n["error"], tr("error_describe_canvas", "en"))
+        self.assertEqual((n["described"], n["calls"]), (0, 0))
+        r = self.r["describe_running"]
+        self.assertTrue(r["bar"])
+        self.assertEqual(r["label"], tr("prepare.describe", "en"))
+        self.assertEqual(r["job"], tr("job_preparing", "en", job=tr("describe_canvas", "en")))
+        self.assertTrue(self.r["describe_ready"])
         d = self.r["mix_described"]
         self.assertEqual(d["field"], "a cat and a dog playing cards")
-        self.assertEqual(d["prompt"], "a cat and a dog playing cards")
+        self.assertIn(tr("canvas_described", "en", text="a cat and a dog playing cards"), d["result"])
+        self.assertEqual(d["calls"], 0)  # describing never applies
         self.assertEqual(d["png"], [True])
-        self.assertEqual(d["error"], "")
+        self.assertTrue(d["bar_hidden"])
         self.assertEqual(d["default_strength"], 0.7)
+        self.assertTrue(self.r["mix_after_describe"])
+        self.assertEqual(d["prompt"], "a cat and a dog playing cards")  # not translated again
+        self.assertEqual(d["error"], "")
+        self.assertEqual(self.r["describe_needs_model"], tr("error_describe_needs_model", "en"))
+
+    def test_with_the_edges_kept_an_empty_description_is_enough(self):
+        kept = self.r["mix_empty_kept"]
+        self.assertEqual(kept["prompt"], "")  # the job ran with no description
+        self.assertNotEqual(kept["error"], tr("error_describe_canvas", "en"))
 
     def test_the_model_follows_the_requested_style(self):
         self.assertTrue(self.r["models_listed"])

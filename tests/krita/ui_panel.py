@@ -623,6 +623,12 @@ def build(out_dir):
     panel.catalog_picker.choose("sfumato", 1.0)
     panel.enhance_button.click()
     res["enhance_without_use"] = enhancer.calls[-1]["args"][1:]
+    res["create_defaults"] = {"photo": panel.photo_radio.isChecked(),
+                              "use_enabled": panel.use_techniques_check.isEnabled()}
+    panel.painting_radio.setChecked(True)
+    res["create_painting_use_enabled"] = panel.use_techniques_check.isEnabled()
+    panel.enhance_button.click()
+    res["enhance_painting_plain"] = enhancer.calls[-1]["args"][1:]
     panel.use_techniques_check.setChecked(True)
     panel.enhance_button.click()
     call = enhancer.calls[-1]
@@ -647,8 +653,9 @@ def build(out_dir):
     picker.unchoose("pablo_picasso:tauromaquia")
     res["picker_cleared"] = picker.chosen()
 
-    panel.use_techniques_check.setChecked(False)
+    panel.photo_radio.setChecked(True)
     res["photo_without_techniques"] = [panel._style(), panel._techniques()]
+    panel.use_techniques_check.setChecked(False)
 
     # References: add two, remove the first, change the weight of the other; Generate.
     refs = []
@@ -964,6 +971,10 @@ def build(out_dir):
     mp.generate_button.click()
     res["model_photo"] = used("generate")
     res["model_result"] = mp.result_label.text()
+    mp.painting_radio.setChecked(True)  # Drawing or painting: the artistic model, no painter needed
+    mp.generate_button.click()
+    res["model_painting"] = used("generate")
+    mp.photo_radio.setChecked(True)
     mp.prompt_edit.setPlainText("an anime girl with a sword")
     mp.generate_button.click()
     res["model_anime"] = used("generate")

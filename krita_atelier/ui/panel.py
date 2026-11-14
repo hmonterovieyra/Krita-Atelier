@@ -17,7 +17,8 @@ from PyQt5.QtCore import QLocale, Qt
 from PyQt5.QtGui import QImage
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                              QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                             QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
+                             QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
+                             QScrollArea, QSpinBox,
                              QTabWidget, QVBoxLayout, QWidget)
 
 from .. import config as settings_file
@@ -285,9 +286,21 @@ class AtelierPanel(QWidget):
         self.prompt_edit.setPlaceholderText(self._t("prompt_placeholder"))
         self.prompt_edit.setMaximumHeight(90)
         layout.addWidget(self.prompt_edit)
+        kind = QHBoxLayout()
+        self.photo_radio = QRadioButton(self._t("create_photo"), page)
+        self.photo_radio.setToolTip(self._t("create_photo_tooltip"))
+        self.painting_radio = QRadioButton(self._t("create_painting"), page)
+        self.painting_radio.setToolTip(self._t("create_painting_tooltip"))
+        self.photo_radio.setChecked(True)
+        kind.addWidget(self.photo_radio)
+        kind.addWidget(self.painting_radio)
+        kind.addStretch(1)
+        layout.addLayout(kind)
         self.use_techniques_check = QCheckBox(self._t("use_techniques"), page)
         self.use_techniques_check.setToolTip(self._t("use_techniques_tooltip"))
+        self.use_techniques_check.setEnabled(False)
         self.use_techniques_check.toggled.connect(self._update_style)
+        self.painting_radio.toggled.connect(self._update_style)
         layout.addWidget(self.use_techniques_check)
         self.enhance_button = self._button("enhance", self.on_enhance)
         layout.addWidget(self.enhance_button)
@@ -644,6 +657,7 @@ class AtelierPanel(QWidget):
         self.tabs.setCurrentWidget(self.tab_pages[key])
 
     def _update_style(self, *args):
+        self.use_techniques_check.setEnabled(self.painting_radio.isChecked())
         self._update_estimate()
 
     # ----- references -----
@@ -683,16 +697,18 @@ class AtelierPanel(QWidget):
 
     # ----- inputs -----
     def _style(self):
-        """Generation style: painting only when the create tab uses the chosen painters/styles."""
-        return "painting" if self.use_techniques_check.isChecked() and self._chosen() else "photo"
+        """Generation style of the create tab: photorealism or a drawing or painting."""
+        return "painting" if self.painting_radio.isChecked() else "photo"
 
     def _chosen(self):
         """The painters and styles chosen in their tab, as (catalog id, weight)."""
         return [(item_id, weight) for item_id, weight in self.catalog_picker.chosen()]
 
     def _techniques(self):
-        """The techniques generation uses: the chosen ones when the create tab asks for them."""
-        return self._chosen() if self._style() == "painting" else []
+        """The techniques generation uses: the chosen ones when a drawing or painting asks for them."""
+        if self._style() == "painting" and self.use_techniques_check.isChecked():
+            return self._chosen()
+        return []
 
     def _prompt(self, required=True):
         text = self.prompt_edit.toPlainText().strip()
@@ -993,7 +1009,10 @@ class AtelierPanel(QWidget):
         def job(enhanced):
             def run(doc, engine, progress):
                 prompt, techniques = self._prompt(), self._techniques()
-                settings = self._settings_for(model_choice.family_for(techniques, prompt), doc)
+                family = model_choice.family_for(techniques, prompt)
+                if family == "photo" and self._style() == "painting":
+                    family = "art"  # a drawing or painting never takes the photographic model
+                settings = self._settings_for(family, doc)
                 return self._ops.generate(
                     doc, prompt, style=self._style(), techniques=techniques,
                     references=payload.reference_payload(self.reference_rows()), seed=self._seed(),

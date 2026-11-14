@@ -365,6 +365,12 @@ class KritaPanelTest(unittest.TestCase):
             self.assertEqual(buttons[tab].count("clear_mark"), 1, tab)
         self.assertNotIn("mark_brush", buttons["create"])
 
+    def test_create_offers_photorealism_or_drawing_and_painting(self):
+        self.assertEqual(self.r["create_defaults"], {"photo": True, "use_enabled": False})
+        self.assertTrue(self.r["create_painting_use_enabled"])
+        self.assertEqual(self.r["enhance_painting_plain"], ["painting", []])
+        self.assertEqual(self.r["model_painting"], "zavychromaxl_v80.safetensors")
+
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
         self.assertEqual(self.r["enhance_without_use"], ["photo", []])
         self.assertEqual(self.r["photo_without_techniques"], ["photo", []])

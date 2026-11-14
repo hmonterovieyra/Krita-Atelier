@@ -74,8 +74,10 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
 1. **Create**: write a prompt and press **Enhance**: the positive and negative prompts appear and can
    be edited. With **Use the local LLM (Ollama)** ticked the local model translates and rewrites it
    (off the GUI thread) and a notice says which engine wrote the prompts; without it, a prompt that
-   is not in English is kept as written. Tick **Use the chosen painters and styles** to generate with
-   the painters and styles chosen in their tab; otherwise **Generate** makes a photo.
+   is not in English is kept as written. Choose **Photorealism** (the photographic model, RealVisXL) or
+   **Drawing or painting** (the artistic model, ZavyChroma XL; Nova Anime XL for anime or manga).
+   With a drawing or painting, tick **Use the chosen painters and styles** to generate with the
+   painters and styles chosen in their tab.
 2. **References**: add images (weight 0.6 by default) that guide generation and the painters and
    styles through IP-Adapter, and analyze them to answer the creative interview.
 3. **Painters and styles**: browse **By style** (movements and techniques with their painters) or

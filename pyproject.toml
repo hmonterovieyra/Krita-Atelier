@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "krita-atelier"
+dynamic = ["version"]
+description = "Krita docker that acts as an AI creative director on top of the local ComfyUI server of Krita AI Diffusion"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Krita Atelier contributors" }]
+keywords = ["krita", "comfyui", "stable-diffusion", "painting", "plugin"]
+classifiers = [
+  "Environment :: Plugins",
+  "Intended Audience :: End Users/Desktop",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Multimedia :: Graphics",
+]
+dependencies = []
+
+[tool.setuptools.dynamic]
+version = { attr = "krita_atelier.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["krita_atelier*"]
+
+[tool.setuptools.package-data]
+krita_atelier = ["catalog/catalog.json"]

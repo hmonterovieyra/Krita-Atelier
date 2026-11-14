@@ -125,6 +125,8 @@ class KritaPanelTest(unittest.TestCase):
         c = self.r["prep_confirm"]
         self.assertEqual(c["label"], tr("prepare.confirm", "en"))
         self.assertEqual(c["job"], tr("job_preparing", "en", job=tr("replace", "en")))
+        self.assertFalse(c["bar_busy"])  # waiting for the user is not work: no running bar
+        self.assertFalse(c["notice"])  # the model translated: no "kept as written" notice
         self.assertTrue(c["below_tabs"])
         self.assertTrue(c["cancel"])
         x = self.r["prep_cancelled"]

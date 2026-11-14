@@ -318,6 +318,8 @@ def build(out_dir):
                            "cancel": prep.cancel_button.isEnabled(), "job": prep.job_label.text()}
     process_events_until(lambda: not prep.translation_box.isHidden())
     res["prep_confirm"] = {"label": prep.progress_label.text(), "job": prep.job_label.text(),
+                           "bar_busy": not prep.progress_bar.isHidden() and prep.progress_bar.maximum() == 0,
+                           "notice": not prep.notice_label.isHidden(),
                            "below_tabs": prep.layout().indexOf(prep.translation_box)
                            > prep.layout().indexOf(prep.tabs),
                            "cancel": prep.cancel_button.isEnabled()}

@@ -824,7 +824,7 @@ class AtelierPanel(QWidget):
         field.setText(enhanced.positive)
         setattr(self, store, (enhanced.positive, enhanced, original))
         fallback = self.llm_toggle.isChecked() and enhanced.source != "llm"
-        untranslated = detect_language(original) != "en"
+        untranslated = enhanced.source != "llm" and detect_language(original) != "en"
         self.notice_label.setText(self._t("notice_llm_fallback" if fallback else "notice_not_english"))
         self.notice_label.setVisible(fallback or untranslated)
         self.result_label.setText(self._t("enhanced_with",
@@ -913,8 +913,10 @@ class AtelierPanel(QWidget):
         self.cancel_button.setEnabled(bool(flag and stage))
         if flag and stage:
             self._stage_index = -1
+            waiting = stage == "prepare.confirm"  # the user's turn: nothing runs, so no moving bar
             self.progress_bar.setRange(0, 0)
-            self.progress_bar.show()
+            self.progress_bar.setVisible(not waiting)
+            self.progress_label.setStyleSheet("color: #d35400; font-weight: bold;" if waiting else "")
             self.progress_label.setText(self._t(stage))
             self.progress_label.show()
             self._prep_job = job_key or getattr(self, "_prep_job", None)
@@ -1625,6 +1627,7 @@ class AtelierPanel(QWidget):
 
     def _reset_progress(self):
         self._stage_index = -1
+        self.progress_label.setStyleSheet("")
         self.progress_bar.setRange(0, PROGRESS_SCALE)
         self.progress_bar.setValue(0)
         self.progress_bar.hide()

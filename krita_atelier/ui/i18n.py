@@ -285,7 +285,7 @@ STRINGS = {
         "llm_starting": "Arrancando el modelo local...",
         "llm_start_failed": "El modelo local no arrancó; ejecutá scripts/ollama.sh start",
         "start_llm": "Arrancar modelo local",
-        "translation_title": "Revisá la traducción",
+        "translation_title": "Revise la traducción",
         "translation_original": "Original: {text}",
         "translation_text": "Traducción: {text}",
         "use_translation": "Usar traducción",

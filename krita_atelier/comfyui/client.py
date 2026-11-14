@@ -88,6 +88,14 @@ class ComfyClient:
             return False
         return True
 
+    def checkpoints(self):
+        """The checkpoint files the server can load, as CheckpointLoaderSimple lists them."""
+        info = self._json("GET", "/object_info/CheckpointLoaderSimple")
+        try:
+            return list(info["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"][0])
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ComfyError("ComfyUI did not list its checkpoints") from exc
+
     def upload(self, path, name=None):
         name = name or Path(path).name
         boundary = uuid.uuid4().hex

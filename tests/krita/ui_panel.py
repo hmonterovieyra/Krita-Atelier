@@ -865,6 +865,43 @@ def build(out_dir):
     res["settings_url_kept"] = sp.settings_url.text()
     settings_doc.close()
 
+    # The model follows the request: photo, painting or anime, among the server's checkpoints.
+    class ModelEngine(PanelEngine):
+        def checkpoints(self):
+            return ["NoobAI-XL-Vpred-v1.0.safetensors", "RealVisXL_V5.0_fp16.safetensors",
+                    "dreamshaper_8.safetensors", "novaAnimeXL_ilV125.safetensors",
+                    "zavychromaxl_v80.safetensors"]
+
+    model_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                   for k, v in vars(real_ops).items()})
+    model_doc = new_document("models-ui", 120, 80)
+    mp = make_panel(model_doc, ModelEngine(), ops=model_ops,
+                    config_path=os.path.join(out_dir, "models-settings.json"))
+    res["models_listed"] = process_events_until(lambda: "zavychromaxl" in mp.models_label.text())
+    res["models_label"] = mp.models_label.text()
+    used = lambda op: getattr(getattr(model_ops, op).calls[-1].get("settings"), "checkpoint", None)
+    mp.prompt_edit.setPlainText("a cat on a sofa")
+    mp.generate_button.click()
+    res["model_photo"] = used("generate")
+    res["model_result"] = mp.result_label.text()
+    mp.prompt_edit.setPlainText("an anime girl with a sword")
+    mp.generate_button.click()
+    res["model_anime"] = used("generate")
+    mp.catalog_picker.choose("vincent_van_gogh")
+    mp.technique_description_edit.setText("a cat on a sofa")
+    mp.mix_button.click()
+    res["model_mix"] = used("mix")
+    model_selection = Selection()
+    model_selection.select(10, 10, 20, 20, 255)
+    model_doc.setSelection(model_selection)
+    mp.remove_button.click()  # after a painting technique the canvas is a painting
+    res["model_after_mix"] = used("remove")
+    mp.settings_auto_model.setChecked(False)
+    mp.settings_save_button.click()
+    mp.mix_button.click()
+    res["model_off"] = used("mix")
+    model_doc.close()
+
     # The docker wraps the panel.
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()

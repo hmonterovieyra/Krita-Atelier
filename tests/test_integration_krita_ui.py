@@ -187,6 +187,18 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(d["error"], "")
         self.assertEqual(d["default_strength"], 0.7)
 
+    def test_the_model_follows_the_requested_style(self):
+        self.assertTrue(self.r["models_listed"])
+        self.assertIn("RealVisXL_V5.0_fp16.safetensors", self.r["models_label"])
+        self.assertIn("novaAnimeXL_ilV125.safetensors", self.r["models_label"])
+        self.assertEqual(self.r["model_photo"], "RealVisXL_V5.0_fp16.safetensors")
+        self.assertIn(tr("result_model", "en", model="RealVisXL_V5.0_fp16.safetensors"),
+                      self.r["model_result"])
+        self.assertEqual(self.r["model_anime"], "novaAnimeXL_ilV125.safetensors")
+        self.assertEqual(self.r["model_mix"], "zavychromaxl_v80.safetensors")
+        self.assertEqual(self.r["model_after_mix"], "zavychromaxl_v80.safetensors")
+        self.assertEqual(self.r["model_off"], "RealVisXL_V5.0_fp16.safetensors")
+
     def test_applying_techniques_needs_a_choice_and_something_on_the_canvas(self):
         self.assertEqual(self.r["mix_no_techniques"], tr("error_no_techniques", "en"))
         b = self.r["mix_blank"]

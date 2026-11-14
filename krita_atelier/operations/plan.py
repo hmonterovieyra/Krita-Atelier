@@ -193,7 +193,7 @@ DEFAULT_MODIFY_STRENGTH = 0.55
 
 
 TECHNIQUE_STRENGTH_RANGE = (0.1, 0.95)
-DEFAULT_TECHNIQUE_STRENGTH = 0.55
+DEFAULT_TECHNIQUE_STRENGTH = 0.7  # checked on the real engine: keeps the subjects, shows the style
 
 
 def check_technique_strength(strength):

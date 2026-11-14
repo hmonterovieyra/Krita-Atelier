@@ -152,8 +152,23 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(m["result"].startswith(tr("mix_done", "en", layers="").strip()), m["result"])
         self.assertEqual(m["regions"], ["subject", "background"])
         self.assertEqual(m["masks"], ["background", "subject"])
-        self.assertEqual((m["source"], m["strength"], m["prompt"]), ("canvas", 0.4, ""))
+        self.assertEqual((m["source"], m["strength"]), ("canvas", 0.4))
+        self.assertTrue(m["prompt"].startswith("a woman in a red dress"), m["prompt"])
         self.assertTrue(all(m["buttons"].values()))
+
+    def test_applying_techniques_needs_a_description_when_the_model_cannot_write_it(self):
+        n = self.r["mix_needs_description"]
+        self.assertEqual(n["error"], tr("error_describe_canvas", "en"))
+        self.assertEqual(n["calls"], 0)
+
+    def test_the_local_model_describes_the_canvas_when_the_description_is_empty(self):
+        self.assertTrue(self.r["mix_described_ready"])
+        d = self.r["mix_described"]
+        self.assertEqual(d["field"], "a cat and a dog playing cards")
+        self.assertEqual(d["prompt"], "a cat and a dog playing cards")
+        self.assertEqual(d["png"], [True])
+        self.assertEqual(d["error"], "")
+        self.assertEqual(d["default_strength"], 0.7)
 
     def test_applying_techniques_needs_a_choice_and_something_on_the_canvas(self):
         self.assertEqual(self.r["mix_no_techniques"], tr("error_no_techniques", "en"))

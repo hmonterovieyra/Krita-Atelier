@@ -80,6 +80,20 @@ def _visible_canvas(doc):
             doc.refreshProjection()
 
 
+def canvas_png(doc, max_side=768):
+    """PNG bytes of what the canvas shows (marks hidden), long side at most `max_side`: the
+    picture the vision model describes when the user leaves the description empty."""
+    from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+    image = _visible_canvas(doc)
+    width, height = plan.fit_long_side(doc.width(), doc.height(), max_side) \
+        if max(doc.width(), doc.height()) > max_side else (doc.width(), doc.height())
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.WriteOnly)
+    _krita.scaled(image, width, height).save(buffer, "PNG")
+    return bytes(data)
+
+
 def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None, references=(),
         on_progress=None, lang="en", analysis=None, interview=None, source="prompt",
         strength=plan.DEFAULT_TECHNIQUE_STRENGTH):

@@ -43,7 +43,7 @@ def default_operations():
     from ..operations.add_object import add_object
     from ..operations.finishing import apply_finishing
     from ..operations.selective_color import apply_color
-    from ..operations.technique_mix import mix
+    from ..operations.technique_mix import canvas_png, mix
     from ..vision import segment
     from ..operations.expand_canvas import expand
     from ..operations.generate import generate
@@ -58,7 +58,14 @@ def default_operations():
                            ensure_mark=mark.ensure_mark, clear_mark=mark.clear_mark,
                            mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
                            activate_brush=mark.activate_brush, apply_color=apply_color,
-                           apply_finishing=apply_finishing, find_subject=segment.find, mix=mix)
+                           apply_finishing=apply_finishing, find_subject=segment.find, mix=mix,
+                           canvas_png=canvas_png)
+
+
+def _describe_canvas(png, client):
+    """One English sentence about the canvas, from the local vision model."""
+    from ..vision.analyze import analyze_image
+    return analyze_image(png, client=client, kind="canvas").data["caption"]
 
 
 def _krita_instance():
@@ -78,7 +85,7 @@ class AtelierPanel(QWidget):
     def __init__(self, parent=None, engine_factory=ComfyClient, operations=None, enhancer=None,
                  krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL,
                  llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None,
-                 server_starter=None):
+                 server_starter=None, canvas_describer=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._engine = engine_factory()
@@ -88,6 +95,7 @@ class AtelierPanel(QWidget):
         self._llm_starter = llm_starter or ensure_server
         self._server_starter = server_starter or ensure_comfy_server
         self._analyzer = analyzer
+        self._canvas_describer = canvas_describer or _describe_canvas
         self._thumbnail_renderer = thumbnail_renderer
         self._llm_preference = None  # explicit user choice; a status probe never overrides it
         self._llm_programmatic = False
@@ -1007,9 +1015,38 @@ class AtelierPanel(QWidget):
         if not self._chosen():
             return self._show_error(self._t("error_no_techniques"))
         if not self.technique_description_edit.text().strip():
-            return self._mix_job()
+            return self._describe_canvas_then_mix()
         self._prepare_modifier(self.technique_description_edit, "_technique_enhanced",
                                "error_empty_prompt", self._mix_job, style="painting")
+
+    def _describe_canvas_then_mix(self):
+        """Without a description the model cannot tell what to keep (it invents a new scene):
+        the local vision model describes the canvas, the user sees and may edit the sentence,
+        and the job runs with it. With the model off the user is asked to write it."""
+        if not self.llm_toggle.isChecked():
+            return self._show_error(self._t("error_describe_canvas"))
+        try:
+            png = self._ops.canvas_png(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._set_preparing(True)
+        self.result_label.setText(self._t("describing_canvas"))
+        start_async(lambda: self._canvas_describer(png, client), self._canvas_described)
+
+    def _canvas_described(self, caption, error):
+        try:
+            self._set_preparing(False)
+            caption = (caption or "").strip() if error is None else ""
+            if not caption:
+                return self._show_error(self._t("error_describe_canvas"))
+            self.technique_description_edit.setText(caption)
+            self.result_label.setText(self._t("canvas_described", text=caption))
+            self._mix_job()
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
 
     def _technique_text(self):
         """The description as the techniques read it: translated and improved as a painting

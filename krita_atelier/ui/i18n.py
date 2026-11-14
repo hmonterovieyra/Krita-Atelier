@@ -224,6 +224,10 @@ STRINGS = {
         "expand_prompt": "Description",
         "expand_placeholder": "what continues outside, e.g. more beach and sky",
         "error_empty_canvas": "The canvas is empty: generate an image or open one first.",
+        "error_describe_canvas": "Describe what the canvas shows, or turn on the local model to "
+                                 "describe it automatically.",
+        "describing_canvas": "Describing the canvas with the local model...",
+        "canvas_described": "Canvas: {text}",
     },
     "es": {
         "title": "Krita Atelier",
@@ -444,6 +448,10 @@ STRINGS = {
         "expand_prompt": "Descripción",
         "expand_placeholder": "qué continúa afuera, p. ej. más playa y cielo",
         "error_empty_canvas": "El lienzo está vacío: genere una imagen o abra una primero.",
+        "error_describe_canvas": "Describa qué muestra el lienzo, o active el modelo local para "
+                                 "que lo describa solo.",
+        "describing_canvas": "Describiendo el lienzo con el modelo local...",
+        "canvas_described": "Lienzo: {text}",
     },
 }
 

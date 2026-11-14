@@ -104,13 +104,15 @@ def buttons_enabled(panel):
 
 
 def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
-               llm_starter=None, analyzer=None, thumbnail_renderer=None, server_starter=None):
+               llm_starter=None, analyzer=None, thumbnail_renderer=None, server_starter=None,
+               canvas_describer=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
                         language=language, llm_client=llm_client or (lambda: FakeLlm()),
                         llm_starter=llm_starter, analyzer=analyzer,
-                        thumbnail_renderer=thumbnail_renderer, server_starter=server_starter)
+                        thumbnail_renderer=thumbnail_renderer, server_starter=server_starter,
+                        canvas_describer=canvas_describer)
 
 
 class FakeLlm:
@@ -505,6 +507,9 @@ def build(out_dir):
     fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("sepia"))
     fp.finish_checks["grain"].setChecked(True)
     res["confirm"] = fp.confirm_label.text()
+    fp.mix_button.click()  # no description and the local model off: ask for one, run nothing
+    res["mix_needs_description"] = {"error": fp.error_label.text(), "calls": len(finish_ops.mix.calls)}
+    fp.technique_description_edit.setText("a woman in a red dress")
     fp.mix_regions_check.setChecked(True)
     fp.technique_strength.setValue(0.4)
     fp.mix_button.click()
@@ -516,6 +521,27 @@ def build(out_dir):
                   "strength": mix_call["strength"], "prompt": mix_call["prompt"]}
     finish_doc.close()
 
+    # With the local model on, an empty description is written by the vision model from the canvas.
+    described_doc = new_document("described-ui", 120, 80)
+    seen = []
+
+    def describer(png, client):
+        seen.append(png[:8])
+        return "a cat and a dog playing cards"
+    described_ops = SimpleNamespace(**vars(real_ops))
+    described_ops.mix = MixRecorder(real_ops.mix)
+    dp = make_panel(described_doc, PanelEngine(), ops=described_ops,
+                    llm_client=lambda: FakeLlm(status="ready"), canvas_describer=describer)
+    process_events_until(lambda: dp.llm_toggle.isChecked())
+    dp.catalog_picker.choose("vincent_van_gogh")
+    dp.mix_button.click()
+    res["mix_described_ready"] = process_events_until(lambda: len(described_ops.mix.calls) == 1)
+    res["mix_described"] = {"field": dp.technique_description_edit.text(),
+                            "prompt": described_ops.mix.calls[-1]["prompt"] if described_ops.mix.calls else None,
+                            "png": [bytes(head) == b"\x89PNG\r\n\x1a\n" for head in seen],
+                            "error": dp.error_label.text(), "default_strength": dp.technique_strength.value()}
+    described_doc.close()
+
     blank_doc = new_document("blank-ui", 64, 48)
     for node in blank_doc.rootNode().childNodes():
         node.remove()
@@ -523,6 +549,7 @@ def build(out_dir):
     bp.mix_button.click()
     res["mix_no_techniques"] = bp.error_label.text()
     bp.catalog_picker.choose("watercolor")
+    bp.technique_description_edit.setText("anything")
     bp.mix_button.click()
     res["mix_blank"] = {"error": bp.error_label.text(), "graphs": len(bp._engine.graphs),
                         "layers": top_level(blank_doc)}

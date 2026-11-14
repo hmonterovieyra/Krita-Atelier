@@ -996,6 +996,12 @@ def build(out_dir):
     mp.technique_fidelity.setValue(0)
     mp.mix_button.click()
     res["mix_fidelity"]["off"] = model_ops.mix.calls[-1].get("fidelity")
+    res["mix_style_reference"] = {"default": mp.technique_style_reference.value(),
+                                  "sent_default": model_ops.mix.calls[-1].get("style_reference")}
+    mp.technique_style_reference.setValue(0.7)
+    mp.mix_button.click()
+    res["mix_style_reference"]["sent"] = model_ops.mix.calls[-1].get("style_reference")
+    mp.technique_style_reference.setValue(0)
     mp.technique_fidelity.setValue(0.8)
     model_selection = Selection()
     model_selection.select(10, 10, 20, 20, 255)

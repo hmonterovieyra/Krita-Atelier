@@ -27,8 +27,10 @@ from ..comfyui.client import ComfyClient
 from ..comfyui.server import ensure_server as ensure_comfy_server
 from ..comfyui.server import is_startable as can_start_comfy_server
 from ..operations import models as model_choice
-from ..operations.plan import (DEFAULT_FIDELITY, FIDELITY_RANGE, technique_shares, DEFAULT_MODIFY_STRENGTH, DEFAULT_TECHNIQUE_STRENGTH,
-                               MODIFY_STRENGTH_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size)
+from ..operations.plan import (DEFAULT_FIDELITY, DEFAULT_MODIFY_STRENGTH, DEFAULT_STYLE_REFERENCE,
+                               DEFAULT_TECHNIQUE_STRENGTH, FIDELITY_RANGE, MODIFY_STRENGTH_RANGE,
+                               STYLE_REFERENCE_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size,
+                               technique_shares)
 from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
 from ..interview.questions import build_interview, interview_section
 from ..prompting.llm import OllamaClient, enhance_with_llm, ensure_server
@@ -360,6 +362,14 @@ class AtelierPanel(QWidget):
         self.technique_fidelity.setSpecialValueText(self._t("technique_fidelity_off"))
         self.technique_fidelity.setToolTip(self._t("technique_fidelity_tooltip"))
         form.addRow(self._t("technique_fidelity"), self.technique_fidelity)
+        self.technique_style_reference = QDoubleSpinBox(page)
+        self.technique_style_reference.setRange(*STYLE_REFERENCE_RANGE)
+        self.technique_style_reference.setSingleStep(0.1)
+        self.technique_style_reference.setDecimals(2)
+        self.technique_style_reference.setValue(DEFAULT_STYLE_REFERENCE)
+        self.technique_style_reference.setSpecialValueText(self._t("technique_style_reference_off"))
+        self.technique_style_reference.setToolTip(self._t("technique_style_reference_tooltip"))
+        form.addRow(self._t("technique_style_reference"), self.technique_style_reference)
         layout.addLayout(form)
         self.mix_regions_check = QCheckBox(self._t("mix_regions"), page)
         self.mix_regions_check.setToolTip(self._t("mix_regions_tooltip"))
@@ -1379,7 +1389,9 @@ class AtelierPanel(QWidget):
                                  on_progress=progress, analysis=self._analysis_payload(),
                                  interview=self._interview_section, source="canvas",
                                  strength=round(self.technique_strength.value(), 2),
-                                 fidelity=self._fidelity())
+                                 fidelity=self._fidelity(),
+                                 style_reference=round(self.technique_style_reference.value(), 2)
+                                 or None)
         self._run("mix", job, done=self._mix_done)
 
     def _mix_done(self, result):

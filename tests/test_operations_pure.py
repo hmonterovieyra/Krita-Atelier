@@ -315,7 +315,13 @@ class CanvasPlanTest(unittest.TestCase):
         self.assertFalse(plan.canvas_is_blank(pixels))
 
     def test_technique_strength_range(self):
-        self.assertEqual(plan.DEFAULT_TECHNIQUE_STRENGTH, 0.9)
+        self.assertEqual(plan.DEFAULT_TECHNIQUE_STRENGTH, 0.8)
+        self.assertEqual(plan.DEFAULT_FIDELITY, 0.45)
+        self.assertEqual(plan.DEFAULT_STYLE_REFERENCE, 0.0)
+        self.assertIsNone(plan.check_style_reference(0))
+        self.assertEqual(plan.check_style_reference(0.66), 0.66)
+        with self.assertRaises(ValueError):
+            plan.check_style_reference(1.5)
         self.assertEqual(plan.check_technique_strength(0.3), 0.3)
         for value in (0.05, 0.96):
             with self.assertRaises(ValueError, msg=value):

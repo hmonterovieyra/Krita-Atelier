@@ -91,7 +91,7 @@ def build(out_dir):
 
     kept_engine = FakeEngine()
     kept = mix(doc, "a cat on a sofa", [Choice("vincent_van_gogh")], seed=8, engine=kept_engine,
-               source="canvas", strength=0.85, fidelity=0.7, cache_dir=cache)
+               source="canvas", strength=0.85, fidelity=0.7, style_reference=0.6, cache_dir=cache)
     repaint = next(g for g in kept_engine.graphs if "VAEEncode" in g["types"])
     res["canvas_kept"] = {
         "types": repaint["types"],
@@ -99,18 +99,24 @@ def build(out_dir):
         "canny": [repaint["inputs"]["Canny"][k] for k in ("low_threshold", "high_threshold")],
         "denoise": repaint["inputs"]["KSampler"]["denoise"],
         "prompt": repaint["prompts"][0],
+        "style": [repaint["inputs"]["IPAdapterAdvanced"][k] for k in ("weight_type", "weight")],
+        "examples": sum("EmptyLatentImage" in g["types"] for g in kept_engine.graphs),
+        "style_param": kept.recipe.params.get("style_reference"),
         "fidelity": kept.recipe.params.get("fidelity"),
         "plain_fidelity": canvas.recipe.params.get("fidelity", "missing"),
     }
     clear_mix(doc)
     again = FakeEngine()  # the style example is cached: a second run renders no example
     mix(doc, "a cat on a sofa", [Choice("vincent_van_gogh")], seed=8, engine=again, source="canvas",
-        cache_dir=cache)
+        style_reference=0.6, cache_dir=cache)
     res["canvas_cached_examples"] = sum("EmptyLatentImage" in g["types"] for g in again.graphs)
     clear_mix(doc)
     res["canvas_bad_fidelity"] = _error(lambda: mix(doc, "", [Choice("oil_impasto")],
                                                     engine=FakeEngine(), source="canvas",
                                                     fidelity=2.0, cache_dir=cache))
+    res["canvas_bad_style"] = _error(lambda: mix(doc, "", [Choice("oil_impasto")],
+                                                 engine=FakeEngine(), source="canvas",
+                                                 style_reference=1.5, cache_dir=cache))
 
     blank = new_document("blank-it", 64, 48)
     for node in blank.rootNode().childNodes():

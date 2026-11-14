@@ -72,8 +72,7 @@ class KritaTechniqueMixTest(unittest.TestCase):
     def test_canvas_source_repaints_the_visible_image_once_per_technique(self):
         c = self.r["canvas"]
         self.assertEqual(c["layers"], [["Technique: Oil impasto", 255], ["Technique: Watercolor", 77]])
-        # the canvas once, then each technique's style example
-        self.assertEqual(c["uploads"], [[200, 160], [384, 384], [384, 384]])
+        self.assertEqual(c["uploads"], [[200, 160]])  # the canvas once; no style image by default
         for types in c["types"]:
             self.assertIn("VAEEncode", types)
             self.assertNotIn("EmptyLatentImage", types)
@@ -82,20 +81,28 @@ class KritaTechniqueMixTest(unittest.TestCase):
         self.assertTrue(c["mark_visible"])  # hidden while the canvas is read, shown again
         self.assertTrue(c["unchanged"])
 
-    def test_each_technique_takes_its_look_from_its_own_example(self):
+    def test_by_default_each_painter_keeps_its_own_technique(self):
+        # a generated example as style image made every painter the same flat illustration
         c = self.r["canvas"]
-        self.assertEqual(c["style"], ["strong style transfer", "strong style transfer"])
-        self.assertEqual(len(c["examples"]), 2)
-        self.assertIn("thick oil paint impasto", c["examples"][0])
-        self.assertEqual(c["recipe_styles"], [True, True])
+        self.assertEqual(c["style"], [None, None])
+        self.assertEqual(c["examples"], [])
+        self.assertEqual(c["recipe_styles"], [False, False])
+
+    def test_a_style_image_is_an_option_for_graphic_styles(self):
+        k = self.r["canvas_kept"]
+        self.assertEqual(k["style"], ["strong style transfer", 0.6])
+        self.assertEqual((k["examples"], k["style_param"]), (1, 0.6))
         self.assertEqual(self.r["canvas_cached_examples"], 0)
+        self.assertIn("style", self.r["canvas_bad_style"])
 
     def test_the_repaint_prompt_names_the_style_and_what_the_canvas_shows(self):
-        # the catalog phrase can name objects ("celebrity portraits") the model would paint into
-        # the scene; the look comes from the example, so the prompt only names the style
-        self.assertEqual(self.r["canvas"]["prompts"], ["Oil impasto artwork", "Watercolor artwork"])
+        # the painter or style comes first, with its own technique, then what the canvas shows
+        prompts = self.r["canvas"]["prompts"]
+        self.assertTrue(prompts[0].startswith("Oil impasto painting, thick oil paint impasto"), prompts)
+        self.assertTrue(prompts[1].startswith("Watercolor painting, loose watercolor washes"), prompts)
         self.assertEqual(self.r["canvas_kept"]["prompt"],
-                         "artwork in the style of Vincent van Gogh, a cat on a sofa")
+                         "painting by Vincent van Gogh, swirling impasto brushstrokes, vibrant "
+                         "complementary colors, expressive rhythmic lines, a cat on a sofa")
 
     def test_fidelity_keeps_the_canvas_edges_at_a_high_strength(self):
         k = self.r["canvas_kept"]

@@ -193,7 +193,7 @@ DEFAULT_MODIFY_STRENGTH = 0.55
 
 
 TECHNIQUE_STRENGTH_RANGE = (0.1, 0.95)
-DEFAULT_TECHNIQUE_STRENGTH = 0.9  # with the edges kept and a style example: full look, same scene
+DEFAULT_TECHNIQUE_STRENGTH = 0.8  # real engine, Goya/Van Gogh/Flack: each painter's own look, same scene
 
 
 def check_technique_strength(strength):
@@ -206,7 +206,22 @@ def check_technique_strength(strength):
 
 
 FIDELITY_RANGE = (0.0, 1.0)
-DEFAULT_FIDELITY = 0.8  # checked on the real engine with Warhol on a dark steampunk scene
+DEFAULT_FIDELITY = 0.45  # with strength 0.8 on the real engine: the composition holds
+
+
+STYLE_REFERENCE_RANGE = (0.0, 1.0)
+DEFAULT_STYLE_REFERENCE = 0.0  # off: a generated example made every painter the same flat illustration
+
+
+def check_style_reference(weight):
+    """How much a technique's example image imposes its look (IP-Adapter); 0 or None: off."""
+    if weight is None:
+        return None
+    low, high = STYLE_REFERENCE_RANGE
+    value = round(float(weight), 2)
+    if not low <= value <= high:
+        raise ValueError(f"technique style reference must be between {low} and {high}, got {weight}")
+    return value or None
 
 
 def check_fidelity(fidelity):

@@ -21,6 +21,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, 
 
 from ..comfyui.client import DEFAULT_URL, ComfyClient
 from ..comfyui.server import ensure_server as ensure_comfy_server
+from ..comfyui.server import is_startable as can_start_comfy_server
 from ..operations.plan import (DEFAULT_MODIFY_STRENGTH, DEFAULT_TECHNIQUE_STRENGTH,
                                MODIFY_STRENGTH_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size)
 from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
@@ -85,7 +86,7 @@ class AtelierPanel(QWidget):
     def __init__(self, parent=None, engine_factory=ComfyClient, operations=None, enhancer=None,
                  krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL,
                  llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None,
-                 server_starter=None, canvas_describer=None):
+                 server_starter=None, canvas_describer=None, server_startable=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._engine = engine_factory()
@@ -94,6 +95,7 @@ class AtelierPanel(QWidget):
         self._llm_client = llm_client or OllamaClient
         self._llm_starter = llm_starter or ensure_server
         self._server_starter = server_starter or ensure_comfy_server
+        self._server_startable = server_startable or can_start_comfy_server
         self._analyzer = analyzer
         self._canvas_describer = canvas_describer or _describe_canvas
         self._thumbnail_renderer = thumbnail_renderer
@@ -1235,9 +1237,19 @@ class AtelierPanel(QWidget):
         try:
             key = "server_ok" if reachable and error is None else "server_down"
             self.server_label.setText(self._t(key, url=self._server_url))
-            self.server_start_button.setVisible(not (reachable and error is None))
+            self.server_start_button.setVisible(not (reachable and error is None) and self._can_start())
         except RuntimeError:  # the panel was deleted while the check ran
             pass
+
+    def _can_start(self):
+        """Whether the plugin can start the server for this URL: loopback and installed.
+
+        A remote or cloud ComfyUI is never started here, so its Start button stays hidden instead
+        of offering something that can only fail."""
+        try:
+            return bool(self._server_startable(self._engine))
+        except Exception:  # noqa: BLE001 - an unstartable server is a label, never an error dialog
+            return False
 
     def on_start_server(self):
         self.server_start_button.setEnabled(False)

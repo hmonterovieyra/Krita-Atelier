@@ -49,6 +49,11 @@ class KritaPanelTest(unittest.TestCase):
                          tr("server_ok", "en", url="http://127.0.0.1:8188"))
         self.assertFalse(self.r["server_started"]["visible"])
 
+    def test_a_comfyui_the_plugin_cannot_start_offers_no_start_button(self):
+        self.assertTrue(self.r["server_remote_ready"])
+        self.assertIn("not reachable", self.r["server_remote"]["label"])
+        self.assertFalse(self.r["server_remote"]["visible"])
+
     def test_enhance_fills_editable_positive_and_negative(self):
         e = self.r["enhance_en"]
         self.assertTrue(e["positive"].startswith("a cat sleeping on a red sofa, photorealistic"))

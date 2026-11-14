@@ -105,14 +105,14 @@ def buttons_enabled(panel):
 
 def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
                llm_starter=None, analyzer=None, thumbnail_renderer=None, server_starter=None,
-               canvas_describer=None):
+               canvas_describer=None, server_startable=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
                         language=language, llm_client=llm_client or (lambda: FakeLlm()),
                         llm_starter=llm_starter, analyzer=analyzer,
                         thumbnail_renderer=thumbnail_renderer, server_starter=server_starter,
-                        canvas_describer=canvas_describer)
+                        canvas_describer=canvas_describer, server_startable=server_startable)
 
 
 class FakeLlm:
@@ -170,7 +170,8 @@ def build(out_dir):
         offline_engine.reachable = True
         return True
 
-    offline_panel = make_panel(doc, offline_engine, server_starter=start_comfy)
+    offline_panel = make_panel(doc, offline_engine, server_starter=start_comfy,
+                               server_startable=lambda client: True)
     res["server_offline_ready"] = process_events_until(
         lambda: not offline_panel.server_start_button.isHidden())
     res["server_offline"] = {"label": offline_panel.server_label.text(),
@@ -180,6 +181,14 @@ def build(out_dir):
         lambda: "reachable" in offline_panel.server_label.text())
     res["server_started"] = {"label": offline_panel.server_label.text(),
                              "visible": not offline_panel.server_start_button.isHidden()}
+
+    # A ComfyUI the plugin cannot start (external URL) never offers the button.
+    remote_engine = PanelEngine(reachable=False)
+    remote_panel = make_panel(doc, remote_engine, server_startable=lambda client: False)
+    res["server_remote_ready"] = process_events_until(
+        lambda: "not reachable" in remote_panel.server_label.text())
+    res["server_remote"] = {"label": remote_panel.server_label.text(),
+                            "visible": not remote_panel.server_start_button.isHidden()}
 
     panel.prompt_edit.setPlainText("a cat sleeping on a red sofa")
     panel.enhance_button.click()

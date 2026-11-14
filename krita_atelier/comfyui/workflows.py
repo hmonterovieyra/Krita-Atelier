@@ -14,6 +14,15 @@ UPSCALE_MODELS = {2: "OmniSR_X2_DIV2K.safetensors", 4: "OmniSR_X4_DIV2K.safetens
 SAM3_MODEL = "sam3.1_multiplex_fp16.safetensors"
 SAM3_DEFAULT_THRESHOLD = 0.35
 
+# The KSampler names ComfyUI accepts, offered in the Settings tab (an unknown name in a hand-edited
+# settings file falls back to the default instead of failing the job).
+SAMPLER_NAMES = ("euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_2s_ancestral",
+                 "dpmpp_sde", "dpmpp_3m_sde", "dpm_2", "dpm_2_ancestral", "lms", "heun", "ddpm",
+                 "lcm", "uni_pc")
+SCHEDULER_NAMES = ("normal", "karras", "exponential", "sgm_uniform", "simple", "ddim_uniform",
+                   "beta", "linear_quadratic", "kl_optimal")
+
+
 
 @dataclass
 class Sampler:

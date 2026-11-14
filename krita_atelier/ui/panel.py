@@ -19,7 +19,9 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, 
                              QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
                              QTabWidget, QVBoxLayout, QWidget)
 
-from ..comfyui.client import DEFAULT_URL, ComfyClient
+from .. import config as settings_file
+from ..comfyui import workflows as wf
+from ..comfyui.client import ComfyClient
 from ..comfyui.server import ensure_server as ensure_comfy_server
 from ..comfyui.server import is_startable as can_start_comfy_server
 from ..operations.plan import (DEFAULT_MODIFY_STRENGTH, DEFAULT_TECHNIQUE_STRENGTH,
@@ -84,12 +86,18 @@ class _InputError(Exception):
 
 class AtelierPanel(QWidget):
     def __init__(self, parent=None, engine_factory=ComfyClient, operations=None, enhancer=None,
-                 krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL,
+                 krita_instance=_krita_instance, language=None, server_url=None,
                  llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None,
-                 server_starter=None, canvas_describer=None, server_startable=None):
+                 server_starter=None, canvas_describer=None, server_startable=None,
+                 config_path=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
-        self._engine = engine_factory()
+        self._config_path = config_path
+        self._config = settings_file.load(config_path)
+        self._settings = self._config.operation_settings()
+        self._engine_factory = engine_factory
+        self._server_url = server_url or self._config.server_url
+        self._engine = engine_factory(base_url=self._server_url)
         self._ops = operations or default_operations()
         self._enhance = enhancer or enhance
         self._llm_client = llm_client or OllamaClient
@@ -106,7 +114,6 @@ class AtelierPanel(QWidget):
         self._interview_questions, self._interview_widgets, self._interview_section = [], {}, None
         self._analyses = []
         self._krita = krita_instance
-        self._server_url = server_url
         self._job = None  # ThreadedEngine of the running job
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
         self.tab_pages = {}  # tab key -> page widget
@@ -150,7 +157,8 @@ class AtelierPanel(QWidget):
                            ("add", self._build_add_tab),
                            ("expand", self._build_expand_tab),
                            ("upscale", self._build_upscale_tab),
-                           ("finish", self._build_finish_tab)):
+                           ("finish", self._build_finish_tab),
+                           ("settings", self._build_settings_tab)):
             page, page_layout = self._tab_page(key)
             build(page, page_layout)
             page_layout.addStretch(1)
@@ -171,7 +179,7 @@ class AtelierPanel(QWidget):
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.expand_button, self.upscale2_button,
                                self.upscale4_button, self.check_server_button,
-                               self.server_start_button]
+                               self.server_start_button, self.settings_save_button]
         self._update_estimate()
 
     def _tab_page(self, key):
@@ -325,7 +333,8 @@ class AtelierPanel(QWidget):
         self.examples_button = self._button("show_examples", self.on_show_examples)
         layout.addWidget(self.examples_button)
         self.thumbnail_grid = ThumbnailGrid(self.lang, self._engine, page,
-                                            renderer=self._thumbnail_renderer)
+                                            renderer=self._thumbnail_renderer,
+                                            settings=self._settings)
         layout.addWidget(self.thumbnail_grid)
 
     def _modifier_field(self, page, form, key, label_key, placeholder_key=None):
@@ -440,6 +449,72 @@ class AtelierPanel(QWidget):
         self.colour_combo.currentIndexChanged.connect(self._update_confirm)
         for check in self.finish_checks.values():
             check.toggled.connect(self._update_confirm)
+
+    def _build_settings_tab(self, page, layout):
+        """The generation parameters shared by every operation, saved to the settings file."""
+        form = QFormLayout()
+        self.settings_checkpoint = QLineEdit(self._config.checkpoint, page)
+        self.settings_checkpoint.setToolTip(self._t("settings_checkpoint_tooltip"))
+        form.addRow(self._t("settings_checkpoint"), self.settings_checkpoint)
+        self.settings_steps = QSpinBox(page)
+        self.settings_steps.setRange(*settings_file.STEPS_RANGE)
+        self.settings_steps.setValue(self._config.steps)
+        form.addRow(self._t("settings_steps"), self.settings_steps)
+        self.settings_cfg = QDoubleSpinBox(page)
+        self.settings_cfg.setRange(*settings_file.CFG_RANGE)
+        self.settings_cfg.setDecimals(1)
+        self.settings_cfg.setSingleStep(0.5)
+        self.settings_cfg.setValue(self._config.cfg)
+        form.addRow(self._t("settings_cfg"), self.settings_cfg)
+        self.settings_sampler = QComboBox(page)
+        self.settings_sampler.addItems(wf.SAMPLER_NAMES)
+        self.settings_sampler.setCurrentText(self._config.sampler_name)
+        form.addRow(self._t("settings_sampler"), self.settings_sampler)
+        self.settings_scheduler = QComboBox(page)
+        self.settings_scheduler.addItems(wf.SCHEDULER_NAMES)
+        self.settings_scheduler.setCurrentText(self._config.scheduler)
+        form.addRow(self._t("settings_scheduler"), self.settings_scheduler)
+        self.settings_timeout = QSpinBox(page)
+        self.settings_timeout.setRange(*settings_file.TIMEOUT_RANGE)
+        self.settings_timeout.setSuffix(" s")
+        self.settings_timeout.setValue(self._config.timeout)
+        form.addRow(self._t("settings_timeout"), self.settings_timeout)
+        self.settings_url = QLineEdit(self._server_url, page)
+        self.settings_url.setToolTip(self._t("settings_url_tooltip"))
+        form.addRow(self._t("settings_url"), self.settings_url)
+        layout.addLayout(form)
+        self.settings_save_button = self._primary(self._button("settings_save",
+                                                               self.on_save_settings))
+        layout.addWidget(self.settings_save_button)
+        self.settings_status = QLabel("", page)
+        self.settings_status.setWordWrap(True)
+        layout.addWidget(self.settings_status)
+
+    def on_save_settings(self):
+        """Validate, persist and apply the settings; the engine follows the new URL."""
+        url = self.settings_url.text().strip()
+        if not settings_file.valid_url(url):
+            self.settings_status.setText(self._t("settings_bad_url"))
+            return
+        candidate = settings_file.Settings(
+            checkpoint=self.settings_checkpoint.text().strip() or self._config.checkpoint,
+            steps=self.settings_steps.value(), cfg=round(self.settings_cfg.value(), 2),
+            sampler_name=self.settings_sampler.currentText(),
+            scheduler=self.settings_scheduler.currentText(),
+            timeout=self.settings_timeout.value(), server_url=url)
+        try:
+            written = settings_file.save(candidate, self._config_path)
+        except OSError as exc:
+            self.settings_status.setText(self._t("settings_save_failed", detail=str(exc)))
+            return
+        self._config, self._settings = candidate, candidate.operation_settings()
+        if url != self._server_url:
+            self._server_url = url
+            self._engine = self._engine_factory(base_url=url)
+            self.thumbnail_grid.use_engine(self._engine)
+            self.check_server()
+        self._update_estimate()
+        self.settings_status.setText(self._t("settings_saved", path=str(written)))
 
     @staticmethod
     def _primary(button):
@@ -762,7 +837,8 @@ class AtelierPanel(QWidget):
                 return self._ops.generate(
                     doc, self._prompt(), style=self._style(), techniques=self._techniques(),
                     references=payload.reference_payload(self.reference_rows()), seed=self._seed(),
-                    enhanced=enhanced, engine=engine, on_progress=progress,
+                    enhanced=enhanced, engine=engine, settings=self._settings,
+                    on_progress=progress,
                     analysis=self._analysis_payload(), interview=self._interview_section)
             self._run("generate", run)
         self._prepare_prompt(job)
@@ -807,7 +883,7 @@ class AtelierPanel(QWidget):
     def on_remove(self):
         self._run("remove_object", lambda doc, engine, progress: self._ops.remove(
             doc, self._mask(doc, "error_no_selection_remove", "remove"), seed=self._seed(),
-            engine=engine, on_progress=progress))
+            engine=engine, settings=self._settings, on_progress=progress))
 
     def on_replace(self):
         def job(doc, engine, progress):
@@ -815,7 +891,8 @@ class AtelierPanel(QWidget):
             if not prompt:
                 raise _InputError("error_empty_replace")
             return self._ops.replace(doc, self._mask(doc, "error_no_mask_replace", "replace"), prompt,
-                                     seed=self._seed(), engine=engine, on_progress=progress,
+                                     seed=self._seed(), engine=engine, settings=self._settings,
+                                     on_progress=progress,
                                      enhanced=self._improved_text(self.replace_edit, "_replace_enhanced"),
                                      original_prompt=self._original_text(self.replace_edit,
                                                                          "_replace_enhanced"))
@@ -829,7 +906,7 @@ class AtelierPanel(QWidget):
                 raise _InputError("error_empty_modify")
             return self._ops.modify(doc, self._mask(doc, "error_no_mask_modify", "modify"), prompt,
                                     strength=round(self.modify_strength.value(), 2), seed=self._seed(),
-                                    engine=engine, on_progress=progress,
+                                    engine=engine, settings=self._settings, on_progress=progress,
                                     enhanced=self._improved_text(self.modify_edit, "_modify_enhanced"),
                                     original_prompt=self._original_text(self.modify_edit,
                                                                         "_modify_enhanced"))
@@ -879,7 +956,7 @@ class AtelierPanel(QWidget):
                     sel.x(), sel.y(), sel.width(), sel.height())
             return self._ops.add_object(doc, prompt, feet_x=feet_x, feet_y=feet_y, height=height,
                                         light_from=self.light_combo.currentData(), seed=self._seed(),
-                                        engine=engine, on_progress=progress,
+                                        engine=engine, settings=self._settings, on_progress=progress,
                                         enhanced=self._improved_text(self.object_edit, "_object_enhanced"),
                                         original_prompt=self._original_text(self.object_edit,
                                                                             "_object_enhanced"))
@@ -1076,6 +1153,7 @@ class AtelierPanel(QWidget):
             if region:
                 masks = {"subject": self._subject_mask, "background": self._inverted_subject()}
             return self._ops.mix(doc, prompt, choices, masks=masks, seed=self._seed(), engine=engine,
+                                 settings=self._settings,
                                  references=payload.reference_payload(self.reference_rows()),
                                  on_progress=progress, analysis=self._analysis_payload(),
                                  interview=self._interview_section, source="canvas",
@@ -1094,7 +1172,8 @@ class AtelierPanel(QWidget):
             text = self.subject_edit.text().strip() or self._prompt(required=False)
             if not text:
                 raise _InputError("error_empty_subject")
-            return self._ops.find_subject(doc, text, engine=engine, on_progress=progress)
+            return self._ops.find_subject(doc, text, engine=engine, settings=self._settings,
+                                          on_progress=progress)
         self._run("find_subject", job, done=self._subject_found)
 
     def _subject_found(self, objects):
@@ -1147,7 +1226,8 @@ class AtelierPanel(QWidget):
     def _update_estimate(self):
         try:
             techniques = len(self._chosen()) or 1
-            self.estimate_label.setText(payload.estimate_text(30, techniques, self.lang))
+            self.estimate_label.setText(
+                payload.estimate_text(self._settings.steps, techniques, self.lang))
             self._update_confirm()
         except Exception:  # noqa: BLE001 - a half-built panel in tests
             pass
@@ -1178,11 +1258,12 @@ class AtelierPanel(QWidget):
         original = self._original_text(self.expand_edit, "_expand_enhanced") if text else None
         self._run("expand", lambda doc, engine, progress: self._ops.expand(
             doc, prompt=text, enhanced=enhanced, original_prompt=original or text,
-            seed=self._seed(), engine=engine, on_progress=progress, **sides))
+            seed=self._seed(), engine=engine, settings=self._settings, on_progress=progress,
+            **sides))
 
     def on_upscale(self, factor):
         self._run(f"upscale_x{factor}", lambda doc, engine, progress: self._ops.upscale(
-            doc, factor, engine=engine, on_progress=progress))
+            doc, factor, engine=engine, settings=self._settings, on_progress=progress))
 
     def on_cancel(self):
         if self._job is not None:

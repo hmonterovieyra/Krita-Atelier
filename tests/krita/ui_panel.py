@@ -105,14 +105,16 @@ def buttons_enabled(panel):
 
 def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
                llm_starter=None, analyzer=None, thumbnail_renderer=None, server_starter=None,
-               canvas_describer=None, server_startable=None):
+               canvas_describer=None, server_startable=None, config_path=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
-    return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
+    return AtelierPanel(engine_factory=lambda **kwargs: engine,
+                        operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
                         language=language, llm_client=llm_client or (lambda: FakeLlm()),
                         llm_starter=llm_starter, analyzer=analyzer,
                         thumbnail_renderer=thumbnail_renderer, server_starter=server_starter,
-                        canvas_describer=canvas_describer, server_startable=server_startable)
+                        canvas_describer=canvas_describer, server_startable=server_startable,
+                        config_path=config_path)
 
 
 class FakeLlm:
@@ -399,8 +401,8 @@ def build(out_dir):
     interview_doc.close()
 
     # Technique examples: the grid fills from the injected renderer.
-    def fake_renderer(subject, technique_ids, engine, cache_dir=None, steps=12, size=384,
-                      references=()):
+    def fake_renderer(subject, technique_ids, engine, settings=None, cache_dir=None, steps=12,
+                      size=384, references=()):
         made = {}
         for key in technique_ids:
             path = os.path.join(out_dir, f"thumb-{key}.png")
@@ -836,6 +838,32 @@ def build(out_dir):
     brush_panel.mark_button.click()
     res["brush_status"] = {"text": brush_panel.result_label.text(),
                            "top": top_level(doc)[-1]}
+
+    # Settings: saved to a file, shown in the estimate and passed to the operation.
+    settings_path = os.path.join(out_dir, "settings.json")
+    set_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                 for k, v in vars(real_ops).items()})
+    settings_doc = new_document("settings-ui", 120, 80)
+    sp = make_panel(settings_doc, PanelEngine(), ops=set_ops, config_path=settings_path)
+    res["settings_tab"] = "settings" in sp.tab_pages
+    res["settings_defaults"] = {"steps": sp.settings_steps.value(), "sampler": sp.settings_sampler.currentText()}
+    sp.settings_steps.setValue(8)
+    sp.settings_cfg.setValue(6.5)
+    sp.settings_save_button.click()
+    with open(settings_path) as saved_file:
+        saved = json.load(saved_file)
+    res["settings_saved"] = {"text": sp.settings_status.text(), "file": saved,
+                             "estimate": sp.estimate_label.text()}
+    settings_selection = Selection()
+    settings_selection.select(10, 10, 20, 20, 255)
+    settings_doc.setSelection(settings_selection)
+    sp.remove_button.click()
+    res["settings_job_steps"] = getattr(set_ops.remove.calls[-1].get("settings"), "steps", None)
+    sp.settings_url.setText("ftp://example.com")
+    sp.settings_save_button.click()
+    res["settings_bad_url"] = sp.settings_status.text()
+    res["settings_url_kept"] = sp.settings_url.text()
+    settings_doc.close()
 
     # The docker wraps the panel.
     from krita_atelier.ui import docker

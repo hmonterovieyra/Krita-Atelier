@@ -49,6 +49,18 @@ class KritaPanelTest(unittest.TestCase):
                          tr("server_ok", "en", url="http://127.0.0.1:8188"))
         self.assertFalse(self.r["server_started"]["visible"])
 
+    def test_settings_are_saved_applied_and_passed_to_the_job(self):
+        self.assertTrue(self.r["settings_tab"])
+        self.assertEqual(self.r["settings_defaults"]["steps"], 30)
+        saved = self.r["settings_saved"]
+        self.assertEqual(saved["file"]["steps"], 8)
+        self.assertEqual(saved["file"]["cfg"], 6.5)
+        self.assertIn("Settings saved to", saved["text"])
+        self.assertIn("8", saved["estimate"])
+        self.assertEqual(self.r["settings_job_steps"], 8)
+        self.assertEqual(self.r["settings_bad_url"], tr("settings_bad_url", "en"))
+        self.assertEqual(self.r["settings_url_kept"], "ftp://example.com")
+
     def test_a_comfyui_the_plugin_cannot_start_offers_no_start_button(self):
         self.assertTrue(self.r["server_remote_ready"])
         self.assertIn("not reachable", self.r["server_remote"]["label"])
@@ -275,7 +287,7 @@ class KritaPanelTest(unittest.TestCase):
     def test_one_tab_per_operation_with_its_own_run_button(self):
         self.assertEqual(self.r["tabs"], [tr("tab_" + key, "en") for key in (
             "create", "references", "techniques", "remove", "replace", "modify", "add", "expand",
-            "upscale", "finish")])
+            "upscale", "finish", "settings")])
         buttons = self.r["tab_buttons"]
         for tab, run in (("create", "generate"), ("techniques", "mix"), ("remove", "remove_object"),
                          ("replace", "replace"), ("modify", "modify"), ("add", "add_object"),

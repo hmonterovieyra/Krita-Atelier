@@ -40,6 +40,7 @@ class Reference:
     image: str  # name of an image already uploaded to ComfyUI
     weight: float = 0.6
     face: bool = False  # a cropped face: use the plus-face adapter instead of the generic one
+    style: bool = False  # pass on only the look (colours, brushwork), never the content
 
 
 @dataclass
@@ -49,8 +50,8 @@ class Structure:
     strength: float = 0.65  # how strictly the edges are followed (0 < s <= 1.5)
     end: float = 0.8  # the last steps are free, so the brushwork is not traced
     model: str = CONTROLNET_UNION_SDXL
-    low_threshold: float = 0.2
-    high_threshold: float = 0.5
+    low_threshold: float = 0.1  # low enough that dark, smoky areas keep their edges
+    high_threshold: float = 0.3
 
 
 class Graph:
@@ -86,7 +87,8 @@ def _with_references(g, model, references):
         image = g.add("LoadImage", image=ref.image)
         adapted = g.add(
             "IPAdapterAdvanced", model=model, ipadapter=g.out(loaders[file]), image=g.out(image),
-            clip_vision=g.out(vision), weight=ref.weight, weight_type="linear",
+            clip_vision=g.out(vision), weight=ref.weight,
+            weight_type="strong style transfer" if ref.style else "linear",
             combine_embeds="concat", start_at=0.0, end_at=1.0, embeds_scaling="V only",
         )
         model = g.out(adapted)

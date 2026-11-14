@@ -72,22 +72,37 @@ class KritaTechniqueMixTest(unittest.TestCase):
     def test_canvas_source_repaints_the_visible_image_once_per_technique(self):
         c = self.r["canvas"]
         self.assertEqual(c["layers"], [["Technique: Oil impasto", 255], ["Technique: Watercolor", 77]])
-        self.assertEqual([u["size"] for u in c["uploads"]], [[200, 160]])  # the canvas, uploaded once
+        # the canvas once, then each technique's style example
+        self.assertEqual(c["uploads"], [[200, 160], [384, 384], [384, 384]])
         for types in c["types"]:
             self.assertIn("VAEEncode", types)
             self.assertNotIn("EmptyLatentImage", types)
         self.assertEqual(c["denoise"], [0.4, 0.4])
-        self.assertTrue(all("same composition" in p for p in c["prompts"]), c["prompts"])
-        self.assertIn("thick oil paint impasto", c["prompts"][0])
         self.assertEqual(c["params"], {"source": "canvas", "strength": 0.4})
         self.assertTrue(c["mark_visible"])  # hidden while the canvas is read, shown again
         self.assertTrue(c["unchanged"])
+
+    def test_each_technique_takes_its_look_from_its_own_example(self):
+        c = self.r["canvas"]
+        self.assertEqual(c["style"], ["strong style transfer", "strong style transfer"])
+        self.assertEqual(len(c["examples"]), 2)
+        self.assertIn("thick oil paint impasto", c["examples"][0])
+        self.assertEqual(c["recipe_styles"], [True, True])
+        self.assertEqual(self.r["canvas_cached_examples"], 0)
+
+    def test_the_repaint_prompt_names_the_style_and_what_the_canvas_shows(self):
+        # the catalog phrase can name objects ("celebrity portraits") the model would paint into
+        # the scene; the look comes from the example, so the prompt only names the style
+        self.assertEqual(self.r["canvas"]["prompts"], ["Oil impasto artwork", "Watercolor artwork"])
+        self.assertEqual(self.r["canvas_kept"]["prompt"],
+                         "artwork in the style of Vincent van Gogh, a cat on a sofa")
 
     def test_fidelity_keeps_the_canvas_edges_at_a_high_strength(self):
         k = self.r["canvas_kept"]
         self.assertIn("ControlNetApplyAdvanced", k["types"])
         self.assertIn("Canny", k["types"])
         self.assertEqual((k["control"], k["denoise"], k["fidelity"]), (0.7, 0.85, 0.7))
+        self.assertEqual(k["canny"], [0.1, 0.3])  # dark, smoky areas keep their edges too
         self.assertIsNone(k["plain_fidelity"])
         self.assertIn("fidelity", self.r["canvas_bad_fidelity"])
 

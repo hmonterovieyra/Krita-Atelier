@@ -82,8 +82,11 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia), or type in the
    search box (accent- and typo-tolerant, English or Spanish names). Add items with double-click or
    **Add selected** and set each weight (0.1–2.0). **Apply to canvas** repaints what the canvas shows
-   with every chosen technique (image-to-image at **Strength** 0.1–0.95, default 0.7: low keeps the
-   picture, high lets the technique repaint it). **Keep the image** (0–1, default 0.65; 0 is off)
+   with every chosen technique (image-to-image at **Strength** 0.1–0.95, default 0.9: low keeps the
+   picture, high lets the technique repaint it). Each technique takes its look from its own example
+   image (rendered once and cached) through IP-Adapter's strong style transfer, so the whole picture,
+   the subject included, is repainted; the prompt only names the style and the description, never the
+   objects of the catalog phrase. **Keep the image** (0–1, default 0.8; 0 is off)
    holds the outlines of the canvas with the SDXL union ControlNet
    (`xinsir-controlnet-union-sdxl-1.0-promax`, installed by Krita AI Diffusion), so a high strength
    changes the painting technique without redrawing the scene; without that file the technique

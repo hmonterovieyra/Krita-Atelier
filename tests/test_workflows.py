@@ -61,6 +61,13 @@ class ReferencesTest(unittest.TestCase):
         _, vision = one(g, "CLIPVisionLoader")
         self.assertEqual(vision["inputs"]["clip_name"], "clip-vision_vit-h.safetensors")
 
+    def test_a_style_reference_passes_on_its_look_not_its_content(self):
+        g = wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", 0.9,
+                              references=[wf.Reference("look.png", 1.0, style=True),
+                                          wf.Reference("ref.png", 0.4)])
+        kinds = [n["inputs"]["weight_type"] for _, n in by_type(g, "IPAdapterAdvanced")]
+        self.assertEqual(sorted(kinds), ["linear", "strong style transfer"])
+
     def test_no_references_means_no_ip_adapter_nodes(self):
         g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024)
         self.assertEqual(by_type(g, "IPAdapterAdvanced"), [])

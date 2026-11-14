@@ -193,7 +193,7 @@ DEFAULT_MODIFY_STRENGTH = 0.55
 
 
 TECHNIQUE_STRENGTH_RANGE = (0.1, 0.95)
-DEFAULT_TECHNIQUE_STRENGTH = 0.7  # checked on the real engine: keeps the subjects, shows the style
+DEFAULT_TECHNIQUE_STRENGTH = 0.9  # with the edges kept and a style example: full look, same scene
 
 
 def check_technique_strength(strength):
@@ -206,7 +206,7 @@ def check_technique_strength(strength):
 
 
 FIDELITY_RANGE = (0.0, 1.0)
-DEFAULT_FIDELITY = 0.65  # the canvas edges hold the drawing while the strength restyles it
+DEFAULT_FIDELITY = 0.8  # checked on the real engine with Warhol on a dark steampunk scene
 
 
 def check_fidelity(fidelity):

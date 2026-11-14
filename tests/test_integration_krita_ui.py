@@ -225,7 +225,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(d["calls"], 0)  # describing never applies
         self.assertEqual(d["png"], [True])
         self.assertTrue(d["bar_hidden"])
-        self.assertEqual(d["default_strength"], 0.7)
+        self.assertEqual(d["default_strength"], 0.9)
         self.assertTrue(self.r["mix_after_describe"])
         self.assertEqual(d["prompt"], "a cat and a dog playing cards")  # not translated again
         self.assertEqual(d["error"], "")
@@ -250,7 +250,7 @@ class KritaPanelTest(unittest.TestCase):
 
     def test_the_canvas_edges_are_kept_when_the_controlnet_is_installed(self):
         f = self.r["mix_fidelity"]
-        self.assertEqual((f["default"], f["sent"], f["off"]), (0.65, 0.65, None))
+        self.assertEqual((f["default"], f["sent"], f["off"]), (0.8, 0.8, None))
         self.assertIsNone(self.r["mix_without_controlnet"])
 
     def test_applying_techniques_needs_a_choice_and_something_on_the_canvas(self):

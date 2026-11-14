@@ -236,6 +236,9 @@ def _brush_with_fake_view(doc, operation):
         def trigger(self):
             calls["triggered"] = True
 
+        def isChecked(self):
+            return False
+
     class FakeView:
         def canvas(self):
             return None
@@ -246,14 +249,26 @@ def _brush_with_fake_view(doc, operation):
         def setBrushSize(self, size):
             calls["size"] = size
 
+        def setCurrentBrushPreset(self, preset):
+            calls["preset"] = preset
+
+        def setCurrentBlendingMode(self, mode):
+            calls["blend"] = mode
+
+        def setPaintingOpacity(self, opacity):
+            calls["opacity"] = opacity
+
     class Window:
         def activeView(self):
             return FakeView()
 
     class App:
         def action(self, name):
-            calls["action"] = name
+            calls.setdefault("action", name)  # the tool; the eraser toggle is read afterwards
             return Action()
+
+        def resources(self, kind):
+            return {"b) Basic-1": "BASIC-1"} if kind == "preset" else {}
 
         def activeWindow(self):
             return Window()

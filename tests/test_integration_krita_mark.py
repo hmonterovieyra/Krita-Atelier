@@ -141,7 +141,8 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual((model, alpha), ("RGBA", 255))
         self.assertTrue(green > red and green > blue and green > 80, (blue, green, red))  # "modify" green
         self.assertEqual(fake, {"result": {"tool": True, "view": True}, "action": "KritaShape/KisToolBrush",
-                                "triggered": True, "size": 8.0})  # 4 % of the 160 px short side
+                                "triggered": True, "size": 8.0,  # 4 % of the 160 px short side
+                                "preset": "BASIC-1", "blend": "normal", "opacity": 1.0})
 
     def test_the_phase_1_single_mark_becomes_the_operation_mark(self):
         legacy = self.ops["legacy"]

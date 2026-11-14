@@ -490,6 +490,10 @@ class KritaPanelTest(unittest.TestCase):
                                              colour=tr("colour.red", "en")))
         self.assertEqual(b["top"], "Atelier mark: remove")
 
+    def test_mark_with_brush_paints_even_after_the_eraser(self):
+        self.assertEqual(self.r["brush_reset"], {"preset": "BASIC-1", "blend": "normal",
+                                                 "opacity": 1.0, "eraser_on": False})
+
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})
 

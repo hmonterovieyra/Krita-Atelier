@@ -852,10 +852,23 @@ def build(out_dir):
     res["stale_prompts"] = {"texts": clip_texts(ed_engine.graphs[-1]),
                             "positive_field": ed.positive_edit.toPlainText()}
 
-    # "Mark with brush" with a window and a view: the status confirms the brush color and size.
+    # "Mark with brush" with a window and a view: the status confirms the brush color and size, and
+    # whatever brush the user had (an eraser preset, the eraser mode) becomes a plain solid brush.
+    view_calls = {}
+
     class FakeAction:
+        def __init__(self, name, checked=False):
+            self.name, self.checked = name, checked
+
         def trigger(self):
-            pass
+            view_calls.setdefault("triggered", []).append(self.name)
+            if self.name == "erase_action":
+                self.checked = not self.checked
+
+        def isChecked(self):
+            return self.checked
+
+    erase = FakeAction("erase_action", checked=True)  # the user left Krita in eraser mode
 
     class FakeView:
         def canvas(self):
@@ -866,6 +879,15 @@ def build(out_dir):
 
         def setBrushSize(self, size):
             pass
+
+        def setCurrentBrushPreset(self, preset):
+            view_calls["preset"] = preset
+
+        def setCurrentBlendingMode(self, mode):
+            view_calls["blend"] = mode
+
+        def setPaintingOpacity(self, opacity):
+            view_calls["opacity"] = opacity
 
     class FakeWindow:
         def activeView(self):
@@ -879,12 +901,17 @@ def build(out_dir):
             return FakeWindow()
 
         def action(self, name):
-            return FakeAction()
+            return erase if name == "erase_action" else FakeAction(name)
+
+        def resources(self, kind):
+            return {"a) Eraser Soft": "ERASER", "b) Basic-1": "BASIC-1"} if kind == "preset" else {}
 
     brush_panel = make_panel(doc, PanelEngine(), krita=lambda: FakeBrushKrita())
     brush_panel.mark_button.click()
     res["brush_status"] = {"text": brush_panel.result_label.text(),
                            "top": top_level(doc)[-1]}
+    res["brush_reset"] = {"preset": view_calls.get("preset"), "blend": view_calls.get("blend"),
+                          "opacity": view_calls.get("opacity"), "eraser_on": erase.isChecked()}
 
     # Settings: saved to a file, shown in the estimate and passed to the operation.
     settings_path = os.path.join(out_dir, "settings.json")

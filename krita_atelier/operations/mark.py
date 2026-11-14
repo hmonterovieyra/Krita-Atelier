@@ -28,6 +28,7 @@ MARK_COLORS = {
 }
 MARK_OPACITY = 128  # about 50 %: the image stays visible under the paint
 BRUSH_TOOL = "KritaShape/KisToolBrush"
+ERASE_MODE = "erase_action"  # Krita's eraser-mode toggle (E)
 _BINARY = bytes([0] + [255] * 255)  # any painted alpha marks the pixel
 
 
@@ -188,6 +189,24 @@ def activate_brush(app, doc, operation="remove"):
     window = app.activeWindow()
     view = window.activeView() if window is not None else None
     if view is not None:
+        _plain_brush(app, view)
         view.setForeGroundColor(ManagedColor.fromQColor(QColor(*color), view.canvas()))
         view.setBrushSize(float(plan.mark_brush_size(doc.width(), doc.height())))
     return {"tool": action is not None, "view": view is not None}
+
+
+MARK_PRESETS = ("b) Basic-1", "b) Basic-2 Opacity", "b) Basic-5 Size")
+
+
+def _plain_brush(app, view):
+    """A solid brush that paints: Krita keeps the last preset per device, and an eraser preset,
+    the eraser mode (E) or another blending mode leaves a transparent mark layer empty."""
+    presets = app.resources("preset") or {}
+    preset = next((presets[name] for name in MARK_PRESETS if name in presets), None)
+    if preset is not None:
+        view.setCurrentBrushPreset(preset)
+    erase = app.action(ERASE_MODE)
+    if erase is not None and erase.isChecked():
+        erase.trigger()
+    view.setCurrentBlendingMode("normal")
+    view.setPaintingOpacity(1.0)

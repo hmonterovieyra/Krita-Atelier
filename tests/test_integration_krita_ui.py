@@ -245,6 +245,10 @@ class KritaPanelTest(unittest.TestCase):
                       self.r["model_result"])
         self.assertEqual(self.r["model_anime"], "novaAnimeXL_ilV125.safetensors")
         self.assertEqual(self.r["model_mix"], "zavychromaxl_v80.safetensors")
+        self.assertEqual(self.r["model_mix_sampler"], [30, 5.0, "dpmpp_2m"])  # the Settings tab's
+        self.assertEqual(self.r["model_photo_sampler"], [30, 5.0])
+        self.assertEqual(self.r["model_turbo"],  # a turbo model brings its own sampler settings
+                         ["DreamShaperXL_Turbo_v2_1.safetensors", 8, 2.0, "dpmpp_sde"])
         self.assertEqual(self.r["model_after_mix"], "zavychromaxl_v80.safetensors")
         self.assertEqual(self.r["model_off"], "RealVisXL_V5.0_fp16.safetensors")
 

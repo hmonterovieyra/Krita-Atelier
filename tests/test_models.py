@@ -7,7 +7,7 @@ INSTALLED = [
     "NoobAI-XL-Vpred-v1.0.safetensors", "RealVisXL_V5.0_fp16.safetensors",
     "dreamshaper_8.safetensors", "novaAnimeXL_ilV125.safetensors",
     "sam3.1_multiplex_fp16.safetensors", "serenity_v21Safetensors.safetensors",
-    "zavychromaxl_v80.safetensors",
+    "zavychromaxl_v80.safetensors", "DreamShaperXL_Turbo_v2_1.safetensors",
 ]
 FALLBACK = "RealVisXL_V5.0_fp16.safetensors"
 
@@ -52,12 +52,25 @@ class FamilyTest(unittest.TestCase):
         self.assertEqual(models.family_for(["not_in_catalog"]), "art")
 
 
+class ProfileTest(unittest.TestCase):
+    def test_a_turbo_model_samples_with_few_steps_and_a_low_cfg(self):
+        self.assertEqual(models.sampler_profile("DreamShaperXL_Turbo_v2_1.safetensors"),
+                         {"steps": 8, "cfg": 2.0, "sampler_name": "dpmpp_sde", "scheduler": "karras"})
+
+    def test_other_models_keep_the_settings(self):
+        for name in ("zavychromaxl_v80.safetensors", "RealVisXL_V5.0_fp16.safetensors", "dreamshaper_8.safetensors"):
+            self.assertEqual(models.sampler_profile(name), {}, name)
+
+
 class ChooseTest(unittest.TestCase):
     def test_each_family_takes_its_installed_model(self):
         self.assertEqual(models.choose_checkpoint("photo", INSTALLED, FALLBACK),
                          "RealVisXL_V5.0_fp16.safetensors")
         self.assertEqual(models.choose_checkpoint("art", INSTALLED, FALLBACK),
                          "zavychromaxl_v80.safetensors")
+        without = [name for name in INSTALLED if not name.startswith("zavychroma")]
+        self.assertEqual(models.choose_checkpoint("art", without, FALLBACK),
+                         "DreamShaperXL_Turbo_v2_1.safetensors")
         self.assertEqual(models.choose_checkpoint("anime", INSTALLED, FALLBACK),
                          "novaAnimeXL_ilV125.safetensors")
 

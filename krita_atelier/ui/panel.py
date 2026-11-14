@@ -611,8 +611,11 @@ class AtelierPanel(QWidget):
             self._doc_family[self._doc_key(doc)] = family
         if not self._config.auto_model:
             return self._settings
-        return replace(self._settings, checkpoint=model_choice.choose_checkpoint(
-            family, self._checkpoints, self._settings.checkpoint))
+        checkpoint = model_choice.choose_checkpoint(family, self._checkpoints,
+                                                    self._settings.checkpoint)
+        # a turbo model brings its own steps, CFG and sampler (the Settings tab's would burn it)
+        return replace(self._settings, checkpoint=checkpoint,
+                       **model_choice.sampler_profile(checkpoint))
 
     def _edit_settings(self, doc, text=""):
         """Settings for an edit of the canvas: anime or painting words in its text decide, else the

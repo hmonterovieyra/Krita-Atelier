@@ -953,7 +953,7 @@ def build(out_dir):
         def checkpoints(self):
             return ["NoobAI-XL-Vpred-v1.0.safetensors", "RealVisXL_V5.0_fp16.safetensors",
                     "dreamshaper_8.safetensors", "novaAnimeXL_ilV125.safetensors",
-                    "zavychromaxl_v80.safetensors"]
+                    "zavychromaxl_v80.safetensors", "DreamShaperXL_Turbo_v2_1.safetensors"]
 
         def controlnets(self):
             return ["control_v11p_sd15_canny_fp16.safetensors",
@@ -982,6 +982,10 @@ def build(out_dir):
     mp.technique_description_edit.setText("a cat on a sofa")
     mp.mix_button.click()
     res["model_mix"] = used("mix")
+    mix_settings = model_ops.mix.calls[-1]["settings"]
+    res["model_mix_sampler"] = [mix_settings.steps, mix_settings.cfg, mix_settings.sampler_name]
+    photo_settings = model_ops.generate.calls[0]["settings"]
+    res["model_photo_sampler"] = [photo_settings.steps, photo_settings.cfg]
     mp.technique_description_edit.setText("")
     mp.mix_button.click()  # with the edges kept, an empty description is enough
     res["mix_empty_kept"] = {"prompt": model_ops.mix.calls[-1]["args"][0],
@@ -998,6 +1002,11 @@ def build(out_dir):
     model_doc.setSelection(model_selection)
     mp.remove_button.click()  # after a painting technique the canvas is a painting
     res["model_after_mix"] = used("remove")
+    # with ZavyChroma gone the turbo model paints, with its own sampler settings
+    mp._checkpoints = [n for n in mp._checkpoints if not n.startswith("zavychroma")]
+    mp.mix_button.click()
+    turbo = model_ops.mix.calls[-1]["settings"]
+    res["model_turbo"] = [turbo.checkpoint, turbo.steps, turbo.cfg, turbo.sampler_name]
     mp.settings_auto_model.setChecked(False)
     mp.settings_save_button.click()
     mp.mix_button.click()

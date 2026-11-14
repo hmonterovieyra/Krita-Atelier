@@ -15,10 +15,17 @@ from ..catalog.search import normalize
 FAMILIES = ("photo", "art", "anime")
 PREFERRED = {
     "photo": ("realvisxl", "juggernautxl", "zavychromaxl"),
-    "art": ("zavychromaxl", "juggernautxl", "realvisxl"),
+    # ZavyChroma beat DreamShaper XL Turbo on the user's canvas (Warhol, Van Gogh, 2026-11-14)
+    "art": ("zavychromaxl", "dreamshaperxl", "juggernautxl", "realvisxl"),
     "anime": ("novaanimexl", "illustrious", "animagine", "zavychromaxl"),
 }
 UNSUPPORTED = ("vpred", "v_pred")
+# Models distilled for few steps sample with their own settings: the Settings tab's 30 steps at
+# CFG 5 burn a turbo model. Patterns match the file name as in PREFERRED.
+PROFILES = (
+    ("turbo", {"steps": 8, "cfg": 2.0, "sampler_name": "dpmpp_sde", "scheduler": "karras"}),
+    ("lightning", {"steps": 8, "cfg": 2.0, "sampler_name": "dpmpp_sde", "scheduler": "karras"}),
+)
 PHOTO_STYLES = frozenset({"photorealism", "hyperrealism"})
 ANIME_STYLES = frozenset({"superflat"})
 ANIME_WORDS = ("anime", "manga", "chibi", "cel shading", "cel shaded", "cartoon", "caricatura",
@@ -86,3 +93,9 @@ def choose_checkpoint(family, available, fallback):
             if pattern in re.sub(r"[^a-z0-9]", "", name.lower()):
                 return name
     return fallback
+
+
+def sampler_profile(checkpoint):
+    """The sampler settings a checkpoint needs instead of the Settings tab's (empty: none)."""
+    key = re.sub(r"[^a-z0-9]", "", (checkpoint or "").lower())
+    return next((dict(profile) for pattern, profile in PROFILES if pattern in key), {})

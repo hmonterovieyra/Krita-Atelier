@@ -15,6 +15,7 @@ class CatalogPicker(QWidget):
         super().__init__(parent)
         self.lang = lang
         self.selection = catalog_menu.Selection()
+        self.selection_changed = None  # called after an item is added, removed or reweighted
         self._rows = {}
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -96,7 +97,7 @@ class CatalogPicker(QWidget):
         spin.setSingleStep(0.1)
         spin.setDecimals(2)
         spin.setValue(weight)
-        spin.valueChanged.connect(lambda value: self.selection.set_weight(item_id, value))
+        spin.valueChanged.connect(lambda value: self._reweight(item_id, value))
         remove = QPushButton(tr("remove_reference", self.lang), row)
         remove.clicked.connect(lambda: self.unchoose(item_id))
         line.addWidget(QLabel(catalog_menu.display_name(item_id, self.lang), row), 1)
@@ -104,6 +105,15 @@ class CatalogPicker(QWidget):
         line.addWidget(remove)
         self._selected_layout.addWidget(row)
         self._rows[item_id] = (row, spin)
+        self._changed()
+
+    def _reweight(self, item_id, value):
+        self.selection.set_weight(item_id, value)
+        self._changed()
+
+    def _changed(self):
+        if self.selection_changed is not None:
+            self.selection_changed()
 
     def unchoose(self, item_id):
         row = self._rows.pop(item_id, None)
@@ -111,6 +121,7 @@ class CatalogPicker(QWidget):
             self.selection.remove(item_id)
             row[0].setParent(None)
             row[0].deleteLater()
+            self._changed()
 
     def chosen(self):
         return self.selection.items()

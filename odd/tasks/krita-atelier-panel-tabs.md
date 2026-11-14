@@ -16,10 +16,11 @@ Branch: feat/panel-tabs (from feat/phase2-interview at 0faf4c7). Delivery: singl
 
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S3, S4 | inline | pending | |
-| T2 | S1, S2, S5, S6 | inline | pending | |
+| T1 | S3, S4 | inline | done (RED then GREEN: 6 pure + 9 Krita mix tests) | 326176e |
+| T2 | S1, S2, S5, S6 | inline | done (Krita UI 46 OK, full suite 419 OK with ATELIER_KRITA_IT=1) | 34c5484 |
 
 ## Log
 
 - L1 (2026-11-13, user, verbatim): "corrige el plugin para que cada modificador tenga su propia pestaña con su parametrización y boton generar y etc. La tecnica pistórica no tiene sentido que tenga estilo y despues pintores y estilos. Deja pintores y estilos con todas las características tambien en una pestaña por separado y que se aplique a lo mque se esté mostrando en ese momento en pantalla. Si no se ha generado nada y no se ha subido alñhguna imagen de referencia le aplicará la tecnica a lo que se muestra e pantalla. Bueno ya tienes la idea, mejora esto de acuerdo a etándares profesionales y corrige el plugin"
 - L2: T1 adds `wf.image_to_image` and a `source="canvas"` mode to `technique_mix.mix` (reuses its layers, opacities, region masks and recipe). T2 rebuilds `ui/panel.py` around a QTabWidget, keeping the widget attribute names the tests use where the widget survives.
+- L3: Verification: `python3 -m unittest` 419 OK (138 skipped); `ATELIER_KRITA_IT=1 python3 -m unittest` 419 OK (16 skipped, real ComfyUI only). A headless render of the panel in Spanish checked the tab layout. The catalog shows some details ("Technique", date ranges) in English in the Spanish UI; that comes from catalog.json and is out of scope.

@@ -24,6 +24,11 @@ SOURCES = ("prompt", "canvas")
 CANVAS_PROMPT = "the same image, same composition and subjects"
 
 
+class EmptyCanvasError(ValueError):
+    """There is nothing on the canvas for a technique to repaint."""
+    ui_key = "error_empty_canvas"
+
+
 @dataclass(frozen=True)
 class Choice:
     technique: str  # catalog id: style, artist or "artist:facet"
@@ -113,8 +118,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
         canvas = _visible_canvas(doc)
         probe = _krita.scaled(canvas, 64, 64).convertToFormat(QImage.Format_RGBA8888)
         if plan.canvas_is_blank(nodes._packed(probe, 4)):
-            raise ValueError("the canvas is empty: generate or open an image before applying a "
-                             "technique to it")
+            raise EmptyCanvasError("the canvas is empty: generate or open an image before "
+                                   "applying a technique to it")
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
     refs = jobs.normalize_references(references)

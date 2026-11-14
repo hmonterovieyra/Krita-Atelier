@@ -141,6 +141,7 @@ def build(out_dir):
     from krita import Selection
     from PyQt5.QtCore import QTimer
     from PyQt5.QtGui import QColor, QImage
+    from PyQt5.QtWidgets import QPushButton
 
     from krita_atelier.prompting.enhancer import enhance
     from krita_atelier.ui import i18n
@@ -400,9 +401,8 @@ def build(out_dir):
 
     examples_doc = new_document("examples-ui", 120, 80)
     ex = make_panel(examples_doc, PanelEngine(), thumbnail_renderer=fake_renderer)
-    ex.painting_radio.click()
-    ex.technique_widgets["oil_impasto"][0].setChecked(True)
-    ex.technique_widgets["watercolor"][0].setChecked(True)
+    ex.catalog_picker.choose("oil_impasto")
+    ex.catalog_picker.choose("watercolor")
     ex.prompt_edit.setPlainText("a woman in a red dress")
     ex.examples_button.click()
     res["examples_ready"] = process_events_until(lambda: ex.examples_button.isEnabled())
@@ -428,7 +428,7 @@ def build(out_dir):
 
     expand_doc, expand_llm_panel = expand_panel(lambda: FakeLlm(status="ready"))
     process_events_until(lambda: expand_llm_panel.llm_toggle.isChecked())
-    expand_llm_panel.prompt_edit.setPlainText("un gato en una mesa")
+    expand_llm_panel.expand_edit.setText("un gato en una mesa")
     graphs = len(expand_llm_panel._engine.graphs)
     expand_llm_panel.expand_button.click()
     res["expand_translation_shown"] = process_events_until(
@@ -441,7 +441,7 @@ def build(out_dir):
     expand_doc.close()
 
     rules_doc, expand_rules_panel = expand_panel()
-    expand_rules_panel.prompt_edit.setPlainText("un gato en una mesa")
+    expand_rules_panel.expand_edit.setText("un gato en una mesa")
     graphs = len(expand_rules_panel._engine.graphs)
     expand_rules_panel.expand_button.click()
     res["expand_rules"] = {"prompts": expand_rules_panel._engine.graphs[graphs]["prompts"],
@@ -466,14 +466,15 @@ def build(out_dir):
 
         def __call__(self, *args, **kwargs):
             self.calls.append({"regions": [choice.region for choice in args[2]],
-                               "masks": sorted(kwargs.get("masks", {}))})
+                               "masks": sorted(kwargs.get("masks", {})),
+                               "source": kwargs.get("source"), "strength": kwargs.get("strength"),
+                               "prompt": args[1]})
             return self.fn(*args, **kwargs)
 
     finish_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
                                     for k, v in vars(real_ops).items()})
     finish_ops.mix = MixRecorder(real_ops.mix)
     fp = make_panel(finish_doc, PanelEngine(), ops=finish_ops)
-    fp.painting_radio.click()  # updates the estimate
     res["estimate"] = fp.estimate_label.text()
     fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("bw"))
     fp.colour_button.click()
@@ -499,39 +500,49 @@ def build(out_dir):
     fp.finish_button.click()
     res["finishing"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
                         "result": fp.result_label.text()}
-    fp.technique_widgets["oil_impasto"][0].setChecked(True)
-    fp.technique_widgets["watercolor"][0].setChecked(True)
+    fp.catalog_picker.choose("oil_impasto")
+    fp.catalog_picker.choose("watercolor")
     fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("sepia"))
     fp.finish_checks["grain"].setChecked(True)
     res["confirm"] = fp.confirm_label.text()
-    fp.prompt_edit.setPlainText("a woman in a red dress")
-    fp.technique_widgets["oil_impasto"][0].setChecked(True)
-    fp.technique_widgets["watercolor"][0].setChecked(True)
     fp.mix_regions_check.setChecked(True)
+    fp.technique_strength.setValue(0.4)
     fp.mix_button.click()
     mix_call = finish_ops.mix.calls[-1]
     res["mix"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
                   "result": fp.result_label.text(), "job": fp.job_label.text(),
                   "buttons": buttons_enabled(fp), "regions": mix_call["regions"],
-                  "masks": mix_call["masks"]}
+                  "masks": mix_call["masks"], "source": mix_call["source"],
+                  "strength": mix_call["strength"], "prompt": mix_call["prompt"]}
     finish_doc.close()
 
-    # Painting techniques with weights reach the enhancer.
-    panel.painting_radio.click()
-    res["techniques_shown"] = not panel.techniques_box.isHidden()
-    res["technique_labels"] = [cb.text() for cb, _ in panel.technique_widgets.values()]
-    for key, weight in (("oil_impasto", 0.7), ("sfumato", 1.0)):
-        checkbox, spin = panel.technique_widgets[key]
-        checkbox.setChecked(True)
-        spin.setValue(weight)
-    res["technique_spin_range"] = [panel.technique_widgets["oil_impasto"][1].minimum(),
-                                   panel.technique_widgets["oil_impasto"][1].maximum()]
+    blank_doc = new_document("blank-ui", 64, 48)
+    for node in blank_doc.rootNode().childNodes():
+        node.remove()
+    bp = make_panel(blank_doc, PanelEngine())
+    bp.mix_button.click()
+    res["mix_no_techniques"] = bp.error_label.text()
+    bp.catalog_picker.choose("watercolor")
+    bp.mix_button.click()
+    res["mix_blank"] = {"error": bp.error_label.text(), "graphs": len(bp._engine.graphs),
+                        "layers": top_level(blank_doc)}
+    blank_doc.close()
+
+    # One tab per operation; the chosen painters and styles reach generation only on request.
+    res["tabs"] = [panel.tabs.tabText(i) for i in range(panel.tabs.count())]
+    res["tab_buttons"] = {key: [b.objectName() for b in panel.tab_pages[key].findChildren(QPushButton)]
+                          for key in panel.tab_pages}
+    panel.catalog_picker.choose("oil_impasto", 0.7)
+    panel.catalog_picker.choose("sfumato", 1.0)
+    panel.enhance_button.click()
+    res["enhance_without_use"] = enhancer.calls[-1]["args"][1:]
+    panel.use_techniques_check.setChecked(True)
     panel.enhance_button.click()
     call = enhancer.calls[-1]
     res["enhance_painting"] = {"args": call["args"], "positive": panel.positive_edit.toPlainText()}
     # Painter/style picker: search, menu modes, chosen items reach the enhancer.
-    for key, _ in (("oil_impasto", 0), ("sfumato", 0)):
-        panel.technique_widgets[key][0].setChecked(False)
+    panel.catalog_picker.unchoose("oil_impasto")
+    panel.catalog_picker.unchoose("sfumato")
     picker = panel.catalog_picker
     picker.search_edit.setText("tauromancia")
     res["picker_search_first"] = picker.visible_ids()[:1]
@@ -549,8 +560,8 @@ def build(out_dir):
     picker.unchoose("pablo_picasso:tauromaquia")
     res["picker_cleared"] = picker.chosen()
 
-    panel.photo_radio.click()
-    res["techniques_hidden_for_photo"] = panel.techniques_box.isHidden()
+    panel.use_techniques_check.setChecked(False)
+    res["photo_without_techniques"] = [panel._style(), panel._techniques()]
 
     # References: add two, remove the first, change the weight of the other; Generate.
     refs = []

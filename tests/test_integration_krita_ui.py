@@ -152,7 +152,15 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(m["result"].startswith(tr("mix_done", "en", layers="").strip()), m["result"])
         self.assertEqual(m["regions"], ["subject", "background"])
         self.assertEqual(m["masks"], ["background", "subject"])
+        self.assertEqual((m["source"], m["strength"], m["prompt"]), ("canvas", 0.4, ""))
         self.assertTrue(all(m["buttons"].values()))
+
+    def test_applying_techniques_needs_a_choice_and_something_on_the_canvas(self):
+        self.assertEqual(self.r["mix_no_techniques"], tr("error_no_techniques", "en"))
+        b = self.r["mix_blank"]
+        self.assertEqual(b["error"], tr("error_empty_canvas", "en"))
+        self.assertEqual(b["graphs"], 0)
+        self.assertEqual(b["layers"], [])
 
     def test_a_modifier_text_is_translated_automatically_before_the_job(self):
         self.assertTrue(self.r["auto_ready"])
@@ -244,12 +252,24 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(e["result"], tr("examples_done", "en", count=2))
         self.assertTrue(all(e["buttons"].values()))
 
+    def test_one_tab_per_operation_with_its_own_run_button(self):
+        self.assertEqual(self.r["tabs"], [tr("tab_" + key, "en") for key in (
+            "create", "references", "techniques", "remove", "replace", "modify", "add", "expand",
+            "upscale", "finish")])
+        buttons = self.r["tab_buttons"]
+        for tab, run in (("create", "generate"), ("techniques", "mix"), ("remove", "remove_object"),
+                         ("replace", "replace"), ("modify", "modify"), ("add", "add_object"),
+                         ("expand", "expand"), ("upscale", "upscale_x2"),
+                         ("finish", "apply_finishing")):
+            self.assertIn(run, buttons[tab], tab)
+        for tab in ("remove", "replace", "modify", "add"):
+            self.assertEqual(buttons[tab].count("mark_brush"), 1, tab)
+            self.assertEqual(buttons[tab].count("clear_mark"), 1, tab)
+        self.assertNotIn("mark_brush", buttons["create"])
+
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
-        self.assertTrue(self.r["techniques_shown"])
-        self.assertTrue(self.r["techniques_hidden_for_photo"])
-        self.assertIn("Chiaroscuro (Caravaggio)", self.r["technique_labels"])
-        self.assertEqual(len(self.r["technique_labels"]), 8)
-        self.assertEqual(self.r["technique_spin_range"], [0.1, 2.0])
+        self.assertEqual(self.r["enhance_without_use"], ["photo", []])
+        self.assertEqual(self.r["photo_without_techniques"], ["photo", []])
         args = self.r["enhance_painting"]["args"]
         self.assertEqual(args[1], "painting")
         self.assertEqual(args[2], [["oil_impasto", 0.7], ["sfumato", 1.0]])

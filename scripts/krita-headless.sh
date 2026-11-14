@@ -44,4 +44,4 @@ env \
   QT_QPA_PLATFORM=xcb \
   PYTHONHOME="$root/usr" \
   PYTHONPATH="$repo:${KRITA_EXTRA_PATH:+$KRITA_EXTRA_PATH:}$HOME/.local/share/krita/pykrita:$root/usr/lib/krita-python-libs:$root/usr/lib/python3.13" \
-  "$root/usr/bin/kritarunner" -s "$module" -f "$function" >/dev/null 2>&1
+  "$root/usr/bin/kritarunner" -s "$module" -f "$function" >"${ATELIER_KRITA_LOG:-/dev/null}" 2>&1

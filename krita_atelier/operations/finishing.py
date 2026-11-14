@@ -48,14 +48,10 @@ class Finishing:
     vignette: bool = False
 
 
-def _top_level(doc):
-    return [node for node in doc.rootNode().childNodes() if node.type() != "selectionmask"]
-
-
 def clear_finishing(doc):
     """Remove our finishing layers (only ours); False when there were none."""
     removed = False
-    for node in _top_level(doc):
+    for node in nodes.top_level(doc):
         if node.name() in NAMES:
             node.remove()
             removed = True
@@ -70,16 +66,6 @@ def subject_area(doc, mask):
         raise ValueError(f"subject mask must be {doc.width()}x{doc.height()}, "
                          f"got {mask.width()}x{mask.height()}")
     return nodes.gray_bytes(mask)
-
-
-def _mask_image(doc, area):
-    return QImage(bytes(area), doc.width(), doc.height(), doc.width(), QImage.Format_Grayscale8).copy()
-
-
-def _solid(doc, color):
-    image = QImage(doc.width(), doc.height(), QImage.Format_ARGB32)
-    image.fill(QColor(*color))
-    return image
 
 
 def _noise(doc, seed=GRAIN_SEED, amount=GRAIN_AMOUNT):
@@ -97,7 +83,7 @@ def _filtered_copy(doc, name, above, filter_name, properties, area=None):
     image = _krita.projection(doc).copy()
     layer = nodes.add_paint_layer(doc, doc.rootNode(), name, image, above=above)
     if area is not None:
-        nodes.add_transparency_mask(doc, layer, "Finishing area", _mask_image(doc, area))
+        nodes.add_transparency_mask(doc, layer, "Finishing area", nodes.mask_image(doc, area))
     nodes.apply_filter(doc, layer, filter_name, properties)
     doc.refreshProjection()
     return layer
@@ -109,7 +95,7 @@ def apply_finishing(doc, options, subject_mask=None):
         raise ValueError("focus and depth of field need the subject mask from the segmentation")
     area = subject_area(doc, subject_mask) if subject_mask is not None else None
     clear_finishing(doc)
-    top = _top_level(doc)
+    top = nodes.top_level(doc)
     above = top[-1] if top else None
     layers = {}
 
@@ -126,10 +112,11 @@ def apply_finishing(doc, options, subject_mask=None):
     if options.depth_of_field:
         keep(_filtered_copy(doc, DEPTH_OF_FIELD, above, *DOF_FILTER, area=plan.invert_mask(area)))
     if options.vignette:
-        layer = nodes.add_paint_layer(doc, doc.rootNode(), VIGNETTE, _solid(doc, (0, 0, 0)), above=above)
+        layer = nodes.add_paint_layer(doc, doc.rootNode(), VIGNETTE,
+                                  nodes.solid(doc.width(), doc.height(), (0, 0, 0)), above=above)
         nodes.style(layer, blend="multiply", opacity=VIGNETTE_OPACITY)
         nodes.add_transparency_mask(doc, layer, "Finishing area",
-                                    _mask_image(doc, plan.radial_mask(doc.width(), doc.height())))
+                                    nodes.mask_image(doc, plan.radial_mask(doc.width(), doc.height())))
         keep(layer)
         doc.refreshProjection()
     if options.grain:

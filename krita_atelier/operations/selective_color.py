@@ -10,8 +10,6 @@ destructive: deleting or hiding the layers brings the colour back, and user laye
 
 Requires Krita and PyQt5; import only from code running inside Krita.
 """
-from PyQt5.QtGui import QColor, QImage
-
 from ..workbench import nodes
 from . import plan
 
@@ -24,20 +22,10 @@ SEPIA = (139, 90, 43)
 SEPIA_OPACITY = 166  # 65 % of the tint over the desaturated image
 
 
-def _solid(width, height, color):
-    image = QImage(width, height, QImage.Format_ARGB32)
-    image.fill(QColor(*color))
-    return image
-
-
-def _top_level(doc):
-    return [node for node in doc.rootNode().childNodes() if node.type() != "selectionmask"]
-
-
 def clear_colour(doc):
     """Remove our colour layers (only ours); False when there were none."""
     removed = False
-    for node in _top_level(doc):
+    for node in nodes.top_level(doc):
         if node.name() in LAYERS:
             node.remove()
             removed = True
@@ -64,11 +52,11 @@ def colour_area(doc, masks, keep_in_colour=True):
 
 def _add_layer(doc, name, color, blend, above, mask_area, opacity=255):
     width, height = doc.width(), doc.height()
-    layer = nodes.add_paint_layer(doc, doc.rootNode(), name, _solid(width, height, color), above=above)
+    layer = nodes.add_paint_layer(doc, doc.rootNode(), name, nodes.solid(width, height, color),
+                                  above=above)
     nodes.style(layer, blend=blend, opacity=opacity)
     if mask_area is not None:
-        mask = QImage(bytes(mask_area), width, height, width, QImage.Format_Grayscale8).copy()
-        nodes.add_transparency_mask(doc, layer, "Colour area", mask)
+        nodes.add_transparency_mask(doc, layer, "Colour area", nodes.mask_image(doc, mask_area))
     return layer
 
 
@@ -83,7 +71,7 @@ def apply_color(doc, mode="bw", masks=(), keep_in_colour=True):
         raise ValueError("per-object colour needs the masks of the objects to keep in colour")
     area = colour_area(doc, masks, keep_in_colour) if mode == "per_object" else None
     clear_colour(doc)
-    top = _top_level(doc)
+    top = nodes.top_level(doc)
     above = top[-1] if top else None
     layers = [_add_layer(doc, DESATURATE, GRAY, "saturation", above, area)]
     if mode == "sepia":

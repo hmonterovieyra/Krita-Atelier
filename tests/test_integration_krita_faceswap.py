@@ -27,8 +27,8 @@ class KritaFaceSwapTest(unittest.TestCase):
 
     def test_every_face_takes_the_reference_face_on_a_new_layer(self):
         a = self.r["all"]
-        self.assertEqual((a["layer"], a["top"]), ("Swapped face", "Swapped face"))
-        self.assertEqual(a["uploads"], [[200, 160], [64, 80]])  # the canvas, then the reference
+        self.assertEqual((a["layer"], a["top"]), ("Swapped face", "Enhanced face"))  # detail on top
+        self.assertEqual(a["uploads"][:2], [[200, 160], [64, 80]])  # the canvas, then the reference
         self.assertEqual(a["canvas_centre"], [10, 20, 30])  # the background's stripe, not the red mark
         self.assertTrue(a["mark_visible"])  # and it is shown again
         self.assertEqual(a["swap"]["input_faces_index"], "0,1,2,3,4,5,6,7")
@@ -36,6 +36,16 @@ class KritaFaceSwapTest(unittest.TestCase):
         self.assertEqual(a["mask"], [])  # every face: no mask
         self.assertTrue(a["unchanged"])  # the user's layers are never touched
         self.assertEqual(a["recipe"], ["face_swap"])
+
+    def test_each_new_face_gets_a_detail_pass_at_full_resolution(self):
+        # the swapped face is repainted lightly like Enhance details: texture and brushwork back
+        d = self.r["detail"]
+        self.assertIn("SAM3_Detect", d["after_swap"][0])  # the faces are found again
+        self.assertEqual(d["denoises"], [0.35])
+        self.assertEqual(d["layers"], ["Swapped face", "Enhanced face"])
+        self.assertEqual(d["params"], {"strength": 0.35, "faces": 1})
+        self.assertEqual(self.r["no_detail"], [sorted(["LoadImage", "ReActorFaceBoost",
+                                                       "ReActorFaceSwap", "SaveImage"])])
 
     def test_only_the_selected_faces_change(self):
         s = self.r["selected"]

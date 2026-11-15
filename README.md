@@ -72,7 +72,11 @@ part's prompt, and the details mark is discarded afterwards.
 The **Change face** tab puts the face of a **Reference face** image on **Every face** in the canvas,
 or **Only the selection** (draw it, or use **Detect → Make it the selection** on a person). It uses
 ReActor's `inswapper_128.onnx` and, with **Restore the face** on (the default), CodeFormer for a
-sharper result. What the canvas shows is read (marks hidden) and the result goes on a new
+sharper result: the new face is also boosted before it is pasted, since inswapper draws faces
+at 128 px and a large face came out blurred. **Detail pass on the new faces** (on by default)
+then finds each new face again and repaints it lightly (0.35) at full resolution like **Enhance
+details**, with the photo or painting model of the image, so texture and brushwork match the
+rest; it adds about a minute per face. What the canvas shows is read (marks hidden) and the result goes on a new
 "Swapped face" layer; with a selection that layer gets a "Swapped face area" transparency mask.
 ReActor repaints a square around each face, so what touches a face (a glass at the chin) may
 change slightly. It needs the `ComfyUI-ReActor` custom node in ComfyUI, `inswapper_128.onnx` in

@@ -463,12 +463,12 @@ class KritaPanelTest(unittest.TestCase):
         a = self.r["faceswap_all"]
         self.assertEqual(a["error"], "")
         self.assertTrue(a["args"][-1].endswith("face-reference.png"), a["args"])
-        self.assertEqual((a["selection"], a["restore"]), (None, True))
+        self.assertEqual((a["selection"], a["restore"], a["detail"]), (None, True, 0.35))
         self.assertIn("Swapped face", a["layers"])
         self.assertEqual(self.r["faceswap_no_selection"],
                          {"error": tr("error_no_selection_faceswap", "en"), "calls": 0})
         self.assertEqual(self.r["faceswap_selected"], {"selection": True, "restore": False,
-                                                       "error": ""})
+                                                       "detail": None, "error": ""})
         self.assertEqual(self.r["faceswap_missing"],
                          {"error": tr("error_faceswap_missing", "en"), "calls": 0})
 

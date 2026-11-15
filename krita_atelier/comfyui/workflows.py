@@ -251,11 +251,18 @@ EVERY_FACE = ",".join(str(i) for i in range(8))
 
 def face_swap(image, reference, restore=True, prefix="atelier_face_swap"):
     """ReActor: every face found in `image` takes the first face of `reference` (both uploaded
-    images), restored with CodeFormer unless `restore` is False (a sharper, less smooth face)."""
+    images), restored with CodeFormer unless `restore` is False (a sharper, less smooth face).
+    Restored faces are also boosted before they are pasted: inswapper draws a face at 128 px,
+    which came out blurred on a large face."""
     g = Graph()
     target = g.add("LoadImage", image=image)
     source = g.add("LoadImage", image=reference)
-    swapped = g.add("ReActorFaceSwap", enabled=True, input_image=g.out(target),
+    extra = {}
+    if restore:
+        extra["face_boost"] = g.out(g.add(
+            "ReActorFaceBoost", enabled=True, boost_model=FACE_RESTORE_MODEL, interpolation="Bicubic",
+            visibility=1.0, codeformer_weight=0.5, restore_with_main_after=False))
+    swapped = g.add("ReActorFaceSwap", enabled=True, input_image=g.out(target), **extra,
                     source_image=g.out(source), swap_model=FACE_SWAP_MODEL,
                     facedetection="retinaface_resnet50",
                     face_restore_model=FACE_RESTORE_MODEL if restore else "none",

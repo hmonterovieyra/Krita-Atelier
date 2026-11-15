@@ -51,7 +51,12 @@ def build(out_dir):
     doc.refreshProjection()
     engine = CanvasWatch()
     result = face_swap.swap_faces(doc, reference, engine=engine, settings=settings)
-    graph = engine.graphs[-1]
+    graph = next(g for g in engine.graphs if "ReActorFaceSwap" in g["types"])
+    res["detail"] = {"after_swap": [sorted(g["types"]) for g in engine.graphs[1:]],
+                     "denoises": [g["inputs"]["KSampler"]["denoise"] for g in engine.graphs
+                                  if "KSampler" in g["types"]],
+                     "layers": [n.name() for n in doc.rootNode().childNodes()][-2:],
+                     "params": result.recipe.params.get("detail")}
     res["all"] = {"layer": result.layer.name(),
                   "top": doc.rootNode().childNodes()[-1].name(),
                   "uploads": [u["size"] for u in engine.uploads],
@@ -61,11 +66,19 @@ def build(out_dir):
                   "mark_visible": marked.visible(),
                   "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items()),
                   "recipe": [r["operation"] for r in recipes(kra)]}
-    result.layer.remove()
+    for node in doc.rootNode().childNodes():
+        if node.name() in ("Swapped face", "Enhanced face"):
+            node.remove()
+    plain = FakeEngine()
+    face_swap.swap_faces(doc, reference, detail=None, engine=plain, settings=settings)
+    res["no_detail"] = [sorted(g["types"]) for g in plain.graphs]
+    for node in doc.rootNode().childNodes():
+        if node.name() == "Swapped face":
+            node.remove()
 
     selection = Selection()
     selection.select(20, 20, 60, 60, 255)
-    result = face_swap.swap_faces(doc, reference, selection=selection, restore=False,
+    result = face_swap.swap_faces(doc, reference, selection=selection, restore=False, detail=None,
                                   engine=FakeEngine(), settings=settings)
     mask = result.layer.childNodes()[0]
     res["selected"] = {"mask": mask.name(), "type": mask.type(),

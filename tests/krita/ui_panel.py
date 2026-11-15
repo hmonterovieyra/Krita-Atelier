@@ -1249,10 +1249,12 @@ def build(out_dir):
     fs.faceswap_button.click()
     call = face_ops.swap_faces.calls[-1]
     res["faceswap_all"] = {"args": call["args"], "selection": call.get("selection"),
-                           "restore": call.get("restore"), "error": fs.error_label.text(),
+                           "restore": call.get("restore"), "detail": call.get("detail"),
+                           "error": fs.error_label.text(),
                            "layers": top_level(face_doc)}
     fs.faceswap_selected_radio.setChecked(True)
     fs.faceswap_restore_check.setChecked(False)
+    fs.faceswap_detail_check.setChecked(False)
     face_doc.setSelection(Selection())
     calls = len(face_ops.swap_faces.calls)
     fs.faceswap_button.click()  # only the selection, but nothing selected
@@ -1264,7 +1266,8 @@ def build(out_dir):
     fs.faceswap_button.click()
     call = face_ops.swap_faces.calls[-1]
     res["faceswap_selected"] = {"selection": call.get("selection") is not None,
-                                "restore": call.get("restore"), "error": fs.error_label.text()}
+                                "restore": call.get("restore"), "detail": call.get("detail"),
+                                "error": fs.error_label.text()}
     raw = lambda d: [n.name() for n in d.rootNode().childNodes() if n.type() != "selectionmask"]
     res["sources_tagged"] = raw(face_doc)
     # a second image, visible too: the new layer carries both, and the panel says so

@@ -42,6 +42,8 @@ from .thumbnail_grid import ThumbnailGrid
 from .i18n import pick_language, tr
 from .worker import ThreadedEngine, start_async
 
+FACE_SWAP_DETAIL = 0.35  # operations.face_swap.DETAIL_STRENGTH (that module needs Krita)
+
 MARK_COLOUR_NAMES = {"remove": "red", "replace": "blue", "modify": "green", "add": "yellow",
                      "details": "orange"}
 
@@ -805,6 +807,10 @@ class AtelierPanel(QWidget):
         self.faceswap_restore_check.setToolTip(self._t("faceswap_restore_tooltip"))
         self.faceswap_restore_check.setChecked(True)
         layout.addWidget(self.faceswap_restore_check)
+        self.faceswap_detail_check = QCheckBox(self._t("faceswap_detail"), page)
+        self.faceswap_detail_check.setToolTip(self._t("faceswap_detail_tooltip"))
+        self.faceswap_detail_check.setChecked(True)
+        layout.addWidget(self.faceswap_detail_check)
         self.faceswap_button = self._primary(self._button("swap_faces", self.on_swap_faces))
         layout.addWidget(self.faceswap_button)
 
@@ -819,6 +825,7 @@ class AtelierPanel(QWidget):
         reference = self.faceswap_reference_edit.text().strip()
         restore = self.faceswap_restore_check.isChecked()
         selected = self.faceswap_selected_radio.isChecked()
+        detail = FACE_SWAP_DETAIL if self.faceswap_detail_check.isChecked() else None
 
         def job(doc, engine, progress):
             if not self._face_swappers:
@@ -827,8 +834,8 @@ class AtelierPanel(QWidget):
                 raise _InputError("error_no_face_reference")
             selection = self._selection(doc, "error_no_selection_faceswap") if selected else None
             return self._ops.swap_faces(doc, reference, selection=selection, restore=restore,
-                                        engine=engine, settings=self._settings,
-                                        on_progress=progress)
+                                        detail=detail, seed=self._seed(), engine=engine,
+                                        settings=self._edit_settings(doc), on_progress=progress)
         self._run("swap_faces", job)
 
     def _build_save_tab(self, page, layout):

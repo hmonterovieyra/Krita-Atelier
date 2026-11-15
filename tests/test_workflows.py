@@ -315,9 +315,18 @@ class FaceSwapTest(unittest.TestCase):
                          ("codeformer-v0.1.0.pth", 0.5))
         self.assertEqual(source(g, one(g, "SaveImage")[1]["inputs"]["images"]), "ReActorFaceSwap")
 
+    def test_the_new_face_is_boosted_before_it_is_pasted(self):
+        # inswapper draws a face at 128 px: on a large face it came out blurred and smooth
+        g = wf.face_swap("canvas.png", "reference.png")
+        boost_id, boost = one(g, "ReActorFaceBoost")
+        self.assertEqual((boost["inputs"]["boost_model"], boost["inputs"]["interpolation"]),
+                         ("codeformer-v0.1.0.pth", "Bicubic"))
+        self.assertEqual(one(g, "ReActorFaceSwap")[1]["inputs"]["face_boost"], [boost_id, 0])
+
     def test_the_restoration_can_be_turned_off(self):
         g = wf.face_swap("canvas.png", "reference.png", restore=False)
         self.assertEqual(one(g, "ReActorFaceSwap")[1]["inputs"]["face_restore_model"], "none")
+        self.assertEqual(by_type(g, "ReActorFaceBoost"), [])
 
 
 if __name__ == "__main__":

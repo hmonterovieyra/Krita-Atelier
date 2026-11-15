@@ -101,6 +101,15 @@ class FakeEngine:
     def download(self, image):
         return self._results[image["filename"]]
 
+    def run_nodes(self, graph, timeout=600):
+        """Like ComfyUI: each SaveImage node gets the images of the graph (the fake SAM box)."""
+        from krita_atelier.comfyui.client import NodeResults
+        if self.sam_error:
+            detect = next(nid for nid, n in graph.items() if n["class_type"] == "SAM3_Detect")
+            return NodeResults({}, (detect, self.sam_error))
+        images = self.run(graph, timeout)
+        return NodeResults({nid: images for nid, n in graph.items() if n["class_type"] == "SaveImage"})
+
     def on_step(self, step, steps):
         """Hook for subclasses (e.g. pause mid-job so a test can sample the progress bar)."""
 

@@ -1073,6 +1073,33 @@ def build(out_dir):
     res["detect_default"] = [name for name, _ in seen_listings[-1]]
     det_doc.close()
 
+    # Enhance details: faces, hands and feet, at the chosen strength.
+    from krita_atelier.operations.details import DetailsResult
+    from krita_atelier.recipes.recipe import Recipe
+    detail_calls = []
+
+    def fake_details(doc, kinds, strength=0.4, seed=None, engine=None, settings=None, on_progress=None):
+        detail_calls.append({"kinds": kinds, "strength": strength, "checkpoint": settings.checkpoint})
+        recipe = Recipe(operation="enhance_details", user_prompt="", positive="", negative="",
+                        checkpoint=settings.checkpoint, seed=1, params={})
+        return DetailsResult([], recipe, None, [], {kind: (2 if kind == "hand" else 1) for kind in kinds})
+    dt_ops = SimpleNamespace(**vars(real_ops))
+    dt_ops.enhance_details = fake_details
+    dd_doc = new_document("details-ui", 60, 40)
+    dd = make_panel(dd_doc, PanelEngine(), ops=dt_ops)
+    res["details_defaults"] = {"checks": {k: c.isChecked() for k, c in dd.details_checks.items()},
+                               "strength": dd.details_strength.value()}
+    dd.details_checks["foot"].setChecked(False)
+    dd.details_strength.setValue(0.55)
+    dd.details_button.click()
+    res["details_run"] = {"call": detail_calls[-1] if detail_calls else None,
+                          "result": dd.result_label.text(), "error": dd.error_label.text()}
+    for check in dd.details_checks.values():
+        check.setChecked(False)
+    dd.details_button.click()
+    res["details_none_checked"] = {"error": dd.error_label.text(), "calls": len(detail_calls)}
+    dd_doc.close()
+
     # Save everything: the generated layers and the final image, named automatically.
     from krita_atelier.workbench import nodes as wb_nodes
     save_doc = new_document("save-ui", 40, 30)

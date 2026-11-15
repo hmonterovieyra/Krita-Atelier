@@ -17,15 +17,17 @@ def _image(w, h, rgba):
 def build(out_dir):
     from PyQt5.QtGui import QImage
     from krita_atelier import export_names
-    from krita_atelier.operations import (add_object, expand_canvas, export, generate, modify_area,
-                                          remove_object, replace_object, technique_mix, upscale)
+    from krita_atelier.operations import (add_object, details, expand_canvas, export, generate,
+                                          modify_area, remove_object, replace_object, technique_mix,
+                                          upscale)
     from krita_atelier.workbench import nodes
     res = {"ok": True}
     # the pure module's list must be exactly what the operations name their layers
     res["layer_names"] = sorted([generate.LAYER_NAME, remove_object.LAYER_NAME,
                                  replace_object.LAYER_NAME, modify_area.LAYER_NAME,
                                  expand_canvas.LAYER_NAME, add_object.GROUP_NAME,
-                                 upscale.LAYER_NAME]) == sorted(export_names.GENERATED_LAYERS)
+                                 upscale.LAYER_NAME, *details.LAYER_NAMES.values()]
+                                ) == sorted(export_names.GENERATED_LAYERS)
     res["prefix"] = technique_mix.LAYER_PREFIX == export_names.TECHNIQUE_PREFIX
 
     doc = new_document("Mi perro", 80, 60)

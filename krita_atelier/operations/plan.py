@@ -288,3 +288,48 @@ def layer_opacities(weights):
         opacities.append(round(share / remaining, 4) if remaining > 0 else 1.0)
         remaining -= share
     return list(reversed(opacities))
+
+
+class DetailKind:
+    """A body part the detail enhancer repaints: what SAM 3.1 looks for and the prompts."""
+
+    def __init__(self, concept, positive, negative):
+        self.concept, self.positive, self.negative = concept, positive, negative
+
+
+# No photo words: the same prompts serve photographs and paintings (the model family decides).
+DETAIL_KINDS = {
+    "face": DetailKind("face", "detailed face, clear well-defined eyes, natural proportions, "
+                               "coherent features, sharp focus",
+                       "deformed face, asymmetric eyes, extra eyes, blurry, distorted mouth"),
+    "hand": DetailKind("hand", "detailed hand, five fingers, natural relaxed pose, correct anatomy, "
+                               "well-defined fingers",
+                       "extra fingers, missing fingers, fused fingers, deformed hand, blurry"),
+    "foot": DetailKind("foot", "detailed foot, five toes, correct anatomy, natural pose",
+                       "extra toes, missing toes, deformed foot, blurry"),
+}
+DETAIL_STRENGTH_RANGE = (0.2, 0.7)  # above it the part stops looking like the original one
+DEFAULT_DETAIL_STRENGTH = 0.4
+MIN_DETAIL_SIDE = 24  # px: smaller detections are noise or too small to repaint usefully
+MAX_DETAILS = 8  # per kind, so a crowd cannot queue dozens of jobs
+
+
+def check_detail_strength(strength):
+    low, high = DETAIL_STRENGTH_RANGE
+    value = round(float(strength), 2)
+    if not low <= value <= high:
+        raise ValueError(f"detail strength must be between {low} and {high}, got {strength}")
+    return value
+
+
+def check_detail_kinds(kinds):
+    """The chosen kinds in DETAIL_KINDS order, each once; ValueError for an unknown one."""
+    unknown = [kind for kind in kinds if kind not in DETAIL_KINDS]
+    if unknown:
+        raise ValueError(f"unknown detail kind(s) {unknown}; expected some of {list(DETAIL_KINDS)}")
+    return [kind for kind in DETAIL_KINDS if kind in kinds]
+
+
+def worth_detailing(bbox):
+    """True when a detection is big enough to repaint."""
+    return min(bbox[2], bbox[3]) >= MIN_DETAIL_SIDE

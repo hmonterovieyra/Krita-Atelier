@@ -27,7 +27,8 @@ from ..comfyui.client import ComfyClient
 from ..comfyui.server import ensure_server as ensure_comfy_server
 from ..comfyui.server import is_startable as can_start_comfy_server
 from ..operations import models as model_choice
-from ..operations.plan import (DEFAULT_FIDELITY, DEFAULT_MODIFY_STRENGTH, DEFAULT_STYLE_REFERENCE,
+from ..operations.plan import (DEFAULT_DETAIL_STRENGTH, DETAIL_KINDS, DETAIL_STRENGTH_RANGE,
+                               DEFAULT_FIDELITY, DEFAULT_MODIFY_STRENGTH, DEFAULT_STYLE_REFERENCE,
                                DEFAULT_TECHNIQUE_STRENGTH, FIDELITY_RANGE, MODIFY_STRENGTH_RANGE,
                                STYLE_REFERENCE_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size,
                                technique_shares)
@@ -59,6 +60,7 @@ def default_operations():
     from ..operations.expand_canvas import expand
     from ..operations.export import export_all
     from ..vision import detect
+    from ..operations.details import enhance_details
     from ..operations.generate import generate
     from ..operations.modify_area import modify
     from ..operations.remove_object import remove
@@ -74,7 +76,8 @@ def default_operations():
                            apply_finishing=apply_finishing, find_subject=segment.find, mix=mix,
                            canvas_png=canvas_png, export_all=export_all, detect=detect.detect,
                            mark_from_masks=mark.mark_from_masks,
-                           detection_selection=detect.selection_from_masks)
+                           detection_selection=detect.selection_from_masks,
+                           enhance_details=enhance_details)
 
 
 def _describe_canvas(png, client):
@@ -177,6 +180,7 @@ class AtelierPanel(QWidget):
                            ("upscale", self._build_upscale_tab),
                            ("finish", self._build_finish_tab),
                            ("detect", self._build_detect_tab),
+                           ("details", self._build_details_tab),
                            ("save", self._build_save_tab),
                            ("settings", self._build_settings_tab)):
             page, page_layout = self._tab_page(key)
@@ -203,7 +207,8 @@ class AtelierPanel(QWidget):
                                self.upscale4_button, self.check_server_button,
                                self.server_start_button, self.settings_save_button,
                                self.save_browse_button, self.save_all_button, self.detect_button,
-                               *self.detect_mark_buttons.values(), self.detect_select_button]
+                               *self.detect_mark_buttons.values(), self.detect_select_button,
+                               self.details_button]
         self._update_estimate()
 
     def _tab_page(self, key):
@@ -629,6 +634,49 @@ class AtelierPanel(QWidget):
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         self.result_label.setText(self._t("detect_selected", count=len(masks)))
+
+    def _build_details_tab(self, page, layout):
+        """Faces, hands and feet found by SAM 3.1, each repainted at a higher resolution."""
+        row = QHBoxLayout()
+        self.details_checks = {}
+        for kind in DETAIL_KINDS:
+            check = QCheckBox(self._t("details_" + kind), page)
+            check.setChecked(True)
+            self.details_checks[kind] = check
+            row.addWidget(check)
+        row.addStretch(1)
+        layout.addLayout(row)
+        form = QFormLayout()
+        self.details_strength = QDoubleSpinBox(page)
+        self.details_strength.setRange(*DETAIL_STRENGTH_RANGE)
+        self.details_strength.setSingleStep(0.05)
+        self.details_strength.setDecimals(2)
+        self.details_strength.setValue(DEFAULT_DETAIL_STRENGTH)
+        self.details_strength.setToolTip(self._t("details_strength_tooltip"))
+        form.addRow(self._t("details_strength"), self.details_strength)
+        layout.addLayout(form)
+        self.details_button = self._primary(self._button("enhance_details", self.on_enhance_details))
+        layout.addWidget(self.details_button)
+
+    def on_enhance_details(self):
+        kinds = [kind for kind, check in self.details_checks.items() if check.isChecked()]
+        if not kinds:
+            self._clear_error()
+            return self._show_error(self._t("error_details_none"))
+        strength = round(self.details_strength.value(), 2)
+        self._run("enhance_details", lambda doc, engine, progress: self._ops.enhance_details(
+            doc, kinds, strength=strength, seed=self._seed(), engine=engine,
+            settings=self._edit_settings(doc), on_progress=progress), done=self._details_done)
+
+    def _details_done(self, result):
+        counts = result.counts
+        if not sum(counts.values()):
+            return self.result_label.setText(self._t("details_none_found"))
+        lines = [self._t("details_done", faces=counts.get("face", 0), hands=counts.get("hand", 0),
+                         feet=counts.get("foot", 0))]
+        if result.recipe_path:
+            lines.append(self._t("result_recipe", path=str(result.recipe_path)))
+        self.result_label.setText("\n".join(lines + self._model_line(result)))
 
     def _build_save_tab(self, page, layout):
         """Save every generated layer and the final image with automatic names."""

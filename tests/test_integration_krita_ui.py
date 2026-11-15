@@ -356,6 +356,17 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(e["result"], tr("examples_done", "en", count=2))
         self.assertTrue(all(e["buttons"].values()))
 
+    def test_enhance_details_repaints_the_chosen_parts_at_the_chosen_strength(self):
+        self.assertEqual(self.r["details_defaults"],
+                         {"checks": {"face": True, "hand": True, "foot": True}, "strength": 0.4})
+        run = self.r["details_run"]
+        self.assertEqual(run["call"]["kinds"], ["face", "hand"])
+        self.assertEqual(run["call"]["strength"], 0.55)
+        self.assertEqual(run["error"], "")
+        self.assertIn(tr("details_done", "en", faces=1, hands=2, feet=0), run["result"])
+        self.assertEqual(self.r["details_none_checked"],
+                         {"error": tr("error_details_none", "en"), "calls": 1})
+
     def test_detect_shows_objects_with_their_parts_and_marks_the_chosen_ones(self):
         t = self.r["detect_tree"]
         self.assertEqual(t["listing"], [["clock", ["dial"]]])  # the user's text, model off
@@ -387,7 +398,7 @@ class KritaPanelTest(unittest.TestCase):
     def test_one_tab_per_operation_with_its_own_run_button(self):
         self.assertEqual(self.r["tabs"], [tr("tab_" + key, "en") for key in (
             "create", "references", "techniques", "remove", "replace", "modify", "add", "expand",
-            "upscale", "finish", "detect", "save", "settings")])
+            "upscale", "finish", "detect", "details", "save", "settings")])
         buttons = self.r["tab_buttons"]
         for tab, run in (("create", "generate"), ("techniques", "mix"), ("remove", "remove_object"),
                          ("replace", "replace"), ("modify", "modify"), ("add", "add_object"),

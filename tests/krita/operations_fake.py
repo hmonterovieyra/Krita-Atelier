@@ -58,6 +58,9 @@ class FakeEngine:
             w, h = self._sizes[types["LoadImage"]["image"]]
             w, h = w + pad["left"] + pad["right"], h + pad["top"] + pad["bottom"]
             kind = "expand"
+        elif "ImageScale" in types and "KSampler" in types:  # a sharpened detail repaint
+            w, h = types["ImageScale"]["width"], types["ImageScale"]["height"]
+            kind = "remove" if types["KSampler"]["denoise"] >= 1.0 else "refine"
         elif "ImageUpscaleWithModel" in types:
             factor = 4 if "X4" in types["UpscaleModelLoader"]["model_name"] else 2
             w, h = (s * factor for s in self._sizes[types["LoadImage"]["image"]])

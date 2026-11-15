@@ -178,6 +178,26 @@ class ImageToImageTest(unittest.TestCase):
                 wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", value)
 
 
+class SharpInpaintTest(unittest.TestCase):
+    def test_a_small_crop_is_enlarged_with_the_upscale_model_before_repainting(self):
+        g = wf.inpaint(wf.Sampler(CKPT, seed=1), "crop.png", "mask.png", "p", "n", denoise=0.4,
+                       upscale_to=(1024, 880))
+        _, loader = one(g, "UpscaleModelLoader")
+        self.assertEqual(loader["inputs"]["model_name"], wf.UPSCALE_MODELS[4])
+        scale_id, scale = one(g, "ImageScale")
+        self.assertEqual((scale["inputs"]["width"], scale["inputs"]["height"]), (1024, 880))
+        self.assertEqual(source(g, scale["inputs"]["image"]), "ImageUpscaleWithModel")
+        # the repaint and the composite both work on the enlarged image
+        _, comp = one(g, "ImageCompositeMasked")
+        self.assertEqual(comp["inputs"]["destination"], [scale_id, 0])
+        _, enc = one(g, "INPAINT_VAEEncodeInpaintConditioning")
+        self.assertEqual(enc["inputs"]["pixels"], [scale_id, 0])
+
+    def test_without_it_the_crop_is_used_as_uploaded(self):
+        g = wf.inpaint(wf.Sampler(CKPT, seed=1), "crop.png", "mask.png", "p", "n", denoise=0.4)
+        self.assertEqual(by_type(g, "ImageUpscaleWithModel"), [])
+
+
 class Sam3Test(unittest.TestCase):
     def test_many_prompts_share_one_model_and_image_with_one_output_each(self):
         g, outputs = wf.sam3_detect_many("img.png", ["person", "face", "person"])

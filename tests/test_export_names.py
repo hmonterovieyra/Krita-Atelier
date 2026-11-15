@@ -25,7 +25,8 @@ class SlugTest(unittest.TestCase):
 class LayerTest(unittest.TestCase):
     def test_only_the_layers_the_plugin_paints_are_saved(self):
         for name in ("Generated", "Technique: Andy Warhol", "Modified area", "Removed object",
-                     "Replaced object", "Expanded area", "Added object", "AI upscale"):
+                     "Replaced object", "Expanded area", "Added object", "AI upscale",
+                     "Enhanced face", "Enhanced hand", "Enhanced foot"):
             self.assertTrue(names.is_generated(name), name)
         for name in ("Background", "Layer 2", "Atelier mark: remove", "Atelier vignette"):
             self.assertFalse(names.is_generated(name), name)

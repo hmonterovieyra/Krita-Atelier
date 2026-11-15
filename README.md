@@ -47,6 +47,16 @@ Remove / Replace / Modify**: they are painted into that operation's mark, in its
 what is already painted, and its tab is shown so you can retouch the mark and run it. **Select the
 ticked items** turns them into the Krita selection instead.
 
+## Enhancing faces, hands and feet
+
+The **Enhance details** tab finds every face, hand and foot (tick which) with SAM 3.1 in one graph
+and repaints each one big enough (24 px or more, up to 8 per kind) on a crop enlarged with the 4x
+upscale model (OmniSR) to 1024 px, with that body part's own prompt (eyes; five fingers; five toes)
+at **Strength** 0.2–0.7 (default 0.4: cleans up and sharpens; higher redraws fingers and eyes but
+may change the expression). Each part becomes its own "Enhanced face/hand/foot" layer with a soft
+mask; the original layers and your marks are left as they were. A plain enlargement before
+repainting left faces softer than the original, which is why the upscale model is used.
+
 ## Saving everything
 
 The **Save** tab writes every layer the plugin painted (hidden alternatives too) and, optionally,
@@ -95,7 +105,7 @@ language (English or Spanish).
 
 The panel has one tab per operation, each with its own inputs and its own run button: **Create**,
 **References**, **Painters and styles**, **Remove**, **Replace**, **Modify**, **Add object**,
-**Expand**, **Upscale**, **Finish**, **Detect**, **Save** and **Settings**. Above the tabs sit the local-model switch and
+**Expand**, **Upscale**, **Finish**, **Detect**, **Enhance details**, **Save** and **Settings**. Above the tabs sit the local-model switch and
 the translation check; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
 bar and the status lines, shared by every tab. The progress bar starts at the click: while the local model translates a text or describes the canvas it says so, Cancel drops that preparation, and a translation to confirm appears under the tabs, scrolled into view.
 

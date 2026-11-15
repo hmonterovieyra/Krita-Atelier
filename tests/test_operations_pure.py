@@ -330,3 +330,30 @@ class CanvasPlanTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DetailPlanTest(unittest.TestCase):
+    def test_faces_hands_and_feet_each_have_their_own_prompt(self):
+        self.assertEqual(list(plan.DETAIL_KINDS), ["face", "hand", "foot"])
+        self.assertIn("five fingers", plan.DETAIL_KINDS["hand"].positive)
+        self.assertIn("extra fingers", plan.DETAIL_KINDS["hand"].negative)
+        self.assertIn("eyes", plan.DETAIL_KINDS["face"].positive)
+        self.assertIn("toes", plan.DETAIL_KINDS["foot"].positive)
+        for kind in plan.DETAIL_KINDS.values():  # it serves photos and paintings alike
+            self.assertNotIn("photo", kind.positive)
+
+    def test_detail_strength_keeps_the_part_recognisable(self):
+        self.assertEqual(plan.DEFAULT_DETAIL_STRENGTH, 0.4)
+        self.assertEqual(plan.check_detail_strength(0.55), 0.55)
+        for bad in (0.1, 0.8):
+            with self.assertRaises(ValueError):
+                plan.check_detail_strength(bad)
+
+    def test_tiny_detections_are_skipped(self):
+        self.assertFalse(plan.worth_detailing((10, 10, 12, 30)))
+        self.assertTrue(plan.worth_detailing((10, 10, 40, 30)))
+
+    def test_an_unknown_kind_is_refused(self):
+        with self.assertRaises(ValueError):
+            plan.check_detail_kinds(["face", "tail"])
+        self.assertEqual(plan.check_detail_kinds(["foot", "face", "face"]), ["face", "foot"])

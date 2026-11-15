@@ -155,7 +155,8 @@ def hidden_marks(doc, operation="remove"):
     """Hide every mark while the operation reads the image (no mark may reach the engine).
 
     On failure all of them are shown again; on success the other operations' marks are shown and
-    this operation's mark stays hidden (the caller discards it with `discard_mark`)."""
+    this operation's mark stays hidden (the caller discards it with `discard_mark`). With
+    `operation=None` (a job without a mark of its own) every mark is shown again."""
     current = [node for node in marks(doc) if node.visible()]
     for node in current:
         node.setVisible(False)
@@ -169,7 +170,7 @@ def hidden_marks(doc, operation="remove"):
         if current:
             doc.refreshProjection()
         raise
-    own = find_mark(doc, operation)
+    own = find_mark(doc, operation) if operation is not None else None
     own_id = own.uniqueId() if own is not None else None
     restored = [node for node in current if node.uniqueId() != own_id]
     for node in restored:

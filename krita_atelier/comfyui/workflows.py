@@ -160,13 +160,21 @@ def _fooocus_inpaint(g, sampler, ckpt, pos, neg, pixels, mask, denoise, referenc
     return g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
 
 
-def inpaint(sampler, image, mask, positive, negative, denoise=1.0, references=(), prefix="atelier"):
+def inpaint(sampler, image, mask, positive, negative, denoise=1.0, references=(), prefix="atelier",
+            upscale_to=None):
     """Fooocus inpaint inside `mask`. denoise=1.0 replaces the content (remove/fill);
-    lower values refine what is there (blend an inserted object)."""
+    lower values refine what is there (blend an inserted object). With `upscale_to` (width,
+    height) the uploaded image is a small crop enlarged here with the 4x upscale model: a plain
+    enlargement is blurry, and a low denoise would keep that blur."""
     g = Graph()
     ckpt, pos, neg = _base(g, sampler, positive, negative)
     img = g.add("LoadImage", image=image)
     msk = g.add("LoadImageMask", image=mask, channel="red")
+    if upscale_to is not None:
+        model = g.add("UpscaleModelLoader", model_name=UPSCALE_MODELS[4])
+        sharp = g.add("ImageUpscaleWithModel", upscale_model=g.out(model), image=g.out(img))
+        img = g.add("ImageScale", image=g.out(sharp), upscale_method="lanczos",
+                    width=int(upscale_to[0]), height=int(upscale_to[1]), crop="disabled")
     pixels = g.out(img)
     if denoise >= 1.0:
         pixels = g.out(g.add("INPAINT_MaskedFill", image=pixels, mask=g.out(msk), fill="navier-stokes", falloff=0))

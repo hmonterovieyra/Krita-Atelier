@@ -130,10 +130,23 @@ def radial_mask(width, height, inner=0.45, feather=0.25):
 
 
 def object_prompt(prompt, light_from):
-    """Prompt to generate an object alone, lit like the scene, ready for the green key."""
+    """Prompt to generate an object alone, lit like the scene, on a neutral background SAM 3 cuts
+    it out of (a green screen keyed green objects away)."""
     check_light_side(light_from)
-    return (f"{prompt}, full body, isolated on a flat solid green background, "
+    return (f"{prompt}, full body, isolated on a plain flat light grey background, studio photo, "
             f"light coming from the {light_from}, soft shadows on the subject")
+
+
+MAX_SUBJECT_WORDS = 12  # SAM 3 reads a short phrase (its text encoder stops at 32 tokens)
+
+
+def object_subject(prompt):
+    """What SAM 3 looks for in the generated image: the description before the first comma
+    (the rest is style and quality words), without a leading article."""
+    words = (prompt or "").split(",")[0].split()
+    if words and words[0].lower() in ("a", "an", "the"):
+        words = words[1:]
+    return " ".join(words[:MAX_SUBJECT_WORDS]) or "object"
 
 
 def expand_canvas(width, height, left=0, top=0, right=0, bottom=0):

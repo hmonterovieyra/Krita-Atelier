@@ -144,11 +144,22 @@ class LayerOpacitiesTest(unittest.TestCase):
 
 
 class ObjectPromptTest(unittest.TestCase):
-    def test_says_where_the_light_comes_from_and_asks_for_green_background(self):
+    def test_says_where_the_light_comes_from_and_asks_for_a_plain_grey_background(self):
+        # a green screen keyed green objects away (a green alien, a plant): SAM cuts the object
+        # out of a neutral background whatever its colour
         text = plan.object_prompt("a ferret", "right")
         self.assertTrue(text.startswith("a ferret"))
         self.assertIn("light coming from the right", text)
-        self.assertIn("flat solid green background", text)
+        self.assertIn("plain flat light grey background", text)
+        self.assertNotIn("green", text)
+
+    def test_the_object_subject_is_what_sam_looks_for(self):
+        self.assertEqual(plan.object_subject("a strange green alien sitting at the table, "
+                                             "photorealistic, highly detailed"),
+                         "strange green alien sitting at the table")
+        self.assertEqual(plan.object_subject("The spaceship"), "spaceship")
+        self.assertEqual(plan.object_subject("  "), "object")
+        self.assertLessEqual(len(plan.object_subject(" ".join(["word"] * 40)).split()), 12)
 
     def test_rejects_unknown_light_side(self):
         with self.assertRaises(ValueError):

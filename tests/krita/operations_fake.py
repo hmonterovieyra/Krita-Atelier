@@ -11,7 +11,8 @@ FAKE_COLORS = {"generate": (30, 90, 200), "remove": (200, 40, 40), "expand": (40
 
 class FakeEngine:
     """Answers each graph with a flat PNG sized like the real ComfyUI result would be. The
-    object generation (green-background prompt) returns a brown block on green to be keyed."""
+    object generation (grey-background prompt) returns a brown block on grey, which the fake
+    SAM 3 mask (a white box in the middle) cuts out."""
 
     def __init__(self):
         self.uploads, self.graphs, self._results, self._sizes = [], [], {}, {}
@@ -58,7 +59,7 @@ class FakeEngine:
             return [{"filename": key}]
         if "EmptyLatentImage" in types:
             w, h = types["EmptyLatentImage"]["width"], types["EmptyLatentImage"]["height"]
-            kind = "object" if "green background" in prompts[0] else "generate"
+            kind = "object" if "grey background" in prompts[0] else "generate"
         elif "ImagePadForOutpaint" in types:
             pad = types["ImagePadForOutpaint"]
             w, h = self._sizes[types["LoadImage"]["image"]]
@@ -76,7 +77,7 @@ class FakeEngine:
             kind = "remove" if types["KSampler"]["denoise"] >= 1.0 else "refine"
         img = QImage(w, h, QImage.Format_ARGB32)
         if kind == "object":
-            img.fill(QColor(40, 180, 60))
+            img.fill(QColor(200, 200, 200))
             for y in range(h // 4, h * 3 // 4):
                 for x in range(w // 3, w * 2 // 3):
                     img.setPixelColor(x, y, QColor(120, 80, 40))
@@ -229,6 +230,13 @@ def build(out_dir):
                                           light_from="right", seed=9, engine=engine, settings=settings),
          children=lambda r: tree(r.layer), group=lambda r: tree(_named(doc, "Added object")))
 
+    nothing = FakeEngine()  # SAM finds nothing in the generated image: a readable refusal
+    nothing.sam_error = "index 0 is out of bounds for dimension 0 with size 0"
+    before_nothing = [n.name() for n in doc.rootNode().childNodes()]
+    res["add_object_uncut"] = {
+        "error": capture(lambda: add_object(doc, "a small ferret", feet_x=260, feet_y=300, height=120,
+                                            seed=9, engine=nothing, settings=settings)),
+        "unchanged": [n.name() for n in doc.rootNode().childNodes()] == before_nothing}
     res["recipes"] = [r["operation"] for r in recipes(kra)]
     res["recipe_generate"] = next(r for r in recipes(kra) if r["operation"] == "generate")
     doc.close()

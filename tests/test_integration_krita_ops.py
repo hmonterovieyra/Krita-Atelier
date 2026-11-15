@@ -119,6 +119,11 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertIn("factor", self.result["upscale_bad_factor"])
         self.assertTrue(self.result["canvas_after_bad_factor"])
 
+    def test_an_object_sam_cannot_find_is_a_readable_error(self):
+        u = self.result["add_object_uncut"]
+        self.assertIn("could not cut out", u["error"])
+        self.assertTrue(u["unchanged"])
+
     def test_add_object_failure_leaves_no_partial_group(self):
         r = self.result["add_object_rollback"]
         self.assertEqual(r["error"], "RuntimeError: refine failed")
@@ -130,12 +135,16 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(s["layer"], "AI refine")
         self.assertEqual(names(s["children"]), [("Refine area", "transparencymask")])
         self.assertEqual([n["name"] for n in s["group"]], REFINE_STACK)
-        generation, refine = s["graphs"]
+        generation, cut, refine = s["graphs"]
         latent = generation["inputs"]["EmptyLatentImage"]
         self.assertEqual((latent["width"], latent["height"]), (832, 1216))
         self.assertIn("light coming from the right", generation["prompts"][0])
+        self.assertIn("grey background", generation["prompts"][0])
+        self.assertIn("SAM3_Detect", cut["types"])  # the object is cut out by SAM, not a key
+        self.assertEqual(cut["prompts"], ["small ferret:8"])
         self.assertEqual(refine["inputs"]["KSampler"]["denoise"], 0.42)
-        self.assertEqual(max(s["uploads"][0]["size"]), 1024)
+        self.assertEqual(s["uploads"][0]["size"], [832, 1216])  # the generated object, for SAM
+        self.assertEqual(max(s["uploads"][1]["size"]), 1024)  # the refine crop
         self.assert_existing_layers_untouched("add_object")
         self.assert_recipe("add_object")
 

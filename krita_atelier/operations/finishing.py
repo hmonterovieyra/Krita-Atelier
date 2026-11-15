@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 from PyQt5.QtGui import QColor, QImage
 
+from .. import export_names
 from ..workbench import nodes
 from . import _krita, plan
 
@@ -52,7 +53,7 @@ def clear_finishing(doc):
     """Remove our finishing layers (only ours); False when there were none."""
     removed = False
     for node in nodes.top_level(doc):
-        if node.name() in NAMES:
+        if export_names.untag(node.name())[0] in NAMES:  # tagged with its image too
             node.remove()
             removed = True
     if removed:

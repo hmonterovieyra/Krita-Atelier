@@ -86,7 +86,9 @@ class Recorder:
 
 
 def top_level(doc):
-    return [n.name() for n in doc.rootNode().childNodes() if n.type() != "selectionmask"]
+    """The top-level layer names without the image tag the panel adds (checked on its own)."""
+    from krita_atelier.export_names import untag
+    return [untag(n.name())[0] for n in doc.rootNode().childNodes() if n.type() != "selectionmask"]
 
 
 def process_events_until(predicate, timeout_ms=3000):
@@ -1263,6 +1265,24 @@ def build(out_dir):
     call = face_ops.swap_faces.calls[-1]
     res["faceswap_selected"] = {"selection": call.get("selection") is not None,
                                 "restore": call.get("restore"), "error": fs.error_label.text()}
+    raw = lambda d: [n.name() for n in d.rootNode().childNodes() if n.type() != "selectionmask"]
+    res["sources_tagged"] = raw(face_doc)
+    # a second image, visible too: the new layer carries both, and the panel says so
+    second = QImage(160, 120, QImage.Format_ARGB32)
+    second.fill(QColor(0, 0, 200))
+    from krita_atelier.workbench import nodes as _nodes
+    _nodes.add_paint_layer(face_doc, face_doc.rootNode(), "foto dos", second,
+                           above=face_doc.rootNode().childNodes()[-1])
+    face_doc.setSelection(Selection())
+    fs.faceswap_all_radio.setChecked(True)
+    fs.faceswap_button.click()
+    res["sources_mixed"] = {"top": raw(face_doc)[-1], "result": fs.result_label.text()}
+    fs.tabs.setCurrentWidget(fs.tab_pages["save"])
+    res["sources_list"] = [fs.save_image_combo.itemText(i) for i in range(fs.save_image_combo.count())]
+    fs.save_image_combo.setCurrentIndex(fs.save_image_combo.findData("Background"))
+    fs.consolidate_button.click()
+    res["sources_final"] = {"top": raw(face_doc)[-1], "result": fs.result_label.text(),
+                            "error": fs.error_label.text()}
     missing = make_panel(face_doc, PanelEngine(), ops=face_ops)  # ReActor not installed
     missing.faceswap_reference_edit.setText(reference)
     process_events_until(lambda: False, 300)

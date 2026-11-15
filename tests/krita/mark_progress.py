@@ -36,6 +36,12 @@ def events_of(events):
     return [[e.stage, e.index, e.count, e.value, e.maximum] for e in events]
 
 
+def _base(name):
+    """A layer name without the image tag the panel adds ("Removed object · Background")."""
+    from krita_atelier.export_names import untag
+    return untag(name)[0]
+
+
 class MarkWatchEngine(FakeEngine):
     """Records the visibility of every mark layer whenever an image is uploaded."""
 
@@ -372,7 +378,7 @@ def panel_checks(out_dir):
                         "replace_bbox": mark.mark_bbox(doc, REPLACE)}
     before = snapshot(doc)
     panel.remove_button.click()
-    layer = next(n for n in doc.rootNode().childNodes() if n.name() == "Removed object")
+    layer = next(n for n in doc.rootNode().childNodes() if _base(n.name()) == "Removed object")
     res["remove_with_mark"] = {"mask": mask_values(layer), "error": panel.error_label.text(),
                                "remove_after": mark_state(doc, REMOVE),
                                "replace_after": mark_state(doc, REPLACE)}
@@ -383,7 +389,7 @@ def panel_checks(out_dir):
     paint(mark.ensure_mark(doc, REPLACE))
     panel.replace_edit.setText("a blue ceramic vase")
     panel.replace_button.click()
-    layer = next(n for n in doc.rootNode().childNodes() if n.name() == "Replaced object")
+    layer = next(n for n in doc.rootNode().childNodes() if _base(n.name()) == "Replaced object")
     res["replace_with_mark"] = {"mask": mask_values(layer), "error": panel.error_label.text(),
                                 "job": panel.job_label.text(),
                                 "replace_after": mark_state(doc, REPLACE)}
@@ -393,7 +399,7 @@ def panel_checks(out_dir):
     panel.modify_edit.setText("make it golden")
     panel.modify_strength.setValue(0.4)
     panel.modify_button.click()
-    layer = next(n for n in doc.rootNode().childNodes() if n.name() == "Modified area")
+    layer = next(n for n in doc.rootNode().childNodes() if _base(n.name()) == "Modified area")
     res["modify_with_mark"] = {"mask": mask_values(layer), "error": panel.error_label.text(),
                                "modify_after": mark_state(doc, MODIFY),
                                "strength_range": [panel.modify_strength.minimum(),

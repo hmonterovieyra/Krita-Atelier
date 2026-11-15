@@ -95,6 +95,20 @@ The folder defaults to `<document>_atelier` next to a saved document, or `Pictur
 Your own layers, the marks and the finishing adjustments are not saved alone (the finishing is in
 the final image), and an existing file is never overwritten: a `-2`, `-3`... suffix is added.
 
+### Several images in one document
+
+Every layer a job adds is tagged with the image it came from, after ` · `: `Removed object ·
+foto bar`, `Technique: Goya · retrato`. The images are your own layers (any layer the plugin did
+not make) and the images in the tags of the visible layers, so the tag follows what is visible
+when the job runs. With two images visible at once the layer carries both (`foto1+foto2`) and the
+panel says so; leave only the image you work on visible. Saved files include the image:
+`doc_02_retrato_goya.png`.
+
+**Consolidate into a final image** (Save tab) takes the chosen **Image** and its own visible
+changes, without the other images, the marks or the Detect preview, into a `Final image ·
+<image>` layer on top. The layers that went into it are hidden, never deleted; consolidating the
+same image again replaces its final image.
+
 ## Settings
 
 The **Settings** tab holds the parameters every operation shares:

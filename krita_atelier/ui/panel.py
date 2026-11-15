@@ -60,7 +60,7 @@ def default_operations():
     from ..vision import segment
     from ..operations.expand_canvas import expand
     from ..operations.export import export_all
-    from ..operations import face_swap
+    from ..operations import face_swap, sources
     from ..vision import detect
     from ..operations import preview
     from ..operations.details import enhance_details, enhance_marked
@@ -82,6 +82,8 @@ def default_operations():
                            detection_selection=detect.selection_from_masks,
                            enhance_details=enhance_details, enhance_marked=enhance_marked,
                            swap_faces=face_swap.swap_faces,
+                           source_snapshot=sources.snapshot, tag_new=sources.tag_new,
+                           image_sources=sources.image_sources, consolidate=sources.consolidate,
                            show_preview=preview.show,
                            clear_preview=preview.clear)
 
@@ -200,6 +202,7 @@ class AtelierPanel(QWidget):
         self.mark_button, self.clear_mark_button = self.mark_buttons["remove"], self.clear_mark_buttons["remove"]
         layout.addWidget(self.tabs, 1)
         self.tabs.currentChanged.connect(lambda _index: self._update_preview())
+        self.tabs.currentChanged.connect(lambda _index: self._refresh_images())
         layout.addWidget(self._build_translation_box())
 
         layout.addWidget(self._build_job_box())
@@ -215,7 +218,8 @@ class AtelierPanel(QWidget):
                                self.add_object_button, self.expand_button, self.upscale2_button,
                                self.upscale4_button, self.check_server_button,
                                self.server_start_button, self.settings_save_button,
-                               self.save_browse_button, self.save_all_button, self.detect_button,
+                               self.save_browse_button, self.save_all_button,
+                               self.consolidate_button, self.detect_button,
                                *self.detect_mark_buttons.values(), self.detect_select_button,
                                self.detect_clear_button,
                                self.details_button, self.faceswap_browse_button,
@@ -841,6 +845,14 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.save_final_check)
         self.save_all_button = self._primary(self._button("save_all", self.on_save_all))
         layout.addWidget(self.save_all_button)
+        consolidate = QFormLayout()
+        self.save_image_combo = QComboBox(page)
+        self.save_image_combo.setToolTip(self._t("save_image_tooltip"))
+        consolidate.addRow(self._t("save_image"), self.save_image_combo)
+        layout.addLayout(consolidate)
+        self.consolidate_button = self._button("consolidate", self.on_consolidate)
+        self.consolidate_button.setToolTip(self._t("consolidate_tooltip"))
+        layout.addWidget(self.consolidate_button)
 
     @staticmethod
     def default_save_folder(doc):
@@ -2029,9 +2041,13 @@ class AtelierPanel(QWidget):
         name = self._t(job_key)
         engine = ThreadedEngine(self._engine)
         self._set_busy(engine, name)
-        outcome, error, result, detail = "job_failed", None, None, ""
+        outcome, error, result, detail, before = "job_failed", None, None, "", None
         try:
-            result = job(self._document(), engine, lambda event: self._on_progress(engine, event))
+            doc = self._document()
+            before = self._source_snapshot(doc)
+            result = job(doc, engine, lambda event: self._on_progress(engine, event))
+            if before is not None:  # each new layer says which image it came from
+                self._ops.tag_new(doc, before)
             outcome = "job_done"
         except _InputError as exc:
             outcome, error = "job_idle", self._t(exc.key)
@@ -2052,6 +2068,11 @@ class AtelierPanel(QWidget):
                                              result.warnings, self.lang)
                 self.result_label.setText("\n".join(lines + self._model_line(result)))
                 self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in result.warnings)
+            if error is None and before is not None and len(before["sources"]) > 1:
+                self.result_label.setText("\n".join(filter(None, [
+                    self.result_label.text(),
+                    self._t("sources_mixed", images=", ".join(before["sources"]))])))
+            self._refresh_images()
             self._set_busy(None)
             self.job_label.setText(self._t(outcome, job=name))
             self.check_server()  # the server state can change around a job: refresh both labels
@@ -2059,6 +2080,48 @@ class AtelierPanel(QWidget):
             self._job = None
         finally:
             engine.close()
+
+    def _source_snapshot(self, doc):
+        """The layers and images a job starts from (None when the operations cannot tell)."""
+        snapshot = getattr(self._ops, "source_snapshot", None)
+        if snapshot is None or getattr(self._ops, "tag_new", None) is None:
+            return None
+        return snapshot(doc)
+
+    def _refresh_images(self):
+        """The images of the active document, in the Save tab's list."""
+        lister = getattr(self._ops, "image_sources", None)
+        if lister is None or not hasattr(self, "save_image_combo"):
+            return
+        try:
+            doc = self._document()
+            images = lister(doc)
+        except Exception:  # noqa: BLE001 - no document yet: an empty list
+            images = []
+        current = self.save_image_combo.currentData()
+        self.save_image_combo.clear()
+        for image in images:
+            self.save_image_combo.addItem(image, image)
+        if current in images:
+            self.save_image_combo.setCurrentIndex(images.index(current))
+
+    def on_consolidate(self):
+        """Put one image and its own changes into a "Final image" layer."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            doc = self._document()
+            source = self.save_image_combo.currentData()
+            if not source:
+                raise _InputError("error_no_image")
+            layer = self._ops.consolidate(doc, source)
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang), str(exc))
+        self.result_label.setText(self._t("consolidated", layer=layer.name()))
+        self._refresh_images()
 
     def _set_busy(self, engine, name=None):
         self._job = engine

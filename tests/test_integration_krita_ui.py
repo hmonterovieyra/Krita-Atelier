@@ -472,6 +472,18 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["faceswap_missing"],
                          {"error": tr("error_faceswap_missing", "en"), "calls": 0})
 
+    def test_every_new_layer_says_which_image_it_came_from(self):
+        self.assertIn("Swapped face · Background", self.r["sources_tagged"])
+        mixed = self.r["sources_mixed"]
+        self.assertEqual(mixed["top"], "Swapped face · Background+foto dos")
+        self.assertIn(tr("sources_mixed", "en", images="Background, foto dos"), mixed["result"])
+
+    def test_one_image_is_consolidated_from_the_save_tab(self):
+        self.assertEqual(self.r["sources_list"], ["Background", "foto dos"])
+        final = self.r["sources_final"]
+        self.assertEqual((final["top"], final["error"]), ("Final image · Background", ""))
+        self.assertEqual(final["result"], tr("consolidated", "en", layer="Final image · Background"))
+
     def test_create_offers_photorealism_or_drawing_and_painting(self):
         self.assertEqual(self.r["create_defaults"], {"photo": True, "use_enabled": False})
         self.assertTrue(self.r["create_painting_use_enabled"])

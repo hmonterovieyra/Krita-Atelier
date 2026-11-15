@@ -172,6 +172,13 @@ class ComfyClient:
         """The ControlNet files the server can load, as ControlNetLoader lists them."""
         return self._choices("ControlNetLoader", "control_net_name")
 
+    def face_swappers(self):
+        """The face swap models ReActor lists, or [] when its node is not installed."""
+        try:
+            return self._choices("ReActorFaceSwap", "swap_model")
+        except ComfyError:
+            return []
+
     def upload(self, path, name=None):
         name = name or Path(path).name
         boundary = uuid.uuid4().hex

@@ -445,17 +445,32 @@ class KritaPanelTest(unittest.TestCase):
     def test_one_tab_per_operation_with_its_own_run_button(self):
         self.assertEqual(self.r["tabs"], [tr("tab_" + key, "en") for key in (
             "create", "references", "techniques", "remove", "replace", "modify", "add", "expand",
-            "upscale", "finish", "detect", "details", "save", "settings")])
+            "upscale", "finish", "detect", "details", "faceswap", "save", "settings")])
         buttons = self.r["tab_buttons"]
         for tab, run in (("create", "generate"), ("techniques", "mix"), ("remove", "remove_object"),
                          ("replace", "replace"), ("modify", "modify"), ("add", "add_object"),
                          ("expand", "expand"), ("upscale", "upscale_x2"),
-                         ("finish", "apply_finishing")):
+                         ("finish", "apply_finishing"), ("faceswap", "swap_faces")):
             self.assertIn(run, buttons[tab], tab)
         for tab in ("remove", "replace", "modify", "add"):
             self.assertEqual(buttons[tab].count("mark_brush"), 1, tab)
             self.assertEqual(buttons[tab].count("clear_mark"), 1, tab)
         self.assertNotIn("mark_brush", buttons["create"])
+
+    def test_change_face_puts_the_reference_face_on_every_face_or_the_selected_ones(self):
+        self.assertEqual(self.r["faceswap_no_reference"],
+                         {"error": tr("error_no_face_reference", "en"), "calls": 0})
+        a = self.r["faceswap_all"]
+        self.assertEqual(a["error"], "")
+        self.assertTrue(a["args"][-1].endswith("face-reference.png"), a["args"])
+        self.assertEqual((a["selection"], a["restore"]), (None, True))
+        self.assertIn("Swapped face", a["layers"])
+        self.assertEqual(self.r["faceswap_no_selection"],
+                         {"error": tr("error_no_selection_faceswap", "en"), "calls": 0})
+        self.assertEqual(self.r["faceswap_selected"], {"selection": True, "restore": False,
+                                                       "error": ""})
+        self.assertEqual(self.r["faceswap_missing"],
+                         {"error": tr("error_faceswap_missing", "en"), "calls": 0})
 
     def test_create_offers_photorealism_or_drawing_and_painting(self):
         self.assertEqual(self.r["create_defaults"], {"photo": True, "use_enabled": False})

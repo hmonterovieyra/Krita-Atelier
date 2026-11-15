@@ -301,5 +301,24 @@ class Sam3Test(unittest.TestCase):
             wf.sam3_detect("img.png")
 
 
+class FaceSwapTest(unittest.TestCase):
+    def test_every_face_takes_the_reference_face_and_is_restored(self):
+        g = wf.face_swap("canvas.png", "reference.png")
+        swap = one(g, "ReActorFaceSwap")[1]["inputs"]
+        loads = {nid: n["inputs"]["image"] for nid, n in by_type(g, "LoadImage")}
+        self.assertEqual(loads[swap["input_image"][0]], "canvas.png")
+        self.assertEqual(loads[swap["source_image"][0]], "reference.png")
+        self.assertEqual(swap["swap_model"], "inswapper_128.onnx")
+        self.assertEqual(swap["input_faces_index"], "0,1,2,3,4,5,6,7")  # every face found
+        self.assertEqual(swap["source_faces_index"], "0")
+        self.assertEqual((swap["face_restore_model"], swap["codeformer_weight"]),
+                         ("codeformer-v0.1.0.pth", 0.5))
+        self.assertEqual(source(g, one(g, "SaveImage")[1]["inputs"]["images"]), "ReActorFaceSwap")
+
+    def test_the_restoration_can_be_turned_off(self):
+        g = wf.face_swap("canvas.png", "reference.png", restore=False)
+        self.assertEqual(one(g, "ReActorFaceSwap")[1]["inputs"]["face_restore_model"], "none")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -67,6 +67,18 @@ orange details mark (or make a selection) over it, say what the marked areas are
 foot) and press **Enhance**. Each separate painted area is repainted on its own crop with that
 part's prompt, and the details mark is discarded afterwards.
 
+## Changing a face
+
+The **Change face** tab puts the face of a **Reference face** image on **Every face** in the canvas,
+or **Only the selection** (draw it, or use **Detect → Make it the selection** on a person). It uses
+ReActor's `inswapper_128.onnx` and, with **Restore the face** on (the default), CodeFormer for a
+sharper result. What the canvas shows is read (marks hidden) and the result goes on a new
+"Swapped face" layer; with a selection that layer gets a "Swapped face area" transparency mask.
+ReActor repaints a square around each face, so what touches a face (a glass at the chin) may
+change slightly. It needs the `ComfyUI-ReActor` custom node in ComfyUI, `inswapper_128.onnx` in
+`ComfyUI/models/insightface` and `codeformer-v0.1.0.pth` in `ComfyUI/models/facerestore_models`;
+without them the tab says what is missing. Use it with faces of people who agree to it.
+
 ## Saving everything
 
 The **Save** tab writes every layer the plugin painted (hidden alternatives too) and, optionally,

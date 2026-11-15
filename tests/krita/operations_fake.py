@@ -58,7 +58,11 @@ class FakeEngine:
             key = f"fake-mask-{len(self._results)}.png"
             self._results[key] = bytes(data)
             return [{"filename": key}]
-        if "EmptyLatentImage" in types:
+        if "ReActorFaceSwap" in types:  # the target image keeps its size, the faces change
+            target = next(n for n in graph.values() if n["class_type"] == "ReActorFaceSwap")
+            w, h = self._sizes[graph[target["inputs"]["input_image"][0]]["inputs"]["image"]]
+            kind = "refine"
+        elif "EmptyLatentImage" in types:
             w, h = types["EmptyLatentImage"]["width"], types["EmptyLatentImage"]["height"]
             kind = "object" if "grey background" in prompts[0] else "generate"
         elif "ImagePadForOutpaint" in types:

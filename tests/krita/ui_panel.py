@@ -1223,6 +1223,55 @@ def build(out_dir):
     res["save_without_final"] = sorted(set(os.listdir(save_folder)) - before_files)
     save_doc.close()
 
+    # Change face: a reference image for every face, or only the selected ones.
+    class SwapEngine(PanelEngine):
+        def checkpoints(self):
+            return ["RealVisXL_V5.0_fp16.safetensors"]
+
+        def face_swappers(self):
+            return ["inswapper_128.onnx"]
+
+    face_doc = new_document("face-ui", 160, 120)
+    face_ops = SimpleNamespace(**vars(real_ops))
+    face_ops.swap_faces = Recorder(real_ops.swap_faces)
+    fs = make_panel(face_doc, SwapEngine(), ops=face_ops)
+    process_events_until(lambda: bool(fs._face_swappers))
+    reference = os.path.join(out_dir, "face-reference.png")
+    ref_img = QImage(40, 50, QImage.Format_ARGB32)
+    ref_img.fill(QColor(220, 180, 160))
+    ref_img.save(reference)
+    fs.faceswap_button.click()  # no reference yet
+    res["faceswap_no_reference"] = {"error": fs.error_label.text(),
+                                    "calls": len(face_ops.swap_faces.calls)}
+    fs.faceswap_reference_edit.setText(reference)
+    fs.faceswap_button.click()
+    call = face_ops.swap_faces.calls[-1]
+    res["faceswap_all"] = {"args": call["args"], "selection": call.get("selection"),
+                           "restore": call.get("restore"), "error": fs.error_label.text(),
+                           "layers": top_level(face_doc)}
+    fs.faceswap_selected_radio.setChecked(True)
+    fs.faceswap_restore_check.setChecked(False)
+    face_doc.setSelection(Selection())
+    calls = len(face_ops.swap_faces.calls)
+    fs.faceswap_button.click()  # only the selection, but nothing selected
+    res["faceswap_no_selection"] = {"error": fs.error_label.text(),
+                                    "calls": len(face_ops.swap_faces.calls) - calls}
+    face_selection = Selection()
+    face_selection.select(10, 10, 40, 40, 255)
+    face_doc.setSelection(face_selection)
+    fs.faceswap_button.click()
+    call = face_ops.swap_faces.calls[-1]
+    res["faceswap_selected"] = {"selection": call.get("selection") is not None,
+                                "restore": call.get("restore"), "error": fs.error_label.text()}
+    missing = make_panel(face_doc, PanelEngine(), ops=face_ops)  # ReActor not installed
+    missing.faceswap_reference_edit.setText(reference)
+    process_events_until(lambda: False, 300)
+    calls = len(face_ops.swap_faces.calls)
+    missing.faceswap_button.click()
+    res["faceswap_missing"] = {"error": missing.error_label.text(),
+                               "calls": len(face_ops.swap_faces.calls) - calls}
+    face_doc.close()
+
     # The docker wraps the panel.
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()

@@ -18,7 +18,7 @@ TECHNIQUE_PREFIX = "Technique: "  # operations.technique_mix.LAYER_PREFIX
 # operation modules by the Krita integration test.
 GENERATED_LAYERS = ("Generated", "Removed object", "Replaced object", "Modified area",
                     "Expanded area", "Added object", "AI upscale", "Enhanced face", "Enhanced hand",
-                    "Enhanced foot")
+                    "Enhanced foot", "Swapped face")
 
 
 def slug(text, fallback=DEFAULT_BASE):

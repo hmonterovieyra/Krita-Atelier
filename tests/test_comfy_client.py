@@ -66,6 +66,11 @@ class FakeComfy(BaseHTTPRequestHandler):
         if self.path == "/object_info/ControlNetLoader":
             return self._send(200, {"ControlNetLoader": {"input": {"required": {
                 "control_net_name": [["union.safetensors"], {}]}}}})
+        if self.path == "/object_info/ReActorFaceSwap" and self.state.get("reactor"):
+            return self._send(200, {"ReActorFaceSwap": {"input": {"required": {
+                "swap_model": [["inswapper_128.onnx"], {}]}}}})
+        if self.path.startswith("/object_info/"):
+            return self._send(200, {})  # ComfyUI answers an unknown node with an empty object
         if self.path.startswith("/view?"):
             return self._send(200, b"PNGDATA", "image/png")
         self._send(404, {})
@@ -127,6 +132,11 @@ class ComfyClientTest(unittest.TestCase):
         with self.assertRaises(ComfyError) as ctx:
             self.client.run({"1": {"class_type": "SaveImage", "inputs": {}}}, timeout=5)
         self.assertIn("interrupted", str(ctx.exception))
+
+    def test_the_face_swap_models_or_none_without_the_reactor_node(self):
+        self.assertEqual(self.client.face_swappers(), [])
+        FakeComfy.state["reactor"] = True
+        self.assertEqual(self.client.face_swappers(), ["inswapper_128.onnx"])
 
     def test_rejected_prompt_raises(self):
         with self.assertRaises(ComfyError) as ctx:

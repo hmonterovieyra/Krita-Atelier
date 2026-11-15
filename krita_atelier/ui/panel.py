@@ -60,6 +60,7 @@ def default_operations():
     from ..vision import segment
     from ..operations.expand_canvas import expand
     from ..operations.export import export_all
+    from ..operations import face_swap
     from ..vision import detect
     from ..operations import preview
     from ..operations.details import enhance_details, enhance_marked
@@ -80,6 +81,7 @@ def default_operations():
                            mark_from_masks=mark.mark_from_masks,
                            detection_selection=detect.selection_from_masks,
                            enhance_details=enhance_details, enhance_marked=enhance_marked,
+                           swap_faces=face_swap.swap_faces,
                            show_preview=preview.show,
                            clear_preview=preview.clear)
 
@@ -139,6 +141,7 @@ class AtelierPanel(QWidget):
         self._prep_token = 0  # bumped by Cancel: a late answer of a cancelled preparation is dropped
         self._prep_job = self._last_prep_job = None  # job being prepared, shown in the job line
         self._checkpoints = []  # checkpoint files the server lists, read after each server check
+        self._face_swappers = []  # ReActor's swap models, empty when its node is not installed
         self._controlnets = []  # ControlNet files the server lists, read with the checkpoints
         self._doc_family = {}  # document key -> model family of its last generation or technique
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
@@ -185,6 +188,7 @@ class AtelierPanel(QWidget):
                            ("finish", self._build_finish_tab),
                            ("detect", self._build_detect_tab),
                            ("details", self._build_details_tab),
+                           ("faceswap", self._build_faceswap_tab),
                            ("save", self._build_save_tab),
                            ("settings", self._build_settings_tab)):
             page, page_layout = self._tab_page(key)
@@ -214,7 +218,8 @@ class AtelierPanel(QWidget):
                                self.save_browse_button, self.save_all_button, self.detect_button,
                                *self.detect_mark_buttons.values(), self.detect_select_button,
                                self.detect_clear_button,
-                               self.details_button]
+                               self.details_button, self.faceswap_browse_button,
+                               self.faceswap_button]
         self._update_estimate()
 
     def _tab_page(self, key):
@@ -774,6 +779,54 @@ class AtelierPanel(QWidget):
             lines.append(self._t("result_recipe", path=str(result.recipe_path)))
         self.result_label.setText("\n".join(lines + self._model_line(result)))
 
+    def _build_faceswap_tab(self, page, layout):
+        """Every face, or only the selected ones, takes the face of a reference image (ReActor)."""
+        form = QFormLayout()
+        self.faceswap_reference_edit = QLineEdit(page)
+        self.faceswap_reference_edit.setPlaceholderText(self._t("faceswap_reference_placeholder"))
+        self.faceswap_browse_button = self._button("choose_image", self.on_choose_face_reference)
+        form.addRow(self._t("faceswap_reference"),
+                    self._field_row(page, self.faceswap_reference_edit, self.faceswap_browse_button))
+        layout.addLayout(form)
+        mode = QHBoxLayout()
+        self.faceswap_all_radio = QRadioButton(self._t("faceswap_all"), page)
+        self.faceswap_selected_radio = QRadioButton(self._t("faceswap_selected"), page)
+        self.faceswap_selected_radio.setToolTip(self._t("faceswap_selected_tooltip"))
+        self.faceswap_all_radio.setChecked(True)
+        mode.addWidget(self.faceswap_all_radio)
+        mode.addWidget(self.faceswap_selected_radio)
+        mode.addStretch(1)
+        layout.addLayout(mode)
+        self.faceswap_restore_check = QCheckBox(self._t("faceswap_restore"), page)
+        self.faceswap_restore_check.setToolTip(self._t("faceswap_restore_tooltip"))
+        self.faceswap_restore_check.setChecked(True)
+        layout.addWidget(self.faceswap_restore_check)
+        self.faceswap_button = self._primary(self._button("swap_faces", self.on_swap_faces))
+        layout.addWidget(self.faceswap_button)
+
+    def on_choose_face_reference(self):
+        path, _ = QFileDialog.getOpenFileName(self, self._t("choose_image"),
+                                              self.faceswap_reference_edit.text().strip(),
+                                              "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+        if path:
+            self.faceswap_reference_edit.setText(path)
+
+    def on_swap_faces(self):
+        reference = self.faceswap_reference_edit.text().strip()
+        restore = self.faceswap_restore_check.isChecked()
+        selected = self.faceswap_selected_radio.isChecked()
+
+        def job(doc, engine, progress):
+            if not self._face_swappers:
+                raise _InputError("error_faceswap_missing")
+            if not reference:
+                raise _InputError("error_no_face_reference")
+            selection = self._selection(doc, "error_no_selection_faceswap") if selected else None
+            return self._ops.swap_faces(doc, reference, selection=selection, restore=restore,
+                                        engine=engine, settings=self._settings,
+                                        on_progress=progress)
+        self._run("swap_faces", job)
+
     def _build_save_tab(self, page, layout):
         """Save every generated layer and the final image with automatic names."""
         form = QFormLayout()
@@ -904,12 +957,15 @@ class AtelierPanel(QWidget):
     # ----- model per style -----
     def _list_models(self):
         controlnets = self._engine.controlnets() if hasattr(self._engine, "controlnets") else []
-        return self._engine.checkpoints(), controlnets
+        swappers = self._engine.face_swappers() if hasattr(self._engine, "face_swappers") else []
+        return self._engine.checkpoints(), controlnets, swappers
 
     def _models_listed(self, listed, error):
         try:
             if error is None and listed and listed[0]:
                 self._checkpoints, self._controlnets = list(listed[0]), list(listed[1])
+            if error is None and listed and len(listed) > 2:  # known even without checkpoints
+                self._face_swappers = list(listed[2])
             self._show_models()
             self._update_people_model()
         except RuntimeError:  # the panel was deleted while the server answered

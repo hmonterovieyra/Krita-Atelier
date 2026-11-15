@@ -244,6 +244,28 @@ def upscale(image, factor, prefix="atelier"):
     return g.nodes
 
 
+FACE_SWAP_MODEL = "inswapper_128.onnx"  # ReActor's swap model (ComfyUI/models/insightface)
+FACE_RESTORE_MODEL = "codeformer-v0.1.0.pth"  # ComfyUI/models/facerestore_models
+EVERY_FACE = ",".join(str(i) for i in range(8))
+
+
+def face_swap(image, reference, restore=True, prefix="atelier_face_swap"):
+    """ReActor: every face found in `image` takes the first face of `reference` (both uploaded
+    images), restored with CodeFormer unless `restore` is False (a sharper, less smooth face)."""
+    g = Graph()
+    target = g.add("LoadImage", image=image)
+    source = g.add("LoadImage", image=reference)
+    swapped = g.add("ReActorFaceSwap", enabled=True, input_image=g.out(target),
+                    source_image=g.out(source), swap_model=FACE_SWAP_MODEL,
+                    facedetection="retinaface_resnet50",
+                    face_restore_model=FACE_RESTORE_MODEL if restore else "none",
+                    face_restore_visibility=1.0, codeformer_weight=0.5, detect_gender_input="no",
+                    detect_gender_source="no", input_faces_index=EVERY_FACE,
+                    source_faces_index="0", console_log_level=0)
+    g.add("SaveImage", images=g.out(swapped), filename_prefix=prefix)
+    return g.nodes
+
+
 SAM3_MAX_DETECTIONS = 8
 
 

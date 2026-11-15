@@ -208,7 +208,18 @@ class Sam3Test(unittest.TestCase):
         for text, node_ids in outputs.items():
             self.assertEqual(g[node_ids[-1]]["class_type"], "SaveImage")
             encoder = next(nid for nid in node_ids if g[nid]["class_type"] == "CLIPTextEncode")
-            self.assertEqual(g[encoder]["inputs"]["text"], text)
+            self.assertEqual(g[encoder]["inputs"]["text"], f"{text}:8")
+
+    def test_every_instance_is_asked_for_not_only_the_best_one(self):
+        # SAM 3 returns one detection per prompt unless the text says "name:N": two people or
+        # two hands came back as one
+        g = wf.sam3_detect("img.png", text="person")
+        self.assertEqual(one(g, "CLIPTextEncode")[1]["inputs"]["text"], "person:8")
+        g, outputs = wf.sam3_detect_many("img.png", ["red car, blue car"])
+        encoder = next(n for n in outputs["red car, blue car"] if g[n]["class_type"] == "CLIPTextEncode")
+        self.assertEqual(g[encoder]["inputs"]["text"], "red car blue car:8")  # a comma splits prompts
+        g = wf.sam3_detect("img.png", text="cat", individual_masks=False)
+        self.assertEqual(one(g, "CLIPTextEncode")[1]["inputs"]["text"], "cat:8")  # union of them all
 
     def test_many_prompts_need_at_least_one(self):
         with self.assertRaises(ValueError):
@@ -219,7 +230,7 @@ class Sam3Test(unittest.TestCase):
         ckpt = one(g, "CheckpointLoaderSimple")[1]["inputs"]["ckpt_name"]
         self.assertEqual(ckpt, "sam3.1_multiplex_fp16.safetensors")
         text = one(g, "CLIPTextEncode")[1]["inputs"]
-        self.assertEqual(text["text"], "cat")
+        self.assertEqual(text["text"], "cat:8")
         detect = one(g, "SAM3_Detect")[1]["inputs"]
         self.assertEqual((detect["threshold"], detect["refine_iterations"], detect["individual_masks"]),
                          (0.35, 2, True))

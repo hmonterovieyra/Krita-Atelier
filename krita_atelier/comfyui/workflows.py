@@ -213,6 +213,15 @@ def upscale(image, factor, prefix="atelier"):
     return g.nodes
 
 
+SAM3_MAX_DETECTIONS = 8
+
+
+def sam3_prompt(text, limit=SAM3_MAX_DETECTIONS):
+    """SAM 3 text for up to `limit` instances: the node returns ONE detection per prompt unless
+    the text ends in ":N", and a comma would split it into several prompts."""
+    return f"{' '.join(text.replace(',', ' ').split())}:{limit}"
+
+
 def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, refine_iterations=2,
                 individual_masks=True, prefix="atelier_segment", checkpoint=SAM3_MODEL):
     """Segment what `text` describes (open vocabulary) or what is inside `boxes`, with SAM 3.1.
@@ -227,7 +236,8 @@ def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, re
     inputs = {"model": g.out(ckpt, 0), "image": g.out(img), "threshold": threshold,
               "refine_iterations": refine_iterations, "individual_masks": individual_masks}
     if text:
-        inputs["conditioning"] = g.out(g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=text))
+        inputs["conditioning"] = g.out(g.add("CLIPTextEncode", clip=g.out(ckpt, 1),
+                                             text=sam3_prompt(text)))
     if boxes:
         inputs["bboxes"] = [{"x": int(x), "y": int(y), "width": int(width), "height": int(height)}
                             for x, y, width, height in boxes]
@@ -250,7 +260,7 @@ def sam3_detect_many(image, texts, threshold=SAM3_DEFAULT_THRESHOLD, refine_iter
     img = g.add("LoadImage", image=image)
     outputs = {}
     for index, text in enumerate(texts):
-        encoded = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=text)
+        encoded = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=sam3_prompt(text))
         detected = g.add("SAM3_Detect", model=g.out(ckpt, 0), image=g.out(img),
                          conditioning=g.out(encoded), threshold=threshold,
                          refine_iterations=refine_iterations, individual_masks=True)

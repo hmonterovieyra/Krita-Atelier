@@ -9,6 +9,13 @@ from operations_fake import new_document
 from segment import mask_image
 
 
+def _concept(text):
+    """The concept SAM 3 reads from "name:N" (N = how many instances to return)."""
+    name, _, limit = text.rpartition(":")
+    assert name and limit == "8", f"SAM prompt without its instance limit: {text!r}"
+    return name
+
+
 class ConceptEngine:
     """Answers SAM 3.1 graphs with the masks prepared for each text prompt. `run_nodes` behaves
     like ComfyUI: outputs in node order, stopping at a prompt listed in `no_match`."""
@@ -28,7 +35,8 @@ class ConceptEngine:
 
     def run_nodes(self, graph, timeout=600):
         from krita_atelier.comfyui.client import NodeResults
-        texts = {nid: n["inputs"]["text"] for nid, n in graph.items() if n["class_type"] == "CLIPTextEncode"}
+        texts = {nid: _concept(n["inputs"]["text"]) for nid, n in graph.items()
+                 if n["class_type"] == "CLIPTextEncode"}
         detects = {nid: texts[n["inputs"]["conditioning"][0]] for nid, n in graph.items()
                    if n["class_type"] == "SAM3_Detect"}
         to_image = {nid: detects[n["inputs"]["mask"][0]] for nid, n in graph.items()
@@ -55,7 +63,8 @@ class ConceptEngine:
 
     def run(self, graph, timeout=600, progress=None):
         from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
-        text = next(n["inputs"]["text"] for n in graph.values() if n["class_type"] == "CLIPTextEncode")
+        text = _concept(next(n["inputs"]["text"] for n in graph.values()
+                             if n["class_type"] == "CLIPTextEncode"))
         self.prompts.append(text)
         images = []
         for index, mask in enumerate(self.masks.get(text, [])):

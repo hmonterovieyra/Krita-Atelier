@@ -13,7 +13,7 @@ from contextlib import contextmanager
 
 from krita import ManagedColor, Selection
 from PyQt5.QtCore import QByteArray
-from PyQt5.QtGui import QColor
+from PyQt5.QtGui import QColor, QImage
 
 from . import plan
 
@@ -210,3 +210,27 @@ def _plain_brush(app, view):
         erase.trigger()
     view.setCurrentBlendingMode("normal")
     view.setPaintingOpacity(1.0)
+
+
+def mark_from_masks(doc, operation, masks):
+    """Paint the union of `masks` (Grayscale8, document size) into this operation's mark in its
+    colour, added to what is already painted; the mark is made active. Returns the mark layer."""
+    from PyQt5.QtGui import QPainter
+    from ..workbench import nodes
+    node = ensure_mark(doc, operation)
+    width, height = doc.width(), doc.height()
+    union = plan.union_masks(width, height, [bytes(nodes.gray_bytes(m)) for m in masks])
+    paint = QImage(width, height, QImage.Format_ARGB32)
+    paint.fill(QColor(*mark_color(operation)))
+    paint.setAlphaChannel(QImage(union, width, height, width, QImage.Format_Grayscale8).copy())
+    current = QImage(bytes(node.pixelData(0, 0, width, height)), width, height, width * 4,
+                     QImage.Format_ARGB32).copy()
+    painter = QPainter(current)
+    painter.drawImage(0, 0, paint)
+    painter.end()
+    current = current.convertToFormat(QImage.Format_ARGB32)
+    node.setPixelData(QByteArray(bytes(current.constBits().asstring(width * height * 4))),
+                      0, 0, width, height)
+    doc.setActiveNode(node)
+    doc.refreshProjection()
+    return node

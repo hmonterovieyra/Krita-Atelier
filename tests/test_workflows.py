@@ -179,6 +179,21 @@ class ImageToImageTest(unittest.TestCase):
 
 
 class Sam3Test(unittest.TestCase):
+    def test_many_prompts_share_one_model_and_image_with_one_output_each(self):
+        g, outputs = wf.sam3_detect_many("img.png", ["person", "face", "person"])
+        self.assertEqual(len(by_type(g, "CheckpointLoaderSimple")), 1)
+        self.assertEqual(len(by_type(g, "LoadImage")), 1)
+        self.assertEqual(len(by_type(g, "SAM3_Detect")), 2)  # each prompt once
+        self.assertEqual(list(outputs), ["person", "face"])
+        for text, node_ids in outputs.items():
+            self.assertEqual(g[node_ids[-1]]["class_type"], "SaveImage")
+            encoder = next(nid for nid in node_ids if g[nid]["class_type"] == "CLIPTextEncode")
+            self.assertEqual(g[encoder]["inputs"]["text"], text)
+
+    def test_many_prompts_need_at_least_one(self):
+        with self.assertRaises(ValueError):
+            wf.sam3_detect_many("img.png", [])
+
     def test_text_prompt_segments_with_the_sam31_checkpoint(self):
         g = wf.sam3_detect("img.png", text="cat")
         ckpt = one(g, "CheckpointLoaderSimple")[1]["inputs"]["ckpt_name"]

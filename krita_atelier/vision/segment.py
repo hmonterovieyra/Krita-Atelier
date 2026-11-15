@@ -55,6 +55,20 @@ def _objects(pngs, name):
     return objects
 
 
+NO_MATCH = "out of bounds for dimension 0 with size 0"  # SAM 3.1 when nothing matches the prompt
+
+
+def masks_or_none(engine, graph, timeout):
+    """The mask PNGs of a SAM 3.1 graph; [] when nothing matched (ComfyUI fails on an empty
+    detection instead of returning no mask). Any other failure is raised."""
+    try:
+        return jobs.run_all(engine, graph, timeout)
+    except ComfyError as exc:
+        if NO_MATCH in str(exc):
+            return []
+        raise
+
+
 def _run(doc, graph, engine, settings, on_progress):
     stages = progress.Stages(on_progress, STAGES)
     stages.start("upload")
@@ -62,7 +76,7 @@ def _run(doc, graph, engine, settings, on_progress):
         image = _krita.upload(engine, _krita.projection(doc), folder, "segment", "image")
     graph = graph(image)
     stages.start("segment")
-    pngs = jobs.run_all(engine, graph, settings.timeout)
+    pngs = masks_or_none(engine, graph, settings.timeout)
     stages.start("masks")
     return pngs
 

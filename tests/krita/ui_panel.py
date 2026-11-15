@@ -105,7 +105,7 @@ def buttons_enabled(panel):
 
 def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
                llm_starter=None, analyzer=None, thumbnail_renderer=None, server_starter=None,
-               canvas_describer=None, server_startable=None, config_path=None):
+               canvas_describer=None, server_startable=None, config_path=None, object_lister=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda **kwargs: engine,
                         operations=ops or default_operations(),
@@ -114,7 +114,7 @@ def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, 
                         llm_starter=llm_starter, analyzer=analyzer,
                         thumbnail_renderer=thumbnail_renderer, server_starter=server_starter,
                         canvas_describer=canvas_describer, server_startable=server_startable,
-                        config_path=config_path)
+                        config_path=config_path, object_lister=object_lister)
 
 
 class FakeLlm:
@@ -1018,6 +1018,60 @@ def build(out_dir):
     mp.mix_button.click()
     res["model_off"] = used("mix")
     model_doc.close()
+
+    # Detect: people, objects and their parts, marked for an operation or selected.
+    from krita_atelier.vision.detect import Detection
+    from krita_atelier.vision.inventory import Item
+    from segment import mask_image
+    det_doc = new_document("detect-ui", 120, 80)
+    seen_listings = []
+
+    def fake_detect(doc, listing, engine=None, settings=None, on_progress=None):
+        seen_listings.append(listing)
+        items = [Item("clock-1", "clock", (10, 10, 40, 40)), Item("dial-1", "dial", (20, 20, 10, 10), "clock-1")]
+        return Detection(items, {"clock-1": mask_image(120, 80, [(10, 10, 40, 40)]),
+                                 "dial-1": mask_image(120, 80, [(20, 20, 10, 10)])})
+    det_ops = SimpleNamespace(**vars(real_ops))
+    det_ops.detect = fake_detect
+    dt = make_panel(det_doc, PanelEngine(), ops=det_ops)
+    dt.detect_request_edit.setText("clock: dial")
+    dt.detect_button.click()
+    process_events_until(lambda: dt.detect_tree.topLevelItemCount() > 0)
+    top = dt.detect_tree.topLevelItem(0)
+    res["detect_tree"] = {"listing": seen_listings[-1], "top": top.text(0) if top else None,
+                          "children": [top.child(i).text(0) for i in range(top.childCount())] if top else []}
+    dt.detect_mark_buttons["replace"].click()
+    res["detect_none_checked"] = dt.error_label.text()
+    from PyQt5.QtCore import Qt as _Qt
+    top.child(0).setCheckState(0, _Qt.Checked)
+    dt.detect_mark_buttons["replace"].click()
+    mark_node = next((n for n in det_doc.rootNode().childNodes() if n.name() == "Atelier mark: replace"), None)
+    painted = bytes(mark_node.pixelData(25, 25, 1, 1))[3] if mark_node else None
+    outside = bytes(mark_node.pixelData(12, 12, 1, 1))[3] if mark_node else None
+    res["detect_marked"] = {"painted": painted, "outside": outside, "error": dt.error_label.text(),
+                            "tab": dt.tabs.currentWidget() is dt.tab_pages["replace"],
+                            "result": dt.result_label.text()}
+    dt.show_tab("detect")
+    dt.detect_select_button.click()
+    sel = det_doc.selection()
+    res["detect_selection"] = [sel.x(), sel.y(), sel.width(), sel.height()] if sel else None
+    requests = []
+
+    def lister(png, client, request=""):
+        requests.append((bytes(png[:4]) == b"\x89PNG", request))
+        return [("woman", ["face", "hand"])]
+    dl = make_panel(det_doc, PanelEngine(), ops=det_ops, llm_client=lambda: FakeLlm(status="ready"),
+                    object_lister=lister)
+    process_events_until(lambda: dl.llm_toggle.isChecked())
+    dl.detect_request_edit.setText("las manos")
+    dl.detect_button.click()
+    res["detect_with_model_ready"] = process_events_until(lambda: len(seen_listings) == 2)
+    res["detect_with_model"] = {"requests": requests, "listing": seen_listings[-1]}
+    off = make_panel(det_doc, PanelEngine(), ops=det_ops)
+    off.detect_button.click()
+    process_events_until(lambda: len(seen_listings) == 3)
+    res["detect_default"] = [name for name, _ in seen_listings[-1]]
+    det_doc.close()
 
     # Save everything: the generated layers and the final image, named automatically.
     from krita_atelier.workbench import nodes as wb_nodes

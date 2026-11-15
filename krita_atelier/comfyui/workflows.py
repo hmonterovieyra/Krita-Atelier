@@ -227,3 +227,26 @@ def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, re
     masks = g.add("MaskToImage", mask=g.out(detected, 0))
     g.add("SaveImage", images=g.out(masks), filename_prefix=prefix)
     return g.nodes
+
+
+def sam3_detect_many(image, texts, threshold=SAM3_DEFAULT_THRESHOLD, refine_iterations=2,
+                     prefix="atelier_detect", checkpoint=SAM3_MODEL):
+    """One graph that segments every prompt in `texts` (each once) with one SAM 3.1 model and one
+    image, so the model loads once. Returns (graph, {text: [its node ids, SaveImage last]}): run it
+    with `run_nodes` to get each prompt's masks, one PNG per detected instance."""
+    texts = list(dict.fromkeys(text for text in texts if text))
+    if not texts:
+        raise ValueError("sam3_detect_many needs at least one prompt")
+    g = Graph()
+    ckpt = g.add("CheckpointLoaderSimple", ckpt_name=checkpoint)
+    img = g.add("LoadImage", image=image)
+    outputs = {}
+    for index, text in enumerate(texts):
+        encoded = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=text)
+        detected = g.add("SAM3_Detect", model=g.out(ckpt, 0), image=g.out(img),
+                         conditioning=g.out(encoded), threshold=threshold,
+                         refine_iterations=refine_iterations, individual_masks=True)
+        masks = g.add("MaskToImage", mask=g.out(detected, 0))
+        saved = g.add("SaveImage", images=g.out(masks), filename_prefix=f"{prefix}_{index}")
+        outputs[text] = [encoded, detected, masks, saved]
+    return g.nodes, outputs

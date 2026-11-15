@@ -356,6 +356,24 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(e["result"], tr("examples_done", "en", count=2))
         self.assertTrue(all(e["buttons"].values()))
 
+    def test_detect_shows_objects_with_their_parts_and_marks_the_chosen_ones(self):
+        t = self.r["detect_tree"]
+        self.assertEqual(t["listing"], [["clock", ["dial"]]])  # the user's text, model off
+        self.assertEqual((t["top"], t["children"]), ("clock", ["dial"]))
+        self.assertEqual(self.r["detect_none_checked"], tr("error_detect_none", "en"))
+        m = self.r["detect_marked"]
+        self.assertEqual((m["painted"], m["outside"], m["error"]), (255, 0, ""))
+        self.assertTrue(m["tab"])  # the Replace tab is shown to run or retouch the mark
+        self.assertIn(tr("detect_marked", "en", count=1, operation=tr("replace", "en")), m["result"])
+        self.assertEqual(self.r["detect_selection"], [20, 20, 10, 10])
+
+    def test_detect_asks_the_vision_model_or_uses_the_default_list(self):
+        self.assertTrue(self.r["detect_with_model_ready"])
+        d = self.r["detect_with_model"]
+        self.assertEqual(d["requests"], [[True, "las manos"]])
+        self.assertEqual(d["listing"], [["woman", ["face", "hand"]]])
+        self.assertEqual(self.r["detect_default"], ["person", "animal"])
+
     def test_save_everything_writes_the_generated_layers_with_automatic_names(self):
         s = self.r["save_all"]
         self.assertEqual(s["files"], ["save-ui_01_generated.png", "save-ui_02_andy-warhol.png",
@@ -369,7 +387,7 @@ class KritaPanelTest(unittest.TestCase):
     def test_one_tab_per_operation_with_its_own_run_button(self):
         self.assertEqual(self.r["tabs"], [tr("tab_" + key, "en") for key in (
             "create", "references", "techniques", "remove", "replace", "modify", "add", "expand",
-            "upscale", "finish", "save", "settings")])
+            "upscale", "finish", "detect", "save", "settings")])
         buttons = self.r["tab_buttons"]
         for tab, run in (("create", "generate"), ("techniques", "mix"), ("remove", "remove_object"),
                          ("replace", "replace"), ("modify", "modify"), ("add", "add_object"),

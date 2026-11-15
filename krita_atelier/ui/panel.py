@@ -18,7 +18,7 @@ from PyQt5.QtGui import QImage
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                              QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                              QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
-                             QScrollArea, QSpinBox,
+                             QScrollArea, QSpinBox, QTreeWidget, QTreeWidgetItem,
                              QTabWidget, QVBoxLayout, QWidget)
 
 from .. import config as settings_file
@@ -32,6 +32,7 @@ from ..operations.plan import (DEFAULT_FIDELITY, DEFAULT_MODIFY_STRENGTH, DEFAUL
                                STYLE_REFERENCE_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size,
                                technique_shares)
 from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
+from ..vision import inventory
 from ..interview.questions import build_interview, interview_section
 from ..prompting.llm import OllamaClient, enhance_with_llm, ensure_server
 from . import payload
@@ -57,6 +58,7 @@ def default_operations():
     from ..vision import segment
     from ..operations.expand_canvas import expand
     from ..operations.export import export_all
+    from ..vision import detect
     from ..operations.generate import generate
     from ..operations.modify_area import modify
     from ..operations.remove_object import remove
@@ -70,7 +72,9 @@ def default_operations():
                            mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
                            activate_brush=mark.activate_brush, apply_color=apply_color,
                            apply_finishing=apply_finishing, find_subject=segment.find, mix=mix,
-                           canvas_png=canvas_png, export_all=export_all)
+                           canvas_png=canvas_png, export_all=export_all, detect=detect.detect,
+                           mark_from_masks=mark.mark_from_masks,
+                           detection_selection=detect.selection_from_masks)
 
 
 def _describe_canvas(png, client):
@@ -97,7 +101,7 @@ class AtelierPanel(QWidget):
                  krita_instance=_krita_instance, language=None, server_url=None,
                  llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None,
                  server_starter=None, canvas_describer=None, server_startable=None,
-                 config_path=None):
+                 config_path=None, object_lister=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._config_path = config_path
@@ -114,6 +118,8 @@ class AtelierPanel(QWidget):
         self._server_startable = server_startable or can_start_comfy_server
         self._analyzer = analyzer
         self._canvas_describer = canvas_describer or _describe_canvas
+        self._object_lister = object_lister or inventory.list_objects
+        self._detection = None  # the last Detect result (items and their masks)
         self._thumbnail_renderer = thumbnail_renderer
         self._llm_preference = None  # explicit user choice; a status probe never overrides it
         self._llm_programmatic = False
@@ -170,6 +176,7 @@ class AtelierPanel(QWidget):
                            ("expand", self._build_expand_tab),
                            ("upscale", self._build_upscale_tab),
                            ("finish", self._build_finish_tab),
+                           ("detect", self._build_detect_tab),
                            ("save", self._build_save_tab),
                            ("settings", self._build_settings_tab)):
             page, page_layout = self._tab_page(key)
@@ -195,7 +202,8 @@ class AtelierPanel(QWidget):
                                self.add_object_button, self.expand_button, self.upscale2_button,
                                self.upscale4_button, self.check_server_button,
                                self.server_start_button, self.settings_save_button,
-                               self.save_browse_button, self.save_all_button]
+                               self.save_browse_button, self.save_all_button, self.detect_button,
+                               *self.detect_mark_buttons.values(), self.detect_select_button]
         self._update_estimate()
 
     def _tab_page(self, key):
@@ -500,6 +508,127 @@ class AtelierPanel(QWidget):
         self.colour_combo.currentIndexChanged.connect(self._update_confirm)
         for check in self.finish_checks.values():
             check.toggled.connect(self._update_confirm)
+
+    def _build_detect_tab(self, page, layout):
+        """People, objects and their parts, found by SAM 3.1, to mark for an operation or select."""
+        form = QFormLayout()
+        self.detect_request_edit = QLineEdit(page)
+        self.detect_request_edit.setPlaceholderText(self._t("detect_request_placeholder"))
+        form.addRow(self._t("detect_request"), self.detect_request_edit)
+        layout.addLayout(form)
+        self.detect_button = self._primary(self._button("detect", self.on_detect))
+        layout.addWidget(self.detect_button)
+        self.detect_tree = QTreeWidget(page)
+        self.detect_tree.setHeaderHidden(True)
+        self.detect_tree.setMinimumHeight(160)
+        layout.addWidget(self.detect_tree)
+        row = QHBoxLayout()
+        self.detect_mark_buttons = {}
+        for operation in ("remove", "replace", "modify"):
+            button = self._button("detect_mark_" + operation,
+                                  lambda checked=False, op=operation: self.on_detect_mark(op))
+            self.detect_mark_buttons[operation] = button
+            row.addWidget(button)
+        layout.addLayout(row)
+        self.detect_select_button = self._button("detect_select", self.on_detect_select)
+        layout.addWidget(self.detect_select_button)
+
+    def on_detect(self):
+        """List what to look for (the vision model, the user's text or the defaults), then segment."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        request = self.detect_request_edit.text().strip()
+        if not self.llm_toggle.isChecked():
+            return self._detect_job(inventory.parse_request(request) or inventory.DEFAULT_LISTING)
+        try:
+            png = self._ops.canvas_png(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._set_preparing(True, "prepare.detect", "detect")
+        start_async(lambda: self._object_lister(png, client, request=request),
+                    self._guarded(lambda listing, error: self._listed(listing, error, request)))
+
+    def _listed(self, listing, error, request):
+        try:
+            self._set_preparing(False)
+            if error is not None or not listing:  # the model failed: what the user typed, or defaults
+                self.result_label.setText(self._t("detect_model_failed"))
+                listing = inventory.parse_request(request) or inventory.DEFAULT_LISTING
+            self._detect_job(listing)
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
+
+    def _detect_job(self, listing):
+        self._run("detect", lambda doc, engine, progress: self._ops.detect(
+            doc, listing, engine=engine, settings=self._settings, on_progress=progress),
+            done=self._detected)
+
+    def _detected(self, detection):
+        self._detection = detection
+        self.detect_tree.clear()
+        widgets = {}
+        for item in detection.items:
+            parent = widgets.get(item.parent)
+            widget = QTreeWidgetItem([item.name])
+            widget.setData(0, Qt.UserRole, item.key)
+            # independent boxes: ticking every part of an object must not tick the whole object
+            widget.setFlags(widget.flags() | Qt.ItemIsUserCheckable)
+            widget.setCheckState(0, Qt.Unchecked)
+            widget.setToolTip(0, "x {}, y {}, {} x {} px".format(*item.bbox))
+            if parent is None:
+                self.detect_tree.addTopLevelItem(widget)
+            else:
+                parent.addChild(widget)
+            widgets[item.key] = widget
+        self.detect_tree.expandAll()
+        key = "detect_found" if detection.items else "detect_nothing"
+        self.result_label.setText(self._t(key, count=len(detection.items)))
+
+    def _checked_masks(self):
+        masks, stack = [], [self.detect_tree.topLevelItem(i)
+                            for i in range(self.detect_tree.topLevelItemCount())]
+        while stack:
+            widget = stack.pop(0)
+            if widget.checkState(0) == Qt.Checked and self._detection is not None:
+                masks.append(self._detection.masks[widget.data(0, Qt.UserRole)])
+            stack.extend(widget.child(i) for i in range(widget.childCount()))
+        return masks
+
+    def on_detect_mark(self, operation):
+        """Paint the checked items into this operation's mark and show its tab."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        masks = self._checked_masks()
+        if not masks:
+            return self._show_error(self._t("error_detect_none"))
+        try:
+            self._ops.mark_from_masks(self._document(), operation, masks)
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self.show_tab(operation)
+        self.result_label.setText(self._t("detect_marked", count=len(masks),
+                                          operation=self._t("tab_" + operation)))
+
+    def on_detect_select(self):
+        """Make the checked items the Krita selection."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        masks = self._checked_masks()
+        if not masks:
+            return self._show_error(self._t("error_detect_none"))
+        try:
+            self._document().setSelection(self._ops.detection_selection(masks))
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        self.result_label.setText(self._t("detect_selected", count=len(masks)))
 
     def _build_save_tab(self, page, layout):
         """Save every generated layer and the final image with automatic names."""

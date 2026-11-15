@@ -6,6 +6,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import websocket
@@ -15,6 +16,12 @@ DEFAULT_URL = "http://127.0.0.1:8188"
 
 class ComfyError(RuntimeError):
     pass
+
+
+@dataclass
+class NodeResults:
+    outputs: dict  # output node id -> image dicts
+    error: tuple = None  # (node id, message) when the run stopped at a failed node
 
 
 class ComfyClient:
@@ -47,19 +54,42 @@ class ComfyClient:
     def queue(self, graph):
         return self._json("POST", "/prompt", {"prompt": graph, "client_id": self.client_id})["prompt_id"]
 
-    def wait(self, prompt_id, timeout=600):
+    def _finished(self, prompt_id, timeout):
+        """The history entry of a finished prompt; ComfyError when it does not finish in time."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             entry = self._json("GET", f"/history/{prompt_id}").get(prompt_id)
             if entry and entry.get("status", {}).get("status_str"):
-                status = entry["status"]
-                if status["status_str"] != "success":
-                    errors = [m[1].get("exception_message", "") for m in status.get("messages", [])
-                              if m[0] == "execution_error"]
-                    raise ComfyError("ComfyUI job failed: " + ("; ".join(errors) or status["status_str"]))
-                return [img for out in entry.get("outputs", {}).values() for img in out.get("images", [])]
+                return entry
             time.sleep(self.poll_interval)
         raise ComfyError(f"ComfyUI job {prompt_id} did not finish within {timeout}s")
+
+    @staticmethod
+    def _errors(entry):
+        return [m[1] for m in entry["status"].get("messages", []) if m[0] == "execution_error"]
+
+    def wait(self, prompt_id, timeout=600):
+        entry = self._finished(prompt_id, timeout)
+        status = entry["status"]
+        if status["status_str"] != "success":
+            errors = [error.get("exception_message", "") for error in self._errors(entry)]
+            raise ComfyError("ComfyUI job failed: " + ("; ".join(errors) or status["status_str"]))
+        return [img for out in entry.get("outputs", {}).values() for img in out.get("images", [])]
+
+    def run_nodes(self, graph, timeout=600):
+        """Run a graph and return its images per output node, without raising on an execution
+        error: ComfyUI stops at the failed node, so `outputs` holds what finished before it and
+        `error` is (node id, message). A graph with many independent outputs then loses only the
+        failed one, and the caller decides whether that failure matters."""
+        entry = self._finished(self.queue(graph), timeout)
+        outputs = {node: out.get("images", []) for node, out in entry.get("outputs", {}).items()
+                   if out.get("images")}
+        error = None
+        if entry["status"]["status_str"] != "success":
+            first = (self._errors(entry) or [{}])[0]
+            error = (str(first.get("node_id", "")), first.get("exception_message", "")
+                     or entry["status"]["status_str"])
+        return NodeResults(outputs, error)
 
     def run(self, graph, timeout=600, progress=None):
         """Queue a graph and wait for its images. `progress(value, maximum)` receives the sampler

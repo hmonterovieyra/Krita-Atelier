@@ -35,6 +35,18 @@ scripts/install.sh --uninstall
 That deletes the two symlinks and sets `enable_krita_atelier=false` in `kritarc`; other plugins and
 your documents are untouched. The repository itself is never modified.
 
+## Detecting people, objects and their parts
+
+The **Detect** tab finds what can be selected on the canvas. With the local model on, the vision
+model lists the people and objects with their parts (a woman: face, hair, hands, dress; a clock:
+dial, hands), reading also what you type in **Look for**; with it off, your text
+(`clock: dial, hands; person: face`) or a standard list (people and animals with their body parts)
+is used. SAM 3.1 then segments every concept in one ComfyUI graph (about 45 s for 20 concepts on a
+6 GB GPU) and each part hangs from the object that contains it. Tick items and press **Mark for
+Remove / Replace / Modify**: they are painted into that operation's mark, in its colour and added to
+what is already painted, and its tab is shown so you can retouch the mark and run it. **Select the
+ticked items** turns them into the Krita selection instead.
+
 ## Saving everything
 
 The **Save** tab writes every layer the plugin painted (hidden alternatives too) and, optionally,
@@ -83,7 +95,7 @@ language (English or Spanish).
 
 The panel has one tab per operation, each with its own inputs and its own run button: **Create**,
 **References**, **Painters and styles**, **Remove**, **Replace**, **Modify**, **Add object**,
-**Expand**, **Upscale**, **Finish**, **Save** and **Settings**. Above the tabs sit the local-model switch and
+**Expand**, **Upscale**, **Finish**, **Detect**, **Save** and **Settings**. Above the tabs sit the local-model switch and
 the translation check; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
 bar and the status lines, shared by every tab. The progress bar starts at the click: while the local model translates a text or describes the canvas it says so, Cancel drops that preparation, and a translation to confirm appears under the tabs, scrolled into view.
 

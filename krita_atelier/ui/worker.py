@@ -136,6 +136,9 @@ class ThreadedEngine:
     def download(self, image):
         return self._call(self._engine.download, image)
 
+    def run_nodes(self, graph, timeout=600):
+        return self._call(self._engine.run_nodes, graph, timeout=timeout)
+
     def cancel(self):
         if self.cancelled:  # one interrupt per job: a second one could stop a later job
             return

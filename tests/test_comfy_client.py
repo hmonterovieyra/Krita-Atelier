@@ -47,7 +47,8 @@ class FakeComfy(BaseHTTPRequestHandler):
                 return self._send(200, {})
             status = self.state.get("status", "success")
             return self._send(200, {"abc": {
-                "status": {"status_str": status, "messages": [["execution_error", {"exception_message": "boom"}]]},
+                "status": {"status_str": status, "messages": [["execution_error", {"exception_message": "boom",
+                                                                                     "node_id": "7"}]]},
                 "outputs": {"9": {"images": [{"filename": "out_00001_.png", "subfolder": "", "type": "output"}]}},
             }})
         if self.path == "/system_stats":
@@ -85,6 +86,18 @@ class ComfyClientTest(unittest.TestCase):
         with self.assertRaises(ComfyError) as ctx:
             self.client.run({"1": {"class_type": "SaveImage", "inputs": {}}}, timeout=5)
         self.assertIn("boom", str(ctx.exception))
+
+    def test_run_nodes_returns_each_nodes_images(self):
+        result = self.client.run_nodes({"9": {"class_type": "SaveImage", "inputs": {}}}, timeout=5)
+        self.assertEqual(result.outputs, {"9": [{"filename": "out_00001_.png", "subfolder": "",
+                                                 "type": "output"}]})
+        self.assertIsNone(result.error)
+
+    def test_run_nodes_reports_the_failed_node_with_what_finished_before_it(self):
+        FakeComfy.state["status"] = "error"
+        result = self.client.run_nodes({"9": {"class_type": "SaveImage", "inputs": {}}}, timeout=5)
+        self.assertEqual(result.error, ("7", "boom"))
+        self.assertEqual(list(result.outputs), ["9"])
 
     def test_rejected_prompt_raises(self):
         with self.assertRaises(ComfyError) as ctx:

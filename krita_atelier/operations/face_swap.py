@@ -60,12 +60,12 @@ def swap_faces(doc, reference, selection=None, restore=True, detail=DETAIL_STREN
 
 
 def _inside(box, selection):
-    """True when the face box touches the selection (every face counts without one)."""
+    """True when the centre of the face is selected (every face counts without a selection):
+    with faces 1 and 3 chosen, face 2 between them is left alone."""
     if selection is None:
         return True
     x, y, w, h = box
-    sx, sy, sw, sh = selection.x(), selection.y(), selection.width(), selection.height()
-    return x < sx + sw and sx < x + w and y < sy + sh and sy < y + h
+    return bytes(selection.pixelData(x + w // 2, y + h // 2, 1, 1))[0] > 0
 
 
 def _detail(doc, selection, strength, seed, engine, settings):

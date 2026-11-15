@@ -472,6 +472,15 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["faceswap_missing"],
                          {"error": tr("error_faceswap_missing", "en"), "calls": 0})
 
+    def test_the_faces_to_change_are_picked_in_a_list(self):
+        found = self.r["faces_found"]
+        self.assertEqual(found["items"], [tr("faceswap_face", "en", number=1)])
+        self.assertEqual(found["result"], tr("faceswap_found", "en", count=1))
+        self.assertEqual(self.r["faces_picked"], {"radio": True, "preview": True})
+        self.assertEqual(self.r["faces_swapped"], {"selection": True, "error": ""})
+        self.assertEqual(self.r["faces_none_picked"],
+                         {"error": tr("error_no_faces_chosen", "en"), "calls": 0})
+
     def test_every_new_layer_says_which_image_it_came_from(self):
         self.assertIn("Swapped face · Background", self.r["sources_tagged"])
         mixed = self.r["sources_mixed"]

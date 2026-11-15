@@ -84,6 +84,11 @@ def build(out_dir):
     res["selected"] = {"mask": mask.name(), "type": mask.type(),
                        "inside": bytes(mask.pixelData(50, 50, 1, 1))[0],
                        "outside": bytes(mask.pixelData(150, 130, 1, 1))[0]}
+    aside = Selection()  # a selection that misses the face: no detail pass on it
+    aside.select(2, 2, 30, 30, 255)
+    result = face_swap.swap_faces(doc, reference, selection=aside, engine=FakeEngine(),
+                                  settings=settings)
+    res["detail_aside"] = result.recipe.params["detail"]["faces"]
     res["no_reference"] = _error(lambda: face_swap.swap_faces(doc, os.path.join(out_dir, "none.png"),
                                                                engine=FakeEngine(), settings=settings))
     res["empty_reference"] = _error(lambda: face_swap.swap_faces(doc, "", engine=FakeEngine(),

@@ -1268,6 +1268,27 @@ def build(out_dir):
     res["faceswap_selected"] = {"selection": call.get("selection") is not None,
                                 "restore": call.get("restore"), "detail": call.get("detail"),
                                 "error": fs.error_label.text()}
+    # Several faces: find them, pick some in the list (coloured on the canvas), change only those.
+    from krita_atelier.operations import preview as _preview
+    fs.tabs.setCurrentWidget(fs.tab_pages["faceswap"])
+    fs.faceswap_find_button.click()
+    res["faces_found"] = {"items": [fs.faceswap_faces_list.item(i).text()
+                                    for i in range(fs.faceswap_faces_list.count())],
+                          "result": fs.result_label.text()}
+    fs.faceswap_faces_list.item(0).setSelected(True)
+    res["faces_picked"] = {"radio": fs.faceswap_chosen_radio.isChecked(),
+                           "preview": _preview.find(face_doc) is not None}
+    fs.faceswap_button.click()
+    call = face_ops.swap_faces.calls[-1]
+    res["faces_swapped"] = {"selection": call.get("selection") is not None,
+                            "error": fs.error_label.text()}
+    fs.faceswap_faces_list.clearSelection()
+    fs.faceswap_chosen_radio.setChecked(True)
+    calls = len(face_ops.swap_faces.calls)
+    fs.faceswap_button.click()
+    res["faces_none_picked"] = {"error": fs.error_label.text(),
+                                "calls": len(face_ops.swap_faces.calls) - calls}
+    fs.faceswap_all_radio.setChecked(True)
     raw = lambda d: [n.name() for n in d.rootNode().childNodes() if n.type() != "selectionmask"]
     res["sources_tagged"] = raw(face_doc)
     # a second image, visible too: the new layer carries both, and the panel says so

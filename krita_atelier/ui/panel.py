@@ -15,7 +15,8 @@ from types import SimpleNamespace
 
 from PyQt5.QtCore import QLocale, Qt
 from PyQt5.QtGui import QImage
-from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+                             QFormLayout, QListWidget, QListWidgetItem,
                              QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                              QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
                              QScrollArea, QSpinBox, QTreeWidget, QTreeWidgetItem,
@@ -225,6 +226,7 @@ class AtelierPanel(QWidget):
                                *self.detect_mark_buttons.values(), self.detect_select_button,
                                self.detect_clear_button,
                                self.details_button, self.faceswap_browse_button,
+                               self.faceswap_find_button,
                                self.faceswap_button]
         self._update_estimate()
 
@@ -651,7 +653,13 @@ class AtelierPanel(QWidget):
             doc = self._krita().activeDocument()
             if doc is None:
                 return
-            masks = self._checked_masks() if self.tabs.currentWidget() is self.tab_pages.get("detect") else []
+            current = self.tabs.currentWidget()
+            if current is self.tab_pages.get("detect"):
+                masks = self._checked_masks()
+            elif current is self.tab_pages.get("faceswap"):
+                masks = self._picked_face_masks()
+            else:
+                masks = []
             self._ops.show_preview(doc, masks)
         except Exception as exc:  # noqa: BLE001 - a preview never breaks the panel
             self._show_error(payload.error_message(exc, self.lang))
@@ -794,12 +802,23 @@ class AtelierPanel(QWidget):
         form.addRow(self._t("faceswap_reference"),
                     self._field_row(page, self.faceswap_reference_edit, self.faceswap_browse_button))
         layout.addLayout(form)
+        self.faceswap_find_button = self._button("faceswap_find", self.on_find_faces)
+        self.faceswap_find_button.setToolTip(self._t("faceswap_find_tooltip"))
+        layout.addWidget(self.faceswap_find_button)
+        self.faceswap_faces_list = QListWidget(page)
+        self.faceswap_faces_list.setSelectionMode(QAbstractItemView.MultiSelection)
+        self.faceswap_faces_list.setMaximumHeight(110)
+        self.faceswap_faces_list.itemSelectionChanged.connect(self._faces_picked)
+        layout.addWidget(self.faceswap_faces_list)
+        self._face_masks = []
         mode = QHBoxLayout()
         self.faceswap_all_radio = QRadioButton(self._t("faceswap_all"), page)
+        self.faceswap_chosen_radio = QRadioButton(self._t("faceswap_chosen"), page)
         self.faceswap_selected_radio = QRadioButton(self._t("faceswap_selected"), page)
         self.faceswap_selected_radio.setToolTip(self._t("faceswap_selected_tooltip"))
         self.faceswap_all_radio.setChecked(True)
         mode.addWidget(self.faceswap_all_radio)
+        mode.addWidget(self.faceswap_chosen_radio)
         mode.addWidget(self.faceswap_selected_radio)
         mode.addStretch(1)
         layout.addLayout(mode)
@@ -814,6 +833,35 @@ class AtelierPanel(QWidget):
         self.faceswap_button = self._primary(self._button("swap_faces", self.on_swap_faces))
         layout.addWidget(self.faceswap_button)
 
+    def on_find_faces(self):
+        """Find every face (SAM 3.1) and list them left to right, to pick the ones to change."""
+        self.faceswap_faces_list.clear()
+        self._face_masks = []
+        self._run("faceswap_find", lambda doc, engine, progress: self._ops.detect(
+            doc, [("face", [])], engine=engine, settings=self._settings, on_progress=progress),
+            done=self._faces_found)
+
+    def _faces_found(self, detection):
+        faces = sorted((item for item in detection.items if item.name == "face"),
+                       key=lambda item: (item.bbox[0], item.bbox[1]))
+        self._face_masks = [detection.masks[item.key] for item in faces]
+        for number, item in enumerate(faces, start=1):
+            entry = QListWidgetItem(self._t("faceswap_face", number=number))
+            entry.setToolTip("x {}, y {}, {} x {} px".format(*item.bbox))
+            self.faceswap_faces_list.addItem(entry)
+        self.result_label.setText(self._t("faceswap_found", count=len(faces)))
+
+    def _picked_face_masks(self):
+        rows = sorted(self.faceswap_faces_list.row(item)
+                      for item in self.faceswap_faces_list.selectedItems())
+        return [self._face_masks[row] for row in rows if row < len(self._face_masks)]
+
+    def _faces_picked(self):
+        """Picking a face in the list chooses "the faces picked" and colours them on the canvas."""
+        if self.faceswap_faces_list.selectedItems():
+            self.faceswap_chosen_radio.setChecked(True)
+        self._update_preview()
+
     def on_choose_face_reference(self):
         path, _ = QFileDialog.getOpenFileName(self, self._t("choose_image"),
                                               self.faceswap_reference_edit.text().strip(),
@@ -825,6 +873,7 @@ class AtelierPanel(QWidget):
         reference = self.faceswap_reference_edit.text().strip()
         restore = self.faceswap_restore_check.isChecked()
         selected = self.faceswap_selected_radio.isChecked()
+        chosen = self._picked_face_masks() if self.faceswap_chosen_radio.isChecked() else None
         detail = FACE_SWAP_DETAIL if self.faceswap_detail_check.isChecked() else None
 
         def job(doc, engine, progress):
@@ -833,6 +882,10 @@ class AtelierPanel(QWidget):
             if not reference:
                 raise _InputError("error_no_face_reference")
             selection = self._selection(doc, "error_no_selection_faceswap") if selected else None
+            if chosen is not None:
+                if not chosen:
+                    raise _InputError("error_no_faces_chosen")
+                selection = self._ops.detection_selection(chosen)
             return self._ops.swap_faces(doc, reference, selection=selection, restore=restore,
                                         detail=detail, seed=self._seed(), engine=engine,
                                         settings=self._edit_settings(doc), on_progress=progress)

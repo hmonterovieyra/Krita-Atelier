@@ -70,7 +70,10 @@ part's prompt, and the details mark is discarded afterwards.
 ## Changing a face
 
 The **Change face** tab puts the face of a **Reference face** image on **Every face** in the canvas,
-or **Only the selection** (draw it, or use **Detect → Make it the selection** on a person). It uses
+on **The faces picked**, or on **Only the selection** (draw it, or use **Detect → Make it the
+selection** on a person). **Find faces** lists every face left to right ("Face 1", "Face 2"...);
+clicking one colours it on the canvas and picks it, and only the picked faces change (a face
+between two picked ones is left alone, the detail pass included). It uses
 ReActor's `inswapper_128.onnx` and, with **Restore the face** on (the default), CodeFormer for a
 sharper result: the new face is also boosted before it is pasted, since inswapper draws faces
 at 128 px and a large face came out blurred. **Detail pass on the new faces** (on by default)

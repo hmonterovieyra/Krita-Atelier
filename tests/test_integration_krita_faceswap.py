@@ -44,6 +44,7 @@ class KritaFaceSwapTest(unittest.TestCase):
         self.assertEqual(d["denoises"], [0.35])
         self.assertEqual(d["layers"], ["Swapped face", "Enhanced face"])
         self.assertEqual(d["params"], {"strength": 0.35, "faces": 1})
+        self.assertEqual(self.r["detail_aside"], 0)  # a face outside the chosen area is left alone
         self.assertEqual(self.r["no_detail"], [sorted(["LoadImage", "ReActorFaceBoost",
                                                        "ReActorFaceSwap", "SaveImage"])])
 

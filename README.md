@@ -62,6 +62,11 @@ may change the expression). Each part becomes its own "Enhanced face/hand/foot" 
 mask; the original layers and your marks are left as they were. A plain enlargement before
 repainting left faces softer than the original, which is why the upscale model is used.
 
+When the detection misses a part (small, in profile, covered), choose **Only what I mark**: paint the
+orange details mark (or make a selection) over it, say what the marked areas are (face, hand or
+foot) and press **Enhance**. Each separate painted area is repainted on its own crop with that
+part's prompt, and the details mark is discarded afterwards.
+
 ## Saving everything
 
 The **Save** tab writes every layer the plugin painted (hidden alternatives too) and, optionally,

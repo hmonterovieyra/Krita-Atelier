@@ -55,6 +55,23 @@ def build(out_dir):
            "recipe": {k: result.recipe.params[k] for k in ("kinds", "strength")},
            "items": [[d["kind"], d["bbox"]] for d in result.recipe.params["details"]],
            "stages": sorted(set(events))}
+    # Marked mode: two separate strokes on the details mark become two repaints of the chosen kind.
+    marked_doc = new_document("details-marked", 120, 80)
+    other = mark.ensure_mark(marked_doc, "modify")  # another operation's mark must survive
+    mark.mark_from_masks(marked_doc, "details", [mask_image(120, 80, [(10, 10, 30, 30)]),
+                                                 mask_image(120, 80, [(80, 40, 30, 30)])])
+    marked_engine = DetailEngine({})
+    marked = details.enhance_marked(marked_doc, mark.mask_selection(marked_doc, "details"), "hand",
+                                    strength=0.4, seed=3, engine=marked_engine, settings=settings)
+    marked_repaints = [g for g in marked_engine.graphs if "KSampler" in g["types"]]
+    res["marked"] = {"layers": [layer.name() for layer in marked.layers], "counts": marked.counts,
+                     "prompts": [g["prompts"][0] for g in marked_repaints],
+                     "detected": marked_engine.concepts.runs,
+                     "regions": [d["bbox"] for d in marked.recipe.params["details"]],
+                     "mode": marked.recipe.params["mode"],
+                     "mark_gone": mark.find_mark(marked_doc, "details") is None,
+                     "other_kept": mark.find_mark(marked_doc, "modify") is not None}
+    marked_doc.close()
     none = details.enhance_details(doc, ["foot"], engine=DetailEngine({}), settings=settings)
     res["none"] = [none.layers, none.counts]
     try:

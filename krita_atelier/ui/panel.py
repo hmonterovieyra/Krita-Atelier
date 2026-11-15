@@ -42,7 +42,8 @@ from .thumbnail_grid import ThumbnailGrid
 from .i18n import pick_language, tr
 from .worker import ThreadedEngine, start_async
 
-MARK_COLOUR_NAMES = {"remove": "red", "replace": "blue", "modify": "green", "add": "yellow"}
+MARK_COLOUR_NAMES = {"remove": "red", "replace": "blue", "modify": "green", "add": "yellow",
+                     "details": "orange"}
 
 EXPAND_SIDES = ("left", "top", "right", "bottom")
 MAX_EXPAND = 4096
@@ -61,7 +62,7 @@ def default_operations():
     from ..operations.export import export_all
     from ..vision import detect
     from ..operations import preview
-    from ..operations.details import enhance_details
+    from ..operations.details import enhance_details, enhance_marked
     from ..operations.generate import generate
     from ..operations.modify_area import modify
     from ..operations.remove_object import remove
@@ -78,7 +79,8 @@ def default_operations():
                            canvas_png=canvas_png, export_all=export_all, detect=detect.detect,
                            mark_from_masks=mark.mark_from_masks,
                            detection_selection=detect.selection_from_masks,
-                           enhance_details=enhance_details, show_preview=preview.show,
+                           enhance_details=enhance_details, enhance_marked=enhance_marked,
+                           show_preview=preview.show,
                            clear_preview=preview.clear)
 
 
@@ -670,7 +672,16 @@ class AtelierPanel(QWidget):
         self.result_label.setText(self._t("detect_selected", count=len(masks)))
 
     def _build_details_tab(self, page, layout):
-        """Faces, hands and feet found by SAM 3.1, each repainted at a higher resolution."""
+        """Faces, hands and feet found by SAM 3.1, or the areas the user marks when the detection
+        misses them, each repainted at a higher resolution."""
+        mode = QHBoxLayout()
+        self.details_auto_radio = QRadioButton(self._t("details_auto"), page)
+        self.details_marked_radio = QRadioButton(self._t("details_marked"), page)
+        self.details_auto_radio.setChecked(True)
+        mode.addWidget(self.details_auto_radio)
+        mode.addWidget(self.details_marked_radio)
+        mode.addStretch(1)
+        layout.addLayout(mode)
         row = QHBoxLayout()
         self.details_checks = {}
         for kind in DETAIL_KINDS:
@@ -681,6 +692,15 @@ class AtelierPanel(QWidget):
         row.addStretch(1)
         layout.addLayout(row)
         form = QFormLayout()
+        self.details_kind_combo = QComboBox(page)
+        for kind in DETAIL_KINDS:
+            self.details_kind_combo.addItem(self._t("detail_kind." + kind), kind)
+        self.details_kind_label = QLabel(self._t("details_kind"), page)
+        form.addRow(self.details_kind_label, self.details_kind_combo)
+        mark_row = QWidget(page)
+        mark_row.setLayout(self._mark_row("details"))
+        self.details_mark_row = mark_row
+        form.addRow(mark_row)
         self.details_strength = QDoubleSpinBox(page)
         self.details_strength.setRange(*DETAIL_STRENGTH_RANGE)
         self.details_strength.setSingleStep(0.05)
@@ -691,8 +711,22 @@ class AtelierPanel(QWidget):
         layout.addLayout(form)
         self.details_button = self._primary(self._button("enhance_details", self.on_enhance_details))
         layout.addWidget(self.details_button)
+        self.details_marked_radio.toggled.connect(self._update_details_mode)
+        self._update_details_mode()
+
+    def _update_details_mode(self, *args):
+        """Automatic: the kinds to detect. Marked: the mark, and what the marked areas are."""
+        if not hasattr(self, "details_kind_combo"):
+            return
+        marked = self.details_marked_radio.isChecked()
+        for check in self.details_checks.values():
+            check.setEnabled(not marked)
+        for widget in (self.details_kind_label, self.details_kind_combo, self.details_mark_row):
+            widget.setVisible(marked)
 
     def on_enhance_details(self):
+        if self.details_marked_radio.isChecked():
+            return self._enhance_marked()
         kinds = [kind for kind, check in self.details_checks.items() if check.isChecked()]
         if not kinds:
             self._clear_error()
@@ -701,6 +735,14 @@ class AtelierPanel(QWidget):
         self._run("enhance_details", lambda doc, engine, progress: self._ops.enhance_details(
             doc, kinds, strength=strength, seed=self._seed(), engine=engine,
             settings=self._edit_settings(doc), on_progress=progress), done=self._details_done)
+
+    def _enhance_marked(self):
+        kind = self.details_kind_combo.currentData()
+        strength = round(self.details_strength.value(), 2)
+        self._run("enhance_details", lambda doc, engine, progress: self._ops.enhance_marked(
+            doc, self._mask(doc, "error_no_mask_details", "details"), kind, strength=strength,
+            seed=self._seed(), engine=engine, settings=self._edit_settings(doc),
+            on_progress=progress), done=self._details_done)
 
     def _details_done(self, result):
         counts = result.counts

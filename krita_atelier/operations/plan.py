@@ -333,3 +333,45 @@ def check_detail_kinds(kinds):
 def worth_detailing(bbox):
     """True when a detection is big enough to repaint."""
     return min(bbox[2], bbox[3]) >= MIN_DETAIL_SIDE
+
+
+def split_regions(width, height, alpha, cell=8, min_side=MIN_DETAIL_SIDE):
+    """(x, y, width, height) of each separate painted area of a mask (one byte per pixel), in
+    reading order. Areas closer than `cell` px are one region; areas smaller than `min_side`
+    (stray specks of the brush) are dropped. Each region is enhanced on its own crop."""
+    cols, rows = (width + cell - 1) // cell, (height + cell - 1) // cell
+    painted = set()
+    for y in range(height):
+        line = alpha[y * width:(y + 1) * width]
+        if not line.strip(b"\x00"):
+            continue
+        for x in range(width):
+            if line[x] > 127:
+                painted.add((x // cell, y // cell))
+    regions, seen = [], set()
+    for start in sorted(painted, key=lambda c: (c[1], c[0])):
+        if start in seen:
+            continue
+        group, todo = [], [start]
+        seen.add(start)
+        while todo:
+            cx, cy = todo.pop()
+            group.append((cx, cy))
+            for nx in (cx - 1, cx, cx + 1):
+                for ny in (cy - 1, cy, cy + 1):
+                    if (nx, ny) in painted and (nx, ny) not in seen and 0 <= nx < cols and 0 <= ny < rows:
+                        seen.add((nx, ny))
+                        todo.append((nx, ny))
+        left = top = None
+        right = bottom = -1
+        for cx, cy in group:
+            for y in range(cy * cell, min(height, (cy + 1) * cell)):
+                for x in range(cx * cell, min(width, (cx + 1) * cell)):
+                    if alpha[y * width + x] > 127:
+                        left = x if left is None else min(left, x)
+                        top = y if top is None else min(top, y)
+                        right, bottom = max(right, x), max(bottom, y)
+        box = (left, top, right - left + 1, bottom - top + 1)
+        if min(box[2], box[3]) >= min_side:
+            regions.append(box)
+    return regions

@@ -357,3 +357,27 @@ class DetailPlanTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan.check_detail_kinds(["face", "tail"])
         self.assertEqual(plan.check_detail_kinds(["foot", "face", "face"]), ["face", "foot"])
+
+
+class SplitRegionsTest(unittest.TestCase):
+    @staticmethod
+    def alpha(width, height, rects):
+        data = bytearray(width * height)
+        for x, y, w, h in rects:
+            for yy in range(y, y + h):
+                data[yy * width + x:yy * width + x + w] = b"\xff" * w
+        return bytes(data)
+
+    def test_separate_painted_areas_become_separate_regions(self):
+        alpha = self.alpha(200, 100, [(10, 10, 40, 30), (120, 50, 50, 40)])
+        self.assertEqual(plan.split_regions(200, 100, alpha),
+                         [(10, 10, 40, 30), (120, 50, 50, 40)])
+
+    def test_touching_strokes_are_one_region(self):
+        alpha = self.alpha(200, 100, [(10, 10, 40, 30), (48, 30, 40, 30)])
+        self.assertEqual(plan.split_regions(200, 100, alpha), [(10, 10, 78, 50)])
+
+    def test_specks_are_ignored_and_nothing_painted_is_no_region(self):
+        alpha = self.alpha(200, 100, [(10, 10, 40, 30), (150, 80, 3, 3)])
+        self.assertEqual(plan.split_regions(200, 100, alpha), [(10, 10, 40, 30)])
+        self.assertEqual(plan.split_regions(200, 100, bytes(200 * 100)), [])

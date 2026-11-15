@@ -17,7 +17,7 @@ from PyQt5.QtGui import QColor, QImage
 
 from . import plan
 
-OPERATIONS = ("remove", "replace", "modify", "add")
+OPERATIONS = ("remove", "replace", "modify", "add", "details")
 MARK_LAYER = "Atelier mark"  # Phase 1 name, and prefix of the per-operation names
 MARK_NAMES = {operation: f"{MARK_LAYER}: {operation}" for operation in OPERATIONS}
 MARK_COLORS = {
@@ -25,6 +25,7 @@ MARK_COLORS = {
     "replace": (40, 110, 230),  # blue
     "modify": (40, 170, 90),   # green
     "add": (235, 190, 30),     # yellow
+    "details": (240, 140, 20),  # orange: what Enhance details repaints
 }
 MARK_OPACITY = 128  # about 50 %: the image stays visible under the paint
 BRUSH_TOOL = "KritaShape/KisToolBrush"

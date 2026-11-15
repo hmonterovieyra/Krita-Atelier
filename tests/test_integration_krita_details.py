@@ -49,6 +49,17 @@ class KritaDetailsTest(unittest.TestCase):
         self.assertEqual(self.r["sharpened"], [True, True])
         self.assertEqual(self.r["work_scale"], [1024, 1024])
 
+    def test_marked_areas_are_repainted_one_by_one_with_the_chosen_kind(self):
+        m = self.r["marked"]
+        self.assertEqual(m["layers"], ["Enhanced hand", "Enhanced hand"])
+        self.assertEqual(m["counts"], {"hand": 2})
+        self.assertTrue(all("five fingers" in p for p in m["prompts"]))
+        self.assertEqual(m["detected"], [])  # no detection: the user said where
+        self.assertEqual(m["regions"], [[10, 10, 30, 30], [80, 40, 30, 30]])
+        self.assertEqual(m["mode"], "marked")
+        self.assertTrue(m["mark_gone"])  # the details mark did its job
+        self.assertTrue(m["other_kept"])
+
     def test_a_tiny_detection_is_skipped(self):
         self.assertNotIn(["face", [100, 5, 8, 8]], self.r["items"])
 

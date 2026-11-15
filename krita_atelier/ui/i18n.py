@@ -275,8 +275,17 @@ STRINGS = {
         "error_detect_none": "Click at least one item of the list first.",
         "prepare.detect": "Preparing: the local model lists the objects and their parts...",
         "tab_details": "Enhance details",
-        "hint_details": "Finds every face, hand and foot and repaints each at a higher resolution "
-                        "on its own layer. The original is not changed.",
+        "hint_details": "Repaints faces, hands and feet at a higher resolution, each on its own "
+                        "layer. Detect them automatically or, when the detection misses one, choose "
+                        "Only what I mark, paint over it and say what it is. The original is not changed.",
+        "details_auto": "Detect automatically",
+        "details_marked": "Only what I mark",
+        "details_kind": "The marked areas are",
+        "detail_kind.face": "Face",
+        "detail_kind.hand": "Hand",
+        "detail_kind.foot": "Foot",
+        "error_no_mask_details": "Paint the details mark (or select) over what to enhance first.",
+        "colour.orange": "orange",
         "details_face": "Faces",
         "details_hand": "Hands",
         "details_foot": "Feet",
@@ -589,8 +598,17 @@ STRINGS = {
         "error_detect_none": "Haga clic primero en al menos un elemento de la lista.",
         "prepare.detect": "Preparando: el modelo local lista los objetos y sus partes...",
         "tab_details": "Mejorar detalles",
-        "hint_details": "Encuentra cada cara, mano y pie y los repinta a mayor resolución, cada uno "
-                        "en su propia capa. El original no se modifica.",
+        "hint_details": "Repinta caras, manos y pies a mayor resolución, cada uno en su propia capa. "
+                        "Detéctelos automáticamente o, si la detección falla, elija Solo lo que marque, "
+                        "pinte encima y diga qué es. El original no se modifica.",
+        "details_auto": "Detectar automáticamente",
+        "details_marked": "Solo lo que marque",
+        "details_kind": "Lo marcado es",
+        "detail_kind.face": "Cara",
+        "detail_kind.hand": "Mano",
+        "detail_kind.foot": "Pie",
+        "error_no_mask_details": "Primero pinte la marca de detalles (o seleccione) sobre lo que quiere mejorar.",
+        "colour.orange": "naranja",
         "details_face": "Caras",
         "details_hand": "Manos",
         "details_foot": "Pies",

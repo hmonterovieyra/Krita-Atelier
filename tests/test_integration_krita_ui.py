@@ -367,6 +367,18 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["details_none_checked"],
                          {"error": tr("error_details_none", "en"), "calls": 1})
 
+    def test_enhance_details_can_repaint_only_what_the_user_marks(self):
+        self.assertEqual(self.r["details_auto_state"],
+                         {"auto": True, "kind_shown": False, "mark_shown": False})
+        self.assertEqual(self.r["details_marked_state"],
+                         {"kind_shown": True, "checks_enabled": False, "mark_shown": True})
+        self.assertEqual(self.r["details_marked_no_mark"],
+                         {"error": tr("error_no_mask_details", "en"), "calls": 0})
+        run = self.r["details_marked_run"]
+        self.assertEqual(run["call"], {"kind": "face", "strength": 0.55, "box": [10, 10, 20, 20]})
+        self.assertEqual(run["error"], "")
+        self.assertIn(tr("details_done", "en", faces=1, hands=0, feet=0), run["result"])
+
     def test_detect_shows_objects_with_their_parts_and_marks_the_chosen_ones(self):
         t = self.r["detect_tree"]
         self.assertEqual(t["listing"], [["clock", ["dial"]]])  # the user's text, model off

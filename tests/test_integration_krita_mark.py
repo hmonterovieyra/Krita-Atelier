@@ -79,11 +79,13 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(m, {"name": "Atelier mark: remove", "top": "Atelier mark: remove",
                              "opacity": 128, "visible": True, "empty_mask": True,
                              "colors": {"remove": [230, 30, 30], "replace": [40, 110, 230],
-                                        "modify": [40, 170, 90], "add": [235, 190, 30]},
+                                        "modify": [40, 170, 90], "add": [235, 190, 30],
+                                        "details": [240, 140, 20]},
                              "names": {"remove": "Atelier mark: remove",
                                        "replace": "Atelier mark: replace",
                                        "modify": "Atelier mark: modify",
-                                       "add": "Atelier mark: add"}})
+                                       "add": "Atelier mark: add",
+                                       "details": "Atelier mark: details"}})
         self.assertEqual(self.ops["mark_selection"], L_BOX)
         self.assertEqual(self.ops["remove_bbox"], L_BOX)
 
@@ -113,8 +115,8 @@ class KritaMarkAndProgressTest(unittest.TestCase):
 
     def test_clear_mark_removes_only_that_operation(self):
         self.assertEqual(self.ops["clear_replace"], [True, True, True])
-        self.assertEqual(self.ops["clear"], [True, False, True, True])
-        self.assertEqual(self.ops["clear_again"], [False, False, False, False])
+        self.assertEqual(self.ops["clear"], [True, False, True, True, False])
+        self.assertEqual(self.ops["clear_again"], [False, False, False, False, False])
         self.assertEqual(self.ops["marks_left"], [])
 
     def test_failed_job_keeps_the_mark_and_adds_nothing(self):
@@ -152,8 +154,8 @@ class KritaMarkAndProgressTest(unittest.TestCase):
 
     def test_panel_has_mark_and_clear_buttons_in_every_section(self):
         b = self.ui["mark_buttons"]
-        self.assertEqual(b["remove"], ["Mark with brush"] * 4)
-        self.assertEqual(b["clear"], ["Clear mark"] * 4)
+        self.assertEqual(b["remove"], ["Mark with brush"] * 5)
+        self.assertEqual(b["clear"], ["Clear mark"] * 5)
         self.assertEqual(b["aliases"], [True, True])  # the old attributes point at the remove mark
 
     def test_the_add_mark_without_a_view_says_where_to_paint(self):

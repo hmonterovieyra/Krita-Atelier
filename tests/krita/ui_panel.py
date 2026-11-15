@@ -1122,6 +1122,32 @@ def build(out_dir):
         check.setChecked(False)
     dd.details_button.click()
     res["details_none_checked"] = {"error": dd.error_label.text(), "calls": len(detail_calls)}
+    # Marked mode: only what the user painted, as the chosen kind.
+    marked_calls = []
+
+    def fake_marked(doc, selection, kind, strength=0.4, seed=None, engine=None, settings=None,
+                    on_progress=None):
+        marked_calls.append({"kind": kind, "strength": strength,
+                             "box": [selection.x(), selection.y(), selection.width(), selection.height()]})
+        recipe = Recipe(operation="enhance_details", user_prompt="", positive="", negative="",
+                        checkpoint=settings.checkpoint, seed=1, params={})
+        return DetailsResult([], recipe, None, [], {kind: 1})
+    dt_ops.enhance_marked = fake_marked
+    res["details_auto_state"] = {"auto": dd.details_auto_radio.isChecked(),
+                                 "kind_shown": not dd.details_kind_combo.isHidden(),
+                                 "mark_shown": not dd.details_mark_row.isHidden()}
+    dd.details_marked_radio.setChecked(True)
+    res["details_marked_state"] = {"kind_shown": not dd.details_kind_combo.isHidden(),
+                                   "checks_enabled": any(c.isEnabled() for c in dd.details_checks.values()),
+                                   "mark_shown": not dd.details_mark_row.isHidden()}
+    dd.details_button.click()
+    res["details_marked_no_mark"] = {"error": dd.error_label.text(), "calls": len(marked_calls)}
+    from krita_atelier.operations import mark as mark_ops
+    mark_ops.mark_from_masks(dd_doc, "details", [mask_image(60, 40, [(10, 10, 20, 20)])])
+    dd.details_kind_combo.setCurrentIndex(dd.details_kind_combo.findData("face"))
+    dd.details_button.click()
+    res["details_marked_run"] = {"call": marked_calls[-1] if marked_calls else None,
+                                 "result": dd.result_label.text(), "error": dd.error_label.text()}
     dd_doc.close()
 
     # Save everything: the generated layers and the final image, named automatically.

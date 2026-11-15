@@ -42,6 +42,7 @@ class MarkWatchEngine(FakeEngine):
     def __init__(self, doc):
         super().__init__()
         self.doc, self.marks_at_upload, self.fail = doc, [], False
+        self.fail_object = False  # fail only the generation of a new object (Replace's 2nd step)
 
     def upload(self, path, name=None):
         from krita_atelier.operations import mark
@@ -51,6 +52,8 @@ class MarkWatchEngine(FakeEngine):
     def run(self, graph, timeout=600, progress=None):
         if self.fail:
             raise RuntimeError("engine failed")
+        if self.fail_object and any(n["class_type"] == "EmptyLatentImage" for n in graph.values()):
+            raise RuntimeError("object generation failed")
         return super().run(graph, timeout, progress)
 
 
@@ -141,11 +144,24 @@ def operations(out_dir):
     graphs = len(engine.graphs)
     result = replace(doc, mark.mask_selection(doc, REPLACE), "a blue ceramic vase", seed=4, engine=engine,
                      settings=settings)
-    graph = engine.graphs[graphs]
+    jobs_run = engine.graphs[graphs:]
     res["replace"] = {"layer": result.layer.name(), "mask": mask_values(result.layer),
-                      "denoise": graph["inputs"]["KSampler"]["denoise"],
-                      "masked_fill": "INPAINT_MaskedFill" in graph["types"], "prompt": graph["prompts"][0],
+                      "jobs": [{"denoise": g["inputs"].get("KSampler", {}).get("denoise"),
+                                "masked_fill": "INPAINT_MaskedFill" in g["types"],
+                                "object": "EmptyLatentImage" in g["types"],
+                                "prompt": g["prompts"][0]} for g in jobs_run],
+                      "layers": top_level(doc),
+                      "operation": result.recipe.operation,
                       "replace_after": mark_state(doc, REPLACE)}
+    paint(mark.ensure_mark(doc, REPLACE))
+    layers, engine.fail_object = top_level(doc), True
+    res["replace_failed"] = {"error": _error(lambda: replace(doc, mark.mask_selection(doc, REPLACE),
+                                                             "a red chair", engine=engine,
+                                                             settings=settings)),
+                             "layers_unchanged": top_level(doc) == layers,
+                             "replace_after": mark_state(doc, REPLACE)}
+    engine.fail_object = False
+    mark.clear_mark(doc, REPLACE)
     res["replace_empty_prompt"] = _error(lambda: replace(doc, mark.mark_selection(doc, REPLACE), "  ",
                                                           engine=engine, settings=settings))
 
@@ -168,7 +184,8 @@ def operations(out_dir):
     result = replace(doc, mark.mark_selection(doc, REPLACE), "ignored", engine=engine,
                      settings=settings, enhanced=EnhancedPrompt("CUSTOM POSITIVE vase",
                                                                 "CUSTOM NEGATIVE", "en"))
-    res["replace_enhanced"] = {"prompt": engine.graphs[graphs]["prompts"][0],
+    res["replace_enhanced"] = {"prompt": next(g["prompts"][0] for g in engine.graphs[graphs:]
+                                              if "EmptyLatentImage" in g["types"]),
                                "positive": result.recipe.positive}
     paint(mark.ensure_mark(doc, MODIFY), color=(40, 170, 90))
     graphs = len(engine.graphs)
@@ -396,7 +413,9 @@ def panel_checks(out_dir):
                             "add_after": mark_state(doc, ADD)}
     res["recipes"] = {r["operation"]: {"prompt": r["user_prompt"],
                                        "strength": r["params"].get("strength"),
-                                       "denoise": r["params"]["denoise"]}
+                                       "denoise": r["params"].get("denoise",
+                                                                  r["params"].get("removal", {}).get("denoise")),
+                                       "refine": r["params"].get("refine_denoise")}
                       for r in recipes(kra) if r["operation"] in ("remove", "replace", "modify")}
 
     panel.replace_edit.setText("")

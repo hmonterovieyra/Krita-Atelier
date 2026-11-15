@@ -167,6 +167,11 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    successful job only that operation's mark is discarded, and a failed or cancelled job keeps it to
    retry. A Phase 1 document with a single `Atelier mark` layer gets it renamed to the operation's
    mark with its paint intact.
+   **Replace** works in two steps, because filling the mark with the new object's description often
+   painted background only: what the mark covers is removed like **Remove** does (the "Replaced
+   object" layer), then the new object is added like **Add object** does, generated alone, standing
+   on the bottom centre of the mark and as tall as it. A failure in either step leaves no layer and
+   keeps the mark.
 5. The texts of **Replace** (the new object), **Modify** (the change, with **Strength** 0.2–0.9,
    default 0.55), **Add object** (with the light side) and **Expand** (an optional description of what
    continues outside, plus the pixels per side) are translated and improved automatically before
@@ -219,7 +224,7 @@ next to the `.kra`; an unsaved document gets the `document_not_saved` warning in
 | `expand(doc, left, top, right, bottom, prompt="")` | `expand_canvas` | canvas grown with Krita's resize; "Expanded area" layer masked to the new area |
 | `upscale(doc, factor)` | `upscale` | document scaled x2/x4 with Krita; "AI upscale" layer on top |
 | `add_object(doc, prompt, feet_x, feet_y, height, light_from)` | `add_object` | "Added object" group (shadows, filter masks, rim light) plus an "AI refine" layer |
-| `replace(doc, selection, prompt)` | `replace_object` | "Replaced object" layer (inpaint at denoise 1.0 with the prompt) with a "Replaced area" transparency mask |
+| `replace(doc, selection, prompt)` | `replace_object` | "Replaced object" layer (the old object removed) with a "Replaced area" transparency mask, then the new object as an "Added object" group and its "AI refine" layer |
 | `modify(doc, selection, prompt, strength=0.55)` | `modify_area` | "Modified area" layer (inpaint at denoise = strength, 0.2–0.9, guided by the existing content) with a "Modified area mask" |
 | `mix(doc, prompt, choices, masks, source="prompt", strength=0.7, fidelity=None)` | `technique_mix` | one "Technique: …" layer per chosen technique, mixed at its weight; `source="canvas"` repaints the visible canvas (image-to-image) instead of generating from the prompt, and `fidelity` (0–1) keeps its edges through the SDXL union ControlNet |
 

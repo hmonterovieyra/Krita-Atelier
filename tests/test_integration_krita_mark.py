@@ -42,11 +42,11 @@ class KritaMarkAndProgressTest(unittest.TestCase):
             ["upload", 0, 3, None, None], ["generate", 1, 3, None, None], ["generate", 1, 3, 1, 3],
             ["generate", 1, 3, 2, 3], ["generate", 1, 3, 3, 3], ["layers", 2, 3, None, None]])
         stages = [e[0] for e in self.ops["add_object_events"] if e[3] is None]
-        self.assertEqual(stages, ["generate", "upload", "refine", "layers"])
+        self.assertEqual(stages, ["generate", "cut", "upload", "refine", "layers"])
         steps = [(e[0], e[3]) for e in self.ops["add_object_events"] if e[3] is not None]
         self.assertEqual(steps, [("generate", 1), ("generate", 2), ("generate", 3),
                                  ("refine", 1), ("refine", 2), ("refine", 3)])
-        self.assertEqual(self.ops["overall_last_step_of_refine"], 750)  # stage 3 of 4 done
+        self.assertEqual(self.ops["overall_last_step_of_refine"], 800)  # stage 4 of 5 done
         self.assertEqual([e[0] for e in self.ops["remove"]["events"] if e[3] is None],
                          ["upload", "generate", "layers"])
 
@@ -197,14 +197,31 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertTrue(n["bar_hidden"])
 
     # ----- S13 replace / S14 modify -----
-    def test_replace_fills_the_mark_with_the_new_object(self):
+    def test_replace_removes_the_marked_object_then_adds_the_new_one(self):
+        # filling the mark with the new object's prompt often painted background only: the old
+        # object is removed like Remove does, then the new one is added like Add object does
         r = self.ops["replace"]
         self.assertEqual(r["layer"], "Replaced object")
         self.assert_mask(r["mask"], "Replaced area")
-        self.assertEqual(r["denoise"], 1.0)
-        self.assertTrue(r["masked_fill"])
-        self.assertTrue(r["prompt"].startswith("a blue ceramic vase"))
+        removal, generated, cut, refine = r["jobs"]
+        self.assertEqual((removal["denoise"], removal["masked_fill"], removal["object"]),
+                         (1.0, True, False))
+        self.assertTrue(removal["prompt"].startswith("clean empty background"), removal["prompt"])
+        self.assertTrue(generated["object"])
+        self.assertTrue(generated["prompt"].startswith("a blue ceramic vase"), generated["prompt"])
+        self.assertIn("grey background", generated["prompt"])
+        self.assertEqual(cut["prompt"], "blue ceramic vase:8")  # SAM cuts the new object out
+        self.assertEqual(refine["denoise"], 0.42)
+        self.assertIn("Added object", r["layers"])
+        self.assertEqual(r["operation"], "replace")
         self.assertFalse(r["replace_after"]["exists"])
+
+    def test_a_replace_whose_new_object_fails_leaves_nothing_behind(self):
+        f = self.ops["replace_failed"]
+        self.assertIn("object generation failed", f["error"])
+        self.assertTrue(f["layers_unchanged"])  # the removal is undone too
+        self.assertTrue(f["replace_after"]["exists"])  # the mark is kept for another try
+        self.assertTrue(f["replace_after"]["visible"])
         self.assertIn("prompt", self.ops["replace_empty_prompt"])
 
     def test_modify_keeps_content_with_strength_as_denoise(self):
@@ -227,11 +244,13 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(self.ops["recipe_prompts"], {"replace": "a blue ceramic vase",
                                                       "modify": "make it golden"})
         self.assertEqual(self.ops["recipes"]["modify"]["strength"], 0.4)
-        self.assertEqual(self.ops["recipes"]["replace"]["denoise"], 1.0)
+        replace = self.ops["recipes"]["replace"]  # both steps: the removal, then the new object
+        self.assertEqual((replace["removal"]["denoise"], replace["refine_denoise"]), (1.0, 0.42))
         self.assertEqual(self.ui["recipes"], {
-            "remove": {"prompt": "", "strength": None, "denoise": 1.0},
-            "replace": {"prompt": "a blue ceramic vase", "strength": None, "denoise": 1.0},
-            "modify": {"prompt": "make it golden", "strength": 0.4, "denoise": 0.4}})
+            "remove": {"prompt": "", "strength": None, "denoise": 1.0, "refine": None},
+            "replace": {"prompt": "a blue ceramic vase", "strength": None, "denoise": 1.0,
+                        "refine": 0.42},
+            "modify": {"prompt": "make it golden", "strength": 0.4, "denoise": 0.4, "refine": None}})
 
     def test_panel_input_messages_and_spanish_labels(self):
         self.assertEqual(self.ui["replace_empty"], tr("error_empty_replace", "en"))

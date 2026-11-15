@@ -22,10 +22,12 @@ class ConceptEngine:
 
     def __init__(self, masks, no_match=()):
         self.masks, self.uploads, self.prompts, self._results = masks, [], [], {}
-        self.no_match, self.runs = set(no_match), []
+        self.no_match, self.runs, self.sizes, self._size = set(no_match), [], [], None
 
     def _png(self, name, mask):
-        from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+        from PyQt5.QtCore import QBuffer, QByteArray, QIODevice, Qt
+        if self._size is not None:  # SAM answers at the size of the image it was given
+            mask = mask.scaled(*self._size, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
         data = QByteArray()
         buffer = QBuffer(data)
         buffer.open(QIODevice.WriteOnly)
@@ -58,7 +60,11 @@ class ConceptEngine:
         return NodeResults(outputs)
 
     def upload(self, path, name=None):
+        from PyQt5.QtGui import QImage
+        image = QImage(str(path))
         self.uploads.append(name)
+        self._size = (image.width(), image.height())
+        self.sizes.append(list(self._size))
         return name
 
     def run(self, graph, timeout=600, progress=None):
@@ -137,6 +143,13 @@ def build(out_dir):
     res["preview_cleared"] = [preview.clear(doc), preview.find(doc) is None, preview.clear(doc)]
     preview.show(doc, [found.masks["face-1"]])
     res["preview_empty_clears"] = preview.show(doc, []) is None and preview.find(doc) is None
+    big = new_document("detect-big", 2000, 1000)  # a photo larger than the GPU can segment
+    big_engine = ConceptEngine({"person": [mask_image(2000, 1000, [(400, 200, 600, 700)])]})
+    big_found = detect.detect(big, [("person", [])], engine=big_engine, settings=settings)
+    big_mask = big_found.masks["person-1"]
+    res["big"] = {"uploaded": big_engine.sizes, "mask": [big_mask.width(), big_mask.height()],
+                  "box": list(detect.mask_box(big_mask))}
+    big.close()
     sel = detect.selection_from_masks(chosen)
     res["selection"] = [sel.x(), sel.y(), sel.width(), sel.height()]
     res["empty"] = len(detect.detect(doc, [("ghost", [])], engine=ConceptEngine({}),

@@ -12,8 +12,13 @@ class SegmentEngine:
 
     def __init__(self, masks):
         self.masks, self.graphs, self.raw_graphs, self._results = masks, [], [], {}
+        self.sizes, self._size = [], None
 
     def upload(self, path, name=None):
+        from PyQt5.QtGui import QImage
+        image = QImage(str(path))
+        self._size = (image.width(), image.height())
+        self.sizes.append(list(self._size))
         return name
 
     def run(self, graph, timeout=600, progress=None):
@@ -22,8 +27,11 @@ class SegmentEngine:
         self.graphs.append({node["class_type"]: {key: value for key, value in node["inputs"].items()
                                                  if not isinstance(value, list)}
                             for node in graph.values()})
+        from PyQt5.QtCore import Qt
         images = []
         for index, mask in enumerate(self.masks):
+            if self._size is not None:  # SAM answers at the size of the image it was given
+                mask = mask.scaled(*self._size, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
             data = QByteArray()
             buffer = QBuffer(data)
             buffer.open(QIODevice.WriteOnly)
@@ -80,6 +88,19 @@ def build(out_dir):
 
     empty_engine = SegmentEngine([mask_image(120, 80, [])])
     res["empty"] = len(segment.find(doc, "nothing", engine=empty_engine, settings=settings))
+    big = new_document("segment-big", 2000, 1000)
+    big_engine = SegmentEngine([mask_image(2000, 1000, [(400, 200, 600, 700)])])
+    big_objects = segment.find(big, "person", engine=big_engine, settings=settings)
+    big_box_engine = SegmentEngine([mask_image(2000, 1000, [(400, 200, 600, 700)])])
+    big_in_box = segment.find_in_box(big, (400, 200, 600, 700), engine=big_box_engine,
+                                     settings=settings)
+    res["big"] = {"uploaded": big_engine.sizes,
+                  "mask": [big_objects[0].mask.width(), big_objects[0].mask.height()],
+                  "box": list(big_objects[0].bbox),
+                  "graph_box": [n["inputs"]["bboxes"] for n in big_box_engine.raw_graphs[0].values()
+                                if n["class_type"] == "SAM3_Detect"][0],
+                  "box_found": list(big_in_box.bbox)}
+    big.close()
     res["errors"] = {"no_text": _error(lambda: segment.find(doc, "  ", engine=empty_engine,
                                                              settings=settings)),
                      "bad_box": _error(lambda: segment.find_in_box(doc, (1, 2, 0, 4),

@@ -29,6 +29,18 @@ class KritaSegmentTest(unittest.TestCase):
         self.assertTrue(self.result["ok"], self.result.get("error"))
         self.r = self.result
 
+    def test_a_large_photo_is_segmented_smaller_and_masked_at_full_size(self):
+        # a 4288x2848 photo ran the 6 GB GPU out of memory: SAM gets the long side at 1536
+        big = self.r["big"]
+        self.assertEqual(big["uploaded"], [[1536, 768]])
+        self.assertEqual(big["mask"], [2000, 1000])
+        for got, want in zip(big["box"], [400, 200, 600, 700]):
+            self.assertLessEqual(abs(got - want), 3, big["box"])
+        # a box drawn on the document is scaled like the image SAM gets
+        self.assertEqual(big["graph_box"], [{"x": 307, "y": 154, "width": 461, "height": 538}])
+        for got, want in zip(big["box_found"], [400, 200, 600, 700]):
+            self.assertLessEqual(abs(got - want), 3, big["box_found"])
+
     def test_text_prompt_returns_one_object_per_mask(self):
         f = self.r["find"]
         self.assertEqual(f["count"], 2)

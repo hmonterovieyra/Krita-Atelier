@@ -45,7 +45,7 @@ def detect(doc, listing, engine=None, settings=None, on_progress=None):
     stages = progress.Stages(on_progress, STAGES)
     stages.start("upload")
     with _krita.scratch() as folder, preview.hidden(doc):
-        image = _krita.upload(engine, _canvas(doc), folder, "detect", "image")
+        image, _ = segment.upload_canvas(engine, _canvas(doc), folder, "detect")
     stages.start("segment")
     found, masks = {}, {}
     pending = inventory.concepts(listing)
@@ -57,7 +57,8 @@ def detect(doc, listing, engine=None, settings=None, on_progress=None):
             images = result.outputs.get(node_ids[-1])
             if images is None:
                 continue
-            objects = segment._objects([engine.download(image) for image in images], name)
+            objects = segment._objects([engine.download(image) for image in images], name,
+                                       (doc.width(), doc.height()))
             found[name] = [obj.bbox for obj in objects]
             for index, obj in enumerate(objects):
                 masks[(name, index)] = obj.mask

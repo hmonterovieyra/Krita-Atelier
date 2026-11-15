@@ -45,10 +45,26 @@ def _decode(data, name):
     return image.convertToFormat(QImage.Format_Grayscale8)
 
 
-def _objects(pngs, name):
+SEGMENT_SIDE = plan.MAX_SIDE  # a 4288x2848 photo ran the 6 GB GPU out of memory in SAM 3.1
+
+
+def upload_canvas(engine, image, folder, operation):
+    """Upload `image` for SAM 3.1 with its long side at most SEGMENT_SIDE; returns the uploaded
+    name and its (width, height). The masks come back at that size: `_objects` scales them up."""
+    width, height = image.width(), image.height()
+    if max(width, height) > SEGMENT_SIDE:
+        width, height = plan.fit_long_side(width, height, SEGMENT_SIDE)
+        image = _krita.scaled(image, width, height)
+    return _krita.upload(engine, image, folder, operation, "image"), (width, height)
+
+
+def _objects(pngs, name, size=None):
+    """The masks SAM returned, at `size` (the document's) when given, with their boxes."""
     objects = []
     for png in pngs:
         mask = _decode(png, name)
+        if size is not None and (mask.width(), mask.height()) != tuple(size):
+            mask = _krita.scaled(mask, *size).convertToFormat(QImage.Format_Grayscale8)
         box = mask_bbox(mask)
         if box is not None:
             objects.append(SegmentedObject(name=name, mask=mask, bbox=box))
@@ -70,11 +86,13 @@ def masks_or_none(engine, graph, timeout):
 
 
 def _run(doc, graph, engine, settings, on_progress):
+    """Upload the canvas (smaller when large), run `graph(name, scale)` and return the mask PNGs;
+    `scale` (x, y) maps document pixels to the uploaded image's."""
     stages = progress.Stages(on_progress, STAGES)
     stages.start("upload")
     with _krita.scratch() as folder:
-        image = _krita.upload(engine, _krita.projection(doc), folder, "segment", "image")
-    graph = graph(image)
+        image, (width, height) = upload_canvas(engine, _krita.projection(doc), folder, "segment")
+    graph = graph(image, (width / doc.width(), height / doc.height()))
     stages.start("segment")
     pngs = masks_or_none(engine, graph, settings.timeout)
     stages.start("masks")
@@ -87,8 +105,9 @@ def find(doc, text, engine=None, settings=None, on_progress=None):
     text = (text or "").strip()
     if not text:
         raise ValueError("segmentation needs a description of the object")
-    pngs = _run(doc, lambda image: wf.sam3_detect(image, text=text), engine, settings, on_progress)
-    return _objects(pngs, text)
+    pngs = _run(doc, lambda image, scale: wf.sam3_detect(image, text=text), engine, settings,
+                on_progress)
+    return _objects(pngs, text, (doc.width(), doc.height()))
 
 
 def find_in_box(doc, box, engine=None, settings=None, on_progress=None):
@@ -97,9 +116,13 @@ def find_in_box(doc, box, engine=None, settings=None, on_progress=None):
     box = tuple(int(value) for value in box)
     if len(box) != 4 or box[2] <= 0 or box[3] <= 0:
         raise ValueError(f"segmentation box must be (x, y, width, height), got {box}")
-    pngs = _run(doc, lambda image: wf.sam3_detect(image, boxes=[box], individual_masks=False),
-                engine, settings, on_progress)
-    objects = _objects(pngs, "object")
+    def graph(image, scale):
+        sx, sy = scale
+        scaled_box = (round(box[0] * sx), round(box[1] * sy), max(1, round(box[2] * sx)),
+                      max(1, round(box[3] * sy)))
+        return wf.sam3_detect(image, boxes=[scaled_box], individual_masks=False)
+    pngs = _run(doc, graph, engine, settings, on_progress)
+    objects = _objects(pngs, "object", (doc.width(), doc.height()))
     return max(objects, key=lambda obj: obj.bbox[2] * obj.bbox[3], default=None)
 
 

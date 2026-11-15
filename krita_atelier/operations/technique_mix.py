@@ -53,9 +53,23 @@ def style_prompt(technique, description=""):
     model paint instead of keeping the photo."""
     entry = catalog.load().get(technique)
     name = entry.display_name("en")
-    head = f"{name} painting" if isinstance(entry, catalog.Style) else f"painting by {name}"
+    # "in the style of", never "painting by": SDXL paints a painter's self-portrait over the
+    # people in the photo when asked for a painting *by* them
+    is_style = isinstance(entry, catalog.Style)
+    head = f"{name} painting" if is_style else f"painting in the style of {name}"
     parts = [head, entry.phrase, description]
     return ", ".join(part for part in parts if part)
+
+
+def style_negative(technique, negative):
+    """The repaint negative prompt: a painter lends the technique, never their own face (their
+    self-portraits and likeness are pushed away); a style has no face to avoid."""
+    entry = catalog.load().get(technique)
+    if isinstance(entry, catalog.Style):
+        return negative
+    painter = entry.artist_name if isinstance(entry, catalog.Facet) else entry.name
+    likeness = f"self-portrait, portrait of {painter}, face of {painter}, {painter}"
+    return f"{negative}, {likeness}" if negative else likeness
 
 
 def clear_mix(doc):
@@ -179,7 +193,7 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
                 style_name = engine.upload(str(example), _krita.unique_name("mix", "style", example))
                 guides.append(wf.Reference(style_name, style_reference, style=True))
             enhanced = type(enhanced)(positive=style_prompt(choice.technique, text),
-                                      negative=enhanced.negative, language=enhanced.language,
+                                      negative=style_negative(choice.technique, enhanced.negative), language=enhanced.language,
                                       warnings=list(enhanced.warnings), source=enhanced.source)
             graph = wf.image_to_image(settings.sampler(seed), canvas_name, enhanced.positive,
                                       enhanced.negative, strength, references=guides,

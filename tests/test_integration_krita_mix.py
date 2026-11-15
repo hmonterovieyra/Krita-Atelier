@@ -101,8 +101,17 @@ class KritaTechniqueMixTest(unittest.TestCase):
         self.assertTrue(prompts[0].startswith("Oil impasto painting, thick oil paint impasto"), prompts)
         self.assertTrue(prompts[1].startswith("Watercolor painting, loose watercolor washes"), prompts)
         self.assertEqual(self.r["canvas_kept"]["prompt"],
-                         "painting by Vincent van Gogh, swirling impasto brushstrokes, vibrant "
-                         "complementary colors, expressive rhythmic lines, a cat on a sofa")
+                         "painting in the style of Vincent van Gogh, swirling impasto brushstrokes, "
+                         "vibrant complementary colors, expressive rhythmic lines, a cat on a sofa")
+
+    def test_a_painter_lends_the_technique_never_their_own_face(self):
+        # "painting by <painter>" put the painter's self-portrait over the people in the photo
+        negative = self.r["canvas_kept"]["negative"]
+        self.assertIn("self-portrait, portrait of Vincent van Gogh, face of Vincent van Gogh",
+                      negative)
+        self.assertIn("photorealistic", negative)  # the usual negative stays
+        for style_negative in self.r["canvas"]["negatives"]:  # a style has no face to avoid
+            self.assertNotIn("self-portrait", style_negative)
 
     def test_fidelity_keeps_the_canvas_edges_at_a_high_strength(self):
         k = self.r["canvas_kept"]

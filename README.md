@@ -134,7 +134,10 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    **Add selected** and set each weight (0.1–2.0). **Apply to canvas** repaints what the canvas shows
    with every chosen technique (image-to-image at **Strength** 0.1–0.95, default 0.8: low keeps the
    picture, high lets the technique repaint it). The prompt leads with the painter or style and its
-   own technique, then the description, so each painter keeps their look. **Style image** (0–1,
+   own technique, then the description, so each painter keeps their look. A painter lends the
+   technique, never their face: the prompt asks for a painting *in the style of* the painter and the
+   negative prompt pushes away their self-portrait, so the people in the canvas keep their own
+   faces. **Style image** (0–1,
    off by default) adds the technique's example image as an IP-Adapter style guide: flatter and more
    graphic, useful for pop art, but painters then look more alike. **Keep the image** (0–1, default 0.45; 0 is off)
    holds the outlines of the canvas with the SDXL union ControlNet

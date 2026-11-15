@@ -105,8 +105,8 @@ number, an unknown sampler or a malformed URL falls back to its default instead 
 Edit it by hand if you prefer, then reopen Krita.
 
 Only SDXL checkpoints are chosen: the operations use SDXL IP-Adapter, Fooocus inpaint and ControlNet
-models, so SD 1.5 files (DreamShaper 8, Serenity) and v-prediction files (NoobAI-XL Vpred) installed
-for Krita AI Diffusion are left alone. Every result line and recipe names the checkpoint it used.
+models, so SD 1.5 and v-prediction checkpoints installed for Krita AI Diffusion are never
+chosen. Every result line and recipe names the checkpoint it used.
 
 ## Using the docker
 
@@ -297,7 +297,7 @@ This machine has a **user-space** install, no sudo and no systemd service:
 
 - Ollama v0.40.15 at `~/.local/opt/ollama`, server at `http://127.0.0.1:11434`.
 - `scripts/ollama.sh start|stop|status` starts it after a reboot (it does not start by itself).
-- `gemma3:4b` (3.4 GB, text + image) is the model; `qwen3-vl:4b` is installed but unused.
+- `gemma3:4b` (3.4 GB, text + image) is the model.
   `~/.local/opt/ollama/bin/ollama pull gemma3:4b` if it is missing.
 - The client sends `keep_alive: 0`, so the model leaves the 6 GB of VRAM after each answer and never
   shares it with SDXL.

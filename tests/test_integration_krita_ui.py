@@ -268,6 +268,13 @@ class KritaPanelTest(unittest.TestCase):
                                                          "sent": 0.7})
         self.assertIsNone(self.r["mix_without_controlnet"])
 
+    def test_people_are_painted_by_the_painting_model_when_it_is_installed(self):
+        m = self.r["mix_people_model"]
+        self.assertEqual((m["checked"], m["enabled"], m["sent"]),
+                         (True, True, "PaintersCheckpoint_1.1.safetensors"))
+        self.assertIsNone(m["off"])
+        self.assertEqual(m["missing"], {"sent": None, "enabled": False})
+
     def test_faces_are_kept_by_default_and_people_get_the_full_technique(self):
         f = self.r["mix_faces"]
         self.assertEqual((f["default"], f["sent_default"], f["off"]), (0.6, 0.6, None))

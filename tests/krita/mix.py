@@ -133,6 +133,34 @@ def build(out_dir):
         "layers": len(people.layers),
     }
     clear_mix(doc)
+    two_engine = FakeEngine()
+    two_events = []
+    two = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=two_engine, source="canvas",
+              strength=0.8, fidelity=0.45, face_identity=0.6,
+              people_checkpoint="PaintersCheckpoint_1.1.safetensors", on_progress=two_events.append)
+    repaints = [g for g in two_engine.graphs if "VAEEncode" in g["types"]]
+    detect = [g for g in two_engine.graphs if "SAM3_Detect" in g["types"]]
+    w, h = doc.width(), doc.height()
+    layer_px = lambda x, y: list(bytes(two.layers[0].pixelData(x, y, 1, 1)))[:3][::-1]
+    res["canvas_two_models"] = {
+        "checkpoints": [g["inputs"]["CheckpointLoaderSimple"]["ckpt_name"] for g in repaints],
+        "faces_in_both": ["IPAdapterAdvanced" in g["types"] for g in repaints],
+        "detect_prompts": sorted(p for g in detect for p in g["prompts"]),
+        "centre": layer_px(w // 2, h // 2),  # inside the fake person (the middle box)
+        "corner": layer_px(3, 3),
+        "params": {k: two.recipe.params.get(k) for k in ("people_checkpoint", "people_found")},
+        "layers": len(two.layers),
+        "events": stage_events(two_events),
+    }
+    clear_mix(doc)
+    alone_engine = FakeEngine()
+    alone_engine.sam_error = "index 0 is out of bounds for dimension 0 with size 0"
+    alone = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=alone_engine, source="canvas",
+                fidelity=0.45, people_checkpoint="PaintersCheckpoint_1.1.safetensors")
+    res["canvas_two_models_nobody"] = {
+        "repaints": sum("VAEEncode" in g["types"] for g in alone_engine.graphs),
+        "people_checkpoint": alone.recipe.params.get("people_checkpoint")}
+    clear_mix(doc)
     faces_engine = FakeEngine()
     faces = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=faces_engine,
                 source="canvas", strength=0.8, fidelity=0.45, face_identity=0.6)

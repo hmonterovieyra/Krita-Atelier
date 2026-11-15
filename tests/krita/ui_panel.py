@@ -978,7 +978,8 @@ def build(out_dir):
         def checkpoints(self):
             return ["NoobAI-XL-Vpred-v1.0.safetensors", "RealVisXL_V5.0_fp16.safetensors",
                     "dreamshaper_8.safetensors", "novaAnimeXL_ilV125.safetensors",
-                    "zavychromaxl_v80.safetensors", "DreamShaperXL_Turbo_v2_1.safetensors"]
+                    "zavychromaxl_v80.safetensors", "DreamShaperXL_Turbo_v2_1.safetensors",
+                    "PaintersCheckpoint_1.1.safetensors"]
 
         def controlnets(self):
             return ["control_v11p_sd15_canny_fp16.safetensors",
@@ -1029,6 +1030,20 @@ def build(out_dir):
     res["mix_people"] = {"default": mp.technique_people.value(),
                          "sent_default": model_ops.mix.calls[-1].get("people_strength"),
                          "special": mp.technique_people.specialValueText()}
+    res["mix_people_model"] = {"checked": mp.technique_people_model.isChecked(),
+                               "enabled": mp.technique_people_model.isEnabled(),
+                               "sent": model_ops.mix.calls[-1].get("people_checkpoint")}
+    mp.technique_people_model.setChecked(False)
+    mp.mix_button.click()
+    res["mix_people_model"]["off"] = model_ops.mix.calls[-1].get("people_checkpoint")
+    mp.technique_people_model.setChecked(True)
+    mp._checkpoints = [n for n in mp._checkpoints if not n.startswith("Painters")]
+    mp._update_people_model()
+    mp.mix_button.click()
+    res["mix_people_model"]["missing"] = {"sent": model_ops.mix.calls[-1].get("people_checkpoint"),
+                                          "enabled": mp.technique_people_model.isEnabled()}
+    mp._checkpoints.append("PaintersCheckpoint_1.1.safetensors")
+    mp._update_people_model()
     res["mix_faces"] = {"default": mp.technique_faces.value(),
                         "sent_default": model_ops.mix.calls[-1].get("face_identity"),
                         "special": mp.technique_faces.specialValueText()}

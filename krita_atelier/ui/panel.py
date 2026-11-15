@@ -408,6 +408,10 @@ class AtelierPanel(QWidget):
         self.technique_faces.setSpecialValueText(self._t("technique_faces_off"))
         self.technique_faces.setToolTip(self._t("technique_faces_tooltip"))
         form.addRow(self._t("technique_faces"), self.technique_faces)
+        self.technique_people_model = QCheckBox(self._t("technique_people_model"), page)
+        self.technique_people_model.setChecked(True)
+        form.addRow(self.technique_people_model)
+        self._update_people_model()
         layout.addLayout(form)
         self.mix_regions_check = QCheckBox(self._t("mix_regions"), page)
         self.mix_regions_check.setToolTip(self._t("mix_regions_tooltip"))
@@ -907,6 +911,7 @@ class AtelierPanel(QWidget):
             if error is None and listed and listed[0]:
                 self._checkpoints, self._controlnets = list(listed[0]), list(listed[1])
             self._show_models()
+            self._update_people_model()
         except RuntimeError:  # the panel was deleted while the server answered
             pass
 
@@ -920,6 +925,20 @@ class AtelierPanel(QWidget):
                                                           self._settings.checkpoint)
                   for family in model_choice.FAMILIES}
         self.models_label.setText(self._t("models_by_style", **chosen))
+
+    def _update_people_model(self):
+        """The people-painting option is usable only when its model is installed."""
+        installed = model_choice.people_checkpoint(self._checkpoints) is not None
+        self.technique_people_model.setEnabled(installed)
+        self.technique_people_model.setToolTip(self._t(
+            "technique_people_model_tooltip" if installed else "technique_people_model_missing"))
+
+    def _people_checkpoint(self, family):
+        """The model that paints the people of a painting technique, or None (off, missing, or a
+        photo or anime technique)."""
+        if family != "art" or not self.technique_people_model.isChecked():
+            return None
+        return model_choice.people_checkpoint(self._checkpoints)
 
     def _fidelity(self):
         """The canvas-edge strength for a technique, or None when it is off or the SDXL union
@@ -1717,7 +1736,8 @@ class AtelierPanel(QWidget):
                 choices.append(SimpleNamespace(technique=key, weight=weight, region=name))
             if region:
                 masks = {"subject": subject, "background": self._inverted(subject)}
-            settings = self._settings_for(model_choice.family_for(techniques), doc)
+            family = model_choice.family_for(techniques)
+            settings = self._settings_for(family, doc)
             return self._ops.mix(doc, prompt, choices, masks=masks, seed=self._seed(), engine=engine,
                                  settings=settings,
                                  references=payload.reference_payload(self.reference_rows()),
@@ -1728,7 +1748,8 @@ class AtelierPanel(QWidget):
                                  style_reference=round(self.technique_style_reference.value(), 2)
                                  or None,
                                  people_strength=round(self.technique_people.value(), 2) or None,
-                                 face_identity=round(self.technique_faces.value(), 2) or None)
+                                 face_identity=round(self.technique_faces.value(), 2) or None,
+                                 people_checkpoint=self._people_checkpoint(family))
         self._run("mix", job, done=self._mix_done)
 
     def _mix_done(self, result):

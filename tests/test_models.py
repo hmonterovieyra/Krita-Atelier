@@ -88,6 +88,16 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(models.choose_checkpoint("art", ["ZavyChromaXL_v9.safetensors"], FALLBACK),
                          "ZavyChromaXL_v9.safetensors")
 
+    def test_people_are_painted_with_a_painting_model_when_one_is_installed(self):
+        # real engine, the couple at a bar: Painter's Checkpoint paints the people (faces too)
+        # and keeps them recognisable, the art model keeps each painter's look in the rest
+        available = ["zavychromaxl_v80.safetensors", "PaintersCheckpoint_1.1.safetensors"]
+        self.assertEqual(models.people_checkpoint(available), "PaintersCheckpoint_1.1.safetensors")
+        self.assertIsNone(models.people_checkpoint(["zavychromaxl_v80.safetensors"]))
+        self.assertIsNone(models.people_checkpoint(None))
+        # it is never the art model itself: painters keep their look on the background
+        self.assertEqual(models.choose_checkpoint("art", available, "x"), "zavychromaxl_v80.safetensors")
+
     def test_an_unknown_family_is_refused(self):
         with self.assertRaises(ValueError):
             models.choose_checkpoint("sculpture", INSTALLED, FALLBACK)

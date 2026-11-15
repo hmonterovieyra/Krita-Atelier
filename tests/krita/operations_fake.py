@@ -7,6 +7,7 @@ import traceback
 
 FAKE_COLORS = {"generate": (30, 90, 200), "remove": (200, 40, 40), "expand": (40, 200, 90),
                "upscale": (250, 220, 20), "refine": (150, 60, 160)}
+PAINTERS_COLOR = (10, 200, 200)  # anything painted by the people's painting model
 
 
 class FakeEngine:
@@ -82,7 +83,9 @@ class FakeEngine:
                 for x in range(w // 3, w * 2 // 3):
                     img.setPixelColor(x, y, QColor(120, 80, 40))
         else:
-            img.fill(QColor(*FAKE_COLORS[kind]))
+            painter_model = any("Painters" in str(n["inputs"].get("ckpt_name", ""))
+                                for n in graph.values())
+            img.fill(QColor(*(PAINTERS_COLOR if painter_model else FAKE_COLORS[kind])))
         data = QByteArray()
         buf = QBuffer(data)
         buf.open(QIODevice.WriteOnly)

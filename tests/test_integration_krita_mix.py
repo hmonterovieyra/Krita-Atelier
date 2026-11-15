@@ -125,6 +125,21 @@ class KritaTechniqueMixTest(unittest.TestCase):
         self.assertEqual(p["events"], [["segment", 0, 3], ["generate", 1, 3], ["layers", 2, 3]])
         self.assertEqual(p["layers"], 1)  # still one layer per technique
 
+    def test_people_are_painted_by_the_people_model_and_the_rest_by_the_art_model(self):
+        t = self.r["canvas_two_models"]
+        self.assertEqual(t["checkpoints"], ["RealVisXL_V5.0_fp16.safetensors",
+                                            "PaintersCheckpoint_1.1.safetensors"])
+        self.assertEqual(t["faces_in_both"], [True, True])  # both passes keep the faces
+        self.assertEqual(t["detect_prompts"], ["face:8", "person:8"])
+        self.assertEqual(t["centre"], [10, 200, 200])  # the person: the people model
+        self.assertEqual(t["corner"], [150, 60, 160])  # the background: the art model
+        self.assertEqual(t["params"], {"people_checkpoint": "PaintersCheckpoint_1.1.safetensors",
+                                       "people_found": 1})
+        self.assertEqual(t["layers"], 1)  # still one layer per technique
+        self.assertEqual(t["events"], [["segment", 0, 3], ["generate", 1, 3], ["layers", 2, 3]])
+        n = self.r["canvas_two_models_nobody"]
+        self.assertEqual((n["repaints"], n["people_checkpoint"]), (1, None))  # nobody: one pass
+
     def test_each_real_face_guides_the_repaint_where_it_is(self):
         # the full repaint redraws faces as other people; each face crop keeps its person
         f = self.r["canvas_faces"]

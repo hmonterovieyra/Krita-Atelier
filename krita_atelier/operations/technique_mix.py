@@ -8,7 +8,7 @@ given, a transparency mask that limits it to its region. User layers are never t
 
 Requires Krita and PyQt5; import only from code running inside Krita.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from PyQt5.QtGui import QImage
 
@@ -17,7 +17,7 @@ from ..comfyui import workflows as wf
 from ..prompting.enhancer import enhance
 from ..vision import segment
 from ..workbench import nodes
-from . import _krita, jobs, mark, plan, progress
+from . import _krita, jobs, mark, models, plan, progress
 
 LAYER_PREFIX = "Technique: "
 MIX_OPERATION = "technique_mix"
@@ -74,14 +74,14 @@ def style_negative(technique, negative):
 
 
 def _people(engine, canvas_name, settings):
-    """Upload one mask of every person SAM finds in the uploaded canvas; (name, count), or
-    (None, 0) when there is nobody to protect."""
+    """Upload one mask of every person SAM finds in the uploaded canvas; (name, count, mask), or
+    (None, 0, None) when there is nobody."""
     graph = wf.sam3_detect(canvas_name, text="person", prefix="atelier_mix_people")
     pngs = segment.masks_or_none(engine, graph, settings.timeout)
     masks = [image for image in (QImage.fromData(png, "PNG") for png in pngs)
              if not image.isNull() and not plan.canvas_is_blank(_gray_bytes(image))]
     if not masks:
-        return None, 0
+        return None, 0, None
     from PyQt5.QtGui import QPainter
     union = masks[0].convertToFormat(QImage.Format_RGB32)  # white where any person is
     painter = QPainter(union)
@@ -90,7 +90,23 @@ def _people(engine, canvas_name, settings):
         painter.drawImage(0, 0, image.convertToFormat(QImage.Format_RGB32))
     painter.end()
     with _krita.scratch() as folder:
-        return _krita.upload(engine, union, folder, "mix", "people"), len(masks)
+        return _krita.upload(engine, union, folder, "mix", "people"), len(masks), union
+
+
+def _with_people(image, people_image, union):
+    """`image` with the people of `people_image` over it, through a soft-edged people mask."""
+    from PyQt5.QtGui import QPainter
+    width, height = image.width(), image.height()
+    # down and up again: a soft edge that reaches a little past the person (hair, outline)
+    soft = _krita.scaled(_krita.scaled(union, max(1, width // 16), max(1, height // 16)),
+                         width, height).convertToFormat(QImage.Format_Grayscale8)
+    people = people_image.convertToFormat(QImage.Format_ARGB32)
+    people.setAlphaChannel(soft)
+    result = image.convertToFormat(QImage.Format_ARGB32)
+    painter = QPainter(result)
+    painter.drawImage(0, 0, people)
+    painter.end()
+    return result
 
 
 def _faces(engine, canvas_name, canvas, weight, settings):
@@ -184,7 +200,7 @@ def canvas_png(doc, max_side=768):
 def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None, references=(),
         on_progress=None, lang="en", analysis=None, interview=None, source="prompt",
         strength=plan.DEFAULT_TECHNIQUE_STRENGTH, fidelity=None, style_reference=None,
-        cache_dir=None, people_strength=None, face_identity=None):
+        cache_dir=None, people_strength=None, face_identity=None, people_checkpoint=None):
     """Render each technique and stack the layers mixed at their weights; returns a MixResult.
 
     `source="prompt"` generates every technique from the prompt. `source="canvas"` repaints what
@@ -198,6 +214,9 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
     `face_identity` (0..1, off by default) guides the repaint with a crop of each real face SAM
     finds, through the face IP-Adapter acting only around that face: the people keep their faces
     while everything, bodies included, takes the full technique.
+    `people_checkpoint` (a painting model, see `models.people_checkpoint`) repaints the canvas a
+    second time with that model and keeps its people over the first repaint: the people are
+    painted (faces too) while the rest keeps the painter's look. With nobody found, one repaint.
     `masks` maps region names to document-sized grayscale images (from `vision.segment`)."""
     if source not in SOURCES:
         raise ValueError(f"unknown technique source {source!r}; expected one of {SOURCES}")
@@ -210,6 +229,7 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
         people_strength = plan.check_people_strength(people_strength)
         face_identity = plan.check_face_identity(face_identity)
     face_identity = face_identity if from_canvas else None
+    people_checkpoint = people_checkpoint if from_canvas else None
     light = plan.people_pass(strength, people_strength) if from_canvas else None
     if not text and not from_canvas:
         raise ValueError("technique mixing needs a prompt")
@@ -239,7 +259,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
     refs = jobs.normalize_references(references)
-    first = 1 if light or face_identity else 0  # people and faces are found before the techniques
+    find_people = bool(light or people_checkpoint)
+    first = 1 if find_people or face_identity else 0  # people and faces are found first
     count = len(choices) + 1 + first
 
     def report(stage, index, value=None, maximum=None):
@@ -252,11 +273,13 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
         with _krita.scratch() as folder:
             canvas_image = _krita.scaled(canvas, gen_w, gen_h)
             canvas_name = _krita.upload(engine, canvas_image, folder, "mix", "canvas")
-    people_mask, people_found, faces = None, 0, []
+    people_mask, people_found, people_union, faces = None, 0, None, []
     if first:
         report("segment", 0)
-    if light:
-        people_mask, people_found = _people(engine, canvas_name, settings)
+    if find_people:
+        people_mask, people_found, people_union = _people(engine, canvas_name, settings)
+    if not people_found:
+        people_checkpoint = None  # nobody to paint with the people model: one repaint
     if face_identity:
         faces = _faces(engine, canvas_name, canvas_image, face_identity, settings)
     layers, per_choice = [], []
@@ -280,13 +303,25 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
                                       enhanced.negative, strength, references=guides,
                                       prefix="atelier_mix",
                                       structure=wf.Structure(strength=fidelity) if fidelity else None,
-                                      protect=wf.Protect(people_mask, light) if people_mask else None)
+                                      protect=wf.Protect(people_mask, light)
+                                      if people_mask and light and not people_checkpoint else None)
+            if people_checkpoint:
+                people_sampler = replace(settings.sampler(seed), checkpoint=people_checkpoint,
+                                         **models.sampler_profile(people_checkpoint))
+                people_graph = wf.image_to_image(
+                    people_sampler, canvas_name, enhanced.positive, enhanced.negative, strength,
+                    references=guides, prefix="atelier_mix",
+                    structure=wf.Structure(strength=fidelity) if fidelity else None)
         else:
             graph = wf.text_to_image(settings.sampler(seed), enhanced.positive, enhanced.negative,
                                      gen_w, gen_h, prefix="atelier_mix", references=guides)
         steps = (lambda value, maximum, i=first + index: report("generate", i, value, maximum)
                  ) if on_progress is not None else None
         image = _krita.run_image(engine, graph, settings, width, height, progress=steps)
+        if from_canvas and people_checkpoint:
+            people_image = _krita.run_image(engine, people_graph, settings, width, height,
+                                            progress=steps)
+            image = _with_people(image, people_image, people_union)
         layer = _krita.add_top_layer(doc, names[index], image)
         nodes.style(layer, opacity=_opacity(opacities[index]))
         if choice.region:
@@ -306,7 +341,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
          "strength": strength if from_canvas else None,
          "fidelity": fidelity if from_canvas else None,
          "style_reference": style_reference if from_canvas else None,
-         "people_strength": light, "people_found": people_found if light else None,
+         "people_strength": light, "people_found": people_found if find_people else None,
+         "people_checkpoint": people_checkpoint,
          "face_identity": face_identity, "faces_found": len(faces) if face_identity else None},
         [{"path": path, "weight": weight, "uploaded": name} for (name, weight), (path, _) in
          zip(uploaded, refs)], analysis=analysis, interview=interview)

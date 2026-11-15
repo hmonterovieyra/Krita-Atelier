@@ -141,7 +141,12 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    default 0.6; 0 is off) finds each face with SAM 3.1 and guides the repaint with a crop of it
    through the face IP-Adapter, acting only in a soft ellipse around that face (up to 4 faces):
    the people stay recognisable while everything, bodies and clothes included, takes the full
-   technique. Higher keeps the faces closer to the photo (0.9 is a photo). **Technique on
+   technique. Higher keeps the faces closer to the photo (0.9 is a photo). With **Paint the
+   people with a painting model** (on by default when `PaintersCheckpoint_1.1.safetensors`,
+   Painter's Checkpoint from Civitai, is installed) a painting technique repaints the canvas a
+   second time with that model and keeps its people, faces too, over the first repaint through
+   the soft-edged people mask: the people look painted and stay recognisable while the rest keeps
+   the painter's look (ZavyChroma). It takes twice the time when the canvas has people. **Technique on
    people** (0–0.95, default off) can also repaint the people SAM finds more lightly than the
    rest (for example 0.4): both repaints run in one graph and are joined through the people mask
    with a soft edge, so each technique is still one layer. **Style image** (0–1,

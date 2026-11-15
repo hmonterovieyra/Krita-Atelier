@@ -24,6 +24,24 @@ class ListingTest(unittest.TestCase):
         self.assertEqual(listing, [("woman", ["face", "hair", "hand", "dress", "foot"]),
                                    ("clock", ["dial", "hands"])])
 
+    def test_the_model_also_names_each_item_in_the_users_language(self):
+        reply = json.dumps({"objects": [
+            {"name": "woman", "label": "mujer",
+             "parts": [{"name": "face", "label": "cara"}, {"name": "dress", "label": "vestido"}, "hair"]}]})
+        vision = FakeVision(reply)
+        listing = inv.list_objects(b"PNG", vision, language="es")
+        self.assertEqual(listing, [("woman", ["face", "dress", "hair"])])  # SAM still gets English
+        self.assertEqual(listing.labels, {"woman": "mujer", "face": "cara", "dress": "vestido"})
+        self.assertIn("Spanish", vision.calls[0][-1]["content"])
+
+    def test_labels_come_from_the_model_then_a_dictionary_then_the_name(self):
+        labels = {"woman": "mujer"}
+        self.assertEqual(inv.label("woman", labels, "es"), "mujer")
+        self.assertEqual(inv.label("face", {}, "es"), "cara")
+        self.assertEqual(inv.label("hands", {}, "es"), "manos")
+        self.assertEqual(inv.label("sprocket", {}, "es"), "sprocket")
+        self.assertEqual(inv.label("face", {"face": "cara"}, "en"), "face")  # English UI: the name
+
     def test_the_image_and_the_users_request_reach_the_model(self):
         vision = FakeVision('{"objects": []}')
         inv.list_objects(b"PNG", vision, request="las manos y el reloj")

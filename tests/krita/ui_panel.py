@@ -1028,12 +1028,19 @@ def build(out_dir):
 
     def fake_detect(doc, listing, engine=None, settings=None, on_progress=None):
         seen_listings.append(listing)
+        if listing and listing[0][0] == "woman":
+            items = [Item("woman-1", "woman", (10, 10, 40, 40)), Item("face-1", "face", (20, 20, 10, 10), "woman-1"),
+                     Item("hand-1", "hand", (12, 40, 8, 8), "woman-1")]
+            return Detection(items, {"woman-1": mask_image(120, 80, [(10, 10, 40, 40)]),
+                                     "face-1": mask_image(120, 80, [(20, 20, 10, 10)]),
+                                     "hand-1": mask_image(120, 80, [(12, 40, 8, 8)])})
         items = [Item("clock-1", "clock", (10, 10, 40, 40)), Item("dial-1", "dial", (20, 20, 10, 10), "clock-1")]
         return Detection(items, {"clock-1": mask_image(120, 80, [(10, 10, 40, 40)]),
                                  "dial-1": mask_image(120, 80, [(20, 20, 10, 10)])})
     det_ops = SimpleNamespace(**vars(real_ops))
     det_ops.detect = fake_detect
     dt = make_panel(det_doc, PanelEngine(), ops=det_ops)
+    dt.show_tab("detect")  # the user works in the Detect tab
     dt.detect_request_edit.setText("clock: dial")
     dt.detect_button.click()
     process_events_until(lambda: dt.detect_tree.topLevelItemCount() > 0)
@@ -1042,31 +1049,48 @@ def build(out_dir):
                           "children": [top.child(i).text(0) for i in range(top.childCount())] if top else []}
     dt.detect_mark_buttons["replace"].click()
     res["detect_none_checked"] = dt.error_label.text()
-    from PyQt5.QtCore import Qt as _Qt
-    top.child(0).setCheckState(0, _Qt.Checked)
+    preview_of = lambda: next((n for n in det_doc.rootNode().childNodes() if n.name() == "Atelier preview"), None)
+    top.child(0).setSelected(True)  # a click on "dial" in the list
+    shown = preview_of()
+    res["detect_preview"] = {"shown": shown is not None,
+                             "dial": list(bytes(shown.pixelData(25, 25, 1, 1))) if shown else None,
+                             "clock_only": bytes(shown.pixelData(12, 12, 1, 1))[3] if shown else None}
+    dt.show_tab("remove")
+    res["detect_preview_other_tab"] = preview_of() is None
+    dt.show_tab("detect")
+    res["detect_preview_back"] = preview_of() is not None
+    dt.detect_select_button.click()
+    sel = det_doc.selection()
+    res["detect_selection"] = [sel.x(), sel.y(), sel.width(), sel.height()] if sel else None
     dt.detect_mark_buttons["replace"].click()
     mark_node = next((n for n in det_doc.rootNode().childNodes() if n.name() == "Atelier mark: replace"), None)
     painted = bytes(mark_node.pixelData(25, 25, 1, 1))[3] if mark_node else None
     outside = bytes(mark_node.pixelData(12, 12, 1, 1))[3] if mark_node else None
     res["detect_marked"] = {"painted": painted, "outside": outside, "error": dt.error_label.text(),
                             "tab": dt.tabs.currentWidget() is dt.tab_pages["replace"],
-                            "result": dt.result_label.text()}
+                            "result": dt.result_label.text(), "preview_gone": preview_of() is None,
+                            "list_cleared": not dt.detect_tree.selectedItems()}
     dt.show_tab("detect")
-    dt.detect_select_button.click()
-    sel = det_doc.selection()
-    res["detect_selection"] = [sel.x(), sel.y(), sel.width(), sel.height()] if sel else None
+    top.setSelected(True)
+    dt.detect_clear_button.click()
+    res["detect_cleared"] = [not dt.detect_tree.selectedItems(), preview_of() is None]
     requests = []
 
-    def lister(png, client, request=""):
-        requests.append((bytes(png[:4]) == b"\x89PNG", request))
-        return [("woman", ["face", "hand"])]
+    def lister(png, client, request="", language="en"):
+        from krita_atelier.vision.inventory import Listing
+        requests.append((bytes(png[:4]) == b"\x89PNG", request, language))
+        return Listing([("woman", ["face", "hand"])], {"woman": "mujer"})
     dl = make_panel(det_doc, PanelEngine(), ops=det_ops, llm_client=lambda: FakeLlm(status="ready"),
-                    object_lister=lister)
+                    object_lister=lister, language="es")
     process_events_until(lambda: dl.llm_toggle.isChecked())
     dl.detect_request_edit.setText("las manos")
     dl.detect_button.click()
     res["detect_with_model_ready"] = process_events_until(lambda: len(seen_listings) == 2)
-    res["detect_with_model"] = {"requests": requests, "listing": seen_listings[-1]}
+    process_events_until(lambda: dl.detect_tree.topLevelItemCount() > 0)
+    es_top = dl.detect_tree.topLevelItem(0)
+    res["detect_with_model"] = {"requests": requests, "listing": seen_listings[-1],
+                                "labels": [es_top.text(0)] + [es_top.child(i).text(0) for i in range(es_top.childCount())]
+                                if es_top else []}
     off = make_panel(det_doc, PanelEngine(), ops=det_ops)
     off.detect_button.click()
     process_events_until(lambda: len(seen_listings) == 3)

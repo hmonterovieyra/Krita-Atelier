@@ -13,7 +13,7 @@ from pathlib import Path
 from PyQt5.QtGui import QImage
 
 from .. import export_names
-from . import mark
+from . import mark, preview
 
 
 def generated_layers(doc):
@@ -59,5 +59,7 @@ def export_all(doc, folder, include_final=True):
     written = [_save(_layer_image(node, width, height), folder, file_name)
                for node, (_, file_name) in zip(layers, plan.layers)]
     if include_final:
-        written.append(_save(_final_image(doc, width, height), folder, plan.final))
+        with preview.hidden(doc):
+            final = _final_image(doc, width, height)
+        written.append(_save(final, folder, plan.final))
     return written

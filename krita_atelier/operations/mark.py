@@ -213,25 +213,35 @@ def _plain_brush(app, view):
     view.setPaintingOpacity(1.0)
 
 
-def mark_from_masks(doc, operation, masks):
-    """Paint the union of `masks` (Grayscale8, document size) into this operation's mark in its
-    colour, added to what is already painted; the mark is made active. Returns the mark layer."""
+def paint_union(doc, node, masks, color, add=True):
+    """Paint the union of `masks` (Grayscale8, document size) into `node` in `color`, over what it
+    holds (`add`) or instead of it."""
     from PyQt5.QtGui import QPainter
     from ..workbench import nodes
-    node = ensure_mark(doc, operation)
     width, height = doc.width(), doc.height()
     union = plan.union_masks(width, height, [bytes(nodes.gray_bytes(m)) for m in masks])
     paint = QImage(width, height, QImage.Format_ARGB32)
-    paint.fill(QColor(*mark_color(operation)))
+    paint.fill(QColor(*color))
     paint.setAlphaChannel(QImage(union, width, height, width, QImage.Format_Grayscale8).copy())
-    current = QImage(bytes(node.pixelData(0, 0, width, height)), width, height, width * 4,
-                     QImage.Format_ARGB32).copy()
+    if add:
+        current = QImage(bytes(node.pixelData(0, 0, width, height)), width, height, width * 4,
+                         QImage.Format_ARGB32).copy()
+    else:
+        current = QImage(width, height, QImage.Format_ARGB32)
+        current.fill(QColor(0, 0, 0, 0))
     painter = QPainter(current)
     painter.drawImage(0, 0, paint)
     painter.end()
     current = current.convertToFormat(QImage.Format_ARGB32)
     node.setPixelData(QByteArray(bytes(current.constBits().asstring(width * height * 4))),
                       0, 0, width, height)
+
+
+def mark_from_masks(doc, operation, masks):
+    """Paint the union of `masks` (Grayscale8, document size) into this operation's mark in its
+    colour, added to what is already painted; the mark is made active. Returns the mark layer."""
+    node = ensure_mark(doc, operation)
+    paint_union(doc, node, masks, mark_color(operation))
     doc.setActiveNode(node)
     doc.refreshProjection()
     return node

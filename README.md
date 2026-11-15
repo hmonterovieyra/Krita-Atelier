@@ -37,15 +37,20 @@ your documents are untouched. The repository itself is never modified.
 
 ## Detecting people, objects and their parts
 
-The **Detect** tab finds what can be selected on the canvas. With the local model on, the vision
-model lists the people and objects with their parts (a woman: face, hair, hands, dress; a clock:
-dial, hands), reading also what you type in **Look for**; with it off, your text
-(`clock: dial, hands; person: face`) or a standard list (people and animals with their body parts)
-is used. SAM 3.1 then segments every concept in one ComfyUI graph (about 45 s for 20 concepts on a
-6 GB GPU) and each part hangs from the object that contains it. Tick items and press **Mark for
-Remove / Replace / Modify**: they are painted into that operation's mark, in its colour and added to
-what is already painted, and its tab is shown so you can retouch the mark and run it. **Select the
-ticked items** turns them into the Krita selection instead.
+The **Detect** tab finds what can be selected on the canvas, in three steps:
+
+1. **Detect**. With the local model on, the vision model lists the people and objects with their
+   parts (a woman: face, hair, hands, dress; a clock: dial), named in your language and reading
+   also what you type in **Look for**; with it off, your text (`clock: dial, hands; person: face`)
+   or a standard list (people and animals with their body parts) is used. SAM 3.1 segments every
+   concept in one ComfyUI graph (about 45 s for 20 concepts on a 6 GB GPU) and each part hangs
+   from the object that contains it.
+2. **Click items in the list**: what you pick turns magenta on the canvas (a locked "Atelier
+   preview" layer; click again to drop an item, **Clear the choice** to start over). The preview
+   is only a view: it disappears on another tab and before any job, and is never exported.
+3. **Mark for Remove / Replace / Modify** paints the picked items into that operation's mark, in
+   its colour and added to what is already painted, and shows its tab so you can retouch the mark
+   and run it; **Make it the selection** turns them into the Krita selection instead.
 
 ## Enhancing faces, hands and feet
 

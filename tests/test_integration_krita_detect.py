@@ -57,6 +57,17 @@ class KritaDetectTest(unittest.TestCase):
         self.assertIn(m["active"], ("Atelier mark: replace", None))  # None: headless has no view
         self.assertEqual(self.r["mark_added"], [255, 255])  # new items add to what is painted
 
+    def test_the_chosen_items_are_coloured_on_the_canvas(self):
+        p = self.r["preview"]
+        self.assertEqual((p["name"], p["top"]), ("Atelier preview", "Atelier preview"))
+        self.assertEqual(p["inside"], [230, 0, 230, 255])  # magenta: no mark uses it
+        self.assertEqual(p["outside"], 0)
+        self.assertTrue(p["locked"])  # nobody paints on it by mistake
+        self.assertFalse(p["is_mark"])  # it is never taken for a mark
+        self.assertEqual(self.r["preview_replaced"], [0, 255, 1])
+        self.assertEqual(self.r["preview_cleared"], [True, True, False])
+        self.assertTrue(self.r["preview_empty_clears"])
+
     def test_chosen_items_can_become_the_selection(self):
         self.assertEqual(self.r["selection"], [12, 8, 23, 50])
 

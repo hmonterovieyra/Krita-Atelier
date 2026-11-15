@@ -376,13 +376,24 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual((m["painted"], m["outside"], m["error"]), (255, 0, ""))
         self.assertTrue(m["tab"])  # the Replace tab is shown to run or retouch the mark
         self.assertIn(tr("detect_marked", "en", count=1, operation=tr("replace", "en")), m["result"])
+        self.assertTrue(m["preview_gone"] and m["list_cleared"])
         self.assertEqual(self.r["detect_selection"], [20, 20, 10, 10])
+
+    def test_a_click_in_the_list_colours_that_item_on_the_canvas(self):
+        p = self.r["detect_preview"]
+        self.assertTrue(p["shown"])
+        self.assertEqual(p["dial"], [230, 0, 230, 255])  # BGRA magenta on the dial
+        self.assertEqual(p["clock_only"], 0)  # only what was clicked is coloured
+        self.assertTrue(self.r["detect_preview_other_tab"])  # another tab: no preview
+        self.assertTrue(self.r["detect_preview_back"])  # back on Detect: shown again
+        self.assertEqual(self.r["detect_cleared"], [True, True])
 
     def test_detect_asks_the_vision_model_or_uses_the_default_list(self):
         self.assertTrue(self.r["detect_with_model_ready"])
         d = self.r["detect_with_model"]
-        self.assertEqual(d["requests"], [[True, "las manos"]])
+        self.assertEqual(d["requests"], [[True, "las manos", "es"]])
         self.assertEqual(d["listing"], [["woman", ["face", "hand"]]])
+        self.assertEqual(d["labels"], ["mujer", "cara", "mano"])  # in the user's language
         self.assertEqual(self.r["detect_default"], ["person", "animal"])
 
     def test_save_everything_writes_the_generated_layers_with_automatic_names(self):

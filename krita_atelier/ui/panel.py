@@ -60,6 +60,7 @@ def default_operations():
     from ..operations.expand_canvas import expand
     from ..operations.export import export_all
     from ..vision import detect
+    from ..operations import preview
     from ..operations.details import enhance_details
     from ..operations.generate import generate
     from ..operations.modify_area import modify
@@ -77,7 +78,8 @@ def default_operations():
                            canvas_png=canvas_png, export_all=export_all, detect=detect.detect,
                            mark_from_masks=mark.mark_from_masks,
                            detection_selection=detect.selection_from_masks,
-                           enhance_details=enhance_details)
+                           enhance_details=enhance_details, show_preview=preview.show,
+                           clear_preview=preview.clear)
 
 
 def _describe_canvas(png, client):
@@ -191,6 +193,7 @@ class AtelierPanel(QWidget):
         # One mark per operation; the remove one keeps the old attribute names for callers/tests.
         self.mark_button, self.clear_mark_button = self.mark_buttons["remove"], self.clear_mark_buttons["remove"]
         layout.addWidget(self.tabs, 1)
+        self.tabs.currentChanged.connect(lambda _index: self._update_preview())
         layout.addWidget(self._build_translation_box())
 
         layout.addWidget(self._build_job_box())
@@ -208,6 +211,7 @@ class AtelierPanel(QWidget):
                                self.server_start_button, self.settings_save_button,
                                self.save_browse_button, self.save_all_button, self.detect_button,
                                *self.detect_mark_buttons.values(), self.detect_select_button,
+                               self.detect_clear_button,
                                self.details_button]
         self._update_estimate()
 
@@ -526,7 +530,12 @@ class AtelierPanel(QWidget):
         self.detect_tree = QTreeWidget(page)
         self.detect_tree.setHeaderHidden(True)
         self.detect_tree.setMinimumHeight(160)
+        # a click picks or unpicks an item; what is picked is coloured on the canvas
+        self.detect_tree.setSelectionMode(QTreeWidget.MultiSelection)
+        self.detect_tree.itemSelectionChanged.connect(self._update_preview)
         layout.addWidget(self.detect_tree)
+        self.detect_clear_button = self._button("detect_clear", self.on_detect_clear)
+        layout.addWidget(self.detect_clear_button)
         row = QHBoxLayout()
         self.detect_mark_buttons = {}
         for operation in ("remove", "replace", "modify"):
@@ -544,6 +553,8 @@ class AtelierPanel(QWidget):
             return
         self._clear_error()
         request = self.detect_request_edit.text().strip()
+        self.detect_tree.clear()
+        self._detection = None
         if not self.llm_toggle.isChecked():
             return self._detect_job(inventory.parse_request(request) or inventory.DEFAULT_LISTING)
         try:
@@ -554,7 +565,8 @@ class AtelierPanel(QWidget):
             return self._show_error(payload.error_message(exc, self.lang))
         client = self._llm_client() if callable(self._llm_client) else self._llm_client
         self._set_preparing(True, "prepare.detect", "detect")
-        start_async(lambda: self._object_lister(png, client, request=request),
+        language = self.lang
+        start_async(lambda: self._object_lister(png, client, request=request, language=language),
                     self._guarded(lambda listing, error: self._listed(listing, error, request)))
 
     def _listed(self, listing, error, request):
@@ -568,6 +580,7 @@ class AtelierPanel(QWidget):
             pass
 
     def _detect_job(self, listing):
+        self._detect_labels = dict(getattr(listing, "labels", {}))
         self._run("detect", lambda doc, engine, progress: self._ops.detect(
             doc, listing, engine=engine, settings=self._settings, on_progress=progress),
             done=self._detected)
@@ -576,14 +589,12 @@ class AtelierPanel(QWidget):
         self._detection = detection
         self.detect_tree.clear()
         widgets = {}
+        labels = getattr(self, "_detect_labels", {})
         for item in detection.items:
             parent = widgets.get(item.parent)
-            widget = QTreeWidgetItem([item.name])
+            widget = QTreeWidgetItem([inventory.label(item.name, labels, self.lang)])
             widget.setData(0, Qt.UserRole, item.key)
-            # independent boxes: ticking every part of an object must not tick the whole object
-            widget.setFlags(widget.flags() | Qt.ItemIsUserCheckable)
-            widget.setCheckState(0, Qt.Unchecked)
-            widget.setToolTip(0, "x {}, y {}, {} x {} px".format(*item.bbox))
+            widget.setToolTip(0, "{} - x {}, y {}, {} x {} px".format(item.name, *item.bbox))
             if parent is None:
                 self.detect_tree.addTopLevelItem(widget)
             else:
@@ -594,14 +605,35 @@ class AtelierPanel(QWidget):
         self.result_label.setText(self._t(key, count=len(detection.items)))
 
     def _checked_masks(self):
-        masks, stack = [], [self.detect_tree.topLevelItem(i)
-                            for i in range(self.detect_tree.topLevelItemCount())]
-        while stack:
-            widget = stack.pop(0)
-            if widget.checkState(0) == Qt.Checked and self._detection is not None:
-                masks.append(self._detection.masks[widget.data(0, Qt.UserRole)])
-            stack.extend(widget.child(i) for i in range(widget.childCount()))
-        return masks
+        """The masks of the items picked in the list (each click picks or unpicks one)."""
+        if self._detection is None:
+            return []
+        return [self._detection.masks[widget.data(0, Qt.UserRole)]
+                for widget in self.detect_tree.selectedItems()]
+
+    def _update_preview(self):
+        """Colour on the canvas exactly what is picked in the list (nothing when another tab
+        is in front)."""
+        try:
+            doc = self._krita().activeDocument()
+            if doc is None:
+                return
+            masks = self._checked_masks() if self.tabs.currentWidget() is self.tab_pages.get("detect") else []
+            self._ops.show_preview(doc, masks)
+        except Exception as exc:  # noqa: BLE001 - a preview never breaks the panel
+            self._show_error(payload.error_message(exc, self.lang))
+
+    def _clear_preview(self):
+        try:
+            doc = self._krita().activeDocument()
+            if doc is not None:
+                self._ops.clear_preview(doc)
+        except Exception:  # noqa: BLE001 - nothing to clear
+            pass
+
+    def on_detect_clear(self):
+        self.detect_tree.clearSelection()
+        self._clear_preview()
 
     def on_detect_mark(self, operation):
         """Paint the checked items into this operation's mark and show its tab."""
@@ -612,11 +644,13 @@ class AtelierPanel(QWidget):
         if not masks:
             return self._show_error(self._t("error_detect_none"))
         try:
+            self._clear_preview()
             self._ops.mark_from_masks(self._document(), operation, masks)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
+        self.detect_tree.clearSelection()
         self.show_tab(operation)
         self.result_label.setText(self._t("detect_marked", count=len(masks),
                                           operation=self._t("tab_" + operation)))
@@ -1842,6 +1876,7 @@ class AtelierPanel(QWidget):
         if self._job is not None:
             return
         self._clear_error()
+        self._clear_preview()  # the Detect preview is only a view: it never reaches a job
         name = self._t(job_key)
         engine = ThreadedEngine(self._engine)
         self._set_busy(engine, name)

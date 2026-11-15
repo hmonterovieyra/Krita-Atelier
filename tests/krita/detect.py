@@ -115,6 +115,19 @@ def build(out_dir):
     node = mark.find_mark(doc, "replace")
     res["mark_added"] = [pixel(doc, node, 25, 12)[3], pixel(doc, node, 95, 60)[3]]
     res["mark_selection"] = list(mark.mark_selection(doc, "replace").x() for _ in [0])
+    from krita_atelier.operations import preview
+    shown = preview.show(doc, [found.masks["face-1"]])
+    top = doc.rootNode().childNodes()[-1]
+    res["preview"] = {"name": shown.name(), "top": top.name(), "inside": pixel(doc, shown, 25, 12),
+                      "outside": pixel(doc, shown, 70, 70)[3], "locked": shown.locked(),
+                      "opacity": shown.opacity(), "is_mark": shown in mark.marks(doc)}
+    preview.show(doc, [found.masks["hand-1"]])  # a new choice replaces the old one
+    node = preview.find(doc)
+    res["preview_replaced"] = [pixel(doc, node, 25, 12)[3], pixel(doc, node, 14, 52)[3],
+                               sum(1 for n in doc.rootNode().childNodes() if n.name() == preview.PREVIEW_LAYER)]
+    res["preview_cleared"] = [preview.clear(doc), preview.find(doc) is None, preview.clear(doc)]
+    preview.show(doc, [found.masks["face-1"]])
+    res["preview_empty_clears"] = preview.show(doc, []) is None and preview.find(doc) is None
     sel = detect.selection_from_masks(chosen)
     res["selection"] = [sel.x(), sel.y(), sel.width(), sel.height()]
     res["empty"] = len(detect.detect(doc, [("ghost", [])], engine=ConceptEngine({}),

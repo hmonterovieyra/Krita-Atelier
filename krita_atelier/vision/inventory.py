@@ -21,12 +21,28 @@ DEFAULT_LISTING = [
 ]
 _SYSTEM = (
     "You list what can be selected in an image for photo editing. Answer only with a JSON object: "
-    '{"objects": [{"name": "woman", "parts": ["face", "hair", "hand", "dress"]}, '
-    '{"name": "clock", "parts": ["dial", "hands"]}]}\n'
-    "Rules: only what is visible; short English nouns; people and animals first, with their body "
-    "parts and clothing; for objects, their visible pieces; at most 8 objects and 8 parts each. "
-    "When the user asks for something, include it, translated to English."
+    '{"objects": [{"name": "woman", "label": "mujer", "parts": [{"name": "face", "label": "cara"}, '
+    '{"name": "dress", "label": "vestido"}]}, {"name": "clock", "label": "reloj", '
+    '"parts": [{"name": "dial", "label": "esfera"}]}]}\n'
+    "Rules: only what is visible; \"name\" is a short English noun; \"label\" is the same noun in "
+    "the user's language; people and animals first, with their body parts and clothing; for "
+    "objects, their visible pieces; at most 8 objects and 8 parts each. When the user asks for "
+    "something, include it, with its English name."
 )
+LANGUAGE_NAMES = {"es": "Spanish", "en": "English"}
+# Common concepts in the user's language when the model gives no label (the default listing).
+LABELS = {"es": {
+    "person": "persona", "animal": "animal", "face": "cara", "hair": "pelo", "eye": "ojo",
+    "eyes": "ojos", "hand": "mano", "hands": "manos", "foot": "pie", "feet": "pies",
+    "clothing": "ropa", "head": "cabeza", "paw": "pata", "tail": "cola", "dress": "vestido",
+    "woman": "mujer", "man": "hombre", "child": "niño", "dog": "perro", "cat": "gato",
+    "bird": "pájaro", "clock": "reloj", "dial": "esfera", "arm": "brazo", "arms": "brazos",
+    "leg": "pierna", "legs": "piernas", "mouth": "boca", "nose": "nariz", "ear": "oreja",
+    "jacket": "chaqueta", "shirt": "camisa", "hat": "sombrero", "shoe": "zapato",
+    "shoes": "zapatos", "tree": "árbol", "flower": "flor", "plant": "planta", "car": "auto",
+    "wheel": "rueda", "window": "ventana", "door": "puerta", "table": "mesa", "chair": "silla",
+    "lamp": "lámpara", "umbrella": "paraguas", "sky": "cielo", "wings": "alas", "body": "cuerpo",
+}}
 
 
 class InventoryError(RuntimeError):
@@ -46,6 +62,29 @@ def _word(text):
     return " ".join(str(text or "").lower().split())
 
 
+class Listing(list):
+    """A listing ([(object, [parts])], English names for SAM 3.1) with `labels`: name -> the same
+    noun in the user's language, as the vision model gave it."""
+
+    def __init__(self, pairs=(), labels=None):
+        super().__init__(pairs)
+        self.labels = dict(labels or {})
+
+
+def label(name, labels, language):
+    """What the list shows for `name`: the model's label, a known translation, or the name."""
+    if language == "en":
+        return name
+    return labels.get(name) or LABELS.get(language, {}).get(name) or name
+
+
+def _entry(raw):
+    """(name, label) of an object or part given as a string or as {"name", "label"}."""
+    if isinstance(raw, dict):
+        return _word(raw.get("name")), str(raw.get("label") or "").strip()
+    return _word(raw), ""
+
+
 def _merge(pairs):
     """(object, parts) pairs with names lowercased, objects merged, duplicates and blanks dropped."""
     merged = {}
@@ -61,9 +100,10 @@ def _merge(pairs):
     return [(name, parts[:MAX_PARTS]) for name, parts in list(merged.items())[:MAX_OBJECTS]]
 
 
-def list_objects(png, client, request=""):
-    """The objects and parts of the image (PNG bytes) as the vision model sees them."""
-    text = "List the objects and their parts."
+def list_objects(png, client, request="", language="en"):
+    """The objects and parts of the image (PNG bytes) as the vision model sees them, as a Listing
+    whose labels are in `language`."""
+    text = f"List the objects and their parts. The user's language is {LANGUAGE_NAMES.get(language, 'English')}."
     if request.strip():
         text += f" The user asks for: {request.strip()}"
     message = {"role": "user", "content": text, "images": [base64.b64encode(png).decode()]}
@@ -75,9 +115,21 @@ def list_objects(png, client, request=""):
     objects = data.get("objects") if isinstance(data, dict) else None
     if not isinstance(objects, list):
         raise InventoryError("the vision model gave no listing of objects")
-    pairs = [(o.get("name"), o.get("parts") if isinstance(o.get("parts"), list) else [])
-             for o in objects if isinstance(o, dict)]
-    return _merge(pairs)
+    pairs, labels = [], {}
+    for raw in objects:
+        if not isinstance(raw, dict):
+            continue
+        name, name_label = _entry(raw)
+        parts = []
+        for part in raw.get("parts") if isinstance(raw.get("parts"), list) else []:
+            part_name, part_label = _entry(part)
+            parts.append(part_name)
+            if part_name and part_label:
+                labels.setdefault(part_name, part_label)
+        if name and name_label:
+            labels.setdefault(name, name_label)
+        pairs.append((name, parts))
+    return Listing(_merge(pairs), labels)
 
 
 def parse_request(text):

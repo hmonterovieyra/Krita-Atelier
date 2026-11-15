@@ -39,6 +39,7 @@ def build(out_dir):
     hidden.setVisible(False)
     nodes.add_paint_layer(doc, root, "Atelier mark: remove", _image(80, 60, (255, 0, 255, 255)))
     nodes.add_paint_layer(doc, root, "My own layer", _image(80, 60, (9, 9, 9, 40)))
+    nodes.add_paint_layer(doc, root, "Atelier preview", _image(80, 60, (230, 0, 230, 255)))
     doc.refreshProjection()
     folder = os.path.join(out_dir, "saved")
     written = export.export_all(doc, folder)

@@ -11,7 +11,7 @@ from PyQt5.QtGui import QImage
 
 from ..comfyui import workflows as wf
 from ..comfyui.client import ComfyError
-from ..operations import _krita, mark, plan, progress
+from ..operations import _krita, mark, plan, preview, progress
 from ..workbench import nodes
 from . import inventory, segment
 
@@ -44,7 +44,7 @@ def detect(doc, listing, engine=None, settings=None, on_progress=None):
     engine, settings = _krita.defaults(engine, settings)
     stages = progress.Stages(on_progress, STAGES)
     stages.start("upload")
-    with _krita.scratch() as folder:
+    with _krita.scratch() as folder, preview.hidden(doc):
         image = _krita.upload(engine, _canvas(doc), folder, "detect", "image")
     stages.start("segment")
     found, masks = {}, {}

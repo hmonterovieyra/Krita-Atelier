@@ -356,10 +356,20 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(e["result"], tr("examples_done", "en", count=2))
         self.assertTrue(all(e["buttons"].values()))
 
+    def test_save_everything_writes_the_generated_layers_with_automatic_names(self):
+        s = self.r["save_all"]
+        self.assertEqual(s["files"], ["save-ui_01_generated.png", "save-ui_02_andy-warhol.png",
+                                      "save-ui_final_andy-warhol.png"])
+        self.assertIn(tr("saved_files", "en", count=3, folder=s["folder"]), s["result"])
+        self.assertEqual(s["error"], "")
+        self.assertEqual(self.r["save_without_final"], ["save-ui_01_generated-2.png",
+                                                        "save-ui_02_andy-warhol-2.png"])
+        self.assertTrue(self.r["save_default_folder"].endswith("Krita Atelier"))
+
     def test_one_tab_per_operation_with_its_own_run_button(self):
         self.assertEqual(self.r["tabs"], [tr("tab_" + key, "en") for key in (
             "create", "references", "techniques", "remove", "replace", "modify", "add", "expand",
-            "upscale", "finish", "settings")])
+            "upscale", "finish", "save", "settings")])
         buttons = self.r["tab_buttons"]
         for tab, run in (("create", "generate"), ("techniques", "mix"), ("remove", "remove_object"),
                          ("replace", "replace"), ("modify", "modify"), ("add", "add_object"),

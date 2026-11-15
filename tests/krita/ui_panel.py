@@ -1019,6 +1019,26 @@ def build(out_dir):
     res["model_off"] = used("mix")
     model_doc.close()
 
+    # Save everything: the generated layers and the final image, named automatically.
+    from krita_atelier.workbench import nodes as wb_nodes
+    save_doc = new_document("save-ui", 40, 30)
+    flat = QImage(40, 30, QImage.Format_ARGB32)
+    flat.fill(QColor(0, 180, 0))
+    wb_nodes.add_paint_layer(save_doc, save_doc.rootNode(), "Generated", flat)
+    wb_nodes.add_paint_layer(save_doc, save_doc.rootNode(), "Technique: Andy Warhol", flat)
+    sv = make_panel(save_doc, PanelEngine())
+    res["save_default_folder"] = sv.default_save_folder(save_doc)
+    save_folder = os.path.join(out_dir, "saved-ui")
+    sv.save_folder_edit.setText(save_folder)
+    sv.save_all_button.click()
+    res["save_all"] = {"files": sorted(os.listdir(save_folder)), "result": sv.result_label.text(),
+                       "error": sv.error_label.text(), "folder": save_folder}
+    sv.save_final_check.setChecked(False)
+    before_files = set(os.listdir(save_folder))
+    sv.save_all_button.click()
+    res["save_without_final"] = sorted(set(os.listdir(save_folder)) - before_files)
+    save_doc.close()
+
     # The docker wraps the panel.
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()

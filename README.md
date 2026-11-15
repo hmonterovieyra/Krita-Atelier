@@ -35,6 +35,22 @@ scripts/install.sh --uninstall
 That deletes the two symlinks and sets `enable_krita_atelier=false` in `kritarc`; other plugins and
 your documents are untouched. The repository itself is never modified.
 
+## Saving everything
+
+The **Save** tab writes every layer the plugin painted (hidden alternatives too) and, optionally,
+the final image (what the canvas shows, without the marks) as PNG files, named after the document,
+the painters and the styles:
+
+| Layer | File |
+|-------|------|
+| Generated | `mi-perro_01_generated.png` |
+| Technique: Vincent van Gogh — Saint-Rémy period | `mi-perro_02_vincent-van-gogh-saint-remy-period.png` |
+| Final image (visible techniques) | `mi-perro_final_andy-warhol+vincent-van-gogh.png` |
+
+The folder defaults to `<document>_atelier` next to a saved document, or `Pictures/Krita Atelier`.
+Your own layers, the marks and the finishing adjustments are not saved alone (the finishing is in
+the final image), and an existing file is never overwritten: a `-2`, `-3`... suffix is added.
+
 ## Settings
 
 The **Settings** tab holds the parameters every operation shares:
@@ -67,7 +83,7 @@ language (English or Spanish).
 
 The panel has one tab per operation, each with its own inputs and its own run button: **Create**,
 **References**, **Painters and styles**, **Remove**, **Replace**, **Modify**, **Add object**,
-**Expand**, **Upscale**, **Finish** and **Settings**. Above the tabs sit the local-model switch and
+**Expand**, **Upscale**, **Finish**, **Save** and **Settings**. Above the tabs sit the local-model switch and
 the translation check; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
 bar and the status lines, shared by every tab. The progress bar starts at the click: while the local model translates a text or describes the canvas it says so, Cancel drops that preparation, and a translation to confirm appears under the tabs, scrolled into view.
 

@@ -56,6 +56,7 @@ def default_operations():
     from ..operations.technique_mix import canvas_png, mix
     from ..vision import segment
     from ..operations.expand_canvas import expand
+    from ..operations.export import export_all
     from ..operations.generate import generate
     from ..operations.modify_area import modify
     from ..operations.remove_object import remove
@@ -69,7 +70,7 @@ def default_operations():
                            mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
                            activate_brush=mark.activate_brush, apply_color=apply_color,
                            apply_finishing=apply_finishing, find_subject=segment.find, mix=mix,
-                           canvas_png=canvas_png)
+                           canvas_png=canvas_png, export_all=export_all)
 
 
 def _describe_canvas(png, client):
@@ -169,6 +170,7 @@ class AtelierPanel(QWidget):
                            ("expand", self._build_expand_tab),
                            ("upscale", self._build_upscale_tab),
                            ("finish", self._build_finish_tab),
+                           ("save", self._build_save_tab),
                            ("settings", self._build_settings_tab)):
             page, page_layout = self._tab_page(key)
             build(page, page_layout)
@@ -192,7 +194,8 @@ class AtelierPanel(QWidget):
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.expand_button, self.upscale2_button,
                                self.upscale4_button, self.check_server_button,
-                               self.server_start_button, self.settings_save_button]
+                               self.server_start_button, self.settings_save_button,
+                               self.save_browse_button, self.save_all_button]
         self._update_estimate()
 
     def _tab_page(self, key):
@@ -497,6 +500,57 @@ class AtelierPanel(QWidget):
         self.colour_combo.currentIndexChanged.connect(self._update_confirm)
         for check in self.finish_checks.values():
             check.toggled.connect(self._update_confirm)
+
+    def _build_save_tab(self, page, layout):
+        """Save every generated layer and the final image with automatic names."""
+        form = QFormLayout()
+        self.save_folder_edit = QLineEdit(page)
+        self.save_folder_edit.setPlaceholderText(self._t("save_folder_placeholder"))
+        self.save_browse_button = self._button("choose_folder", self.on_choose_save_folder)
+        form.addRow(self._t("save_folder"),
+                    self._field_row(page, self.save_folder_edit, self.save_browse_button))
+        layout.addLayout(form)
+        self.save_final_check = QCheckBox(self._t("save_final"), page)
+        self.save_final_check.setChecked(True)
+        layout.addWidget(self.save_final_check)
+        self.save_all_button = self._primary(self._button("save_all", self.on_save_all))
+        layout.addWidget(self.save_all_button)
+
+    @staticmethod
+    def default_save_folder(doc):
+        """Next to a saved document ("<name>_atelier"), else Pictures/Krita Atelier."""
+        from pathlib import Path
+        from PyQt5.QtCore import QStandardPaths
+        if doc.fileName():
+            path = Path(doc.fileName())
+            return str(path.parent / f"{path.stem}_atelier")
+        pictures = QStandardPaths.writableLocation(QStandardPaths.PicturesLocation)
+        return str(Path(pictures or Path.home() / "Pictures") / "Krita Atelier")
+
+    def on_choose_save_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, self._t("choose_folder"),
+                                                  self.save_folder_edit.text().strip())
+        if folder:
+            self.save_folder_edit.setText(folder)
+
+    def on_save_all(self):
+        """Write each generated layer and the final image as PNG with automatic names."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            doc = self._document()
+            folder = self.save_folder_edit.text().strip() or self.default_save_folder(doc)
+            paths = self._ops.export_all(doc, folder, include_final=self.save_final_check.isChecked())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        if not paths:
+            return self.result_label.setText(self._t("saved_nothing"))
+        names = "\n".join(str(path).replace("\\", "/").rsplit("/", 1)[-1] for path in paths)
+        self.result_label.setText(self._t("saved_files", count=len(paths), folder=folder) + "\n" + names)
+        self._reveal(self.result_label)
 
     def _build_settings_tab(self, page, layout):
         """The generation parameters shared by every operation, saved to the settings file."""

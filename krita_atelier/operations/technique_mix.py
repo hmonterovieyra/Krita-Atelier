@@ -15,6 +15,7 @@ from PyQt5.QtGui import QImage
 from .. import catalog, thumbnails
 from ..comfyui import workflows as wf
 from ..prompting.enhancer import enhance
+from ..vision import segment
 from ..workbench import nodes
 from . import _krita, jobs, mark, plan, progress
 
@@ -72,6 +73,31 @@ def style_negative(technique, negative):
     return f"{negative}, {likeness}" if negative else likeness
 
 
+def _people(engine, canvas_name, settings):
+    """Upload one mask of every person SAM finds in the uploaded canvas; (name, count), or
+    (None, 0) when there is nobody to protect."""
+    graph = wf.sam3_detect(canvas_name, text="person", prefix="atelier_mix_people")
+    pngs = segment.masks_or_none(engine, graph, settings.timeout)
+    masks = [image for image in (QImage.fromData(png, "PNG") for png in pngs)
+             if not image.isNull() and not plan.canvas_is_blank(_gray_bytes(image))]
+    if not masks:
+        return None, 0
+    from PyQt5.QtGui import QPainter
+    union = masks[0].convertToFormat(QImage.Format_RGB32)  # white where any person is
+    painter = QPainter(union)
+    painter.setCompositionMode(QPainter.CompositionMode_Lighten)
+    for image in masks[1:]:
+        painter.drawImage(0, 0, image.convertToFormat(QImage.Format_RGB32))
+    painter.end()
+    with _krita.scratch() as folder:
+        return _krita.upload(engine, union, folder, "mix", "people"), len(masks)
+
+
+def _gray_bytes(image):
+    small = _krita.scaled(image, 64, 64).convertToFormat(QImage.Format_RGBA8888)
+    return nodes._packed(small, 4)
+
+
 def clear_mix(doc):
     """Remove the technique layers created by `mix` (only those); False when there were none."""
     removed = False
@@ -121,7 +147,7 @@ def canvas_png(doc, max_side=768):
 def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None, references=(),
         on_progress=None, lang="en", analysis=None, interview=None, source="prompt",
         strength=plan.DEFAULT_TECHNIQUE_STRENGTH, fidelity=None, style_reference=None,
-        cache_dir=None):
+        cache_dir=None, people_strength=None):
     """Render each technique and stack the layers mixed at their weights; returns a MixResult.
 
     `source="prompt"` generates every technique from the prompt. `source="canvas"` repaints what
@@ -130,6 +156,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
     changes the painting technique without redrawing the image. `style_reference` (0..1, off by
     default) adds each technique's example (`thumbnails`, cached in `cache_dir`) through IP-Adapter
     strong style transfer: flatter and more graphic, useful for pop art, but it makes painters alike.
+    `people_strength` (0..0.95, off by default) repaints the people SAM finds in the canvas lighter
+    than the rest: a strong repaint redraws faces as other people, a light one keeps them.
     `masks` maps region names to document-sized grayscale images (from `vision.segment`)."""
     if source not in SOURCES:
         raise ValueError(f"unknown technique source {source!r}; expected one of {SOURCES}")
@@ -139,6 +167,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
         strength = plan.check_technique_strength(strength)
         fidelity = plan.check_fidelity(fidelity)
         style_reference = plan.check_style_reference(style_reference)
+        people_strength = plan.check_people_strength(people_strength)
+    light = plan.people_pass(strength, people_strength) if from_canvas else None
     if not text and not from_canvas:
         raise ValueError("technique mixing needs a prompt")
     choices = list(choices)
@@ -167,7 +197,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
     refs = jobs.normalize_references(references)
-    count = len(choices) + 1
+    count = len(choices) + 1 + (1 if light else 0)
+    first = 1 if light else 0  # the people detection comes before the techniques
 
     def report(stage, index, value=None, maximum=None):
         if on_progress is not None:
@@ -179,9 +210,13 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
         with _krita.scratch() as folder:
             canvas_name = _krita.upload(engine, _krita.scaled(canvas, gen_w, gen_h), folder,
                                         "mix", "canvas")
+    people_mask, people_found = None, 0
+    if light:
+        report("segment", 0)
+        people_mask, people_found = _people(engine, canvas_name, settings)
     layers, per_choice = [], []
     for index, choice in enumerate(choices):
-        report("generate", index)
+        report("generate", first + index)
         enhanced = enhance(text or names[index], "painting", [(choice.technique, 1.0)])
         guides = [wf.Reference(name, weight) for name, weight in uploaded]
         style_name = None
@@ -198,11 +233,12 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
             graph = wf.image_to_image(settings.sampler(seed), canvas_name, enhanced.positive,
                                       enhanced.negative, strength, references=guides,
                                       prefix="atelier_mix",
-                                      structure=wf.Structure(strength=fidelity) if fidelity else None)
+                                      structure=wf.Structure(strength=fidelity) if fidelity else None,
+                                      protect=wf.Protect(people_mask, light) if people_mask else None)
         else:
             graph = wf.text_to_image(settings.sampler(seed), enhanced.positive, enhanced.negative,
                                      gen_w, gen_h, prefix="atelier_mix", references=guides)
-        steps = (lambda value, maximum, i=index: report("generate", i, value, maximum)
+        steps = (lambda value, maximum, i=first + index: report("generate", i, value, maximum)
                  ) if on_progress is not None else None
         image = _krita.run_image(engine, graph, settings, width, height, progress=steps)
         layer = _krita.add_top_layer(doc, names[index], image)
@@ -214,7 +250,7 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
                            "region": choice.region, "opacity": opacities[index],
                            "positive": enhanced.positive, "negative": enhanced.negative,
                            "seed": seed, "style_reference": style_name})
-    report("layers", len(choices))
+    report("layers", first + len(choices))
     doc.refreshProjection()
     base = enhance(text or ", ".join(names), "painting", [])
     recipe = jobs.build_recipe(
@@ -223,7 +259,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
          "generation_width": gen_w, "generation_height": gen_h, "source": source,
          "strength": strength if from_canvas else None,
          "fidelity": fidelity if from_canvas else None,
-         "style_reference": style_reference if from_canvas else None},
+         "style_reference": style_reference if from_canvas else None,
+         "people_strength": light, "people_found": people_found if light else None},
         [{"path": path, "weight": weight, "uploaded": name} for (name, weight), (path, _) in
          zip(uploaded, refs)], analysis=analysis, interview=interview)
     path, warnings = jobs.save_recipe(recipe, doc.fileName())

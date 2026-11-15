@@ -126,8 +126,18 @@ def _with_structure(g, structure, pixels, positive, negative, vae):
     return g.out(applied, 0), g.out(applied, 1)
 
 
+@dataclass
+class Protect:
+    """A lighter repaint inside a mask (the people of a photo): a strong repaint redraws faces as
+    other people, a light one keeps them; the rest of the image keeps the full repaint."""
+    mask: str  # name of an uploaded grayscale image, white where the light repaint goes
+    denoise: float = 0.4
+    grow: int = 8  # pixels added around the mask, so hair and outlines are covered
+    blur: int = 15  # soft edge (ImageBlur radius), so no seam shows around a person
+
+
 def image_to_image(sampler, image, positive, negative, denoise, references=(), prefix="atelier",
-                   structure=None):
+                   structure=None, protect=None):
     """Repaint a whole uploaded image: `denoise` (0 < d <= 1) is how far the result may move away
     from it (low keeps the composition, high follows the prompt). A `Structure` keeps the source's
     edges, so a high denoise changes the style without changing what is drawn."""
@@ -135,6 +145,9 @@ def image_to_image(sampler, image, positive, negative, denoise, references=(), p
         raise ValueError(f"image_to_image needs 0 < denoise <= 1, got {denoise}")
     if structure is not None and not 0 < structure.strength <= 1.5:
         raise ValueError(f"structure strength must be 0 < s <= 1.5, got {structure.strength}")
+    if protect is not None and not 0 < protect.denoise < denoise:
+        raise ValueError(f"the protected repaint must be lighter than {denoise}, "
+                         f"got {protect.denoise}")
     g = Graph()
     ckpt, pos, neg = _base(g, sampler, positive, negative)
     model = _with_references(g, g.out(ckpt, 0), references)
@@ -146,8 +159,22 @@ def image_to_image(sampler, image, positive, negative, denoise, references=(), p
                                              g.out(ckpt, 2))
     ks = _ksampler(g, sampler, model, positive, negative, g.out(latent), denoise)
     decoded = g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
+    if protect is not None:
+        light = _ksampler(g, sampler, model, positive, negative, g.out(latent), protect.denoise)
+        light_decoded = g.add("VAEDecode", samples=g.out(light), vae=g.out(ckpt, 2))
+        decoded = g.add("ImageCompositeMasked", destination=g.out(decoded),
+                        source=g.out(light_decoded), x=0, y=0, resize_source=False,
+                        mask=_soft_mask(g, protect))
     g.add("SaveImage", images=g.out(decoded), filename_prefix=prefix)
     return g.nodes
+
+
+def _soft_mask(g, protect):
+    mask = g.add("LoadImageMask", image=protect.mask, channel="red")
+    grown = g.add("GrowMask", mask=g.out(mask), expand=protect.grow, tapered_corners=True)
+    blurred = g.add("ImageBlur", image=g.out(g.add("MaskToImage", mask=g.out(grown))),
+                    blur_radius=protect.blur, sigma=protect.blur / 3)
+    return g.out(g.add("ImageToMask", image=g.out(blurred), channel="red"))
 
 
 def _fooocus_inpaint(g, sampler, ckpt, pos, neg, pixels, mask, denoise, references):

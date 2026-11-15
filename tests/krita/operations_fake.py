@@ -15,6 +15,7 @@ class FakeEngine:
 
     def __init__(self):
         self.uploads, self.graphs, self._results, self._sizes = [], [], {}, {}
+        self.sam_error = None  # e.g. SAM's no-match message: the detection graph fails with it
 
     def upload(self, path, name=None):
         from PyQt5.QtGui import QImage
@@ -34,7 +35,12 @@ class FakeEngine:
                 self.on_step(step, steps)
         prompts = [n["inputs"]["text"] for n in graph.values() if n["class_type"] == "CLIPTextEncode"]
         self.graphs.append({"types": sorted(types), "prompts": prompts,
-                            "inputs": {k: _plain(v) for k, v in types.items()}})
+                            "inputs": {k: _plain(v) for k, v in types.items()},
+                            "denoises": sorted(n["inputs"]["denoise"] for n in graph.values()
+                                               if n["class_type"] == "KSampler")})
+        if "SAM3_Detect" in types and self.sam_error:
+            from krita_atelier.comfyui.client import ComfyError
+            raise ComfyError(self.sam_error)
         if "SAM3_Detect" in types:  # a white box in the middle, like a segmented subject
             from PyQt5.QtGui import QColor
             w, h = self._sizes[types["LoadImage"]["image"]]

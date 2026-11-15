@@ -113,6 +113,25 @@ class KritaTechniqueMixTest(unittest.TestCase):
         for style_negative in self.r["canvas"]["negatives"]:  # a style has no face to avoid
             self.assertNotIn("self-portrait", style_negative)
 
+    def test_people_get_a_lighter_repaint_than_the_rest(self):
+        # a strong repaint redraws faces as other people; the people get the light one
+        p = self.r["canvas_people"]
+        self.assertEqual(p["detect_prompts"], [["person:8"]])
+        self.assertEqual(p["detect_image"], [p["canvas"]])  # the uploaded canvas, once
+        self.assertEqual(p["denoises"], [0.4, 0.8])
+        self.assertTrue(p["composite"])
+        self.assertIn(p["people_mask"], p["uploads"])
+        self.assertEqual(p["params"], {"people_strength": 0.4, "people_found": 1})
+        self.assertEqual(p["events"], [["segment", 0, 3], ["generate", 1, 3], ["layers", 2, 3]])
+        self.assertEqual(p["layers"], 1)  # still one layer per technique
+
+    def test_without_people_the_canvas_is_repainted_once(self):
+        n = self.r["canvas_nobody"]
+        self.assertEqual((n["denoises"], n["composite"], n["people_found"]), ([0.8], False, 0))
+        light = self.r["canvas_light"]
+        self.assertEqual((light["detections"], light["people_strength"]), (0, None))
+        self.assertIn("people", self.r["canvas_bad_people"])
+
     def test_fidelity_keeps_the_canvas_edges_at_a_high_strength(self):
         k = self.r["canvas_kept"]
         self.assertIn("ControlNetApplyAdvanced", k["types"])

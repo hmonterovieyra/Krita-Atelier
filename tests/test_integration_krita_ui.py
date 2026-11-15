@@ -259,6 +259,11 @@ class KritaPanelTest(unittest.TestCase):
                                                          "sent": 0.7})
         self.assertIsNone(self.r["mix_without_controlnet"])
 
+    def test_people_get_a_lighter_repaint_by_default(self):
+        p = self.r["mix_people"]
+        self.assertEqual((p["default"], p["sent_default"], p["off"]), (0.4, 0.4, None))
+        self.assertEqual(p["special"], "Same as the rest")
+
     def test_applying_techniques_needs_a_choice_and_something_on_the_canvas(self):
         self.assertEqual(self.r["mix_no_techniques"], tr("error_no_techniques", "en"))
         b = self.r["mix_blank"]

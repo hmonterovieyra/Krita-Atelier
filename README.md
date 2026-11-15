@@ -137,7 +137,11 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    own technique, then the description, so each painter keeps their look. A painter lends the
    technique, never their face: the prompt asks for a painting *in the style of* the painter and the
    negative prompt pushes away their self-portrait, so the people in the canvas keep their own
-   faces. **Style image** (0–1,
+   faces. **Technique on people** (0–0.95, default 0.4; 0 is "Same as the rest") repaints the
+   people SAM 3.1 finds in the canvas that lightly and everything else at **Strength**: a strong
+   repaint redraws faces as other people, a light one keeps them. Both repaints run in one graph
+   and are joined through the people mask with a soft edge, so each technique is still one layer;
+   with nobody in the canvas the image is repainted once. **Style image** (0–1,
    off by default) adds the technique's example image as an IP-Adapter style guide: flatter and more
    graphic, useful for pop art, but painters then look more alike. **Keep the image** (0–1, default 0.45; 0 is off)
    holds the outlines of the canvas with the SDXL union ControlNet

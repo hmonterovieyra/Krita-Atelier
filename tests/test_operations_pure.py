@@ -297,6 +297,20 @@ class TechniqueSharesTest(unittest.TestCase):
 
 
 class CanvasPlanTest(unittest.TestCase):
+    def test_people_strength_is_off_or_a_lighter_repaint(self):
+        self.assertEqual(plan.DEFAULT_PEOPLE_STRENGTH, 0.4)  # real engine: faces stay the same people
+        self.assertIsNone(plan.check_people_strength(0))
+        self.assertIsNone(plan.check_people_strength(None))
+        self.assertEqual(plan.check_people_strength(0.456), 0.46)
+        for bad in (-0.1, 0.96):
+            with self.assertRaises(ValueError):
+                plan.check_people_strength(bad)
+        # people are only protected when their repaint is lighter than the rest
+        self.assertEqual(plan.people_pass(0.8, 0.4), 0.4)
+        self.assertIsNone(plan.people_pass(0.4, 0.4))
+        self.assertIsNone(plan.people_pass(0.3, 0.4))
+        self.assertIsNone(plan.people_pass(0.8, None))
+
     def test_fidelity_is_off_or_a_controlnet_strength(self):
         self.assertIsNone(plan.check_fidelity(0))
         self.assertIsNone(plan.check_fidelity(None))

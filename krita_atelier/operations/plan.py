@@ -235,6 +235,30 @@ def check_fidelity(fidelity):
     return value or None
 
 
+PEOPLE_STRENGTH_RANGE = (0.0, 0.95)
+# real engine, a couple at a bar with Frida Kahlo / Van Gogh / Hilma af Klint at 0.8: the people
+# stay the same people at 0.4; at 0.5 the man already grows a beard
+DEFAULT_PEOPLE_STRENGTH = 0.4
+
+
+def check_people_strength(strength):
+    """How strongly a technique repaints the people in the canvas; 0 or None: like the rest."""
+    if strength is None:
+        return None
+    low, high = PEOPLE_STRENGTH_RANGE
+    value = round(float(strength), 2)
+    if not low <= value <= high:
+        raise ValueError(f"technique people strength must be between {low} and {high}, got {strength}")
+    return value or None
+
+
+def people_pass(strength, people_strength):
+    """The lighter repaint for the people, or None when it would not be lighter than the rest."""
+    if people_strength is None or people_strength >= strength:
+        return None
+    return people_strength
+
+
 def canvas_is_blank(rgba):
     """True when the pixels (4 bytes each, any channel order) are all one colour, or there are
     none: there is nothing on the canvas for a technique to repaint."""

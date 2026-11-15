@@ -178,6 +178,41 @@ class ImageToImageTest(unittest.TestCase):
                 wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", value)
 
 
+class ProtectTest(unittest.TestCase):
+    """People get a light repaint, the rest the full one: a high strength redraws faces as other
+    people, a low one barely paints. Two samplers, one image, joined through the people mask."""
+
+    def setUp(self):
+        self.g = wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", 0.8,
+                                   structure=wf.Structure(strength=0.45),
+                                   protect=wf.Protect("people.png", 0.4))
+
+    def test_two_samplers_share_the_canvas_the_prompt_and_the_seed(self):
+        samplers = [n["inputs"] for _, n in by_type(self.g, "KSampler")]
+        self.assertEqual(sorted(s["denoise"] for s in samplers), [0.4, 0.8])
+        for key in ("latent_image", "positive", "negative", "model", "seed"):
+            self.assertEqual(samplers[0][key], samplers[1][key], key)
+
+    def test_the_light_repaint_covers_the_people_with_soft_edges(self):
+        nid, composite = one(self.g, "ImageCompositeMasked")
+        inputs = composite["inputs"]
+        denoise = {d: self.g[self.g[inputs[d][0]]["inputs"]["samples"][0]]["inputs"]["denoise"]
+                   for d in ("destination", "source")}
+        self.assertEqual(denoise, {"destination": 0.8, "source": 0.4})
+        self.assertEqual(one(self.g, "LoadImageMask")[1]["inputs"],
+                         {"image": "people.png", "channel": "red"})
+        self.assertEqual(source(self.g, inputs["mask"]), "ImageToMask")
+        self.assertEqual(len(by_type(self.g, "ImageBlur")), 1)  # no hard seam around a person
+        self.assertGreater(one(self.g, "GrowMask")[1]["inputs"]["expand"], 0)  # hair and edges too
+        self.assertEqual(one(self.g, "SaveImage")[1]["inputs"]["images"], [nid, 0])
+
+    def test_the_light_strength_must_be_below_the_full_one(self):
+        for value in (0, 0.8, 0.9):
+            with self.assertRaises(ValueError, msg=value):
+                wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", 0.8,
+                                  protect=wf.Protect("people.png", value))
+
+
 class SharpInpaintTest(unittest.TestCase):
     def test_a_small_crop_is_enlarged_with_the_upscale_model_before_repainting(self):
         g = wf.inpaint(wf.Sampler(CKPT, seed=1), "crop.png", "mask.png", "p", "n", denoise=0.4,

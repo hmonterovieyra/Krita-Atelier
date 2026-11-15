@@ -113,6 +113,44 @@ def build(out_dir):
         style_reference=0.6, cache_dir=cache)
     res["canvas_cached_examples"] = sum("EmptyLatentImage" in g["types"] for g in again.graphs)
     clear_mix(doc)
+    people_engine = FakeEngine()
+    people_events = []
+    people = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=people_engine,
+                 source="canvas", strength=0.8, fidelity=0.45, people_strength=0.4,
+                 on_progress=people_events.append)
+    detect = [g for g in people_engine.graphs if "SAM3_Detect" in g["types"]]
+    repaint = next(g for g in people_engine.graphs if "VAEEncode" in g["types"])
+    res["canvas_people"] = {
+        "detect_prompts": [g["prompts"] for g in detect],
+        "detect_image": [g["inputs"]["LoadImage"]["image"] for g in detect],
+        "canvas": repaint["inputs"]["LoadImage"]["image"],
+        "denoises": repaint["denoises"],
+        "composite": "ImageCompositeMasked" in repaint["types"],
+        "people_mask": repaint["inputs"]["LoadImageMask"]["image"],
+        "uploads": [u["name"] for u in people_engine.uploads],
+        "params": {k: people.recipe.params.get(k) for k in ("people_strength", "people_found")},
+        "events": stage_events(people_events),
+        "layers": len(people.layers),
+    }
+    clear_mix(doc)
+    nobody_engine = FakeEngine()
+    nobody_engine.sam_error = "index 0 is out of bounds for dimension 0 with size 0"
+    nobody = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=nobody_engine,
+                 source="canvas", fidelity=0.45, people_strength=0.4)
+    repaint = next(g for g in nobody_engine.graphs if "VAEEncode" in g["types"])
+    res["canvas_nobody"] = {"denoises": repaint["denoises"],
+                            "composite": "ImageCompositeMasked" in repaint["types"],
+                            "people_found": nobody.recipe.params.get("people_found")}
+    clear_mix(doc)
+    light_engine = FakeEngine()  # the whole repaint is already light: nothing to protect
+    light = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=light_engine,
+                source="canvas", strength=0.4, fidelity=0.45, people_strength=0.4)
+    res["canvas_light"] = {"detections": sum("SAM3_Detect" in g["types"] for g in light_engine.graphs),
+                           "people_strength": light.recipe.params.get("people_strength")}
+    clear_mix(doc)
+    res["canvas_bad_people"] = _error(lambda: mix(doc, "", [Choice("oil_impasto")],
+                                                  engine=FakeEngine(), source="canvas",
+                                                  fidelity=0.45, people_strength=1.5))
     res["canvas_bad_fidelity"] = _error(lambda: mix(doc, "", [Choice("oil_impasto")],
                                                     engine=FakeEngine(), source="canvas",
                                                     fidelity=2.0, cache_dir=cache))

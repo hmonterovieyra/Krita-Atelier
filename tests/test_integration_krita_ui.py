@@ -508,7 +508,10 @@ class KritaPanelTest(unittest.TestCase):
     def test_errors_are_readable_text(self):
         self.assertEqual(self.r["invalid_seed"], tr("error_invalid_seed", "en"))
         c = self.r["comfy_error"]
-        self.assertEqual(c["error"], "ComfyUI error: ComfyUI not reachable at http://127.0.0.1:8188: refused")
+        # what to do in the message, the technical text in its tooltip
+        self.assertEqual(c["error"], tr("error_comfy_unreachable", "en"))
+        self.assertEqual(c["tooltip"], "ComfyUI not reachable at http://127.0.0.1:8188: refused")
+        self.assertEqual(c["tooltip_after"], "")
         self.assertNotIn("Traceback", c["error"])
         self.assertEqual(c["job"], tr("job_failed", "en", job=tr("generate", "en")))
         self.assert_all_enabled(c["buttons"])

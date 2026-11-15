@@ -265,8 +265,11 @@ the operations need it.
 | "Start server" fails | read `~/.cache/krita-atelier/comfyui.log`; the managed install must be complete (Krita AI Diffusion can reinstall it) |
 | ComfyUI is reachable but every job fails | `python3 -m krita_atelier doctor`; check the checkpoint name in **Settings** exists in ComfyUI |
 | "Local model not running" | `scripts/ollama.sh start`; the model is `gemma3:4b` |
-| Everything is slow or VRAM is exhausted | close other GPU work; the local model unloads after each answer, SDXL does not |
+| "The graphics card ran out of memory" | a job that runs out of GPU memory already freed ComfyUI's cached models and ran once more; close other GPU work (Krita AI Diffusion, games) and retry |
+| "The job was cancelled in ComfyUI" | another program using the same server (Krita AI Diffusion) cancelled it; run it again |
+| Everything is slow | close other GPU work; the local model unloads after each answer, SDXL does not |
 
+Common engine failures are shown as what to do; hover the message for ComfyUI's own text.
 Run `python3 -m krita_atelier doctor` first for any of these; paste its output in a report.
 
 ## Known limitations

@@ -81,6 +81,11 @@ STRINGS = {
         "warning_document_not_saved": "The document is not saved, so no recipe was written. "
                                       "Save the document to keep recipes.",
         "error_comfy": "ComfyUI error: {detail}",
+        "error_gpu_memory": "The graphics card ran out of memory, even after freeing it and trying again. Close other programs that use it (for example Krita AI Diffusion or a game) and try again.",
+        "error_comfy_unreachable": "ComfyUI is not running. Press Start server (next to Check server, at the bottom of the panel).",
+        "error_comfy_interrupted": "The job was cancelled in ComfyUI, probably by another program using it (for example Krita AI Diffusion). Try again.",
+        "error_comfy_missing_model": "ComfyUI does not have a model this job needs. Check the models in Settings, or turn on choosing the model by style.",
+        "error_comfy_timeout": "ComfyUI took longer than the time limit. Try a smaller image, or raise the time limit in Settings.",
         "error_value": "Invalid input: {detail}",
         "error_other": "Unexpected error ({kind}): {detail}",
         "error_no_document": "Open a document first.",
@@ -407,6 +412,11 @@ STRINGS = {
         "warning_document_not_saved": "El documento no está guardado, por lo que no se escribió "
                                       "la receta. Guarde el documento para conservar las recetas.",
         "error_comfy": "Error de ComfyUI: {detail}",
+        "error_gpu_memory": "La tarjeta de video se quedó sin memoria, incluso después de liberarla y reintentar. Cierre otros programas que la usen (por ejemplo Krita AI Diffusion o un juego) y vuelva a intentarlo.",
+        "error_comfy_unreachable": "ComfyUI no está funcionando. Pulse Arrancar servidor (junto a Comprobar servidor, abajo en el panel).",
+        "error_comfy_interrupted": "El trabajo se canceló en ComfyUI, probablemente por otro programa que lo usa (por ejemplo Krita AI Diffusion). Vuelva a intentarlo.",
+        "error_comfy_missing_model": "ComfyUI no tiene un modelo que este trabajo necesita. Revise los modelos en Ajustes o active la elección del modelo según el estilo.",
+        "error_comfy_timeout": "ComfyUI tardó más que el tiempo límite. Pruebe con una imagen más chica o aumente el tiempo límite en Ajustes.",
         "error_value": "Datos no válidos: {detail}",
         "error_other": "Error inesperado ({kind}): {detail}",
         "error_no_document": "Abra un documento primero.",

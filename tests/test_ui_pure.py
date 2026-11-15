@@ -95,9 +95,26 @@ class MessageTest(unittest.TestCase):
         lines = payload.result_lines("Generated", None, ["prompt_not_english", "document_not_saved"], "en")
         self.assertIn(i18n.tr("notice_not_english", "en"), lines)
 
+    def test_common_engine_failures_say_what_to_do(self):
+        cases = {
+            "ComfyUI job failed: Allocation on device 0 would exceed allowed memory. (out of memory)":
+                "error_gpu_memory",
+            "ComfyUI not reachable at http://127.0.0.1:8188: [Errno 111] Connection refused":
+                "error_comfy_unreachable",
+            "ComfyUI job was interrupted": "error_comfy_interrupted",
+            "ComfyUI rejected /prompt: Value not in list: ckpt_name: 'x.safetensors' not in []":
+                "error_comfy_missing_model",
+            "ComfyUI job abc did not finish within 600s": "error_comfy_timeout",
+        }
+        for detail, key in cases.items():
+            for lang in ("en", "es"):
+                self.assertEqual(payload.error_message(ComfyError(detail), lang), i18n.tr(key, lang),
+                                 detail)
+        self.assertIn("Krita AI Diffusion", i18n.tr("error_gpu_memory", "es"))
+
     def test_error_messages_are_readable(self):
-        self.assertEqual(payload.error_message(ComfyError("ComfyUI not reachable at x"), "en"),
-                         "ComfyUI error: ComfyUI not reachable at x")
+        self.assertEqual(payload.error_message(ComfyError("ComfyUI job failed: boom"), "en"),
+                         "ComfyUI error: ComfyUI job failed: boom")  # not a known failure: as is
         self.assertEqual(payload.error_message(ValueError("prompt is empty"), "es"),
                          "Datos no válidos: prompt is empty")
         message = payload.error_message(KeyError("boom"), "en")

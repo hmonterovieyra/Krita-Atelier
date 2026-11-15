@@ -1943,7 +1943,7 @@ class AtelierPanel(QWidget):
         name = self._t(job_key)
         engine = ThreadedEngine(self._engine)
         self._set_busy(engine, name)
-        outcome, error, result = "job_failed", None, None
+        outcome, error, result, detail = "job_failed", None, None, ""
         try:
             result = job(self._document(), engine, lambda event: self._on_progress(engine, event))
             outcome = "job_done"
@@ -1955,10 +1955,10 @@ class AtelierPanel(QWidget):
             elif getattr(exc, "ui_key", None):  # an operation's own readable refusal
                 outcome, error = "job_idle", self._t(exc.ui_key)
             else:
-                error = payload.error_message(exc, self.lang)
+                error, detail = payload.error_message(exc, self.lang), str(exc)
         try:
             if error is not None:
-                self._show_error(error)
+                self._show_error(error, detail)
             elif result is not None and done is not None:
                 done(result)
             elif result is not None:
@@ -2020,6 +2020,9 @@ class AtelierPanel(QWidget):
 
     def _clear_error(self):
         self.error_label.setText("")
+        self.error_label.setToolTip("")
 
-    def _show_error(self, text):
+    def _show_error(self, text, detail=""):
+        """Show a readable error; `detail` (the technical text) is its tooltip."""
         self.error_label.setText(text)
+        self.error_label.setToolTip(detail)

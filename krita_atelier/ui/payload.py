@@ -71,9 +71,24 @@ def result_lines(layer_name, recipe_path, warnings, language):
     return lines
 
 
+# ComfyError text -> the message that says what to do; the first match wins
+COMFY_FAILURES = (
+    (("out of memory", "would exceed allowed memory"), "error_gpu_memory"),
+    (("not reachable",), "error_comfy_unreachable"),
+    (("was interrupted",), "error_comfy_interrupted"),
+    (("value not in list",), "error_comfy_missing_model"),
+    (("did not finish within",), "error_comfy_timeout"),
+)
+
+
 def error_message(exc, language):
-    """One readable line for a failed job; never a traceback."""
+    """One readable line for a failed job; never a traceback. Common engine failures say what to
+    do; the technical text is kept for the error's tooltip (`str(exc)`)."""
     if isinstance(exc, ComfyError):
+        text = str(exc).lower()
+        for markers, key in COMFY_FAILURES:
+            if any(marker in text for marker in markers):
+                return tr(key, language)
         return tr("error_comfy", language, detail=str(exc))
     if isinstance(exc, ValueError):
         return tr("error_value", language, detail=str(exc))

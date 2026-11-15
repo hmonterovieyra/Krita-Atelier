@@ -18,6 +18,16 @@ class ComfyError(RuntimeError):
     pass
 
 
+OUT_OF_MEMORY = ("out of memory", "would exceed allowed memory")
+INTERRUPTED = "ComfyUI job was interrupted"
+
+
+def is_out_of_memory(message):
+    """True when ComfyUI failed because the GPU (or RAM) ran out of memory."""
+    text = (message or "").lower()
+    return any(marker in text for marker in OUT_OF_MEMORY)
+
+
 @dataclass
 class NodeResults:
     outputs: dict  # output node id -> image dicts
@@ -68,15 +78,33 @@ class ComfyClient:
     def _errors(entry):
         return [m[1] for m in entry["status"].get("messages", []) if m[0] == "execution_error"]
 
+    @staticmethod
+    def _interrupted(entry):
+        return any(m[0] == "execution_interrupted" for m in entry["status"].get("messages", []))
+
     def wait(self, prompt_id, timeout=600):
         entry = self._finished(prompt_id, timeout)
         status = entry["status"]
+        if status["status_str"] != "success" and self._interrupted(entry):
+            raise ComfyError(INTERRUPTED)  # Cancel here, or another program using the server
         if status["status_str"] != "success":
             errors = [error.get("exception_message", "") for error in self._errors(entry)]
             raise ComfyError("ComfyUI job failed: " + ("; ".join(errors) or status["status_str"]))
         return [img for out in entry.get("outputs", {}).values() for img in out.get("images", [])]
 
+    def free(self):
+        """Unload ComfyUI's cached models and free the GPU memory they hold."""
+        self._json("POST", "/free", {"unload_models": True, "free_memory": True})
+
     def run_nodes(self, graph, timeout=600):
+        """`_run_nodes`, run once more after freeing the GPU when it ran out of memory."""
+        result = self._run_nodes(graph, timeout)
+        if result.error is not None and is_out_of_memory(result.error[1]):
+            self.free()
+            result = self._run_nodes(graph, timeout)
+        return result
+
+    def _run_nodes(self, graph, timeout):
         """Run a graph and return its images per output node, without raising on an execution
         error: ComfyUI stops at the failed node, so `outputs` holds what finished before it and
         `error` is (node id, message). A graph with many independent outputs then loses only the
@@ -88,13 +116,24 @@ class ComfyClient:
         if entry["status"]["status_str"] != "success":
             first = (self._errors(entry) or [{}])[0]
             error = (str(first.get("node_id", "")), first.get("exception_message", "")
-                     or entry["status"]["status_str"])
+                     or (INTERRUPTED if self._interrupted(entry) else entry["status"]["status_str"]))
         return NodeResults(outputs, error)
 
     def run(self, graph, timeout=600, progress=None):
         """Queue a graph and wait for its images. `progress(value, maximum)` receives the sampler
         steps from ComfyUI's websocket (called on a listener thread); when the websocket cannot
-        connect, the job still finishes by polling and `progress` is never called."""
+        connect, the job still finishes by polling and `progress` is never called. When the GPU
+        runs out of memory (often models another job left loaded), ComfyUI frees it and the
+        graph runs once more."""
+        try:
+            return self._run(graph, timeout, progress)
+        except ComfyError as exc:
+            if not is_out_of_memory(str(exc)):
+                raise
+        self.free()
+        return self._run(graph, timeout, progress)
+
+    def _run(self, graph, timeout, progress):
         if progress is None:
             return self.wait(self.queue(graph), timeout)
         listener = _ProgressListener.start(self, progress)

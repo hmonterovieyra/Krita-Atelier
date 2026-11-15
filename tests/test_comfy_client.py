@@ -29,9 +29,13 @@ class FakeComfy(BaseHTTPRequestHandler):
         if self.path == "/prompt":
             graph = json.loads(body)["prompt"]
             self.state["graph"] = graph
+            self.state["queued"] = self.state.get("queued", 0) + 1
             if "bad" in json.dumps(graph):
                 return self._send(400, {"error": {"message": "invalid prompt"}, "node_errors": {}})
             return self._send(200, {"prompt_id": "abc"})
+        if self.path == "/free":
+            self.state["freed"] = json.loads(body)
+            return self._send(200, b"", "text/plain")
         if self.path == "/interrupt":
             self.state["interrupted"] = self.state.get("interrupted", 0) + 1
             return self._send(200, b"", "text/plain")
@@ -45,10 +49,13 @@ class FakeComfy(BaseHTTPRequestHandler):
             self.state["polls"] = self.state.get("polls", 0) + 1
             if self.state["polls"] < 2:
                 return self._send(200, {})
-            status = self.state.get("status", "success")
+            status, message = self.state.get("status", "success"), "boom"
+            if self.state.get("oom_runs", 0) >= self.state.get("queued", 0):
+                status, message = "error", "Allocation on device 0 would exceed allowed memory. (out of memory)"
+            kind = "execution_interrupted" if self.state.get("interrupted_job") else "execution_error"
             return self._send(200, {"abc": {
-                "status": {"status_str": status, "messages": [["execution_error", {"exception_message": "boom",
-                                                                                     "node_id": "7"}]]},
+                "status": {"status_str": status, "messages": [[kind, {"exception_message": message,
+                                                                      "node_id": "7"}]]},
                 "outputs": {"9": {"images": [{"filename": "out_00001_.png", "subfolder": "", "type": "output"}]}},
             }})
         if self.path == "/system_stats":
@@ -98,6 +105,28 @@ class ComfyClientTest(unittest.TestCase):
         result = self.client.run_nodes({"9": {"class_type": "SaveImage", "inputs": {}}}, timeout=5)
         self.assertEqual(result.error, ("7", "boom"))
         self.assertEqual(list(result.outputs), ["9"])
+
+    def test_out_of_memory_frees_the_gpu_and_runs_once_more(self):
+        FakeComfy.state["oom_runs"] = 1
+        images = self.client.run({"1": {"class_type": "SaveImage", "inputs": {}}}, timeout=5)
+        self.assertEqual(len(images), 1)
+        self.assertEqual(FakeComfy.state["queued"], 2)
+        self.assertEqual(FakeComfy.state["freed"], {"unload_models": True, "free_memory": True})
+        result = self.client.run_nodes({"9": {"class_type": "SaveImage", "inputs": {}}}, timeout=5)
+        self.assertIsNone(result.error)
+
+    def test_out_of_memory_twice_is_an_error(self):
+        FakeComfy.state["oom_runs"] = 2
+        with self.assertRaises(ComfyError) as ctx:
+            self.client.run({"1": {"class_type": "SaveImage", "inputs": {}}}, timeout=5)
+        self.assertIn("out of memory", str(ctx.exception))
+        self.assertEqual(FakeComfy.state["queued"], 2)  # one retry, never a loop
+
+    def test_a_job_another_program_cancelled_says_interrupted(self):
+        FakeComfy.state.update(status="error", interrupted_job=True)
+        with self.assertRaises(ComfyError) as ctx:
+            self.client.run({"1": {"class_type": "SaveImage", "inputs": {}}}, timeout=5)
+        self.assertIn("interrupted", str(ctx.exception))
 
     def test_rejected_prompt_raises(self):
         with self.assertRaises(ComfyError) as ctx:

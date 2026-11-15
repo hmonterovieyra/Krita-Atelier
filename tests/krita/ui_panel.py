@@ -748,9 +748,14 @@ def build(out_dir):
     engine.fail_with = ComfyError("ComfyUI not reachable at http://127.0.0.1:8188: refused")
     layers = top_level(doc)
     panel.generate_button.click()
-    res["comfy_error"] = {"error": panel.error_label.text(), "job": panel.job_label.text(),
+    res["comfy_error"] = {"error": panel.error_label.text(), "tooltip": panel.error_label.toolTip(),
+                          "job": panel.job_label.text(),
                           "buttons": buttons_enabled(panel), "layers_unchanged": top_level(doc) == layers}
     engine.fail_with = None
+    panel.seed_edit.setText("abc")
+    panel.generate_button.click()  # a later message has no stale technical detail
+    res["comfy_error"]["tooltip_after"] = panel.error_label.toolTip()
+    panel.seed_edit.setText("")
 
     # Cancel while a job runs: the GUI keeps processing events (the timer fires mid-job).
     engine.block = True

@@ -29,7 +29,7 @@ from ..comfyui.server import is_startable as can_start_comfy_server
 from ..operations import models as model_choice
 from ..operations.plan import (DEFAULT_DETAIL_STRENGTH, DETAIL_KINDS, DETAIL_STRENGTH_RANGE,
                                DEFAULT_FIDELITY, DEFAULT_MODIFY_STRENGTH, DEFAULT_STYLE_REFERENCE,
-                               DEFAULT_PEOPLE_STRENGTH, DEFAULT_TECHNIQUE_STRENGTH, FIDELITY_RANGE,
+                               DEFAULT_FACE_IDENTITY, DEFAULT_PEOPLE_STRENGTH, FACE_IDENTITY_RANGE, DEFAULT_TECHNIQUE_STRENGTH, FIDELITY_RANGE,
                                MODIFY_STRENGTH_RANGE, PEOPLE_STRENGTH_RANGE, STYLE_REFERENCE_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size,
                                technique_shares)
 from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
@@ -400,6 +400,14 @@ class AtelierPanel(QWidget):
         self.technique_people.setSpecialValueText(self._t("technique_people_off"))
         self.technique_people.setToolTip(self._t("technique_people_tooltip"))
         form.addRow(self._t("technique_people"), self.technique_people)
+        self.technique_faces = QDoubleSpinBox(page)
+        self.technique_faces.setRange(*FACE_IDENTITY_RANGE)
+        self.technique_faces.setSingleStep(0.05)
+        self.technique_faces.setDecimals(2)
+        self.technique_faces.setValue(DEFAULT_FACE_IDENTITY)
+        self.technique_faces.setSpecialValueText(self._t("technique_faces_off"))
+        self.technique_faces.setToolTip(self._t("technique_faces_tooltip"))
+        form.addRow(self._t("technique_faces"), self.technique_faces)
         layout.addLayout(form)
         self.mix_regions_check = QCheckBox(self._t("mix_regions"), page)
         self.mix_regions_check.setToolTip(self._t("mix_regions_tooltip"))
@@ -1719,7 +1727,8 @@ class AtelierPanel(QWidget):
                                  fidelity=self._fidelity(),
                                  style_reference=round(self.technique_style_reference.value(), 2)
                                  or None,
-                                 people_strength=round(self.technique_people.value(), 2) or None)
+                                 people_strength=round(self.technique_people.value(), 2) or None,
+                                 face_identity=round(self.technique_faces.value(), 2) or None)
         self._run("mix", job, done=self._mix_done)
 
     def _mix_done(self, result):

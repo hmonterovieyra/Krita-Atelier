@@ -1029,10 +1029,16 @@ def build(out_dir):
     res["mix_people"] = {"default": mp.technique_people.value(),
                          "sent_default": model_ops.mix.calls[-1].get("people_strength"),
                          "special": mp.technique_people.specialValueText()}
-    mp.technique_people.setValue(0)
-    mp.mix_button.click()
-    res["mix_people"]["off"] = model_ops.mix.calls[-1].get("people_strength")
+    res["mix_faces"] = {"default": mp.technique_faces.value(),
+                        "sent_default": model_ops.mix.calls[-1].get("face_identity"),
+                        "special": mp.technique_faces.specialValueText()}
     mp.technique_people.setValue(0.4)
+    mp.technique_faces.setValue(0)
+    mp.mix_button.click()
+    res["mix_people"]["on"] = model_ops.mix.calls[-1].get("people_strength")
+    res["mix_faces"]["off"] = model_ops.mix.calls[-1].get("face_identity")
+    mp.technique_people.setValue(0)
+    mp.technique_faces.setValue(0.6)
     mp.technique_style_reference.setValue(0)
     mp.technique_fidelity.setValue(0.8)
     model_selection = Selection()

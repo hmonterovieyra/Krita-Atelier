@@ -297,8 +297,18 @@ class TechniqueSharesTest(unittest.TestCase):
 
 
 class CanvasPlanTest(unittest.TestCase):
+    def test_face_identity_is_off_or_a_face_reference_weight(self):
+        # real engine, the couple at a bar at strength 0.8: 0.6 keeps both people; 0.9 is a photo
+        self.assertEqual(plan.DEFAULT_FACE_IDENTITY, 0.6)
+        self.assertIsNone(plan.check_face_identity(0))
+        self.assertIsNone(plan.check_face_identity(None))
+        self.assertEqual(plan.check_face_identity(0.654), 0.65)
+        for bad in (-0.1, 1.01):
+            with self.assertRaises(ValueError):
+                plan.check_face_identity(bad)
+        self.assertEqual(plan.DEFAULT_PEOPLE_STRENGTH, 0.0)  # with the faces kept: off
+
     def test_people_strength_is_off_or_a_lighter_repaint(self):
-        self.assertEqual(plan.DEFAULT_PEOPLE_STRENGTH, 0.4)  # real engine: faces stay the same people
         self.assertIsNone(plan.check_people_strength(0))
         self.assertIsNone(plan.check_people_strength(None))
         self.assertEqual(plan.check_people_strength(0.456), 0.46)

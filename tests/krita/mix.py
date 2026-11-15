@@ -133,6 +133,24 @@ def build(out_dir):
         "layers": len(people.layers),
     }
     clear_mix(doc)
+    faces_engine = FakeEngine()
+    faces = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=faces_engine,
+                source="canvas", strength=0.8, fidelity=0.45, face_identity=0.6)
+    detect = [g for g in faces_engine.graphs if "SAM3_Detect" in g["types"]]
+    repaint = next(g for g in faces_engine.graphs if "VAEEncode" in g["types"])
+    res["canvas_faces"] = {
+        "detect_prompts": [g["prompts"] for g in detect],
+        "adapter": repaint["inputs"].get("IPAdapterAdvanced", {}).get("weight"),
+        "adapter_file": repaint["inputs"].get("IPAdapterModelLoader", {}).get("ipadapter_file"),
+        "attn_mask": repaint["inputs"].get("LoadImageMask", {}).get("image"),
+        "denoises": repaint["denoises"],
+        "uploads": [[u["name"], u["size"]] for u in faces_engine.uploads],
+        "params": {k: faces.recipe.params.get(k) for k in ("face_identity", "faces_found")},
+    }
+    clear_mix(doc)
+    res["canvas_bad_faces"] = _error(lambda: mix(doc, "", [Choice("oil_impasto")],
+                                                 engine=FakeEngine(), source="canvas",
+                                                 fidelity=0.45, face_identity=1.5))
     nobody_engine = FakeEngine()
     nobody_engine.sam_error = "index 0 is out of bounds for dimension 0 with size 0"
     nobody = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=nobody_engine,

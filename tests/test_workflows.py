@@ -68,6 +68,24 @@ class ReferencesTest(unittest.TestCase):
         kinds = [n["inputs"]["weight_type"] for _, n in by_type(g, "IPAdapterAdvanced")]
         self.assertEqual(sorted(kinds), ["linear", "strong style transfer"])
 
+    def test_a_face_reference_acts_only_inside_its_mask(self):
+        # two people: each real face is kept only where it is, or the faces would blend
+        g = wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", 0.8,
+                              references=[wf.Reference("face0.png", 0.6, face=True, mask="area0.png"),
+                                          wf.Reference("face1.png", 0.6, face=True, mask="area1.png"),
+                                          wf.Reference("ref.png", 0.4)])
+        files = sorted(n["inputs"]["ipadapter_file"] for _, n in by_type(g, "IPAdapterModelLoader"))
+        self.assertEqual(files, ["ip-adapter-plus-face_sdxl_vit-h.safetensors",
+                                 "ip-adapter_sdxl_vit-h.safetensors"])
+        masked = {}
+        for _, adapter in by_type(g, "IPAdapterAdvanced"):
+            image = g[adapter["inputs"]["image"][0]]["inputs"]["image"]
+            attn = adapter["inputs"].get("attn_mask")
+            masked[image] = g[attn[0]]["inputs"] if attn else None
+        self.assertEqual(masked, {"face0.png": {"image": "area0.png", "channel": "red"},
+                                  "face1.png": {"image": "area1.png", "channel": "red"},
+                                  "ref.png": None})
+
     def test_no_references_means_no_ip_adapter_nodes(self):
         g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024)
         self.assertEqual(by_type(g, "IPAdapterAdvanced"), [])

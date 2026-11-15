@@ -41,6 +41,7 @@ class Reference:
     weight: float = 0.6
     face: bool = False  # a cropped face: use the plus-face adapter instead of the generic one
     style: bool = False  # pass on only the look (colours, brushwork), never the content
+    mask: str = None  # an uploaded grayscale image: the reference acts only where it is white
 
 
 @dataclass
@@ -85,11 +86,14 @@ def _with_references(g, model, references):
         if file not in loaders:
             loaders[file] = g.add("IPAdapterModelLoader", ipadapter_file=file)
         image = g.add("LoadImage", image=ref.image)
+        extra = {}
+        if ref.mask:
+            extra["attn_mask"] = g.out(g.add("LoadImageMask", image=ref.mask, channel="red"))
         adapted = g.add(
             "IPAdapterAdvanced", model=model, ipadapter=g.out(loaders[file]), image=g.out(image),
             clip_vision=g.out(vision), weight=ref.weight,
             weight_type="strong style transfer" if ref.style else "linear",
-            combine_embeds="concat", start_at=0.0, end_at=1.0, embeds_scaling="V only",
+            combine_embeds="concat", start_at=0.0, end_at=1.0, embeds_scaling="V only", **extra,
         )
         model = g.out(adapted)
     return model

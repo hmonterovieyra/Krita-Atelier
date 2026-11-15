@@ -93,6 +93,43 @@ def _people(engine, canvas_name, settings):
         return _krita.upload(engine, union, folder, "mix", "people"), len(masks)
 
 
+def _faces(engine, canvas_name, canvas, weight, settings):
+    """A face-IP-Adapter reference per face SAM finds in the uploaded canvas (the largest
+    plan.MAX_FACE_REFERENCES): a crop of the face, acting only inside a soft ellipse around it."""
+    from PyQt5.QtCore import QPointF, QRect, QRectF, Qt
+    from PyQt5.QtGui import QBrush, QColor, QPainter, QRadialGradient
+    graph = wf.sam3_detect(canvas_name, text="face", prefix="atelier_mix_faces")
+    boxes = [segment.mask_bbox(image.convertToFormat(QImage.Format_Grayscale8))
+             for image in (QImage.fromData(png, "PNG")
+                           for png in segment.masks_or_none(engine, graph, settings.timeout))
+             if not image.isNull()]
+    boxes = sorted((box for box in boxes if box), key=lambda b: b[2] * b[3], reverse=True)
+    references = []
+    with _krita.scratch() as folder:
+        for x, y, w, h in boxes[:plan.MAX_FACE_REFERENCES]:
+            side = max(w, h)
+            pad = side // 4  # some hair and jaw: the adapter reads a whole face
+            crop = canvas.copy(QRect(x - pad, y - pad, w + 2 * pad, h + 2 * pad).intersected(
+                canvas.rect()))
+            area = QImage(canvas.width(), canvas.height(), QImage.Format_RGB32)
+            area.fill(QColor(0, 0, 0))
+            painter = QPainter(area)
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.translate(x + w / 2, y + h / 2)
+            painter.scale(w / 2 + 0.3 * side, h / 2 + 0.3 * side)
+            gradient = QRadialGradient(QPointF(0, 0), 1.0)
+            gradient.setColorAt(0.7, QColor(255, 255, 255))  # soft edge: no seam around the face
+            gradient.setColorAt(1.0, QColor(0, 0, 0))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QBrush(gradient))
+            painter.drawEllipse(QRectF(-1, -1, 2, 2))
+            painter.end()
+            references.append(wf.Reference(
+                _krita.upload(engine, crop, folder, "mix", "face"), weight, face=True,
+                mask=_krita.upload(engine, area, folder, "mix", "face_area")))
+    return references
+
+
 def _gray_bytes(image):
     small = _krita.scaled(image, 64, 64).convertToFormat(QImage.Format_RGBA8888)
     return nodes._packed(small, 4)
@@ -147,7 +184,7 @@ def canvas_png(doc, max_side=768):
 def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None, references=(),
         on_progress=None, lang="en", analysis=None, interview=None, source="prompt",
         strength=plan.DEFAULT_TECHNIQUE_STRENGTH, fidelity=None, style_reference=None,
-        cache_dir=None, people_strength=None):
+        cache_dir=None, people_strength=None, face_identity=None):
     """Render each technique and stack the layers mixed at their weights; returns a MixResult.
 
     `source="prompt"` generates every technique from the prompt. `source="canvas"` repaints what
@@ -158,6 +195,9 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
     strong style transfer: flatter and more graphic, useful for pop art, but it makes painters alike.
     `people_strength` (0..0.95, off by default) repaints the people SAM finds in the canvas lighter
     than the rest: a strong repaint redraws faces as other people, a light one keeps them.
+    `face_identity` (0..1, off by default) guides the repaint with a crop of each real face SAM
+    finds, through the face IP-Adapter acting only around that face: the people keep their faces
+    while everything, bodies included, takes the full technique.
     `masks` maps region names to document-sized grayscale images (from `vision.segment`)."""
     if source not in SOURCES:
         raise ValueError(f"unknown technique source {source!r}; expected one of {SOURCES}")
@@ -168,6 +208,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
         fidelity = plan.check_fidelity(fidelity)
         style_reference = plan.check_style_reference(style_reference)
         people_strength = plan.check_people_strength(people_strength)
+        face_identity = plan.check_face_identity(face_identity)
+    face_identity = face_identity if from_canvas else None
     light = plan.people_pass(strength, people_strength) if from_canvas else None
     if not text and not from_canvas:
         raise ValueError("technique mixing needs a prompt")
@@ -197,8 +239,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
     refs = jobs.normalize_references(references)
-    count = len(choices) + 1 + (1 if light else 0)
-    first = 1 if light else 0  # the people detection comes before the techniques
+    first = 1 if light or face_identity else 0  # people and faces are found before the techniques
+    count = len(choices) + 1 + first
 
     def report(stage, index, value=None, maximum=None):
         if on_progress is not None:
@@ -208,17 +250,20 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
                 for path, weight in refs]
     if from_canvas:
         with _krita.scratch() as folder:
-            canvas_name = _krita.upload(engine, _krita.scaled(canvas, gen_w, gen_h), folder,
-                                        "mix", "canvas")
-    people_mask, people_found = None, 0
-    if light:
+            canvas_image = _krita.scaled(canvas, gen_w, gen_h)
+            canvas_name = _krita.upload(engine, canvas_image, folder, "mix", "canvas")
+    people_mask, people_found, faces = None, 0, []
+    if first:
         report("segment", 0)
+    if light:
         people_mask, people_found = _people(engine, canvas_name, settings)
+    if face_identity:
+        faces = _faces(engine, canvas_name, canvas_image, face_identity, settings)
     layers, per_choice = [], []
     for index, choice in enumerate(choices):
         report("generate", first + index)
         enhanced = enhance(text or names[index], "painting", [(choice.technique, 1.0)])
-        guides = [wf.Reference(name, weight) for name, weight in uploaded]
+        guides = [wf.Reference(name, weight) for name, weight in uploaded] + faces
         style_name = None
         # the same seed keeps the composition aligned between techniques, so blending does not ghost
         if from_canvas:
@@ -228,7 +273,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
                 style_name = engine.upload(str(example), _krita.unique_name("mix", "style", example))
                 guides.append(wf.Reference(style_name, style_reference, style=True))
             enhanced = type(enhanced)(positive=style_prompt(choice.technique, text),
-                                      negative=style_negative(choice.technique, enhanced.negative), language=enhanced.language,
+                                      negative=style_negative(choice.technique, enhanced.negative),
+                                      language=enhanced.language,
                                       warnings=list(enhanced.warnings), source=enhanced.source)
             graph = wf.image_to_image(settings.sampler(seed), canvas_name, enhanced.positive,
                                       enhanced.negative, strength, references=guides,
@@ -260,7 +306,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
          "strength": strength if from_canvas else None,
          "fidelity": fidelity if from_canvas else None,
          "style_reference": style_reference if from_canvas else None,
-         "people_strength": light, "people_found": people_found if light else None},
+         "people_strength": light, "people_found": people_found if light else None,
+         "face_identity": face_identity, "faces_found": len(faces) if face_identity else None},
         [{"path": path, "weight": weight, "uploaded": name} for (name, weight), (path, _) in
          zip(uploaded, refs)], analysis=analysis, interview=interview)
     path, warnings = jobs.save_recipe(recipe, doc.fileName())

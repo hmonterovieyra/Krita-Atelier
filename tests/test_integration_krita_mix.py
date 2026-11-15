@@ -125,6 +125,22 @@ class KritaTechniqueMixTest(unittest.TestCase):
         self.assertEqual(p["events"], [["segment", 0, 3], ["generate", 1, 3], ["layers", 2, 3]])
         self.assertEqual(p["layers"], 1)  # still one layer per technique
 
+    def test_each_real_face_guides_the_repaint_where_it_is(self):
+        # the full repaint redraws faces as other people; each face crop keeps its person
+        f = self.r["canvas_faces"]
+        self.assertEqual(f["detect_prompts"], [["face:8"]])
+        self.assertEqual((f["adapter"], f["adapter_file"]),
+                         (0.6, "ip-adapter-plus-face_sdxl_vit-h.safetensors"))
+        names = [name for name, _ in f["uploads"]]
+        self.assertIn(f["attn_mask"], names)
+        self.assertTrue(any("face" in name for name in names), names)
+        sizes = dict(f["uploads"])
+        canvas = next(size for name, size in f["uploads"] if "canvas" in name)
+        self.assertEqual(sizes[f["attn_mask"]], canvas)  # the mask covers the whole repaint
+        self.assertEqual(f["denoises"], [0.8])  # people get the full technique
+        self.assertEqual(f["params"], {"face_identity": 0.6, "faces_found": 1})
+        self.assertIn("face", self.r["canvas_bad_faces"])
+
     def test_without_people_the_canvas_is_repainted_once(self):
         n = self.r["canvas_nobody"]
         self.assertEqual((n["denoises"], n["composite"], n["people_found"]), ([0.8], False, 0))

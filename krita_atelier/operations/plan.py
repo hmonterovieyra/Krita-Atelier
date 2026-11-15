@@ -237,8 +237,26 @@ def check_fidelity(fidelity):
 
 PEOPLE_STRENGTH_RANGE = (0.0, 0.95)
 # real engine, a couple at a bar with Frida Kahlo / Van Gogh / Hilma af Klint at 0.8: the people
-# stay the same people at 0.4; at 0.5 the man already grows a beard
-DEFAULT_PEOPLE_STRENGTH = 0.4
+# stay the same people at 0.4; at 0.5 the man already grows a beard. Off by default since the
+# faces are kept by FACE_IDENTITY, which lets the bodies take the full technique.
+DEFAULT_PEOPLE_STRENGTH = 0.0
+
+FACE_IDENTITY_RANGE = (0.0, 1.0)
+# real engine, the same couple at 0.8: 0.6 keeps both people (age, grey hair, glasses);
+# 0.9 turns the faces into a photo; stopping the face guide early lets the faces drift again
+DEFAULT_FACE_IDENTITY = 0.6
+MAX_FACE_REFERENCES = 4  # one IP-Adapter per face: more would slow every step down
+
+
+def check_face_identity(weight):
+    """How strongly each real face guides the repaint (face IP-Adapter); 0 or None: off."""
+    if weight is None:
+        return None
+    low, high = FACE_IDENTITY_RANGE
+    value = round(float(weight), 2)
+    if not low <= value <= high:
+        raise ValueError(f"technique face identity must be between {low} and {high}, got {weight}")
+    return value or None
 
 
 def check_people_strength(strength):

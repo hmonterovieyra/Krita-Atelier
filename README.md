@@ -148,8 +148,9 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    (`xinsir-controlnet-union-sdxl-1.0-promax`, installed by Krita AI Diffusion), so a high strength
    changes the painting technique without redrawing the scene; without that file the technique
    repaints without it. Each technique becomes a "Technique: …" layer mixed
-   at its weight, and **Per region** puts the first technique on the subject found in **Finish** and
-   the second on the background. The **Description** says what the canvas shows, so the subjects are kept. **Describe** asks the local vision model to write it (only when you press it; read and edit the sentence before applying). Under it, **Techniques** lists each chosen painter or style with its share of the image in percent and what it brings. A description you write is translated like the other texts. With **Keep the image** on, the description may stay empty; otherwise you are asked to write it or press Describe. An empty canvas is refused. **Show technique examples** renders a thumbnail per
+   at its weight, and **Per region** puts the first technique on the subject and the second on the
+   background. The subject is the active selection (drawn by hand, or **Detect → Make it the
+   selection** for several people or objects); without a selection, the subject found in **Finish**. The **Description** says what the canvas shows, so the subjects are kept. **Describe** asks the local vision model to write it (only when you press it; read and edit the sentence before applying). Under it, **Techniques** lists each chosen painter or style with its share of the image in percent and what it brings. A description you write is translated like the other texts. With **Keep the image** on, the description may stay empty; otherwise you are asked to write it or press Describe. An empty canvas is refused. **Show technique examples** renders a thumbnail per
    technique. The catalog has 295 painters, 48 periods and 107 styles
    (`krita_atelier/catalog/catalog.json`).
 4. **Remove**, **Replace**, **Modify** and **Add object** each have their own **Mark with brush** and

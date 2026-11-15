@@ -199,6 +199,15 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(m["prompt"].startswith("a woman in a red dress"), m["prompt"])
         self.assertTrue(all(m["buttons"].values()))
 
+    def test_per_region_takes_the_selection_as_the_subject(self):
+        # a selection (by hand, or Detect's "Make it the selection") beats Find subject, which
+        # keeps only one object
+        m = self.r["mix_selection"]
+        self.assertEqual(m["error"], "")
+        self.assertEqual(m["subject"], [255, 0])
+        self.assertNotEqual(m["found_subject"], m["subject"])
+        self.assertEqual(m["missing"], {"error": tr("error_no_region_subject", "en"), "calls": 0})
+
     def test_applying_techniques_needs_a_description_when_the_model_cannot_write_it(self):
         n = self.r["mix_needs_description"]
         self.assertEqual(n["error"], tr("error_describe_canvas", "en"))

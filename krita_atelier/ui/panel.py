@@ -1481,12 +1481,25 @@ class AtelierPanel(QWidget):
             self._prepare_modifier(self.object_edit, "_object_enhanced", "error_empty_object",
                                    lambda: self._run("add_object", job), job_key="add_object")
 
-    def _inverted_subject(self):
+    @staticmethod
+    def _inverted(mask):
         from ..operations.plan import invert_mask
         from ..workbench import nodes
-        data = invert_mask(nodes.gray_bytes(self._subject_mask))
-        return QImage(bytes(data), self._subject_mask.width(), self._subject_mask.height(),
-                      self._subject_mask.width(), QImage.Format_Grayscale8).copy()
+        data = invert_mask(nodes.gray_bytes(mask))
+        return QImage(bytes(data), mask.width(), mask.height(), mask.width(),
+                      QImage.Format_Grayscale8).copy()
+
+    def _region_subject(self, doc):
+        """The subject of "Per region": the active selection (drawn by hand, or Detect's "Make it
+        the selection") as a document-sized mask, else the subject Find subject found."""
+        selection = doc.selection()
+        if selection is not None and selection.width() > 0 and selection.height() > 0:
+            width, height = doc.width(), doc.height()
+            data = bytes(selection.pixelData(0, 0, width, height))
+            return QImage(data, width, height, width, QImage.Format_Grayscale8).copy()
+        if self._subject_mask is None:
+            raise _InputError("error_no_region_subject")
+        return self._subject_mask
 
     def _analysis_payload(self):
         return [{"path": analysis.path, "kind": analysis.kind, "data": analysis.data}
@@ -1685,8 +1698,7 @@ class AtelierPanel(QWidget):
             if not techniques:
                 raise _InputError("error_no_techniques")
             region = self.mix_regions_check.isChecked()
-            if region and self._subject_mask is None:
-                raise _InputError("error_no_subject")
+            subject = self._region_subject(doc) if region else None
             choices, masks = [], {}
             for index, (key, weight) in enumerate(techniques):
                 name = ""
@@ -1696,7 +1708,7 @@ class AtelierPanel(QWidget):
                     name = "background"
                 choices.append(SimpleNamespace(technique=key, weight=weight, region=name))
             if region:
-                masks = {"subject": self._subject_mask, "background": self._inverted_subject()}
+                masks = {"subject": subject, "background": self._inverted(subject)}
             settings = self._settings_for(model_choice.family_for(techniques), doc)
             return self._ops.mix(doc, prompt, choices, masks=masks, seed=self._seed(), engine=engine,
                                  settings=settings,

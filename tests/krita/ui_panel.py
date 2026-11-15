@@ -505,6 +505,9 @@ def build(out_dir):
     finish_doc = new_document("finish-ui", 200, 160)
     finish_doc.saveAs(os.path.join(out_dir, "finish.kra"))
     finish_doc.waitForDone()
+    def _mask_px(mask):  # inside the left-top selection, then far outside it
+        return None if mask is None else [mask.pixelColor(20, 20).red(), mask.pixelColor(170, 140).red()]
+
     class MixRecorder:
         def __init__(self, fn):
             self.fn, self.calls = fn, []
@@ -513,7 +516,8 @@ def build(out_dir):
             self.calls.append({"regions": [choice.region for choice in args[2]],
                                "masks": sorted(kwargs.get("masks", {})),
                                "source": kwargs.get("source"), "strength": kwargs.get("strength"),
-                               "prompt": args[1], "fidelity": kwargs.get("fidelity")})
+                               "prompt": args[1], "fidelity": kwargs.get("fidelity"),
+                               "subject_px": _mask_px(kwargs.get("masks", {}).get("subject"))})
             return self.fn(*args, **kwargs)
 
     finish_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
@@ -562,6 +566,22 @@ def build(out_dir):
                   "buttons": buttons_enabled(fp), "regions": mix_call["regions"],
                   "masks": mix_call["masks"], "source": mix_call["source"],
                   "strength": mix_call["strength"], "prompt": mix_call["prompt"]}
+    region_selection = Selection()  # the user's own subject: a selection (or Detect's)
+    region_selection.select(0, 0, 60, 60, 255)
+    finish_doc.setSelection(region_selection)
+    fp.mix_button.click()
+    res["mix_selection"] = {"subject": finish_ops.mix.calls[-1]["subject_px"],
+                            "found_subject": mix_call["subject_px"], "error": fp.error_label.text()}
+    finish_doc.setSelection(Selection())
+    rp = make_panel(finish_doc, PanelEngine(), ops=finish_ops)  # no selection, no subject found
+    rp.catalog_picker.choose("oil_impasto")
+    rp.catalog_picker.choose("watercolor")
+    rp.technique_description_edit.setText("a woman in a red dress")
+    rp.mix_regions_check.setChecked(True)
+    calls = len(finish_ops.mix.calls)
+    rp.mix_button.click()
+    res["mix_selection"]["missing"] = {"error": rp.error_label.text(),
+                                       "calls": len(finish_ops.mix.calls) - calls}
     finish_doc.close()
 
     # The description is written on request (Describe), never on Apply; the chosen techniques are

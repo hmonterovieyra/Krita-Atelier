@@ -26,7 +26,8 @@ def build(out_dir):
     res["layer_names"] = sorted([generate.LAYER_NAME, remove_object.LAYER_NAME,
                                  replace_object.LAYER_NAME, modify_area.LAYER_NAME,
                                  expand_canvas.LAYER_NAME, add_object.GROUP_NAME,
-                                 upscale.LAYER_NAME, face_swap.LAYER_NAME,
+                                 upscale.LAYER_NAME, face_swap.LAYER_NAME, face_swap.TONE_LAYER,
+                                 face_swap.TEXTURE_LAYER,
                                  *details.LAYER_NAMES.values()]
                                 ) == sorted(export_names.GENERATED_LAYERS)
     res["prefix"] = technique_mix.LAYER_PREFIX == export_names.TECHNIQUE_PREFIX

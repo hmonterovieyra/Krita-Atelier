@@ -66,12 +66,27 @@ def build(out_dir):
                   "mark_visible": marked.visible(),
                   "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items()),
                   "recipe": [r["operation"] for r in recipes(kra)]}
+    names = [n.name() for n in doc.rootNode().childNodes()]
+    by_name = {n.name(): n for n in doc.rootNode().childNodes()}
+    tone, texture = by_name.get("Original tone"), by_name.get("Original texture")
+    res["original_look"] = {
+        "order": names[-4:],
+        "tone": [tone.blendingMode(), [m.name() for m in tone.childNodes()]] if tone else None,
+        "texture": [texture.blendingMode(), [m.name() for m in texture.childNodes()]] if texture else None,
+        # the high-pass filter leaves a flat area mid-grey: only the fine texture remains
+        "texture_flat": _pixel(texture, 5, 5) if texture else None,
+        "tone_pixel": _pixel(tone, 5, 5) if tone else None,
+        "inside": bytes(tone.childNodes()[0].pixelData(100, 80, 1, 1))[0] if tone else None,
+        "outside": bytes(tone.childNodes()[0].pixelData(3, 3, 1, 1))[0] if tone else None,
+        "params": {k: result.recipe.params.get(k) for k in ("tone", "texture")}}
     for node in doc.rootNode().childNodes():
-        if node.name() in ("Swapped face", "Enhanced face"):
+        if node.name() in ("Swapped face", "Enhanced face", "Original tone", "Original texture"):
             node.remove()
     plain = FakeEngine()
-    face_swap.swap_faces(doc, reference, detail=None, engine=plain, settings=settings)
+    face_swap.swap_faces(doc, reference, detail=None, tone=False, texture=False, engine=plain,
+                         settings=settings)
     res["no_detail"] = [sorted(g["types"]) for g in plain.graphs]
+    res["no_look"] = [n.name() for n in doc.rootNode().childNodes()][-1]
     for node in doc.rootNode().childNodes():
         if node.name() == "Swapped face":
             node.remove()
@@ -79,15 +94,15 @@ def build(out_dir):
     selection = Selection()
     selection.select(20, 20, 60, 60, 255)
     result = face_swap.swap_faces(doc, reference, selection=selection, restore=False, detail=None,
-                                  engine=FakeEngine(), settings=settings)
+                                  tone=False, texture=False, engine=FakeEngine(), settings=settings)
     mask = result.layer.childNodes()[0]
     res["selected"] = {"mask": mask.name(), "type": mask.type(),
                        "inside": bytes(mask.pixelData(50, 50, 1, 1))[0],
                        "outside": bytes(mask.pixelData(150, 130, 1, 1))[0]}
     aside = Selection()  # a selection that misses the face: no detail pass on it
     aside.select(2, 2, 30, 30, 255)
-    result = face_swap.swap_faces(doc, reference, selection=aside, engine=FakeEngine(),
-                                  settings=settings)
+    result = face_swap.swap_faces(doc, reference, selection=aside, tone=False, texture=False,
+                                  engine=FakeEngine(), settings=settings)
     res["detail_aside"] = result.recipe.params["detail"]["faces"]
     res["no_reference"] = _error(lambda: face_swap.swap_faces(doc, os.path.join(out_dir, "none.png"),
                                                                engine=FakeEngine(), settings=settings))

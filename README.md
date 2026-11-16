@@ -79,7 +79,12 @@ sharper result: the new face is also boosted before it is pasted, since inswappe
 at 128 px and a large face came out blurred. **Detail pass on the new faces** (on by default)
 then finds each new face again and repaints it lightly (0.35) at full resolution like **Enhance
 details**, with the photo or painting model of the image, so texture and brushwork match the
-rest; it adds about a minute per face. What the canvas shows is read (marks hidden) and the result goes on a new
+rest; it adds about a minute per face. **Take the tone of the original face** and **Take the
+texture of the original face** (both on) lay the face being replaced over the new one, limited
+to the changed faces with a soft edge: in Color mode on an "Original tone" layer (the new face
+takes its skin tone and colours) and high-passed (a radius of about 1/80 of the face) in Overlay
+mode on an "Original texture" layer (its brushwork, pores or cracks). Lower either layer's
+opacity to soften it. What the canvas shows is read (marks hidden) and the result goes on a new
 "Swapped face" layer; with a selection that layer gets a "Swapped face area" transparency mask.
 ReActor repaints a square around each face, so what touches a face (a glass at the chin) may
 change slightly. It needs the `ComfyUI-ReActor` custom node in ComfyUI, `inswapper_128.onnx` in

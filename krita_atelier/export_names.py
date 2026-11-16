@@ -18,7 +18,7 @@ TECHNIQUE_PREFIX = "Technique: "  # operations.technique_mix.LAYER_PREFIX
 # operation modules by the Krita integration test.
 GENERATED_LAYERS = ("Generated", "Removed object", "Replaced object", "Modified area",
                     "Expanded area", "Added object", "AI upscale", "Enhanced face", "Enhanced hand",
-                    "Enhanced foot", "Swapped face")
+                    "Enhanced foot", "Swapped face", "Original tone", "Original texture")
 
 
 TAG = " · "  # "Removed object · foto bar": the image a layer was made from

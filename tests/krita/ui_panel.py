@@ -1250,11 +1250,14 @@ def build(out_dir):
     call = face_ops.swap_faces.calls[-1]
     res["faceswap_all"] = {"args": call["args"], "selection": call.get("selection"),
                            "restore": call.get("restore"), "detail": call.get("detail"),
+                           "look": [call.get("tone"), call.get("texture")],
                            "error": fs.error_label.text(),
                            "layers": top_level(face_doc)}
     fs.faceswap_selected_radio.setChecked(True)
     fs.faceswap_restore_check.setChecked(False)
     fs.faceswap_detail_check.setChecked(False)
+    fs.faceswap_tone_check.setChecked(False)
+    fs.faceswap_texture_check.setChecked(False)
     face_doc.setSelection(Selection())
     calls = len(face_ops.swap_faces.calls)
     fs.faceswap_button.click()  # only the selection, but nothing selected
@@ -1267,6 +1270,7 @@ def build(out_dir):
     call = face_ops.swap_faces.calls[-1]
     res["faceswap_selected"] = {"selection": call.get("selection") is not None,
                                 "restore": call.get("restore"), "detail": call.get("detail"),
+                                "look": [call.get("tone"), call.get("texture")],
                                 "error": fs.error_label.text()}
     # Several faces: find them, pick some in the list (coloured on the canvas), change only those.
     from krita_atelier.operations import preview as _preview

@@ -830,6 +830,14 @@ class AtelierPanel(QWidget):
         self.faceswap_detail_check.setToolTip(self._t("faceswap_detail_tooltip"))
         self.faceswap_detail_check.setChecked(True)
         layout.addWidget(self.faceswap_detail_check)
+        self.faceswap_tone_check = QCheckBox(self._t("faceswap_tone"), page)
+        self.faceswap_tone_check.setToolTip(self._t("faceswap_tone_tooltip"))
+        self.faceswap_tone_check.setChecked(True)
+        layout.addWidget(self.faceswap_tone_check)
+        self.faceswap_texture_check = QCheckBox(self._t("faceswap_texture"), page)
+        self.faceswap_texture_check.setToolTip(self._t("faceswap_texture_tooltip"))
+        self.faceswap_texture_check.setChecked(True)
+        layout.addWidget(self.faceswap_texture_check)
         self.faceswap_button = self._primary(self._button("swap_faces", self.on_swap_faces))
         layout.addWidget(self.faceswap_button)
 
@@ -875,6 +883,7 @@ class AtelierPanel(QWidget):
         selected = self.faceswap_selected_radio.isChecked()
         chosen = self._picked_face_masks() if self.faceswap_chosen_radio.isChecked() else None
         detail = FACE_SWAP_DETAIL if self.faceswap_detail_check.isChecked() else None
+        tone, texture = self.faceswap_tone_check.isChecked(), self.faceswap_texture_check.isChecked()
 
         def job(doc, engine, progress):
             if not self._face_swappers:
@@ -887,7 +896,8 @@ class AtelierPanel(QWidget):
                     raise _InputError("error_no_faces_chosen")
                 selection = self._ops.detection_selection(chosen)
             return self._ops.swap_faces(doc, reference, selection=selection, restore=restore,
-                                        detail=detail, seed=self._seed(), engine=engine,
+                                        detail=detail, tone=tone, texture=texture,
+                                        seed=self._seed(), engine=engine,
                                         settings=self._edit_settings(doc), on_progress=progress)
         self._run("swap_faces", job)
 

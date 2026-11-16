@@ -211,6 +211,64 @@ class EnhanceWithLlmTest(ServerMixin, unittest.TestCase):
         self.assertEqual(body["format"], "json")
         self.assertIn("una manzana roja", body["messages"][-1]["content"])
 
+    def test_the_users_emphasis_survives_the_translation(self):
+        # the model translated "(sombrero rojo:1.5)" to a plain "red hat": the weight was lost
+        self.server.RequestHandlerClass.reply = json.dumps({
+            "positive": "a cat with a red hat, in a garden, photorealistic",
+            "negative": "blurry", "emphasized": ["red hat"]})
+        result = enhance_with_llm("un gato con un (sombrero rojo:1.5) en un jardín", "photo",
+                                  client=OllamaClient(self.url, timeout=5))
+        self.assertEqual(result.positive, "a cat with a (red hat:1.5), in a garden, photorealistic")
+        system = self.rec.last("/api/chat")["messages"][0]["content"]
+        self.assertIn("(phrase:1.4)", system)  # the model is told to keep it
+
+    def test_emphasis_the_model_kept_is_not_doubled(self):
+        self.server.RequestHandlerClass.reply = json.dumps({
+            "positive": "portrait of a woman, ((green eyes)), soft light", "negative": "blurry",
+            "emphasized": ["green eyes"]})
+        result = enhance_with_llm("retrato de una mujer, ((ojos verdes)), luz suave", "photo",
+                                  client=OllamaClient(self.url, timeout=5))
+        self.assertEqual(result.positive, "portrait of a woman, ((green eyes)), soft light")
+
+    def test_a_lost_phrase_is_put_back_with_its_weight(self):
+        self.server.RequestHandlerClass.reply = json.dumps({
+            "positive": "a cat in a garden, photorealistic", "negative": "blurry"})
+        result = enhance_with_llm("a cat with a (red hat:1.3) in a garden", "photo",
+                                  client=OllamaClient(self.url, timeout=5))
+        self.assertEqual(result.positive, "(red hat:1.3), a cat in a garden, photorealistic")
+
+    def test_kept_weights_without_a_list_are_left_as_they_are(self):
+        # the model kept the weight but listed no translation: nothing is added in Spanish
+        self.server.RequestHandlerClass.reply = json.dumps({
+            "positive": "a cat with a (red hat:1.5) in a garden", "negative": "blurry"})
+        result = enhance_with_llm("un gato con un (sombrero rojo:1.5) en un jardín", "photo",
+                                  client=OllamaClient(self.url, timeout=5))
+        self.assertEqual(result.positive, "a cat with a (red hat:1.5) in a garden")
+
+    def test_a_weight_without_brackets_is_repaired(self):
+        self.server.RequestHandlerClass.reply = json.dumps({
+            "positive": "a dog running on the beach, without collar:0.8", "negative": "blurry"})
+        result = enhance_with_llm("un perro (sin collar:0.8) corriendo en la playa", "photo",
+                                  client=OllamaClient(self.url, timeout=5))
+        self.assertEqual(result.positive, "a dog running on the beach, (without collar:0.8)")
+
+    def test_a_lost_weight_is_translated_on_its_own_when_not_listed(self):
+        replies = [json.dumps({"positive": "a cat with a red hat in a garden", "negative": "blurry"}),
+                   json.dumps({"phrases": ["red hat"]})]
+
+        class Queue:
+            def __init__(self):
+                self.calls = []
+
+            def chat(self, messages, json_mode=False, temperature=0.4):
+                self.calls.append(messages)
+                return replies[len(self.calls) - 1]
+        client = Queue()
+        result = enhance_with_llm("un gato con un (sombrero rojo:1.5) en un jardín", "photo",
+                                  client=client)
+        self.assertEqual(result.positive, "a cat with a (red hat:1.5) in a garden")
+        self.assertIn("sombrero rojo", client.calls[1][-1]["content"])
+
     def test_technique_phrases_and_style_reach_the_model(self):
         self.enhance(style="painting", techniques=[("oil_impasto", 0.7)])
         prompt_text = self.rec.last("/api/chat")["messages"][-1]["content"]

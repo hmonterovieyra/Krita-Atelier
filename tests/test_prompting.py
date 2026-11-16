@@ -1,6 +1,35 @@
 import unittest
 
-from krita_atelier.prompting.enhancer import TECHNIQUES, enhance
+from krita_atelier.prompting.enhancer import (TECHNIQUES, emphasis, enhance, fix_bare_weights,
+                                              restore_emphasis)
+
+
+class EmphasisTest(unittest.TestCase):
+    """(phrase:1.4), (phrase) and ((phrase)) weigh a phrase more (ComfyUI's prompt syntax)."""
+
+    def test_the_weighted_phrases_of_a_text(self):
+        self.assertEqual(emphasis("un gato con un (sombrero rojo:1.5) en un jardín"),
+                         [("sombrero rojo", 1.5)])
+        self.assertEqual(emphasis("mujer, ((ojos verdes)), (luz suave), (fondo:0.7)"),
+                         [("ojos verdes", 1.21), ("luz suave", 1.1), ("fondo", 0.7)])
+        self.assertEqual(emphasis("a cat"), [])
+        self.assertEqual(emphasis(r"a \(literal\) bracket"), [])
+
+    def test_a_weight_is_put_back_on_the_phrase_or_in_front(self):
+        self.assertEqual(restore_emphasis("a cat with a red hat", [("red hat", 1.5)]),
+                         "a cat with a (red hat:1.5)")
+        self.assertEqual(restore_emphasis("a cat with a (red hat:1.5)", [("red hat", 1.5)]),
+                         "a cat with a (red hat:1.5)")
+        self.assertEqual(restore_emphasis("a cat", [("red hat", 1.3)]), "(red hat:1.3), a cat")
+        self.assertEqual(restore_emphasis("a Red Hat", [("red hat", 1.2)]), "a (Red Hat:1.2)")
+
+
+class BareWeightTest(unittest.TestCase):
+    def test_a_weight_written_without_brackets_gets_them(self):
+        # the local model wrote "without collar:0.8", which ComfyUI reads as plain text
+        self.assertEqual(fix_bare_weights("a dog running, without collar:0.8, beach"),
+                         "a dog running, (without collar:0.8), beach")
+        self.assertEqual(fix_bare_weights("a (red hat:1.5), 16:9 frame"), "a (red hat:1.5), 16:9 frame")
 
 
 class EnhancePhotoTest(unittest.TestCase):

@@ -341,6 +341,15 @@ Run `python3 -m krita_atelier doctor` first for any of these; paste its output i
   renders them again.
 - A remote ComfyUI URL is used as written; the plugin never starts or stops a server it did not start.
 
+## Weighting a phrase
+
+Any prompt can give a phrase more or less weight with ComfyUI's syntax: `(red hat:1.4)` (40 % more),
+`(red hat)` (1.1), `((red hat))` (1.21), `(background:0.7)` (less). Keep weights between 0.7 and
+1.5; above about 1.6 colours burn and shapes deform. The weights reach the model as written,
+also through the local model's translation: it is told to keep them, a weight written without
+brackets (`red hat:1.4`) is bracketed again, and a weight it drops is put back on the translated
+phrase (translated on its own when needed); nothing is added in the user's language.
+
 ## Local LLM (optional)
 
 The local model powers prompt translation and enhancement, reference analysis, the vision check and

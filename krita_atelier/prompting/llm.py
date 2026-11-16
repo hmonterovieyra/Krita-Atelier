@@ -107,12 +107,16 @@ _SYSTEM = (
     "- The positive prompt is a comma-separated list of visual phrases (under 75 words), never "
     "sentences or explanations.\n"
     "- Apply the style and technique constraints exactly as given, with their weights.\n"
+    "- The user may weigh a phrase as (phrase:1.4), (phrase) or ((phrase)): keep that exact weight "
+    "syntax around the translated phrase, and list the translated weighted phrases, in order, as "
+    "\"emphasized\".\n"
     "- The negative prompt lists defects to avoid (blur, bad anatomy, extra limbs, low quality, "
     "text, watermark, signature), plus 'photo, photorealistic, 3d render' for painting.\n"
     "- Translate every noun by its exact meaning: an animal must stay that exact animal "
     "(hurón = ferret, never a monkey or a weasel), an object must stay that exact object. Never "
     "substitute a similar or more common animal, object or person, and never add or drop one.\n"
-    "Answer only with a JSON object: {\"positive\": \"...\", \"negative\": \"...\"}."
+    "Answer only with a JSON object: {\"positive\": \"...\", \"negative\": \"...\", "
+    "\"emphasized\": [\"...\"]}."
 )
 
 
@@ -138,6 +142,38 @@ def _clean_negative(negative, style):
     return ", ".join(parts)
 
 
+def _keep_emphasis(positive, text, data, client):
+    """The model often drops or mangles the user's weights: repair "phrase:0.8", and when a weight
+    is still missing put it back on the translated phrase (asked for on its own when the model
+    did not list it). Nothing is added in the user's language."""
+    positive = enhancer.fix_bare_weights(positive)
+    spans = enhancer.emphasis(text)
+    if not spans or len(enhancer.emphasis(positive)) >= len(spans):
+        return positive
+    english = data.get("emphasized")
+    if not isinstance(english, list) or len(english) != len(spans):
+        english = _translate_phrases([phrase for phrase, _ in spans], text, client)
+    if english is None:
+        return positive
+    return enhancer.restore_emphasis(positive, [(str(t).strip() or p, w) for (p, w), t
+                                                in zip(spans, english)])
+
+
+def _translate_phrases(phrases, text, client):
+    """The English of each phrase, or None (the user's own words when they are English)."""
+    if enhancer.detect_language(text) == "en":
+        return phrases
+    try:
+        content = client.chat([{"role": "system", "content": "Translate each phrase to English. "
+                                "Answer only with a JSON object: {\"phrases\": [\"...\"]}."},
+                               {"role": "user", "content": json.dumps(phrases, ensure_ascii=False)}],
+                              json_mode=True)
+        english = parse_json_object(content).get("phrases")
+    except (LlmError, TypeError, ValueError):
+        return None
+    return english if isinstance(english, list) and len(english) == len(phrases) else None
+
+
 def enhance_with_llm(user_prompt, style="photo", techniques=(), client=None):
     """LLM translation + enhancement; the rule-based enhancer when the model is unavailable.
 
@@ -157,6 +193,7 @@ def enhance_with_llm(user_prompt, style="photo", techniques=(), client=None):
         negative = _clean_negative(str(data.get("negative") or ""), style)
         if len(positive) < 8 or not negative:
             raise LlmError("the model returned an empty prompt")
+        positive = _keep_emphasis(positive, text, data, client)
     except (LlmError, TypeError, ValueError):
         return enhancer.enhance(text, style, techniques)
     return enhancer.EnhancedPrompt(positive=positive, negative=negative,

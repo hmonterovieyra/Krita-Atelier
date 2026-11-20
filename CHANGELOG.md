@@ -4,6 +4,15 @@ All notable changes to Krita Atelier are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Modern graphic styles in the catalog: manga, horror manga, anime, American superhero comics,
+  noir graphic novel, Franco-Belgian comics (ligne claire), science-fiction concept art,
+  cyberpunk and the modern graphic poster, with 25 of their artists.
+- Graphic techniques: pixel art, cel shading, flat vector illustration and halftone print.
+
 ## [0.3.0] - 2026-11-14
 
 ### Added

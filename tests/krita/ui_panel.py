@@ -1320,6 +1320,52 @@ def build(out_dir):
                                "calls": len(face_ops.swap_faces.calls) - calls}
     face_doc.close()
 
+    # Reference roles: a style photo limited to the selection and the shared mood reach generate.
+    roles_doc = new_document("roles-ui", 200, 160)
+    roles_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection"
+                                   else v for k, v in vars(real_ops).items()})
+    rp = make_panel(roles_doc, PanelEngine(), ops=roles_ops)
+    rp._mood_describer = lambda paths, client=None: "golden hour light, warm earthy tones"
+    look = os.path.join(out_dir, "look.png")
+    look_img = QImage(16, 16, QImage.Format_ARGB32)
+    look_img.fill(QColor(9, 8, 7))
+    look_img.save(look)
+    rp.add_reference(look)
+    options = rp.reference_options[rp.reference_widgets[0][3]]
+    rp.reference_widgets[0][1].setValue(0.8)
+    options["role"].setCurrentIndex(options["role"].findData("style"))
+    options["region"].setChecked(True)  # no selection yet: refused
+    res["roles_no_selection"] = {"error": rp.error_label.text(),
+                                 "checked": options["region"].isChecked()}
+    sel = Selection()
+    sel.select(10, 10, 30, 20, 255)
+    roles_doc.setSelection(sel)
+    options["region"].setChecked(True)
+    rp.describe_mood_button.click()
+    res["mood_described"] = (process_events_until(lambda: rp.mood_edit.text() != ""),
+                             rp.mood_edit.text())
+    roles_doc.setSelection(Selection())  # the region was kept when ticked
+    rp.prompt_edit.setPlainText("a quiet harbour at dawn")
+    rp.generate_button.click()
+    process_events_until(lambda: bool(roles_ops.generate.calls))
+    call = roles_ops.generate.calls[-1] if roles_ops.generate.calls else {}
+    spec = call.get("references", [None])[0]
+    res["roles_generate"] = {
+        "role": getattr(spec, "role", None), "weight": getattr(spec, "weight", None),
+        "region_size": [spec.region.width(), spec.region.height()] if getattr(spec, "region", None)
+        else None,
+        "inside": spec.region.pixelColor(20, 15).red() if getattr(spec, "region", None) else None,
+        "outside": spec.region.pixelColor(150, 120).red() if getattr(spec, "region", None) else None,
+        "mood": call.get("mood"), "error": rp.error_label.text()}
+    options["role"].setCurrentIndex(options["role"].findData("structure"))
+    res["structure_region"] = [options["region"].isChecked(), options["region"].isEnabled()]
+    options["role"].setCurrentIndex(options["role"].findData("general"))
+    rp.mood_edit.clear()
+    res["general_again"] = [list(r) if isinstance(r, tuple) else r for r in
+                            __import__("krita_atelier.ui.payload", fromlist=["x"]).reference_payload(
+                                rp.reference_entries())]
+    roles_doc.close()
+
     # The docker wraps the panel.
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()

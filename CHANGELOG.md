@@ -12,6 +12,9 @@ All notable changes to Krita Atelier are documented here. The format follows
   noir graphic novel, Franco-Belgian comics (ligne claire), science-fiction concept art,
   cyberpunk and the modern graphic poster, with 25 of their artists.
 - Graphic techniques: pixel art, cel shading, flat vector illustration and halftone print.
+- Reference roles in the References tab: each photo can lend everything (as before), its style,
+  its composition, its depth structure or its colour palette, and can be limited to the
+  selection. "Describe the set" writes the mood the references share, added to the prompt.
 
 ## [0.3.0] - 2026-11-14
 

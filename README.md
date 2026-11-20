@@ -165,7 +165,16 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    With a drawing or painting, tick **Use the chosen painters and styles** to generate with the
    painters and styles chosen in their tab.
 2. **References**: add images (weight 0.6 by default) that guide generation and the painters and
-   styles through IP-Adapter, and analyze them to answer the creative interview.
+   styles, and analyze them to answer the creative interview. Each row says what its photo lends:
+   **Everything** (the default, IP-Adapter as before), **Style** (IP-Adapter style transfer: the
+   look, not the content), **Composition** (IP-Adapter composition: the layout), **Structure
+   (depth)** (the 3D layout of the photo, read by Depth Anything V2 and followed through the SDXL
+   union ControlNet; the weight is its strength) or **Colour palette** (its dominant colours are
+   named and added to the prompt; the weight is their emphasis). **Only in selection** keeps the
+   current selection as the area an Everything, Style or Composition photo guides. **Describe the
+   set** asks the local vision model for the look the references share; the **Shared mood** field
+   (editable, English phrases) is added to the prompt of Create and Painters and styles when it is
+   not empty.
 3. **Painters and styles**: browse **By style** (movements and techniques with their painters) or
    **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia), or type in the
    search box (accent- and typo-tolerant, English or Spanish names). Add items with double-click or

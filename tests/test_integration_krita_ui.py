@@ -522,6 +522,20 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(g["error"], "")
         self.assertEqual(g["job"], tr("job_done", "en", job=tr("generate", "en")))
 
+    def test_reference_role_region_and_mood_reach_generate(self):
+        self.assertEqual(self.r["roles_no_selection"],
+                         {"error": tr("error_no_reference_region", "en"), "checked": False})
+        self.assertEqual(self.r["mood_described"], [True, "golden hour light, warm earthy tones"])
+        g = self.r["roles_generate"]
+        self.assertEqual((g["role"], g["weight"], g["error"]), ("style", 0.8, ""))
+        self.assertEqual(g["region_size"], [200, 160])
+        self.assertEqual((g["inside"], g["outside"]), (255, 0))
+        self.assertEqual(g["mood"], "golden hour light, warm earthy tones")
+        self.assertEqual(self.r["structure_region"], [False, False])
+        # back on "everything" without a region (unticked by the structure role): today's pair
+        self.assertEqual(len(self.r["general_again"]), 1)
+        self.assertEqual(self.r["general_again"][0][1:], [0.8])
+
     def test_buttons_reenabled_and_engine_runs_off_the_gui_thread(self):
         g = self.r["generate"]
         self.assert_all_enabled(g["buttons"])

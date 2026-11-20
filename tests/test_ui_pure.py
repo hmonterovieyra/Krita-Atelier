@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from krita_atelier.comfyui.client import ComfyError
+from krita_atelier.operations.jobs import ReferenceSpec
 from krita_atelier.prompting.enhancer import TECHNIQUES
 from krita_atelier.ui import i18n, payload
 
@@ -77,6 +78,22 @@ class ReferenceTest(unittest.TestCase):
     def test_negative_weight_raises(self):
         with self.assertRaises(ValueError):
             payload.reference_payload([("/a.png", -0.1)])
+
+    def test_a_general_row_without_region_stays_a_plain_pair(self):
+        self.assertEqual(payload.reference_payload([("/a.png", 0.6, "general", None)]),
+                         [("/a.png", 0.6)])
+
+    def test_a_role_or_a_region_gives_a_reference_spec(self):
+        region = object()
+        self.assertEqual(
+            payload.reference_payload([("/s.png", 0.80000001, "style", None),
+                                       ("/g.png", 0.5, "general", region)]),
+            [ReferenceSpec("/s.png", 0.8, "style"), ReferenceSpec("/g.png", 0.5, "general", region)])
+
+    def test_roles_offered_in_the_references_tab(self):
+        self.assertEqual(payload.REFERENCE_ROLES,
+                         ("general", "style", "composition", "structure", "palette"))
+        self.assertEqual(payload.REGION_ROLES, ("general", "style", "composition"))
 
 
 class MessageTest(unittest.TestCase):

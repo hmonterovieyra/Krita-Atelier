@@ -115,7 +115,7 @@ class AtelierPanel(QWidget):
                  krita_instance=_krita_instance, language=None, server_url=None,
                  llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None,
                  server_starter=None, canvas_describer=None, server_startable=None,
-                 config_path=None, object_lister=None):
+                 config_path=None, object_lister=None, mood_describer=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._config_path = config_path
@@ -150,6 +150,8 @@ class AtelierPanel(QWidget):
         self._controlnets = []  # ControlNet files the server lists, read with the checkpoints
         self._doc_family = {}  # document key -> model family of its last generation or technique
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
+        self.reference_options = {}  # row widget -> its role combo, region check and region mask
+        self._mood_describer = mood_describer
         self.tab_pages = {}  # tab key -> page widget
         self._build()
         self.check_server()
@@ -354,6 +356,15 @@ class AtelierPanel(QWidget):
         layout.addLayout(self._references_layout)
         self.add_reference_button = self._button("add_reference", self.on_choose_references)
         layout.addWidget(self.add_reference_button)
+        mood = QGroupBox(self._t("mood"), page)
+        mood_layout = QVBoxLayout(mood)
+        self.describe_mood_button = self._button("describe_mood", self.on_describe_mood)
+        mood_layout.addWidget(self.describe_mood_button)
+        self.mood_edit = QLineEdit(mood)
+        self.mood_edit.setPlaceholderText(self._t("mood_placeholder"))
+        self.mood_edit.setToolTip(self._t("mood_tooltip"))
+        mood_layout.addWidget(self.mood_edit)
+        layout.addWidget(mood)
         box = QGroupBox(self._t("interview"), page)
         interview = QVBoxLayout(box)
         self.analyze_button = self._button("analyze_references", self.on_analyze_references)
@@ -1169,18 +1180,94 @@ class AtelierPanel(QWidget):
         remove = QPushButton(self._t("remove_reference"), row)
         entry = (str(path), spin, remove, row)
         remove.clicked.connect(lambda: self._remove_reference(entry))
-        for widget in (name, spin, remove):
+        role = QComboBox(row)
+        for key in payload.REFERENCE_ROLES:
+            role.addItem(self._t("reference_role_" + key), key)
+        role.setToolTip(self._t("reference_role"))
+        region = QCheckBox(self._t("reference_region"), row)
+        region.setToolTip(self._t("reference_region_tooltip"))
+        options = {"role": role, "region": region, "mask": None}
+        role.currentIndexChanged.connect(lambda *_: self._reference_role_changed(options))
+        region.toggled.connect(lambda checked: self._reference_region_toggled(options, checked))
+        for widget in (name, role, spin, region, remove):
             layout.addWidget(widget)
         self._references_layout.addWidget(row)
         self.reference_widgets.append(entry)
+        self.reference_options[row] = options
 
     def _remove_reference(self, entry):
         self.reference_widgets.remove(entry)
+        self.reference_options.pop(entry[3], None)
         entry[3].setParent(None)
         entry[3].deleteLater()
 
+    def _reference_role_changed(self, options):
+        """Only the IP-Adapter roles can be limited to a region."""
+        allowed = options["role"].currentData() in payload.REGION_ROLES
+        if not allowed:
+            options["region"].setChecked(False)
+        options["region"].setEnabled(allowed)
+
+    def _reference_region_toggled(self, options, checked):
+        """Ticking keeps the current selection as the row's region; no selection, no region."""
+        options["mask"] = None
+        if not checked:
+            return
+        self._clear_error()
+        try:
+            doc = self._document()
+            selection = doc.selection()
+            if selection is None or selection.width() <= 0 or selection.height() <= 0:
+                raise _InputError("error_no_reference_region")
+        except _InputError as exc:
+            options["region"].blockSignals(True)
+            options["region"].setChecked(False)
+            options["region"].blockSignals(False)
+            return self._show_error(self._t(exc.key))
+        width, height = doc.width(), doc.height()
+        data = bytes(selection.pixelData(0, 0, width, height))
+        options["mask"] = QImage(data, width, height, width, QImage.Format_Grayscale8).copy()
+
     def reference_rows(self):
         return [(path, spin.value()) for path, spin, _, _ in self.reference_widgets]
+
+    def reference_entries(self):
+        """(path, weight, role, region mask or None) for each reference row."""
+        entries = []
+        for path, spin, _, row in self.reference_widgets:
+            options = self.reference_options[row]
+            entries.append((path, spin.value(), options["role"].currentData(), options["mask"]))
+        return entries
+
+    def _mood(self):
+        """The mood phrases of the References tab, as extra operation arguments (none when empty,
+        so the operations are called exactly as before)."""
+        mood = " ".join(self.mood_edit.text().split())
+        return {"mood": mood} if mood else {}
+
+    def on_describe_mood(self):
+        paths = [path for path, _ in self.reference_rows()]
+        if not paths:
+            return self._show_error(self._t("error_no_references"))
+        describer = self._mood_describer
+        if describer is None:
+            from ..vision.analyze import describe_mood as describer
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._clear_error()
+        self.describe_mood_button.setEnabled(False)
+        self.result_label.setText(self._t("describing_mood"))
+        start_async(lambda: describer(paths, client=client), self._mood_described)
+
+    def _mood_described(self, mood, error):
+        try:
+            self.describe_mood_button.setEnabled(True)
+            self.result_label.setText("")
+            if error is not None or not mood:
+                return self._show_error(payload.error_message(error or RuntimeError("no mood"),
+                                                              self.lang))
+            self.mood_edit.setText(mood)
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
 
     def on_choose_references(self):
         paths, _ = QFileDialog.getOpenFileNames(self, self._t("choose_references"), "",
@@ -1508,10 +1595,11 @@ class AtelierPanel(QWidget):
                 settings = self._settings_for(family, doc)
                 return self._ops.generate(
                     doc, prompt, style=self._style(), techniques=techniques,
-                    references=payload.reference_payload(self.reference_rows()), seed=self._seed(),
-                    enhanced=enhanced, engine=engine, settings=settings,
+                    references=payload.reference_payload(self.reference_entries()),
+                    seed=self._seed(), enhanced=enhanced, engine=engine, settings=settings,
                     on_progress=progress,
-                    analysis=self._analysis_payload(), interview=self._interview_section)
+                    analysis=self._analysis_payload(), interview=self._interview_section,
+                    **self._mood())
             self._run("generate", run)
         self._prepare_prompt(job)
 
@@ -1878,7 +1966,8 @@ class AtelierPanel(QWidget):
             settings = self._settings_for(family, doc)
             return self._ops.mix(doc, prompt, choices, masks=masks, seed=self._seed(), engine=engine,
                                  settings=settings,
-                                 references=payload.reference_payload(self.reference_rows()),
+                                 references=payload.reference_payload(self.reference_entries()),
+                                 **self._mood(),
                                  on_progress=progress, analysis=self._analysis_payload(),
                                  interview=self._interview_section, source="canvas",
                                  strength=round(self.technique_strength.value(), 2),

@@ -139,3 +139,29 @@ def analyze_references(sources, client=None):
     """One analysis per reference image, in the order the user added them."""
     client = client or OllamaClient()
     return [analyze_image(source, client=client) for source in sources]
+
+
+_MOOD_SYSTEM = (
+    "These images are a mood board for a new picture. Describe the look they share as short "
+    "English visual phrases for an image prompt, comma-separated, at most 25 words: light, "
+    "colour, atmosphere, texture and finish. Never name people, subjects or objects. Answer only "
+    'with a JSON object: {"mood": "..."}'
+)
+
+
+def describe_mood(sources, client=None):
+    """The look the reference images share, as English prompt phrases, from one request with
+    every image; VisionError when the model fails or answers nothing."""
+    client = client or OllamaClient()
+    images = [base64.b64encode(_read(source)[0]).decode() for source in sources]
+    message = {"role": "user", "content": "Describe the shared look of these images.",
+               "images": images}
+    try:
+        content = client.chat([{"role": "system", "content": _MOOD_SYSTEM}, message], json_mode=True)
+        mood = _text(parse_json_object(content).get("mood"))
+    except LlmError as exc:
+        raise VisionError(f"vision model failed: {exc}") from exc
+    mood = ", ".join(part.strip() for part in mood.split(",") if part.strip())
+    if not mood:
+        raise VisionError("the vision model described no mood")
+    return mood

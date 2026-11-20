@@ -17,7 +17,7 @@ Branch: feat/reference-roles (from feat/panel-tabs at 8d0d32f). Delivery: ask-on
 | --- | --- | --- | --- | --- |
 | T1 | S1, S4 | inline | done (RED 9 errors, then GREEN; full suite OK, 205 Krita IT skipped) | feat(references): roles in workflows |
 | T2 | S1, S2, S4 | inline | done (pure RED then GREEN; Krita IT ops 15 OK incl. new roles case, mix OK) | feat(references): generate and mix use roles |
-| T3 | S1, S2, S3, S4 | inline | pending | |
+| T3 | S1, S2, S3, S4 | inline | done (pure RED then GREEN; Krita UI IT 73 OK, the 72 existing unchanged) | feat(references): role, region and mood in the tab |
 | T4 | S5 | inline | blocked: needs download permission | |
 
 T1 workflows (Reference weight type, depth Structure from a reference, text_to_image structures) and pure helpers (reference specs, palette). T2 generate and mix take specs. T3 the References tab (role, region, describe the set) and the panel payload.

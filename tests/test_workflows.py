@@ -90,6 +90,58 @@ class ReferencesTest(unittest.TestCase):
         g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024)
         self.assertEqual(by_type(g, "IPAdapterAdvanced"), [])
 
+    def test_a_weight_type_chooses_what_the_reference_lends(self):
+        g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024,
+                             references=[wf.Reference("look.png", 0.8, weight_type="style transfer"),
+                                         wf.Reference("layout.png", 0.5, weight_type="composition"),
+                                         wf.Reference("ref.png", 0.6)])
+        kinds = {g[n["inputs"]["image"][0]]["inputs"]["image"]: n["inputs"]["weight_type"]
+                 for _, n in by_type(g, "IPAdapterAdvanced")}
+        self.assertEqual(kinds, {"look.png": "style transfer", "layout.png": "composition",
+                                 "ref.png": "linear"})
+
+
+class DepthGuideTest(unittest.TestCase):
+    def test_a_depth_guide_conditions_text_to_image_on_the_depth_of_its_photo(self):
+        g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024,
+                             guides=[wf.DepthGuide("room.png", strength=0.7)])
+        _, depth = one(g, "DepthAnythingV2Preprocessor")
+        self.assertEqual(depth["inputs"]["ckpt_name"], "depth_anything_v2_vits.pth")
+        self.assertEqual(g[depth["inputs"]["image"][0]]["inputs"]["image"], "room.png")
+        _, typed = one(g, "SetUnionControlNetType")
+        self.assertEqual(typed["inputs"]["type"], "depth")
+        _, loader = one(g, "ControlNetLoader")
+        self.assertEqual(loader["inputs"]["control_net_name"], wf.CONTROLNET_UNION_SDXL)
+        _, applied = one(g, "ControlNetApplyAdvanced")
+        self.assertEqual(applied["inputs"]["strength"], 0.7)
+        self.assertEqual(source(g, applied["inputs"]["image"]), "DepthAnythingV2Preprocessor")
+        _, ks = one(g, "KSampler")
+        self.assertEqual(ks["inputs"]["positive"], [one(g, "ControlNetApplyAdvanced")[0], 0])
+        self.assertEqual(ks["inputs"]["negative"], [one(g, "ControlNetApplyAdvanced")[0], 1])
+
+    def test_without_guides_text_to_image_has_no_controlnet(self):
+        g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024)
+        self.assertEqual(by_type(g, "ControlNetApplyAdvanced"), [])
+
+    def test_image_to_image_chains_the_canvas_edges_and_the_depth_guide(self):
+        g = wf.image_to_image(wf.Sampler(CKPT, seed=2), "canvas.png", "p", "n", 0.8,
+                              structure=wf.Structure(strength=0.5),
+                              guides=[wf.DepthGuide("room.png", strength=0.6)])
+        applied = by_type(g, "ControlNetApplyAdvanced")
+        self.assertEqual(sorted(n["inputs"]["strength"] for _, n in applied), [0.5, 0.6])
+        types = sorted(n["inputs"]["type"] for _, n in by_type(g, "SetUnionControlNetType"))
+        self.assertEqual(types, ["canny/lineart/anime_lineart/mlsd", "depth"])
+        _, ks = one(g, "KSampler")
+        last = g[ks["inputs"]["positive"][0]]
+        self.assertEqual(last["class_type"], "ControlNetApplyAdvanced")
+        self.assertEqual(source(g, last["inputs"]["positive"]), "ControlNetApplyAdvanced")
+
+    def test_a_depth_guide_strength_must_be_in_range(self):
+        for strength in (0, 2.5):
+            with self.assertRaises(ValueError):
+                wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024,
+                                 guides=[wf.DepthGuide("room.png", strength=strength)])
+
 
 class InpaintTest(unittest.TestCase):
     def test_full_inpaint_uses_fooocus_patch_and_composites_only_the_mask(self):

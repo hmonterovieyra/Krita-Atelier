@@ -260,6 +260,31 @@ class SettingsAndRecipesTest(unittest.TestCase):
         self.assertEqual(jobs.normalize_references(["/a.png", ("/b.png", 0.3)]),
                          [("/a.png", 0.6), ("/b.png", 0.3)])
 
+    def test_reference_specs_keep_plain_references_general(self):
+        region = object()
+        specs = jobs.normalize_reference_specs(
+            ["/a.png", ("/b.png", 0.3),
+             jobs.ReferenceSpec("/c.png", 0.8, role="style", region=region)])
+        self.assertEqual(specs, [jobs.ReferenceSpec("/a.png", 0.6), jobs.ReferenceSpec("/b.png", 0.3),
+                                 jobs.ReferenceSpec("/c.png", 0.8, "style", region)])
+        self.assertEqual([s.role for s in specs], ["general", "general", "style"])
+
+    def test_reference_specs_reject_an_unknown_role(self):
+        with self.assertRaises(ValueError):
+            jobs.normalize_reference_specs([jobs.ReferenceSpec("/a.png", 0.5, role="mood")])
+
+    def test_reference_weight_types_by_role(self):
+        self.assertEqual({role: jobs.adapter_weight_type(role) for role in jobs.ADAPTER_ROLES},
+                         {"general": "", "style": "style transfer", "composition": "composition"})
+
+    def test_a_general_reference_recipe_entry_is_unchanged(self):
+        self.assertEqual(jobs.reference_entry(jobs.ReferenceSpec("/a.png", 0.6), "up_a.png"),
+                         {"path": "/a.png", "weight": 0.6, "uploaded": "up_a.png"})
+        self.assertEqual(jobs.reference_entry(jobs.ReferenceSpec("/b.png", 0.4, "composition", object()),
+                                              "up_b.png"),
+                         {"path": "/b.png", "weight": 0.4, "uploaded": "up_b.png",
+                          "role": "composition", "region": True})
+
 
 class FakeEngine:
     def __init__(self, images):

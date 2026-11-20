@@ -6,7 +6,7 @@ dicts (optionally `run(graph, timeout, progress=callback)` reporting sampler ste
 import random
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from ..comfyui.client import ComfyError
 from ..comfyui.workflows import Sampler
@@ -52,6 +52,50 @@ def normalize_references(references, default_weight=DEFAULT_REFERENCE_WEIGHT):
         else:
             out.append((str(ref), default_weight))
     return out
+
+
+ROLES = ("general", "style", "composition", "structure", "palette")
+ADAPTER_ROLES = ("general", "style", "composition")  # the roles IP-Adapter carries
+_ADAPTER_WEIGHT_TYPES = {"general": "", "style": "style transfer", "composition": "composition"}
+
+
+class ReferenceSpec(NamedTuple):
+    """A reference photo with what it lends: `role` is one of ROLES and `region` an optional
+    document-sized mask (QImage) where an IP-Adapter role acts. A general reference without a
+    region is today's plain (path, weight) reference."""
+    path: str
+    weight: float
+    role: str = "general"
+    region: Any = None
+
+
+def normalize_reference_specs(references, default_weight=DEFAULT_REFERENCE_WEIGHT):
+    """ReferenceSpec for each reference: plain paths, (path, weight) pairs or ReferenceSpec."""
+    out = []
+    for ref in references or ():
+        if isinstance(ref, ReferenceSpec):
+            if ref.role not in ROLES:
+                raise ValueError(f"unknown reference role {ref.role!r}; expected one of {ROLES}")
+            out.append(ref._replace(path=str(ref.path), weight=float(ref.weight)))
+        else:
+            path, weight = normalize_references([ref], default_weight)[0]
+            out.append(ReferenceSpec(path, weight))
+    return out
+
+
+def adapter_weight_type(role):
+    """The IPAdapterAdvanced weight type of an IP-Adapter role ("" keeps the default)."""
+    return _ADAPTER_WEIGHT_TYPES[role]
+
+
+def reference_entry(spec, uploaded):
+    """The recipe entry of a reference; a general one without region keeps today's three keys."""
+    entry = {"path": spec.path, "weight": spec.weight, "uploaded": uploaded}
+    if spec.role != "general":
+        entry["role"] = spec.role
+    if spec.region is not None:
+        entry["region"] = True
+    return entry
 
 
 def run_single(engine, graph, timeout, progress=None):

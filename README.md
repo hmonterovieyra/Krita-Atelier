@@ -69,7 +69,8 @@ part's prompt, and the details mark is discarded afterwards.
 
 ## Changing a face
 
-The **Change face** tab puts the face of a **Reference face** image on **Every face** in the canvas,
+The **Change face** tab puts the face of a **Reference face** image (chosen, or dragged onto the
+tab) on **Every face** in the canvas,
 on **The faces picked**, or on **Only the selection** (draw it, or use **Detect → Make it the
 selection** on a person). **Find faces** lists every face left to right ("Face 1", "Face 2"...);
 clicking one colours it on the canvas and picks it, and only the picked faces change (a face
@@ -164,7 +165,8 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    **Drawing or painting** (the artistic model, ZavyChroma XL; Nova Anime XL for anime or manga).
    With a drawing or painting, tick **Use the chosen painters and styles** to generate with the
    painters and styles chosen in their tab.
-2. **References**: add images (weight 0.6 by default) that guide generation and the painters and
+2. **References**: add images (with the button, or by dragging image files onto the tab; weight 0.6
+   by default) that guide generation and the painters and
    styles, and analyze them to answer the creative interview. Each row says what its photo lends:
    **Everything** (the default, IP-Adapter as before), **Style** (IP-Adapter style transfer: the
    look, not the content), **Composition** (IP-Adapter composition: the layout), **Structure

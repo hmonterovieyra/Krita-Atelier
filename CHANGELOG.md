@@ -15,6 +15,7 @@ All notable changes to Krita Atelier are documented here. The format follows
 - Reference roles in the References tab: each photo can lend everything (as before), its style,
   its composition, its depth structure or its colour palette, and can be limited to the
   selection. "Describe the set" writes the mood the references share, added to the prompt.
+- Drag and drop of image files onto the References tab and the Change face tab.
 
 ## [0.3.0] - 2026-11-14
 

@@ -536,6 +536,13 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(len(self.r["general_again"]), 1)
         self.assertEqual(self.r["general_again"][0][1:], [0.8])
 
+    def test_dropped_image_files_fill_references_and_the_face_field(self):
+        d = self.r["drop_references"]
+        self.assertEqual((d["accepted"], d["added"]), (True, ["look.png", "dropped_red.png"]))
+        self.assertEqual((d["text_refused"], d["rows_after_text"]), (False, 2))
+        self.assertEqual(self.r["drop_face"], {"page": True, "page_text": "look.png",
+                                               "field": True, "field_text": "dropped_red.png"})
+
     def test_buttons_reenabled_and_engine_runs_off_the_gui_thread(self):
         g = self.r["generate"]
         self.assert_all_enabled(g["buttons"])

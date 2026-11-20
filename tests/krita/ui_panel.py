@@ -141,6 +141,17 @@ class FakeLlm:
                               '"negative": "LLM NEGATIVE"}')
 
 
+def ref_red_path(out_dir):
+    """A small red PNG in out_dir (written once)."""
+    from PyQt5.QtGui import QColor, QImage
+    path = os.path.join(out_dir, "dropped_red.png")
+    if not os.path.exists(path):
+        img = QImage(8, 8, QImage.Format_ARGB32)
+        img.fill(QColor(200, 30, 35))
+        img.save(path)
+    return path
+
+
 def build(out_dir):
     from types import SimpleNamespace
 
@@ -1364,6 +1375,39 @@ def build(out_dir):
     res["general_again"] = [list(r) if isinstance(r, tuple) else r for r in
                             __import__("krita_atelier.ui.payload", fromlist=["x"]).reference_payload(
                                 rp.reference_entries())]
+
+    # Dropping image files: the References tab adds a row per image, the face field takes one;
+    # a dropped text file is refused.
+    from PyQt5.QtCore import QMimeData, QPoint, QUrl
+    from PyQt5.QtGui import QDropEvent, QDragEnterEvent
+    from PyQt5.QtWidgets import QApplication
+    from PyQt5.QtCore import Qt as QtNs
+    notes = os.path.join(out_dir, "notes.txt")
+    with open(notes, "w") as handle:
+        handle.write("not an image")
+
+    def drop(widget, paths):
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
+        enter = QDragEnterEvent(QPoint(5, 5), QtNs.CopyAction, mime, QtNs.LeftButton, QtNs.NoModifier)
+        QApplication.sendEvent(widget, enter)
+        accepted = enter.isAccepted()
+        if accepted:
+            QApplication.sendEvent(widget, QDropEvent(QPoint(5, 5), QtNs.CopyAction, mime,
+                                                      QtNs.LeftButton, QtNs.NoModifier))
+        return accepted
+
+    before_rows = len(rp.reference_widgets)
+    res["drop_references"] = {
+        "accepted": drop(rp.tab_pages["references"].widget(), [look, notes, ref_red_path(out_dir)]),
+        "added": [os.path.basename(p) for p, _ in rp.reference_rows()[before_rows:]],
+        "text_refused": drop(rp.tab_pages["references"].widget(), [notes]),
+        "rows_after_text": len(rp.reference_widgets) - before_rows}
+    res["drop_face"] = {"page": drop(rp.tab_pages["faceswap"].widget(), [look, notes]),
+                        "page_text": os.path.basename(rp.faceswap_reference_edit.text())}
+    rp.faceswap_reference_edit.clear()
+    res["drop_face"]["field"] = drop(rp.faceswap_reference_edit, [ref_red_path(out_dir)])
+    res["drop_face"]["field_text"] = os.path.basename(rp.faceswap_reference_edit.text())
     roles_doc.close()
 
     # The docker wraps the panel.

@@ -90,6 +90,28 @@ class ReferenceTest(unittest.TestCase):
                                        ("/g.png", 0.5, "general", region)]),
             [ReferenceSpec("/s.png", 0.8, "style"), ReferenceSpec("/g.png", 0.5, "general", region)])
 
+    def test_dropped_images_keep_existing_image_files_in_order(self):
+        import tempfile
+        folder = Path(tempfile.mkdtemp(prefix="atelier-drop-"))
+        try:
+            files = {}
+            for name in ("b.JPG", "a.png", "notes.txt", "c.webp"):
+                files[name] = folder / name
+                files[name].write_bytes(b"x")
+            (folder / "dir.png").mkdir()
+            dropped = [str(files["b.JPG"]), str(files["notes.txt"]), str(folder / "missing.png"),
+                       str(folder / "dir.png"), str(files["a.png"]), str(files["a.png"]),
+                       str(files["c.webp"])]
+            self.assertEqual(payload.dropped_images(dropped),
+                             [str(files["b.JPG"]), str(files["a.png"]), str(files["c.webp"])])
+            self.assertEqual(payload.dropped_images([]), [])
+        finally:
+            import shutil
+            shutil.rmtree(folder)
+
+    def test_the_image_filter_lists_every_accepted_extension(self):
+        self.assertEqual(payload.IMAGE_FILTER, "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+
     def test_roles_offered_in_the_references_tab(self):
         self.assertEqual(payload.REFERENCE_ROLES,
                          ("general", "style", "composition", "structure", "palette"))

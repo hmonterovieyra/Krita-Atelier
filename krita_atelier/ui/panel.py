@@ -39,6 +39,7 @@ from ..interview.questions import build_interview, interview_section
 from ..prompting.llm import OllamaClient, enhance_with_llm, ensure_server
 from . import payload
 from .catalog_picker import CatalogPicker
+from .drop import accept_image_drops
 from .thumbnail_grid import ThumbnailGrid
 from .i18n import pick_language, tr
 from .worker import ThreadedEngine, start_async
@@ -355,7 +356,9 @@ class AtelierPanel(QWidget):
         self._references_layout = QVBoxLayout()
         layout.addLayout(self._references_layout)
         self.add_reference_button = self._button("add_reference", self.on_choose_references)
+        self.add_reference_button.setToolTip(self._t("drop_references"))
         layout.addWidget(self.add_reference_button)
+        accept_image_drops(page.widget(), self.add_references)  # the scrolled body of the tab
         mood = QGroupBox(self._t("mood"), page)
         mood_layout = QVBoxLayout(mood)
         self.describe_mood_button = self._button("describe_mood", self.on_describe_mood)
@@ -813,6 +816,10 @@ class AtelierPanel(QWidget):
         form.addRow(self._t("faceswap_reference"),
                     self._field_row(page, self.faceswap_reference_edit, self.faceswap_browse_button))
         layout.addLayout(form)
+        self.faceswap_reference_edit.setToolTip(self._t("drop_face_reference"))
+        for target in (page.widget(), self.faceswap_reference_edit):
+            accept_image_drops(target, lambda paths: self.faceswap_reference_edit.setText(paths[0]),
+                               multiple=False)
         self.faceswap_find_button = self._button("faceswap_find", self.on_find_faces)
         self.faceswap_find_button.setToolTip(self._t("faceswap_find_tooltip"))
         layout.addWidget(self.faceswap_find_button)
@@ -884,7 +891,7 @@ class AtelierPanel(QWidget):
     def on_choose_face_reference(self):
         path, _ = QFileDialog.getOpenFileName(self, self._t("choose_image"),
                                               self.faceswap_reference_edit.text().strip(),
-                                              "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+                                              payload.IMAGE_FILTER)
         if path:
             self.faceswap_reference_edit.setText(path)
 
@@ -1271,7 +1278,11 @@ class AtelierPanel(QWidget):
 
     def on_choose_references(self):
         paths, _ = QFileDialog.getOpenFileNames(self, self._t("choose_references"), "",
-                                                "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+                                                payload.IMAGE_FILTER)
+        self.add_references(paths)
+
+    def add_references(self, paths):
+        """A reference row for each image path (chosen in the dialog or dropped on the tab)."""
         for path in paths:
             self.add_reference(path)
 

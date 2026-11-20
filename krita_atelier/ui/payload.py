@@ -1,5 +1,7 @@
 """Pure helpers for the docker panel: read widget values into operation arguments and turn
 results and errors into readable, localized messages (no Krita or PyQt5)."""
+import os
+
 from ..comfyui.client import ComfyError
 from ..operations.jobs import (ADAPTER_ROLES, DEFAULT_REFERENCE_WEIGHT, NO_FILE_WARNING, ROLES,
                                ReferenceSpec)
@@ -13,6 +15,8 @@ __all__ = ["DEFAULT_REFERENCE_WEIGHT", "parse_seed", "technique_rows", "selected
 MAX_SEED = 2 ** 31 - 1
 TECHNIQUE_WEIGHT_RANGE = (0.1, 2.0)
 REFERENCE_WEIGHT_RANGE = (0.0, 2.0)
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+IMAGE_FILTER = "Images (" + " ".join("*" + ext for ext in IMAGE_EXTENSIONS) + ")"
 REFERENCE_ROLES = ROLES  # offered in each reference row, the first one by default
 REGION_ROLES = ADAPTER_ROLES  # the roles a row can limit to the selection
 NOT_ENGLISH_WARNING = "prompt_not_english"
@@ -44,6 +48,19 @@ def _weight(value, bounds, what):
 def selected_techniques(rows):
     """rows: (key, checked, weight) -> [(key, weight)] for the checked ones, as `enhance` takes."""
     return [(key, _weight(w, TECHNIQUE_WEIGHT_RANGE, key)) for key, checked, w in rows if checked]
+
+
+def dropped_images(paths):
+    """The dropped local paths that are image files the plugin reads (IMAGE_EXTENSIONS, any
+    case), in order and without repeats; folders, missing files and other types are skipped."""
+    out = []
+    for path in paths:
+        path = str(path)
+        if path in out or not path.lower().endswith(IMAGE_EXTENSIONS):
+            continue
+        if os.path.isfile(path):
+            out.append(path)
+    return out
 
 
 def reference_payload(rows):

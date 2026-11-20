@@ -288,6 +288,29 @@ def build(out_dir):
     res["big"] = {"latent": big_engine.graphs[0]["inputs"]["EmptyLatentImage"],
                   "layer_bounds": _bounds(result.layer)}
     big.close()
+
+    # Reference roles: a style photo limited to a region, a depth photo and a colour palette.
+    from krita_atelier.operations.jobs import ReferenceSpec
+    roles_doc = new_document("roles", 200, 160)
+    red = os.path.join(out_dir, "red.png")
+    red_img = QImage(16, 16, QImage.Format_ARGB32)
+    red_img.fill(QColor(200, 30, 35))
+    red_img.save(red)
+    region = QImage(200, 160, QImage.Format_Grayscale8)
+    region.fill(QColor(255, 255, 255))
+    roles_engine = FakeEngine()
+    result = generate(roles_doc, "a quiet harbour at dawn", seed=2, engine=roles_engine,
+                      settings=settings, mood="misty nostalgic light",
+                      references=[ReferenceSpec(ref, 0.8, "style", region),
+                                  ReferenceSpec(ref, 0.7, "structure"),
+                                  ReferenceSpec(red, 1.0, "palette")])
+    graph = roles_engine.graphs[0]
+    res["roles"] = {"types": graph["types"], "prompts": graph["prompts"],
+                    "adapter": graph["inputs"]["IPAdapterAdvanced"],
+                    "control": graph["inputs"]["ControlNetApplyAdvanced"],
+                    "uploads": roles_engine.uploads,
+                    "references": result.recipe.references}
+    roles_doc.close()
     return res
 
 

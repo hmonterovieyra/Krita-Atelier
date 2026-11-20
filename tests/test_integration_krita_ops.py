@@ -70,6 +70,20 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(recipe["interview"]["color"], "bw")
         self.assertEqual(recipe["version"], 2)
 
+    def test_generate_with_reference_roles(self):
+        roles = self.result["roles"]
+        for node in ("DepthAnythingV2Preprocessor", "LoadImageMask", "ControlNetApplyAdvanced"):
+            self.assertIn(node, roles["types"])
+        self.assertEqual(roles["adapter"]["weight_type"], "style transfer")
+        self.assertEqual(roles["control"]["strength"], 0.7)
+        positive = roles["prompts"][0]
+        self.assertTrue(positive.endswith(", color palette of red, misty nostalgic light"), positive)
+        # the style photo and the depth photo are uploaded, the palette photo is only read; the
+        # region mask goes at the generation size
+        self.assertEqual([u["size"] for u in roles["uploads"]], [[16, 16], [200, 160], [16, 16]])
+        self.assertEqual([(r.get("role"), r.get("region")) for r in roles["references"]],
+                         [("style", True), ("structure", None), ("palette", None)])
+
     def test_generate_large_document_scales_down_then_up(self):
         big = self.result["big"]
         self.assertEqual((big["latent"]["width"], big["latent"]["height"]), (1536, 768))

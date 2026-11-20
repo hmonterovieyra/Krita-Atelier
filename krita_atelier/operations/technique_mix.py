@@ -200,7 +200,8 @@ def canvas_png(doc, max_side=768):
 def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None, references=(),
         on_progress=None, lang="en", analysis=None, interview=None, source="prompt",
         strength=plan.DEFAULT_TECHNIQUE_STRENGTH, fidelity=None, style_reference=None,
-        cache_dir=None, people_strength=None, face_identity=None, people_checkpoint=None):
+        cache_dir=None, people_strength=None, face_identity=None, people_checkpoint=None,
+        mood=""):
     """Render each technique and stack the layers mixed at their weights; returns a MixResult.
 
     `source="prompt"` generates every technique from the prompt. `source="canvas"` repaints what
@@ -258,7 +259,7 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
                                    "applying a technique to it")
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
-    refs = jobs.normalize_references(references)
+    specs = jobs.normalize_reference_specs(references)
     find_people = bool(light or people_checkpoint)
     first = 1 if find_people or face_identity else 0  # people and faces are found first
     count = len(choices) + 1 + first
@@ -267,8 +268,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
         if on_progress is not None:
             on_progress(progress.ProgressEvent(stage, index, count, value, maximum))
 
-    uploaded = [(engine.upload(path, _krita.unique_name("mix", "reference", path)), weight)
-                for path, weight in refs]
+    with _krita.scratch() as folder:
+        refs = _krita.reference_inputs(engine, specs, folder, "mix", gen_w, gen_h)
     if from_canvas:
         with _krita.scratch() as folder:
             canvas_image = _krita.scaled(canvas, gen_w, gen_h)
@@ -286,7 +287,7 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
     for index, choice in enumerate(choices):
         report("generate", first + index)
         enhanced = enhance(text or names[index], "painting", [(choice.technique, 1.0)])
-        guides = [wf.Reference(name, weight) for name, weight in uploaded] + faces
+        guides = list(refs.adapters) + faces
         style_name = None
         # the same seed keeps the composition aligned between techniques, so blending does not ghost
         if from_canvas:
@@ -299,22 +300,27 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
                                       negative=style_negative(choice.technique, enhanced.negative),
                                       language=enhanced.language,
                                       warnings=list(enhanced.warnings), source=enhanced.source)
+            enhanced = jobs.with_phrases(enhanced, refs.phrases + [mood])
             graph = wf.image_to_image(settings.sampler(seed), canvas_name, enhanced.positive,
                                       enhanced.negative, strength, references=guides,
                                       prefix="atelier_mix",
                                       structure=wf.Structure(strength=fidelity) if fidelity else None,
                                       protect=wf.Protect(people_mask, light)
-                                      if people_mask and light and not people_checkpoint else None)
+                                      if people_mask and light and not people_checkpoint else None,
+                                      guides=refs.guides)
             if people_checkpoint:
                 people_sampler = replace(settings.sampler(seed), checkpoint=people_checkpoint,
                                          **models.sampler_profile(people_checkpoint))
                 people_graph = wf.image_to_image(
                     people_sampler, canvas_name, enhanced.positive, enhanced.negative, strength,
                     references=guides, prefix="atelier_mix",
-                    structure=wf.Structure(strength=fidelity) if fidelity else None)
+                    structure=wf.Structure(strength=fidelity) if fidelity else None,
+                    guides=refs.guides)
         else:
+            enhanced = jobs.with_phrases(enhanced, refs.phrases + [mood])
             graph = wf.text_to_image(settings.sampler(seed), enhanced.positive, enhanced.negative,
-                                     gen_w, gen_h, prefix="atelier_mix", references=guides)
+                                     gen_w, gen_h, prefix="atelier_mix", references=guides,
+                                     guides=refs.guides)
         steps = (lambda value, maximum, i=first + index: report("generate", i, value, maximum)
                  ) if on_progress is not None else None
         image = _krita.run_image(engine, graph, settings, width, height, progress=steps)
@@ -344,7 +350,6 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
          "people_strength": light, "people_found": people_found if find_people else None,
          "people_checkpoint": people_checkpoint,
          "face_identity": face_identity, "faces_found": len(faces) if face_identity else None},
-        [{"path": path, "weight": weight, "uploaded": name} for (name, weight), (path, _) in
-         zip(uploaded, refs)], analysis=analysis, interview=interview)
+        refs.entries, analysis=analysis, interview=interview)
     path, warnings = jobs.save_recipe(recipe, doc.fileName())
     return MixResult(layers=layers, recipe=recipe, recipe_path=path, warnings=list(warnings))

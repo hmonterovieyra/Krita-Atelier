@@ -14,6 +14,7 @@ from PyQt5.QtCore import QByteArray, Qt
 from PyQt5.QtGui import QImage
 
 from ..comfyui.client import ComfyClient, ComfyError
+from ..prompting import palette
 from ..workbench import nodes
 from . import jobs
 
@@ -84,6 +85,25 @@ def selection_from_alpha(image, x, y):
     sel = Selection()
     sel.setPixelData(QByteArray(alpha), x, y, image.width(), image.height())
     return sel
+
+
+def palette_colors(path, count=5):
+    """Dominant (r, g, b) colours of an image file, read at 64x64."""
+    img = QImage(str(path))
+    if img.isNull():
+        raise IOError(f"could not read the image {path}")
+    raw = nodes._packed(scaled(img, 64, 64).convertToFormat(QImage.Format_RGBA8888), 4)
+    return palette.dominant_colors([tuple(raw[i:i + 4]) for i in range(0, len(raw), 4)], count)
+
+
+def reference_inputs(engine, specs, folder, operation, width, height):
+    """jobs.reference_inputs with Krita's uploads: photos under the operation's reference name,
+    region masks scaled to the generation size."""
+    return jobs.reference_inputs(
+        specs, lambda path: engine.upload(path, unique_name(operation, "reference", path)),
+        lambda mask: upload(engine, engine_mask(scaled(mask, width, height)), folder, operation,
+                            "region"),
+        palette_colors)
 
 
 def engine_mask(mask):

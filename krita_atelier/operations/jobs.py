@@ -4,12 +4,13 @@ The engine port is anything with `upload(path, name)`, `run(graph, timeout)` ret
 dicts (optionally `run(graph, timeout, progress=callback)` reporting sampler steps) and `download(image)` returning PNG bytes: `comfyui.client.ComfyClient`, or a fake in tests.
 """
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from ..comfyui.client import ComfyError
-from ..comfyui.workflows import Sampler
+from ..comfyui.workflows import DepthGuide, Reference, Sampler
+from ..prompting import palette
 from ..recipes.recipe import Recipe
 
 DEFAULT_CHECKPOINT = "RealVisXL_V5.0_fp16.safetensors"
@@ -96,6 +97,45 @@ def reference_entry(spec, uploaded):
     if spec.region is not None:
         entry["region"] = True
     return entry
+
+
+@dataclass
+class ReferenceInputs:
+    adapters: list  # workflows.Reference, for IP-Adapter
+    guides: list  # workflows.DepthGuide
+    phrases: list  # prompt phrases (colour palettes)
+    entries: list  # recipe entries, in the order of the references
+
+
+def reference_inputs(specs, upload, upload_region, palette_of):
+    """Split ReferenceSpec by role. `upload(path)` returns the engine's name of a photo,
+    `upload_region(mask)` the name of an uploaded region mask, `palette_of(path)` the dominant
+    (r, g, b) colours of a photo. A palette photo is never uploaded; a region only shapes an
+    IP-Adapter role."""
+    out = ReferenceInputs([], [], [], [])
+    for spec in specs:
+        name = None
+        if spec.role == "palette":
+            out.phrases.append(palette.palette_phrase(palette_of(spec.path), spec.weight))
+        else:
+            name = upload(spec.path)
+        if spec.role in ADAPTER_ROLES:
+            mask = upload_region(spec.region) if spec.region is not None else None
+            out.adapters.append(Reference(name, spec.weight, mask=mask,
+                                          weight_type=adapter_weight_type(spec.role)))
+        elif spec.role == "structure" and spec.weight > 0:
+            out.guides.append(DepthGuide(name, strength=spec.weight))
+        out.entries.append(reference_entry(spec, name))
+    out.phrases = [phrase for phrase in out.phrases if phrase]
+    return out
+
+
+def with_phrases(enhanced, phrases):
+    """`enhanced` with the non-empty phrases added to its positive prompt; itself when none."""
+    phrases = [p for p in phrases if p and p.strip()]
+    if not phrases:
+        return enhanced
+    return replace(enhanced, positive=palette.with_phrases(enhanced.positive, phrases))
 
 
 def run_single(engine, graph, timeout, progress=None):

@@ -16,7 +16,7 @@ Branch: feat/reference-roles (from feat/panel-tabs at 8d0d32f). Delivery: ask-on
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S1, S4 | inline | done (RED 9 errors, then GREEN; full suite OK, 205 Krita IT skipped) | feat(references): roles in workflows |
-| T2 | S1, S2, S4 | inline | pending | |
+| T2 | S1, S2, S4 | inline | done (pure RED then GREEN; Krita IT ops 15 OK incl. new roles case, mix OK) | feat(references): generate and mix use roles |
 | T3 | S1, S2, S3, S4 | inline | pending | |
 | T4 | S5 | inline | blocked: needs download permission | |
 

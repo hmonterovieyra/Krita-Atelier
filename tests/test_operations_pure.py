@@ -323,10 +323,19 @@ class SettingsAndRecipesTest(unittest.TestCase):
         self.assertEqual(added.positive, enhanced.positive + ", color palette of blue, misty dawn")
         self.assertEqual(added.negative, enhanced.negative)
 
-    def test_a_zero_weight_structure_reference_adds_no_guide(self):
+    def test_a_zero_weight_structure_reference_adds_no_guide_and_no_upload(self):
+        uploads = []
         inputs = jobs.reference_inputs([jobs.ReferenceSpec("/d.png", 0.0, "structure")],
-                                       lambda path: "up_d.png", None, None)
-        self.assertEqual(inputs.guides, [])
+                                       lambda path: uploads.append(path) or "up_d.png", None, None)
+        self.assertEqual((inputs.guides, uploads), ([], []))
+        self.assertEqual(inputs.entries[0]["uploaded"], None)
+
+    def test_a_region_is_recorded_only_where_it_acts(self):
+        region = object()
+        self.assertNotIn("region", jobs.reference_entry(
+            jobs.ReferenceSpec("/d.png", 0.5, "structure", region), "up_d.png"))
+        self.assertNotIn("region", jobs.reference_entry(
+            jobs.ReferenceSpec("/p.png", 1.0, "palette", region), None))
 
     def test_a_general_reference_recipe_entry_is_unchanged(self):
         self.assertEqual(jobs.reference_entry(jobs.ReferenceSpec("/a.png", 0.6), "up_a.png"),

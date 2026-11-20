@@ -94,7 +94,7 @@ def reference_entry(spec, uploaded):
     entry = {"path": spec.path, "weight": spec.weight, "uploaded": uploaded}
     if spec.role != "general":
         entry["role"] = spec.role
-    if spec.region is not None:
+    if spec.region is not None and spec.role in ADAPTER_ROLES:  # elsewhere a region does nothing
         entry["region"] = True
     return entry
 
@@ -117,7 +117,7 @@ def reference_inputs(specs, upload, upload_region, palette_of):
         name = None
         if spec.role == "palette":
             out.phrases.append(palette.palette_phrase(palette_of(spec.path), spec.weight))
-        else:
+        elif spec.role != "structure" or spec.weight > 0:  # a zero-strength depth guide is unused
             name = upload(spec.path)
         if spec.role in ADAPTER_ROLES:
             mask = upload_region(spec.region) if spec.region is not None else None

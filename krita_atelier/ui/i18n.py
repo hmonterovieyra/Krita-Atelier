@@ -411,6 +411,9 @@ STRINGS = {
         "save_with_recipes": "Images and recipes",
         "save_cancelled": "Nothing was saved.",
         "saved_recipes": "And {count} recipes in the recipes folder.",
+        "settings_start_llm": "Start the local model with Krita",
+        "settings_start_llm_tooltip": "When Krita opens and Ollama is not running, start it, so the "
+                                      "prompts are translated from the first job.",
         "settings_save_recipes": "Save recipes",
         "settings_save_recipes_tooltip": "After each job, write how it was made (prompt, model, seed, "
                                          "settings) in a <document>.atelier folder next to the "
@@ -836,6 +839,9 @@ STRINGS = {
         "save_with_recipes": "Imágenes y recetas",
         "save_cancelled": "No se guardó nada.",
         "saved_recipes": "Y {count} recetas en la carpeta recipes.",
+        "settings_start_llm": "Iniciar el modelo local con Krita",
+        "settings_start_llm_tooltip": "Si al abrir Krita Ollama no está corriendo, lo inicia, para "
+                                      "que los prompts se traduzcan desde el primer trabajo.",
         "settings_save_recipes": "Guardar recetas",
         "settings_save_recipes_tooltip": "Después de cada trabajo, guarda cómo se hizo (prompt, "
                                          "modelo, semilla, ajustes) en una carpeta "

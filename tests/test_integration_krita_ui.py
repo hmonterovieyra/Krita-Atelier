@@ -333,6 +333,14 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["llm_started"]["label"], tr("llm_ready", "en", model="gemma3:4b"))
         self.assertTrue(self.r["llm_started"]["checked"])
 
+    def test_the_local_model_starts_with_krita_once(self):
+        self.assertTrue(self.r["llm_auto_ready"])
+        self.assertEqual(self.r["llm_auto"], {"calls": 1, "checked": True, "start_visible": False,
+                                              "label": tr("llm_ready", "en", model="gemma3:4b")})
+        # a failed start leaves the manual button and the usual label, and is not retried
+        self.assertEqual(self.r["llm_auto_failed"], {"calls": 1, "start_visible": True,
+                                                     "label": tr("llm_down", "en")})
+
     def test_generate_translates_the_prompt_before_the_job(self):
         self.assertTrue(self.r["gen_llm_ready"])
         self.assertTrue(self.r["gen_ready"])

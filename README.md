@@ -180,6 +180,7 @@ The **Settings** tab holds the parameters every operation shares:
 | Timeout | 600 s | 30–3600; how long one ComfyUI job may take |
 | ComfyUI URL | `http://127.0.0.1:8188` | loopback lets the plugin start the server itself |
 | Save recipes | on | after each job, how it was made (prompt, model, seed, settings) goes to a `<document>.atelier` folder next to the document; off, no folder is created |
+| Start the local model with Krita | on | when Krita opens and Ollama is not running, the plugin starts it once, so prompts are translated from the first job; if it cannot, the **Start** button stays |
 
 **Save settings** writes `~/.config/krita-atelier/settings.json` (or `$XDG_CONFIG_HOME/krita-atelier/`)
 atomically and applies the values immediately; a new URL rebuilds the client and the thumbnails.

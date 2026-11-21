@@ -19,6 +19,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 - Settings: Save recipes (on by default) turns off the `<document>.atelier` recipe folders.
 - Save: without a folder, one dated folder per save in Pictures/Krita Atelier; asks whether
   to save the recipes too.
+
+### Fixed
+
+- Prompts were not translated after a restart: Ollama does not start with the system, and the
+  plugin only offered a Start button. It now starts the local model when Krita opens
+  (Settings: Start the local model with Krita, on by default).
 - A Model menu (SDXL or FLUX.2 Klein 4B) in Create, Painters and styles, Remove, Replace,
   Modify, Add object and Change face; Expand and Enhance details stay on SDXL. With Klein the
   text goes as written in any language and up to three reference images guide it. SDXL stays the

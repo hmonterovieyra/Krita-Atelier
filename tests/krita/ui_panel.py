@@ -113,7 +113,8 @@ def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, 
                         operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
                         language=language, llm_client=llm_client or (lambda: FakeLlm()),
-                        llm_starter=llm_starter, analyzer=analyzer,
+                        # never the real Ollama: a test panel that finds it down starts nothing
+                        llm_starter=llm_starter or (lambda client=None: False), analyzer=analyzer,
                         thumbnail_renderer=thumbnail_renderer, server_starter=server_starter,
                         canvas_describer=canvas_describer, server_startable=server_startable,
                         config_path=config_path, object_lister=object_lister)
@@ -378,7 +379,11 @@ def build(out_dir):
         client.status_value = "ready"
         return True
 
-    down_panel = make_panel(llm_doc, PanelEngine(), llm_client=lambda: down, llm_starter=starter)
+    manual_path = os.path.join(out_dir, "manual-llm.json")
+    with open(manual_path, "w") as handle:
+        json.dump({"start_llm": False}, handle)
+    down_panel = make_panel(llm_doc, PanelEngine(), llm_client=lambda: down, llm_starter=starter,
+                            config_path=manual_path)
     res["llm_down_ready"] = process_events_until(lambda: not down_panel.llm_start_button.isHidden())
     res["llm_down"] = {"checked": down_panel.llm_toggle.isChecked(),
                        "enabled": down_panel.llm_toggle.isEnabled(),
@@ -388,6 +393,33 @@ def build(out_dir):
     res["llm_started_ready"] = process_events_until(lambda: down_panel.llm_toggle.isChecked())
     res["llm_started"] = {"label": down_panel.llm_label.text(),
                           "checked": down_panel.llm_toggle.isChecked()}
+
+    # With "Start the local model with Krita" on (the default) a panel that finds Ollama down
+    # starts it once, then turns the model on.
+    sleeping = FakeLlm(status="down")
+    auto_calls = []
+
+    def auto_starter(client=None):
+        auto_calls.append(client)
+        client.status_value = "ready"
+        return True
+
+    auto_panel = make_panel(llm_doc, PanelEngine(), llm_client=lambda: sleeping,
+                            llm_starter=auto_starter)
+    res["llm_auto_ready"] = process_events_until(lambda: auto_panel.llm_toggle.isChecked())
+    auto_panel.check_server()
+    process_events_until(lambda: False, timeout_ms=300)
+    res["llm_auto"] = {"calls": len(auto_calls), "label": auto_panel.llm_label.text(),
+                       "checked": auto_panel.llm_toggle.isChecked(),
+                       "start_visible": not auto_panel.llm_start_button.isHidden()}
+    failing_calls = []
+    stuck = FakeLlm(status="down")
+    fail_panel = make_panel(llm_doc, PanelEngine(), llm_client=lambda: stuck,
+                            llm_starter=lambda client=None: failing_calls.append(1) or False)
+    process_events_until(lambda: bool(failing_calls))
+    process_events_until(lambda: False, timeout_ms=300)
+    res["llm_auto_failed"] = {"calls": len(failing_calls), "label": fail_panel.llm_label.text(),
+                              "start_visible": not fail_panel.llm_start_button.isHidden()}
 
     gen_llm = FakeLlm(status="ready")
     gen_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v

@@ -171,6 +171,7 @@ class AtelierPanel(QWidget):
         self._mood_describer = mood_describer
         self._marked_describer = None  # vision.analyze.describe_marked unless a test sets one
         self._save_asker = None  # _ask_save (a dialog) unless a test sets one
+        self._llm_autostart = self._config.start_llm  # once per panel, when Ollama is found down
         self.tab_pages = {}  # tab key -> page widget
         self._build()
         self.check_server()
@@ -1204,6 +1205,10 @@ class AtelierPanel(QWidget):
         self.settings_save_recipes.setToolTip(self._t("settings_save_recipes_tooltip"))
         self.settings_save_recipes.setChecked(self._config.save_recipes)
         form.addRow("", self.settings_save_recipes)
+        self.settings_start_llm = QCheckBox(self._t("settings_start_llm"), page)
+        self.settings_start_llm.setToolTip(self._t("settings_start_llm_tooltip"))
+        self.settings_start_llm.setChecked(self._config.start_llm)
+        form.addRow("", self.settings_start_llm)
         self.settings_steps = QSpinBox(page)
         self.settings_steps.setRange(*settings_file.STEPS_RANGE)
         self.settings_steps.setValue(self._config.steps)
@@ -1255,7 +1260,8 @@ class AtelierPanel(QWidget):
             sampler_name=self.settings_sampler.currentText(),
             scheduler=self.settings_scheduler.currentText(),
             timeout=self.settings_timeout.value(), server_url=url,
-            save_recipes=self.settings_save_recipes.isChecked())
+            save_recipes=self.settings_save_recipes.isChecked(),
+            start_llm=self.settings_start_llm.isChecked())
         try:
             written = settings_file.save(candidate, self._config_path)
         except OSError as exc:
@@ -2413,7 +2419,23 @@ class AtelierPanel(QWidget):
                 self._llm_programmatic = False
             self.llm_label.setText(self._t("llm_" + status, model=model))
             self.llm_start_button.setVisible(status == "down")
+            if status == "down" and self._llm_autostart:
+                self._llm_autostart = False  # one attempt; the Start button stays for later
+                client = self._llm_client() if callable(self._llm_client) else self._llm_client
+                self.llm_label.setText(self._t("llm_starting"))
+                start_async(lambda: self._llm_starter(client=client), self._llm_autostarted)
         except RuntimeError:  # the panel was deleted while the check ran
+            pass
+
+    def _llm_autostarted(self, started, error):
+        """Krita opened with Ollama down and the plugin started it: check again, which turns the
+        model on; a failed start keeps the usual "down" label and the Start button."""
+        try:
+            if started and error is None:
+                self.check_server()
+            else:
+                self.llm_label.setText(self._t("llm_down"))
+        except RuntimeError:
             pass
 
     def on_start_llm(self):

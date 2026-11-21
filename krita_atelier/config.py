@@ -36,6 +36,7 @@ class Settings:
     timeout: int = _DEFAULTS.timeout
     server_url: str = DEFAULT_URL
     save_recipes: bool = True  # a recipe next to the document after each job
+    start_llm: bool = True  # start the local model (Ollama) when Krita opens and it is down
 
     def operation_settings(self):
         """The `jobs.OperationSettings` the operations take."""
@@ -77,7 +78,7 @@ def validated(data):
     checkpoint = data.get("checkpoint")
     if isinstance(checkpoint, str) and checkpoint.strip():
         out["checkpoint"] = checkpoint.strip()
-    for key in ("auto_model", "save_recipes"):
+    for key in ("auto_model", "save_recipes", "start_llm"):
         if isinstance(data.get(key), bool):
             out[key] = data[key]
     for key, (low, high), cast in (("steps", STEPS_RANGE, int), ("cfg", CFG_RANGE, float),

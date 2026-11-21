@@ -301,9 +301,8 @@ class Klein:
 def klein_edit(model, instruction, width, height, images, prefix="atelier_edit"):
     """Edit with FLUX.2 Klein: `images` are uploaded names, the picture to edit first and then
     the references; each is scaled to about one megapixel, encoded and chained as a reference
-    latent on both conditionings. The result is width x height (multiples of 16)."""
-    if not images:
-        raise ValueError("klein_edit needs the picture to edit")
+    latent on both conditionings. Without images it is text to image. The result is
+    width x height (multiples of 16)."""
     if width % 16 or height % 16:
         raise ValueError(f"klein_edit needs a size in multiples of 16, got {width}x{height}")
     g = Graph()

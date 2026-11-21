@@ -186,11 +186,16 @@ class KleinEditTest(unittest.TestCase):
         self.assertEqual(save["inputs"]["filename_prefix"], "atelier_edit")
         self.assertEqual(source(self.g, save["inputs"]["images"]), "VAEDecode")
 
-    def test_size_must_be_a_multiple_of_16_and_there_must_be_an_image(self):
+    def test_size_must_be_a_multiple_of_16(self):
         with self.assertRaises(ValueError):
             wf.klein_edit(wf.Klein(seed=1), "x", 1000, 768, ["canvas.png"])
-        with self.assertRaises(ValueError):
-            wf.klein_edit(wf.Klein(seed=1), "x", 1024, 768, [])
+
+    def test_without_images_it_is_text_to_image(self):
+        g = wf.klein_edit(wf.Klein(seed=2), "a red fox", 1024, 1024, [])
+        self.assertEqual(by_type(g, "ReferenceLatent"), [])
+        self.assertEqual(by_type(g, "LoadImage"), [])
+        _, guider = one(g, "CFGGuider")
+        self.assertEqual(source(g, guider["inputs"]["positive"]), "CLIPTextEncode")
 
 
 class InpaintTest(unittest.TestCase):

@@ -28,6 +28,20 @@ class GenerationSizeTest(unittest.TestCase):
             plan.generation_size(0, 10)
 
 
+class KleinSizeTest(unittest.TestCase):
+    def test_about_one_megapixel_in_multiples_of_16_keeping_the_shape(self):
+        self.assertEqual(plan.klein_size(1024, 1024), (1024, 1024))
+        self.assertEqual(plan.klein_size(4000, 3000), (1184, 880))
+        self.assertEqual(plan.klein_size(200, 160), (1152, 912))
+        w, h = plan.klein_size(1920, 1080)
+        self.assertEqual((w % 16, h % 16), (0, 0))
+        self.assertAlmostEqual(w / h, 1920 / 1080, delta=0.03)
+
+    def test_invalid_size_raises(self):
+        with self.assertRaises(ValueError):
+            plan.klein_size(0, 10)
+
+
 class FitLongSideTest(unittest.TestCase):
     def test_upscales_small_crop_to_target(self):
         self.assertEqual(plan.fit_long_side(200, 100, 1024), (1024, 512))

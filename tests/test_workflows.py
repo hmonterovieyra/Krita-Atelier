@@ -143,6 +143,56 @@ class DepthGuideTest(unittest.TestCase):
                                  guides=[wf.DepthGuide("room.png", strength=strength)])
 
 
+class KleinEditTest(unittest.TestCase):
+    def setUp(self):
+        self.g = wf.klein_edit(wf.Klein(seed=5), "make it a watercolor", 1024, 768,
+                               ["canvas.png", "ref_a.png", "ref_b.png"], prefix="atelier_edit")
+
+    def test_loads_the_klein_files(self):
+        self.assertEqual(one(self.g, "UnetLoaderGGUF")[1]["inputs"]["unet_name"],
+                         "flux-2-klein-4b-Q4_K_M.gguf")
+        clip = one(self.g, "CLIPLoader")[1]["inputs"]
+        self.assertEqual((clip["clip_name"], clip["type"]),
+                         ("qwen_3_4b_fp4_flux2.safetensors", "flux2"))
+        self.assertEqual(one(self.g, "VAELoader")[1]["inputs"]["vae_name"], "flux2-vae.safetensors")
+
+    def test_every_image_is_a_reference_latent_on_both_conditionings_canvas_first(self):
+        refs = by_type(self.g, "ReferenceLatent")
+        self.assertEqual(len(refs), 6)
+        _, guider = one(self.g, "CFGGuider")
+        for key in ("positive", "negative"):
+            chain, link = [], guider["inputs"][key]
+            while self.g[link[0]]["class_type"] == "ReferenceLatent":
+                node = self.g[link[0]]
+                encoded = self.g[node["inputs"]["latent"][0]]
+                scaled = self.g[encoded["inputs"]["pixels"][0]]
+                chain.append(self.g[scaled["inputs"]["image"][0]]["inputs"]["image"])
+                link = node["inputs"]["conditioning"]
+            self.assertEqual(source(self.g, link), "CLIPTextEncode")
+            self.assertEqual(list(reversed(chain)), ["canvas.png", "ref_a.png", "ref_b.png"])
+        texts = sorted(n["inputs"]["text"] for _, n in by_type(self.g, "CLIPTextEncode"))
+        self.assertEqual(texts, ["", "make it a watercolor"])
+
+    def test_distilled_sampling_at_the_requested_size(self):
+        _, guider = one(self.g, "CFGGuider")
+        self.assertEqual(guider["inputs"]["cfg"], 1.0)
+        self.assertEqual(one(self.g, "RandomNoise")[1]["inputs"]["noise_seed"], 5)
+        self.assertEqual(one(self.g, "KSamplerSelect")[1]["inputs"]["sampler_name"], "euler")
+        sigmas = one(self.g, "Flux2Scheduler")[1]["inputs"]
+        self.assertEqual((sigmas["steps"], sigmas["width"], sigmas["height"]), (4, 1024, 768))
+        latent = one(self.g, "EmptyFlux2LatentImage")[1]["inputs"]
+        self.assertEqual((latent["width"], latent["height"]), (1024, 768))
+        _, save = one(self.g, "SaveImage")
+        self.assertEqual(save["inputs"]["filename_prefix"], "atelier_edit")
+        self.assertEqual(source(self.g, save["inputs"]["images"]), "VAEDecode")
+
+    def test_size_must_be_a_multiple_of_16_and_there_must_be_an_image(self):
+        with self.assertRaises(ValueError):
+            wf.klein_edit(wf.Klein(seed=1), "x", 1000, 768, ["canvas.png"])
+        with self.assertRaises(ValueError):
+            wf.klein_edit(wf.Klein(seed=1), "x", 1024, 768, [])
+
+
 class InpaintTest(unittest.TestCase):
     def test_full_inpaint_uses_fooocus_patch_and_composites_only_the_mask(self):
         g = wf.inpaint(wf.Sampler(CKPT, seed=3), "img.png", "mask.png", "remove", "neg")

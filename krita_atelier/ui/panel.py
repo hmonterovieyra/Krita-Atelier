@@ -73,7 +73,9 @@ def default_operations():
     from ..operations.remove_object import remove
     from ..operations.replace_object import replace
     from ..operations.upscale import upscale
-    return SimpleNamespace(generate=generate, remove=remove, add_object=add_object, expand=expand,
+    from ..operations.klein_edit import edit
+    return SimpleNamespace(generate=generate, edit=edit, remove=remove, add_object=add_object,
+                           expand=expand,
                            upscale=upscale, replace=replace, modify=modify,
                            placement_from_selection=plan.placement_from_selection,
                            placement_from_bbox=plan.placement_from_bbox,
@@ -149,6 +151,7 @@ class AtelierPanel(QWidget):
         self._checkpoints = []  # checkpoint files the server lists, read after each server check
         self._face_swappers = []  # ReActor's swap models, empty when its node is not installed
         self._controlnets = []  # ControlNet files the server lists, read with the checkpoints
+        self._klein_missing = None  # Klein files the server lacks; None until the server answers
         self._doc_family = {}  # document key -> model family of its last generation or technique
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
         self.reference_options = {}  # row widget -> its role combo, region check and region mask
@@ -187,6 +190,7 @@ class AtelierPanel(QWidget):
         for key, build in (("create", self._build_create_tab),
                            ("references", self._build_references_tab),
                            ("techniques", self._build_techniques_tab),
+                           ("edit", self._build_edit_tab),
                            ("remove", self._build_remove_tab),
                            ("replace", self._build_replace_tab),
                            ("modify", self._build_modify_tab),
@@ -229,6 +233,7 @@ class AtelierPanel(QWidget):
                                *self.detect_mark_buttons.values(), self.detect_select_button,
                                self.detect_clear_button,
                                self.details_button, self.faceswap_browse_button,
+                               self.edit_button,
                                self.faceswap_find_button,
                                self.faceswap_button]
         self._update_estimate()
@@ -522,6 +527,43 @@ class AtelierPanel(QWidget):
         layout.addLayout(grid)
         self.expand_button = self._primary(self._button("expand", self.on_expand))
         layout.addWidget(self.expand_button)
+
+    def _build_edit_tab(self, page, layout):
+        """Edit what the canvas shows with FLUX.2 Klein: an alternative to the SDXL tabs."""
+        self.edit_text = QPlainTextEdit(page)
+        self.edit_text.setPlaceholderText(self._t("edit_placeholder"))
+        self.edit_text.setMaximumHeight(80)
+        layout.addWidget(QLabel(self._t("edit_instruction"), page))
+        layout.addWidget(self.edit_text)
+        self.edit_references_check = QCheckBox(self._t("edit_use_references"), page)
+        self.edit_references_check.setToolTip(self._t("edit_use_references_tooltip"))
+        self.edit_references_check.setChecked(True)
+        layout.addWidget(self.edit_references_check)
+        self.edit_status = QLabel("", page)
+        self.edit_status.setWordWrap(True)
+        layout.addWidget(self.edit_status)
+        self.edit_button = self._primary(self._button("edit_run", self.on_edit))
+        layout.addWidget(self.edit_button)
+
+    def _show_klein(self):
+        """Whether the server has the Klein files, named when some are missing."""
+        if self._klein_missing:
+            self.edit_status.setText(self._t("edit_klein_missing",
+                                             files=", ".join(self._klein_missing)))
+        else:
+            self.edit_status.setText(self._t("edit_klein_ready"))
+
+    def on_edit(self):
+        def job(doc, engine, progress):
+            instruction = " ".join(self.edit_text.toPlainText().split())
+            if not instruction:
+                raise _InputError("error_empty_edit")
+            if self._klein_missing:
+                raise _InputError("error_klein_missing")
+            references = self.reference_rows() if self.edit_references_check.isChecked() else []
+            return self._ops.edit(doc, instruction, references=references, seed=self._seed(),
+                                  engine=engine, settings=self._settings, on_progress=progress)
+        self._run("edit_run", job)
 
     def _build_upscale_tab(self, page, layout):
         row = QHBoxLayout()
@@ -1058,7 +1100,8 @@ class AtelierPanel(QWidget):
     def _list_models(self):
         controlnets = self._engine.controlnets() if hasattr(self._engine, "controlnets") else []
         swappers = self._engine.face_swappers() if hasattr(self._engine, "face_swappers") else []
-        return self._engine.checkpoints(), controlnets, swappers
+        klein = self._engine.klein_missing() if hasattr(self._engine, "klein_missing") else None
+        return self._engine.checkpoints(), controlnets, swappers, klein
 
     def _models_listed(self, listed, error):
         try:
@@ -1066,6 +1109,9 @@ class AtelierPanel(QWidget):
                 self._checkpoints, self._controlnets = list(listed[0]), list(listed[1])
             if error is None and listed and len(listed) > 2:  # known even without checkpoints
                 self._face_swappers = list(listed[2])
+            if error is None and listed and len(listed) > 3 and listed[3] is not None:
+                self._klein_missing = list(listed[3])
+                self._show_klein()
             self._show_models()
             self._update_people_model()
         except RuntimeError:  # the panel was deleted while the server answered

@@ -48,6 +48,19 @@ STRINGS = {
         "remove_reference": "Remove",
         "reference_weight": "Weight",
         "drop_references": "Or drag image files onto this tab",
+        "tab_edit": "Edit (Klein)",
+        "hint_edit": "Describe the change in your own words: FLUX.2 Klein edits what the canvas "
+                     "shows, guided by the References images. An alternative to the other tabs.",
+        "edit_instruction": "What to change",
+        "edit_placeholder": "e.g. make it a watercolor; put the face of reference 1 on the woman",
+        "edit_use_references": "Use the references (up to 3)",
+        "edit_use_references_tooltip": "The images of the References tab guide the edit; their "
+                                       "role and weight are not used here",
+        "edit_run": "Edit with Klein",
+        "edit_klein_ready": "FLUX.2 Klein is installed.",
+        "edit_klein_missing": "FLUX.2 Klein is not installed: missing {files}.",
+        "error_empty_edit": "Write what to change.",
+        "error_klein_missing": "The FLUX.2 Klein files are missing on the server (see the Edit tab).",
         "drop_face_reference": "Or drag an image file here",
         "reference_role": "What this photo lends to the image",
         "reference_role_general": "Everything",
@@ -434,6 +447,21 @@ STRINGS = {
         "remove_reference": "Quitar",
         "reference_weight": "Peso",
         "drop_references": "O arrastre archivos de imagen a esta pestaña",
+        "tab_edit": "Editar (Klein)",
+        "hint_edit": "Describa el cambio con sus palabras: FLUX.2 Klein edita lo que muestra el "
+                     "lienzo, guiado por las imágenes de Referencias. Es una alternativa a las otras "
+                     "pestañas.",
+        "edit_instruction": "Qué cambiar",
+        "edit_placeholder": "p. ej. conviértalo en acuarela; ponga la cara de la referencia 1 en la mujer",
+        "edit_use_references": "Usar las referencias (hasta 3)",
+        "edit_use_references_tooltip": "Las imágenes de la pestaña Referencias guían la edición; "
+                                       "aquí no se usan su rol ni su peso",
+        "edit_run": "Editar con Klein",
+        "edit_klein_ready": "FLUX.2 Klein está instalado.",
+        "edit_klein_missing": "FLUX.2 Klein no está instalado: faltan {files}.",
+        "error_empty_edit": "Escriba qué cambiar.",
+        "error_klein_missing": "Faltan en el servidor los archivos de FLUX.2 Klein (vea la pestaña "
+                               "Editar).",
         "drop_face_reference": "O arrastre aquí un archivo de imagen",
         "reference_role": "Qué aporta esta foto a la imagen",
         "reference_role_general": "Todo",

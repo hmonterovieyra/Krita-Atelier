@@ -84,6 +84,21 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual([(r.get("role"), r.get("region")) for r in roles["references"]],
                          [("style", True), ("structure", None), ("palette", None)])
 
+    def test_klein_edit_adds_an_edited_layer_from_the_canvas_and_three_references(self):
+        e = self.result["edit"]
+        self.assertTrue(e["empty_error"].startswith("EmptyCanvasError"), e["empty_error"])
+        self.assertEqual((e["layer"], e["top_level"]), ("Edited", ["Background", "Photo", "Edited"]))
+        for node in ("UnetLoaderGGUF", "ReferenceLatent", "SamplerCustomAdvanced"):
+            self.assertIn(node, e["types"])
+        self.assertEqual(e["prompts"], ["make it a watercolor", ""])
+        self.assertEqual((e["latent"]["width"], e["latent"]["height"]), (1248, 832))
+        # the canvas at the edit size, then the first three references (16 px test images)
+        self.assertEqual(e["uploads"], [[1248, 832], [16, 16], [16, 16], [16, 16]])
+        self.assertEqual(e["warnings"], ["references_limited"])
+        self.assertEqual(e["bounds"], [0, 0, 300, 200])
+        self.assertEqual(e["pixel"], [30, 90, 200, 255])
+        self.assertEqual(e["recipe"], {"operation": "edit", "seed": 4, "references": 3, "path": True})
+
     def test_generate_large_document_scales_down_then_up(self):
         big = self.result["big"]
         self.assertEqual((big["latent"]["width"], big["latent"]["height"]), (1536, 768))
@@ -185,6 +200,23 @@ class KritaGenerateRealEngineTest(unittest.TestCase):
         self.assertEqual(result["layer"], "Generated")
         self.assertIn("Generated", result["top_level"])
         self.assertEqual(result["opaque_pixels"], 512 * 512)
+        self.assertGreater(result["distinct_colors"], 10)
+
+
+@unittest.skipUnless(KRITA and COMFY, "needs ATELIER_KRITA_IT=1, ATELIER_COMFY_IT=1 and ComfyUI with "
+                                      "the FLUX.2 Klein files")
+class KritaEditRealEngineTest(unittest.TestCase):
+    def test_klein_edit_adds_a_non_empty_layer(self):
+        out_dir = Path(tempfile.mkdtemp(prefix="atelier-krita-edit-real-"))
+        try:
+            result = run_krita_module("edit_real", out_dir)
+        finally:
+            if not os.environ.get("ATELIER_KEEP_OUT"):
+                shutil.rmtree(out_dir, ignore_errors=True)
+        self.assertTrue(result["ok"], result.get("error"))
+        self.assertEqual((result["layer"], result["recipe"]), ("Edited", "edit"))
+        self.assertEqual(result["top_level"], ["Background", "Drawing", "Edited"])
+        self.assertEqual(result["opaque_pixels"], 640 * 480)
         self.assertGreater(result["distinct_colors"], 10)
 
 

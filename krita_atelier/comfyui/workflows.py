@@ -278,6 +278,60 @@ def outpaint(sampler, image, positive, negative, left=0, top=0, right=0, bottom=
     return g.nodes
 
 
+KLEIN_UNET = "flux-2-klein-4b-Q4_K_M.gguf"  # ComfyUI/models/diffusion_models (ComfyUI-GGUF)
+KLEIN_TEXT_ENCODER = "qwen_3_4b_fp4_flux2.safetensors"  # ComfyUI/models/text_encoders
+KLEIN_VAE = "flux2-vae.safetensors"  # ComfyUI/models/vae
+KLEIN_FILES = {"UnetLoaderGGUF": ("unet_name", KLEIN_UNET),
+               "CLIPLoader": ("clip_name", KLEIN_TEXT_ENCODER),
+               "VAELoader": ("vae_name", KLEIN_VAE)}
+
+
+@dataclass
+class Klein:
+    """FLUX.2 Klein 4B, the distilled model: a few steps at CFG 1."""
+    seed: int
+    steps: int = 4
+    cfg: float = 1.0
+    sampler_name: str = "euler"
+    unet: str = KLEIN_UNET
+    text_encoder: str = KLEIN_TEXT_ENCODER
+    vae: str = KLEIN_VAE
+
+
+def klein_edit(model, instruction, width, height, images, prefix="atelier_edit"):
+    """Edit with FLUX.2 Klein: `images` are uploaded names, the picture to edit first and then
+    the references; each is scaled to about one megapixel, encoded and chained as a reference
+    latent on both conditionings. The result is width x height (multiples of 16)."""
+    if not images:
+        raise ValueError("klein_edit needs the picture to edit")
+    if width % 16 or height % 16:
+        raise ValueError(f"klein_edit needs a size in multiples of 16, got {width}x{height}")
+    g = Graph()
+    unet = g.add("UnetLoaderGGUF", unet_name=model.unet)
+    clip = g.add("CLIPLoader", clip_name=model.text_encoder, type="flux2", device="default")
+    vae = g.add("VAELoader", vae_name=model.vae)
+    positive = g.out(g.add("CLIPTextEncode", clip=g.out(clip), text=instruction))
+    negative = g.out(g.add("CLIPTextEncode", clip=g.out(clip), text=""))
+    for image in images:
+        loaded = g.add("LoadImage", image=image)
+        scaled = g.add("ImageScaleToTotalPixels", image=g.out(loaded), upscale_method="lanczos",
+                       megapixels=1.0, resolution_steps=1)
+        latent = g.out(g.add("VAEEncode", pixels=g.out(scaled), vae=g.out(vae)))
+        positive = g.out(g.add("ReferenceLatent", conditioning=positive, latent=latent))
+        negative = g.out(g.add("ReferenceLatent", conditioning=negative, latent=latent))
+    guider = g.add("CFGGuider", model=g.out(unet), positive=positive, negative=negative,
+                   cfg=model.cfg)
+    noise = g.add("RandomNoise", noise_seed=model.seed)
+    sampler = g.add("KSamplerSelect", sampler_name=model.sampler_name)
+    sigmas = g.add("Flux2Scheduler", steps=model.steps, width=width, height=height)
+    empty = g.add("EmptyFlux2LatentImage", width=width, height=height, batch_size=1)
+    sampled = g.add("SamplerCustomAdvanced", noise=g.out(noise), guider=g.out(guider),
+                    sampler=g.out(sampler), sigmas=g.out(sigmas), latent_image=g.out(empty))
+    decoded = g.add("VAEDecode", samples=g.out(sampled), vae=g.out(vae))
+    g.add("SaveImage", images=g.out(decoded), filename_prefix=prefix)
+    return g.nodes
+
+
 def upscale(image, factor, prefix="atelier"):
     if factor not in UPSCALE_MODELS:
         raise ValueError(f"unsupported upscale factor {factor}; use one of {sorted(UPSCALE_MODELS)}")

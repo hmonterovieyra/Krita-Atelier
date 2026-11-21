@@ -62,6 +62,9 @@ class FakeEngine:
             target = next(n for n in graph.values() if n["class_type"] == "ReActorFaceSwap")
             w, h = self._sizes[graph[target["inputs"]["input_image"][0]]["inputs"]["image"]]
             kind = "refine"
+        elif "EmptyFlux2LatentImage" in types:  # a Klein edit
+            w, h = types["EmptyFlux2LatentImage"]["width"], types["EmptyFlux2LatentImage"]["height"]
+            kind = "generate"
         elif "EmptyLatentImage" in types:
             w, h = types["EmptyLatentImage"]["width"], types["EmptyLatentImage"]["height"]
             kind = "object" if "grey background" in prompts[0] else "generate"
@@ -311,6 +314,41 @@ def build(out_dir):
                     "uploads": roles_engine.uploads,
                     "references": result.recipe.references}
     roles_doc.close()
+
+    # Klein edit: the visible canvas plus up to three references; an empty canvas is refused.
+    from krita_atelier.operations.klein_edit import edit
+    edit_doc = new_document("edit", 300, 200)
+    edit_kra = os.path.join(out_dir, "edit.kra")
+    edit_doc.saveAs(edit_kra)
+    edit_doc.waitForDone()
+    edit_engine = FakeEngine()
+    from krita import Krita
+    blank = Krita.instance().createDocument(64, 48, "blank", "RGBA", "U8", "", 300.0)
+    empty = capture(lambda: edit(blank, "make it a watercolor", engine=edit_engine,
+                                 settings=settings))
+    blank.close()
+    from krita_atelier.workbench import nodes as wb_nodes
+    canvas_img = QImage(300, 200, QImage.Format_ARGB32)
+    canvas_img.fill(QColor(20, 120, 60))
+    for yy in range(50, 150):
+        for xx in range(100, 200):
+            canvas_img.setPixelColor(xx, yy, QColor(220, 200, 40))
+    wb_nodes.add_paint_layer(edit_doc, edit_doc.rootNode(), "Photo", canvas_img)
+    edit_doc.refreshProjection()
+    result = edit(edit_doc, "  make it   a watercolor ", references=[ref, (red, 0.5), ref, red],
+                  seed=4, engine=edit_engine, settings=settings)
+    graph = edit_engine.graphs[-1]
+    res["edit"] = {"empty_error": empty, "layer": result.layer.name(),
+                   "top_level": [n.name() for n in edit_doc.rootNode().childNodes()],
+                   "types": graph["types"], "prompts": graph["prompts"],
+                   "latent": graph["inputs"]["EmptyFlux2LatentImage"],
+                   "uploads": [u["size"] for u in edit_engine.uploads],
+                   "warnings": result.warnings, "bounds": _bounds(result.layer),
+                   "pixel": pixel(result.layer, 150, 100),
+                   "recipe": {"operation": result.recipe.operation, "seed": result.recipe.seed,
+                              "references": len(result.recipe.references),
+                              "path": bool(result.recipe_path)}}
+    edit_doc.close()
     return res
 
 

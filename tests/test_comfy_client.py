@@ -69,6 +69,11 @@ class FakeComfy(BaseHTTPRequestHandler):
         if self.path == "/object_info/ReActorFaceSwap" and self.state.get("reactor"):
             return self._send(200, {"ReActorFaceSwap": {"input": {"required": {
                 "swap_model": [["inswapper_128.onnx"], {}]}}}})
+        klein = {"UnetLoaderGGUF": "unet_name", "CLIPLoader": "clip_name", "VAELoader": "vae_name"}
+        node = self.path.rsplit("/", 1)[-1]
+        if self.path.startswith("/object_info/") and node in self.state.get("klein", {}):
+            return self._send(200, {node: {"input": {"required": {
+                klein[node]: [self.state["klein"][node], {}]}}}})
         if self.path.startswith("/object_info/"):
             return self._send(200, {})  # ComfyUI answers an unknown node with an empty object
         if self.path.startswith("/view?"):
@@ -137,6 +142,17 @@ class ComfyClientTest(unittest.TestCase):
         self.assertEqual(self.client.face_swappers(), [])
         FakeComfy.state["reactor"] = True
         self.assertEqual(self.client.face_swappers(), ["inswapper_128.onnx"])
+
+    def test_klein_missing_names_the_files_the_server_lacks(self):
+        self.assertEqual(self.client.klein_missing(), ["flux-2-klein-4b-Q4_K_M.gguf",
+                                                       "qwen_3_4b_fp4_flux2.safetensors",
+                                                       "flux2-vae.safetensors"])
+        FakeComfy.state["klein"] = {"UnetLoaderGGUF": ["flux-2-klein-4b-Q4_K_M.gguf"],
+                                    "CLIPLoader": ["clip_l.safetensors"],
+                                    "VAELoader": ["flux2-vae.safetensors", "sdxl_vae.safetensors"]}
+        self.assertEqual(self.client.klein_missing(), ["qwen_3_4b_fp4_flux2.safetensors"])
+        FakeComfy.state["klein"]["CLIPLoader"].append("qwen_3_4b_fp4_flux2.safetensors")
+        self.assertEqual(self.client.klein_missing(), [])
 
     def test_rejected_prompt_raises(self):
         with self.assertRaises(ComfyError) as ctx:

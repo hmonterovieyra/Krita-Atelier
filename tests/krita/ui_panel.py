@@ -1408,6 +1408,42 @@ def build(out_dir):
     rp.faceswap_reference_edit.clear()
     res["drop_face"]["field"] = drop(rp.faceswap_reference_edit, [ref_red_path(out_dir)])
     res["drop_face"]["field_text"] = os.path.basename(rp.faceswap_reference_edit.text())
+
+    # Edit with Klein: an empty instruction is refused; then the instruction, the references and
+    # the seed reach the operation; missing Klein files are named in the tab and refused.
+    from krita_atelier.workbench import nodes as wb_nodes
+    photo = QImage(200, 160, QImage.Format_ARGB32)
+    photo.fill(QColor(20, 120, 60))
+    for yy in range(40, 120):
+        for xx in range(50, 150):
+            photo.setPixelColor(xx, yy, QColor(220, 200, 40))
+    wb_nodes.add_paint_layer(roles_doc, roles_doc.rootNode(), "Photo", photo)
+    roles_doc.refreshProjection()
+    rp.edit_text.setPlainText("")
+    rp.edit_button.click()
+    res["edit_empty"] = {"error": rp.error_label.text(), "calls": len(roles_ops.edit.calls)}
+    rp.seed_edit.setText("21")
+    rp.edit_text.setPlainText("hazlo acuarela")
+    rp.edit_button.click()
+    process_events_until(lambda: bool(roles_ops.edit.calls))
+    call = roles_ops.edit.calls[-1] if roles_ops.edit.calls else {}
+    res["edit_call"] = {"instruction": (call.get("args") or [None])[0],
+                        "references": [os.path.basename(p) for p, _ in call.get("references", [])],
+                        "seed": call.get("seed"), "error": rp.error_label.text()}
+    rp.edit_references_check.setChecked(False)
+    rp.edit_button.click()
+    process_events_until(lambda: len(roles_ops.edit.calls) > 1)
+    res["edit_no_refs"] = roles_ops.edit.calls[-1].get("references") if len(roles_ops.edit.calls) > 1 \
+        else "none"
+    rp._models_listed((["a.safetensors"], [], [], ["flux-2-klein-4b-Q4_K_M.gguf",
+                                                   "qwen_3_4b_fp4_flux2.safetensors",
+                                                   "flux2-vae.safetensors"]), None)
+    calls = len(roles_ops.edit.calls)
+    rp.edit_button.click()
+    res["edit_missing"] = {"status": rp.edit_status.text(), "error": rp.error_label.text(),
+                           "calls": len(roles_ops.edit.calls) - calls}
+    rp._models_listed((["a.safetensors"], [], [], []), None)
+    res["edit_ready_status"] = rp.edit_status.text()
     roles_doc.close()
 
     # The docker wraps the panel.

@@ -15,6 +15,10 @@ limits.
 - Krita AI Diffusion with its local managed server, `http://127.0.0.1:8188`.
 - Optional: Ollama with `gemma3:4b` for translation, prompt rewriting, reference analysis and the
   canvas description. Without it the rule-based enhancer runs and nothing is translated.
+- Optional: FLUX.2 Klein 4B for the **Edit (Klein)** tab, in the ComfyUI models folder:
+  `diffusion_models/flux-2-klein-4b-Q4_K_M.gguf` (unsloth/FLUX.2-klein-4B-GGUF),
+  `text_encoders/qwen_3_4b_fp4_flux2.safetensors` and `vae/flux2-vae.safetensors`
+  (Comfy-Org/Flux-2-Klein-4B), plus the ComfyUI-GGUF node. Apache 2.0.
 
 ## Install
 
@@ -91,6 +95,18 @@ ReActor repaints a square around each face, so what touches a face (a glass at t
 change slightly. It needs the `ComfyUI-ReActor` custom node in ComfyUI, `inswapper_128.onnx` in
 `ComfyUI/models/insightface` and `codeformer-v0.1.0.pth` in `ComfyUI/models/facerestore_models`;
 without them the tab says what is missing. Use it with faces of people who agree to it.
+
+## Editing with FLUX.2 Klein
+
+The **Edit (Klein)** tab is an alternative to the SDXL tabs, which stay as they are. Write what to
+change in your own words, in any language (Klein's Qwen3 text encoder reads it, nothing is
+translated): "make it a watercolor", "put the face of reference 1 on the woman". Klein edits what
+the canvas shows at about one megapixel, guided by up to three images of the **References** tab
+when **Use the references** is ticked (their role and weight are not used), and the result goes on
+a new **Edited** layer at the document size, with a recipe. On an RTX 3060 Laptop (6 GB) an edit
+takes about 25 seconds and peaks at 4.4 GB of VRAM. Without the Klein files the tab names the
+missing ones and runs nothing. A rough drawing is reinterpreted freely; a photo keeps its layout
+more closely.
 
 ## Saving everything
 

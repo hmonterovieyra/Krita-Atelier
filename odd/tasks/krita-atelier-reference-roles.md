@@ -11,6 +11,8 @@ Branch: feat/reference-roles (from feat/panel-tabs at 8d0d32f). Delivery: ask-on
 - S4. "hazlo de la manera adeuada para que nada de lo actual se rompa. La idea es agregar nuevas funcionalidades no romper cosas por agregar otras" A row left on general, without region, produces exactly today's payload `(path, weight)`, graph, recipe entry and thumbnail key; the existing tests keep passing unchanged.
 - S5. "más que hacer el cambio la idea es dejar las alternativas" New engines are added as alternatives, never replacing IP-Adapter or ReActor. FLUX.2 Klein 4B (Apache 2.0, supported by the installed ComfyUI 0.33.3) is first measured on the 6 GB GPU; its files are downloaded only with the user's permission.
 
+- S6. "New Edit tab" A new Edit tab, next to the existing ones and replacing none: the user writes an instruction (any language: Klein's Qwen3 text encoder reads it, no translation) and FLUX.2 Klein 4B edits what the canvas shows, guided by the images of the References tab when "Use the references" is ticked (at most 3, Klein's multi-reference limit used here); the result goes on a new "Edited" layer with a recipe. When the server lacks the Klein files the tab says which ones and runs nothing.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -18,7 +20,8 @@ Branch: feat/reference-roles (from feat/panel-tabs at 8d0d32f). Delivery: ask-on
 | T1 | S1, S4 | inline | done (RED 9 errors, then GREEN; full suite OK, 205 Krita IT skipped) | feat(references): roles in workflows |
 | T2 | S1, S2, S4 | inline | done (pure RED then GREEN; Krita IT ops 15 OK incl. new roles case, mix OK) | feat(references): generate and mix use roles |
 | T3 | S1, S2, S3, S4 | inline | done (pure RED then GREEN; Krita UI IT 73 OK, the 72 existing unchanged) | feat(references): role, region and mood in the tab |
-| T4 | S5 | inline | blocked: needs download permission | |
+| T4 | S5 | inline | done: files downloaded, measured (12 s, 4.4 GB) | d8604f0 |
+| T5 | S6 | inline | done (RED then GREEN; Krita IT 672 OK; real ComfyUI edit in Krita 28 s) | feat(edit) |
 
 T1 workflows (Reference weight type, depth Structure from a reference, text_to_image structures) and pure helpers (reference specs, palette). T2 generate and mix take specs. T3 the References tab (role, region, describe the set) and the panel payload.
 
@@ -36,4 +39,6 @@ T1 workflows (Reference weight type, depth Structure from a reference, text_to_i
 - L7 (2026-11-20) "Yes, download them" — the three Klein files are in the ComfyUI models folder (diffusion_models, text_encoders, vae).
 - L8 (2026-11-20) "puedes hacer que cuando el plugin solicite una foto o archivo grafico se pueda arrastrar y soltar el marchivo ?" Done in 0c8f371: References tab and Change face tab (page and field) take dropped image files; Krita UI IT 74 OK.
 - Klein measurement (2026-11-20, RTX 3060 Laptop 6 GB, ComfyUI 0.33.3, GGUF Q4_K_M + Qwen3-4B fp4 + flux2 VAE, 4 steps, CFG 1, euler, 1024x1024): text to image 17.6 s cold / 12.0 s warm, edit with one reference 24.7 s; peak VRAM 4.2–4.4 GB of 6 GB; no errors. The edit kept the composition and turned it into watercolor.
+- L9 (2026-11-20) "New Edit tab". L10 "mesigue pidiendo permiso a cada rato": project .claude/settings.json allowlist added (not committed) and the session switched to auto mode.
+- T5 evidence: workflows.klein_edit, client.klein_missing, operations/klein_edit.py, Edit (Klein) tab; real run in Krita against ComfyUI turned a shape drawing into a watercolour cottage (the sun was dropped: a rough drawing is reinterpreted).
 - Evidence: Depth Anything V2 Small weights are installed (`depth_anything_v2_vits.pth`), DWPose weights are not (they would download on first use), so structure uses depth. IPAdapterAdvanced offers the "style transfer" and "composition" weight types.

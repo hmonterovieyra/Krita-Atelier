@@ -16,8 +16,10 @@ All notable changes to Krita Atelier are documented here. The format follows
   its composition, its depth structure or its colour palette, and can be limited to the
   selection. "Describe the set" writes the mood the references share, added to the prompt.
 - Drag and drop of image files onto the References tab and the Change face tab.
-- Edit (Klein) tab: FLUX.2 Klein 4B edits the canvas from an instruction in any language,
-  guided by up to three reference images; an alternative to the SDXL tabs, which are unchanged.
+- A Model menu (SDXL or FLUX.2 Klein 4B) in Create, Painters and styles, Remove, Replace,
+  Modify, Add object and Change face; Expand and Enhance details stay on SDXL. With Klein the
+  text goes as written in any language and up to three reference images guide it. SDXL stays the
+  default and works as before.
 
 ## [0.3.0] - 2026-11-14
 

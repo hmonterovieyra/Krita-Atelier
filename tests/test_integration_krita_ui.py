@@ -444,14 +444,13 @@ class KritaPanelTest(unittest.TestCase):
 
     def test_one_tab_per_operation_with_its_own_run_button(self):
         self.assertEqual(self.r["tabs"], [tr("tab_" + key, "en") for key in (
-            "create", "references", "techniques", "edit", "remove", "replace", "modify", "add",
-            "expand", "upscale", "finish", "detect", "details", "faceswap", "save", "settings")])
+            "create", "references", "techniques", "remove", "replace", "modify", "add", "expand",
+            "upscale", "finish", "detect", "details", "faceswap", "save", "settings")])
         buttons = self.r["tab_buttons"]
         for tab, run in (("create", "generate"), ("techniques", "mix"), ("remove", "remove_object"),
                          ("replace", "replace"), ("modify", "modify"), ("add", "add_object"),
                          ("expand", "expand"), ("upscale", "upscale_x2"),
-                         ("finish", "apply_finishing"), ("faceswap", "swap_faces"),
-                         ("edit", "edit_run")):
+                         ("finish", "apply_finishing"), ("faceswap", "swap_faces")):
             self.assertIn(run, buttons[tab], tab)
         for tab in ("remove", "replace", "modify", "add"):
             self.assertEqual(buttons[tab].count("mark_brush"), 1, tab)
@@ -544,19 +543,25 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["drop_face"], {"page": True, "page_text": "look.png",
                                                "field": True, "field_text": "dropped_red.png"})
 
-    def test_edit_tab_sends_the_instruction_and_references_to_klein(self):
-        self.assertEqual(self.r["edit_empty"], {"error": tr("error_empty_edit", "en"), "calls": 0})
-        self.assertEqual(self.r["edit_call"], {"instruction": "hazlo acuarela",
-                                               "references": ["look.png", "look.png",
-                                                              "dropped_red.png"],
-                                               "seed": 21, "error": ""})
-        self.assertEqual(self.r["edit_no_refs"], [])
-        missing = self.r["edit_missing"]
-        self.assertEqual(missing["status"], tr("edit_klein_missing", "en", files=(
-            "flux-2-klein-4b-Q4_K_M.gguf, qwen_3_4b_fp4_flux2.safetensors, "
-            "flux2-vae.safetensors")))
-        self.assertEqual((missing["error"], missing["calls"]), (tr("error_klein_missing", "en"), 0))
-        self.assertEqual(self.r["edit_ready_status"], tr("edit_klein_ready", "en"))
+    def test_model_menus_choose_klein_per_tab(self):
+        m = self.r["model_menus"]
+        self.assertEqual(m["tabs"], ["create", "techniques", "remove", "replace", "modify", "add",
+                                     "expand", "details", "faceswap"])
+        self.assertEqual(m["defaults"], ["sdxl"] * 9)
+        self.assertEqual(m["fixed"], ["expand", "details"])
+        self.assertEqual(m["klein_item_missing"], False)
+        self.assertEqual(m["klein_tooltip_missing"], tr("model_klein_missing", "en", files=(
+            "flux-2-klein-4b-Q4_K_M.gguf, qwen_3_4b_fp4_flux2.safetensors, flux2-vae.safetensors")))
+        self.assertEqual(m["klein_item_ready"], True)
+        k = self.r["klein_calls"]
+        self.assertEqual(k["generate"], {"args": ["un zorro en la nieve", []],
+                                         "references": 3, "error": ""})
+        self.assertEqual(k["sdxl_generate_calls"], 0)
+        self.assertEqual(k["modify_without_mark"], {"call": "edit", "args": ["hazlo acuarela"]})
+        self.assertEqual(k["remove"], {"call": "edit_marked", "kind": "remove", "text": ""})
+        self.assertEqual(k["sdxl_only_disabled"], {"techniques": False, "modify": False,
+                                                   "faceswap": False})
+        self.assertEqual(k["sdxl_again_enabled"], True)
 
     def test_buttons_reenabled_and_engine_runs_off_the_gui_thread(self):
         g = self.r["generate"]

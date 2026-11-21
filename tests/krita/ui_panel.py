@@ -1409,8 +1409,23 @@ def build(out_dir):
     res["drop_face"]["field"] = drop(rp.faceswap_reference_edit, [ref_red_path(out_dir)])
     res["drop_face"]["field_text"] = os.path.basename(rp.faceswap_reference_edit.text())
 
-    # Edit with Klein: an empty instruction is refused; then the instruction, the references and
-    # the seed reach the operation; missing Klein files are named in the tab and refused.
+    # Model menus: SDXL by default, fixed in Expand and Enhance details, Klein disabled while the
+    # server lacks its files; with Klein each tab calls the Klein operation.
+    order = list(rp.model_menus)
+    res["model_menus"] = {"tabs": order,
+                          "defaults": [rp.model_menus[k].currentData() for k in order],
+                          "fixed": [k for k in order if not rp.model_menus[k].isEnabled()]}
+    rp._models_listed((["a.safetensors"], [], [], ["flux-2-klein-4b-Q4_K_M.gguf",
+                                                   "qwen_3_4b_fp4_flux2.safetensors",
+                                                   "flux2-vae.safetensors"]), None)
+    item = rp.model_menus["create"].model().item(1)
+    res["model_menus"]["klein_item_missing"] = item.isEnabled()
+    res["model_menus"]["klein_tooltip_missing"] = item.toolTip()
+    rp._models_listed((["a.safetensors"], [], [], []), None)
+    res["model_menus"]["klein_item_ready"] = rp.model_menus["create"].model().item(1).isEnabled()
+
+    klein_ops = SimpleNamespace(**{k: Recorder(v) for k, v in vars(real_ops.klein).items()})
+    roles_ops.klein = klein_ops
     from krita_atelier.workbench import nodes as wb_nodes
     photo = QImage(200, 160, QImage.Format_ARGB32)
     photo.fill(QColor(20, 120, 60))
@@ -1419,31 +1434,43 @@ def build(out_dir):
             photo.setPixelColor(xx, yy, QColor(220, 200, 40))
     wb_nodes.add_paint_layer(roles_doc, roles_doc.rootNode(), "Photo", photo)
     roles_doc.refreshProjection()
-    rp.edit_text.setPlainText("")
-    rp.edit_button.click()
-    res["edit_empty"] = {"error": rp.error_label.text(), "calls": len(roles_ops.edit.calls)}
-    rp.seed_edit.setText("21")
-    rp.edit_text.setPlainText("hazlo acuarela")
-    rp.edit_button.click()
-    process_events_until(lambda: bool(roles_ops.edit.calls))
-    call = roles_ops.edit.calls[-1] if roles_ops.edit.calls else {}
-    res["edit_call"] = {"instruction": (call.get("args") or [None])[0],
-                        "references": [os.path.basename(p) for p, _ in call.get("references", [])],
-                        "seed": call.get("seed"), "error": rp.error_label.text()}
-    rp.edit_references_check.setChecked(False)
-    rp.edit_button.click()
-    process_events_until(lambda: len(roles_ops.edit.calls) > 1)
-    res["edit_no_refs"] = roles_ops.edit.calls[-1].get("references") if len(roles_ops.edit.calls) > 1 \
-        else "none"
-    rp._models_listed((["a.safetensors"], [], [], ["flux-2-klein-4b-Q4_K_M.gguf",
-                                                   "qwen_3_4b_fp4_flux2.safetensors",
-                                                   "flux2-vae.safetensors"]), None)
-    calls = len(roles_ops.edit.calls)
-    rp.edit_button.click()
-    res["edit_missing"] = {"status": rp.edit_status.text(), "error": rp.error_label.text(),
-                           "calls": len(roles_ops.edit.calls) - calls}
-    rp._models_listed((["a.safetensors"], [], [], []), None)
-    res["edit_ready_status"] = rp.edit_status.text()
+    klein = {}
+    sdxl_calls = len(roles_ops.generate.calls)
+    rp.model_menus["create"].setCurrentIndex(1)
+    rp.prompt_edit.setPlainText("un zorro en la nieve")
+    rp.generate_button.click()
+    process_events_until(lambda: bool(klein_ops.generate.calls))
+    call = klein_ops.generate.calls[-1] if klein_ops.generate.calls else {}
+    klein["generate"] = {"args": call.get("args", [])[:2],
+                         "references": len(call.get("references", [])),
+                         "error": rp.error_label.text()}
+    klein["sdxl_generate_calls"] = len(roles_ops.generate.calls) - sdxl_calls
+    rp.model_menus["modify"].setCurrentIndex(1)
+    rp.modify_edit.setText("hazlo acuarela")
+    rp.modify_button.click()
+    process_events_until(lambda: bool(klein_ops.edit.calls))
+    klein["modify_without_mark"] = {"call": "edit" if klein_ops.edit.calls else None,
+                                    "args": (klein_ops.edit.calls[-1]["args"][:1]
+                                             if klein_ops.edit.calls else [])}
+    sel = Selection()
+    sel.select(60, 50, 40, 30, 255)
+    roles_doc.setSelection(sel)
+    rp.model_menus["remove"].setCurrentIndex(1)
+    rp.remove_button.click()
+    process_events_until(lambda: bool(klein_ops.edit_marked.calls))
+    marked = klein_ops.edit_marked.calls[-1] if klein_ops.edit_marked.calls else {"args": []}
+    klein["remove"] = {"call": "edit_marked" if klein_ops.edit_marked.calls else None,
+                       "kind": marked["args"][0] if marked["args"] else None,
+                       "text": marked["args"][1] if len(marked["args"]) > 1 else None}
+    roles_doc.setSelection(Selection())
+    rp.model_menus["techniques"].setCurrentIndex(1)
+    rp.model_menus["faceswap"].setCurrentIndex(1)
+    klein["sdxl_only_disabled"] = {"techniques": rp.technique_strength.isEnabled(),
+                                   "modify": rp.modify_strength.isEnabled(),
+                                   "faceswap": rp.faceswap_restore_check.isEnabled()}
+    rp.model_menus["techniques"].setCurrentIndex(0)
+    klein["sdxl_again_enabled"] = rp.technique_strength.isEnabled()
+    res["klein_calls"] = klein
     roles_doc.close()
 
     # The docker wraps the panel.

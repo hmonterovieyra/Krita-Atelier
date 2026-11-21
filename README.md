@@ -96,17 +96,33 @@ change slightly. It needs the `ComfyUI-ReActor` custom node in ComfyUI, `inswapp
 `ComfyUI/models/insightface` and `codeformer-v0.1.0.pth` in `ComfyUI/models/facerestore_models`;
 without them the tab says what is missing. Use it with faces of people who agree to it.
 
-## Editing with FLUX.2 Klein
+## Choosing the model: SDXL or FLUX.2 Klein
 
-The **Edit (Klein)** tab is an alternative to the SDXL tabs, which stay as they are. Write what to
-change in your own words, in any language (Klein's Qwen3 text encoder reads it, nothing is
-translated): "make it a watercolor", "put the face of reference 1 on the woman". Klein edits what
-the canvas shows at about one megapixel, guided by up to three images of the **References** tab
-when **Use the references** is ticked (their role and weight are not used), and the result goes on
-a new **Edited** layer at the document size, with a recipe. On an RTX 3060 Laptop (6 GB) an edit
-takes about 25 seconds and peaks at 4.4 GB of VRAM. Without the Klein files the tab names the
-missing ones and runs nothing. A rough drawing is reinterpreted freely; a photo keeps its layout
-more closely.
+Every tab that generates starts with a **Model** menu: **SDXL** (the default, the pipeline
+described in this README with all its options) or **FLUX.2 Klein** (needs its files, see
+Requirements). **Expand** and **Enhance details** only work with SDXL, so their menu shows SDXL
+and cannot change; Upscale, Detect, Finish, Save, References and Settings have no menu. While
+the server lacks the Klein files, Klein is disabled in the menus and its tooltip names the
+missing ones.
+
+With Klein the text goes as written, in any language (Klein's Qwen3 text encoder reads it, nothing
+is translated), and up to three images of the **References** tab guide the result (their role,
+weight and the shared mood are SDXL options). Options that only exist in SDXL are disabled while
+Klein is chosen (strength, fidelity, people and faces in Painters and styles; strength in Modify;
+restore, detail, tone and texture in Change face).
+
+- **Create**: text to image at the document size, the chosen painters and styles after the prompt.
+- **Painters and styles**: each technique repaints the visible canvas, one layer each, mixed at
+  their weights and per region like with SDXL.
+- **Remove, Replace, Modify, Add object**: the same crop around the mark and the same softened
+  mask as SDXL; Klein sees the crop and the crop with the mark in red, and only the marked area is
+  kept. **Modify** without a mark edits the whole visible canvas from the instruction.
+- **Change face**: the reference face on the person of the canvas, limited by the selection or the
+  faces picked.
+
+On an RTX 3060 Laptop (6 GB) a Klein image takes about 12 seconds and an edit about 25 seconds,
+peaking at 4.4 GB of VRAM. A rough drawing is reinterpreted freely; a photo keeps its layout more
+closely.
 
 ## Saving everything
 

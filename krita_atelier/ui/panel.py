@@ -22,6 +22,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpi
                              QScrollArea, QSpinBox, QTreeWidget, QTreeWidgetItem,
                              QTabWidget, QVBoxLayout, QWidget)
 
+from .. import catalog
 from .. import config as settings_file
 from ..comfyui import workflows as wf
 from ..comfyui.client import ComfyClient
@@ -51,6 +52,10 @@ MARK_COLOUR_NAMES = {"remove": "red", "replace": "blue", "modify": "green", "add
 
 EXPAND_SIDES = ("left", "top", "right", "bottom")
 MAX_EXPAND = 4096
+# Tabs with a model menu (SDXL or FLUX.2 Klein), and tabs whose function exists only in SDXL
+# (their menu shows SDXL and cannot change).
+MODEL_TABS = ("create", "techniques", "remove", "replace", "modify", "add", "faceswap")
+SDXL_ONLY_TABS = ("expand", "details")
 PROGRESS_SCALE = 1000  # progress bar range: overall advance of the job in thousandths
 
 
@@ -73,8 +78,11 @@ def default_operations():
     from ..operations.remove_object import remove
     from ..operations.replace_object import replace
     from ..operations.upscale import upscale
-    from ..operations.klein_edit import edit
-    return SimpleNamespace(generate=generate, edit=edit, remove=remove, add_object=add_object,
+    from ..operations import klein_edit
+    klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
+                            edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
+                            swap_faces=klein_edit.swap_faces)
+    return SimpleNamespace(generate=generate, klein=klein, remove=remove, add_object=add_object,
                            expand=expand,
                            upscale=upscale, replace=replace, modify=modify,
                            placement_from_selection=plan.placement_from_selection,
@@ -152,6 +160,8 @@ class AtelierPanel(QWidget):
         self._face_swappers = []  # ReActor's swap models, empty when its node is not installed
         self._controlnets = []  # ControlNet files the server lists, read with the checkpoints
         self._klein_missing = None  # Klein files the server lacks; None until the server answers
+        self.model_menus = {}  # tab key -> its model combo (SDXL or FLUX.2 Klein)
+        self._sdxl_only = {}  # tab key -> the widgets that only work with SDXL
         self._doc_family = {}  # document key -> model family of its last generation or technique
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
         self.reference_options = {}  # row widget -> its role combo, region check and region mask
@@ -190,7 +200,6 @@ class AtelierPanel(QWidget):
         for key, build in (("create", self._build_create_tab),
                            ("references", self._build_references_tab),
                            ("techniques", self._build_techniques_tab),
-                           ("edit", self._build_edit_tab),
                            ("remove", self._build_remove_tab),
                            ("replace", self._build_replace_tab),
                            ("modify", self._build_modify_tab),
@@ -204,6 +213,8 @@ class AtelierPanel(QWidget):
                            ("save", self._build_save_tab),
                            ("settings", self._build_settings_tab)):
             page, page_layout = self._tab_page(key)
+            if key in MODEL_TABS or key in SDXL_ONLY_TABS:
+                self._model_menu(page, page_layout, key)
             build(page, page_layout)
             page_layout.addStretch(1)
             self.tabs.addTab(page, self._t("tab_" + key))
@@ -233,7 +244,6 @@ class AtelierPanel(QWidget):
                                *self.detect_mark_buttons.values(), self.detect_select_button,
                                self.detect_clear_button,
                                self.details_button, self.faceswap_browse_button,
-                               self.edit_button,
                                self.faceswap_find_button,
                                self.faceswap_button]
         self._update_estimate()
@@ -363,6 +373,9 @@ class AtelierPanel(QWidget):
         self.add_reference_button = self._button("add_reference", self.on_choose_references)
         self.add_reference_button.setToolTip(self._t("drop_references"))
         layout.addWidget(self.add_reference_button)
+        klein_note = QLabel(self._t("references_klein_note"), page)
+        klein_note.setWordWrap(True)
+        layout.addWidget(klein_note)
         accept_image_drops(page.widget(), self.add_references)  # the scrolled body of the tab
         mood = QGroupBox(self._t("mood"), page)
         mood_layout = QVBoxLayout(mood)
@@ -450,6 +463,9 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.mix_regions_check)
         self.estimate_label = QLabel("", page)
         layout.addWidget(self.estimate_label)
+        self._sdxl_only["techniques"] = [self.technique_strength, self.technique_fidelity,
+                                         self.technique_style_reference, self.technique_people,
+                                         self.technique_faces, self.technique_people_model]
         self.mix_button = self._primary(self._button("apply_technique", self.on_mix, name="mix"))
         layout.addWidget(self.mix_button)
         self.examples_button = self._button("show_examples", self.on_show_examples)
@@ -491,6 +507,7 @@ class AtelierPanel(QWidget):
         self.modify_strength.setDecimals(2)
         self.modify_strength.setValue(DEFAULT_MODIFY_STRENGTH)
         form.addRow(self._t("modify_strength"), self.modify_strength)
+        self._sdxl_only["modify"] = [self.modify_strength]
         layout.addLayout(form)
         layout.addLayout(self._mark_row("modify"))
         self.modify_button = self._primary(self._button("modify", self.on_modify))
@@ -528,42 +545,77 @@ class AtelierPanel(QWidget):
         self.expand_button = self._primary(self._button("expand", self.on_expand))
         layout.addWidget(self.expand_button)
 
-    def _build_edit_tab(self, page, layout):
-        """Edit what the canvas shows with FLUX.2 Klein: an alternative to the SDXL tabs."""
-        self.edit_text = QPlainTextEdit(page)
-        self.edit_text.setPlaceholderText(self._t("edit_placeholder"))
-        self.edit_text.setMaximumHeight(80)
-        layout.addWidget(QLabel(self._t("edit_instruction"), page))
-        layout.addWidget(self.edit_text)
-        self.edit_references_check = QCheckBox(self._t("edit_use_references"), page)
-        self.edit_references_check.setToolTip(self._t("edit_use_references_tooltip"))
-        self.edit_references_check.setChecked(True)
-        layout.addWidget(self.edit_references_check)
-        self.edit_status = QLabel("", page)
-        self.edit_status.setWordWrap(True)
-        layout.addWidget(self.edit_status)
-        self.edit_button = self._primary(self._button("edit_run", self.on_edit))
-        layout.addWidget(self.edit_button)
+    def _model_menu(self, page, layout, key):
+        """The model combo of a tab: SDXL or FLUX.2 Klein; fixed on SDXL where the tab's function
+        exists only there."""
+        row = QHBoxLayout()
+        row.addWidget(QLabel(self._t("model_menu"), page))
+        combo = QComboBox(page)
+        combo.setObjectName("model_" + key)
+        combo.addItem(self._t("model_sdxl"), "sdxl")
+        combo.addItem(self._t("model_klein"), "klein")
+        if key in SDXL_ONLY_TABS:
+            combo.setEnabled(False)
+            combo.setToolTip(self._t("model_sdxl_only"))
+        else:
+            combo.setToolTip(self._t("model_tooltip"))
+            combo.currentIndexChanged.connect(lambda *_: self._model_changed(key))
+        row.addWidget(combo, 1)
+        layout.addLayout(row)
+        self.model_menus[key] = combo
+
+    def _klein(self, key):
+        """True when this tab's menu has FLUX.2 Klein chosen."""
+        combo = self.model_menus.get(key)
+        return combo is not None and combo.currentData() == "klein"
+
+    def _model_changed(self, key):
+        """Klein leaves the tab's SDXL-only options disabled; SDXL gives them back."""
+        klein = self._klein(key)
+        for widget in self._sdxl_only.get(key, ()):
+            widget.setEnabled(not klein)
+        if key == "techniques":
+            self._update_estimate()
 
     def _show_klein(self):
-        """Whether the server has the Klein files, named when some are missing."""
-        if self._klein_missing:
-            self.edit_status.setText(self._t("edit_klein_missing",
-                                             files=", ".join(self._klein_missing)))
-        else:
-            self.edit_status.setText(self._t("edit_klein_ready"))
+        """Klein in the menus only when the server has its files; the missing ones are named."""
+        missing = bool(self._klein_missing)
+        tooltip = (self._t("model_klein_missing", files=", ".join(self._klein_missing))
+                   if missing else self._t("model_tooltip"))
+        for key, combo in self.model_menus.items():
+            if key in SDXL_ONLY_TABS:
+                continue
+            item = combo.model().item(1)
+            item.setEnabled(not missing)
+            item.setToolTip(tooltip)
+            if missing and combo.currentData() == "klein":
+                combo.setCurrentIndex(0)
 
-    def on_edit(self):
+    def _klein_refs(self):
+        return self.reference_rows()
+
+    def _klein_run(self, job_key, call, done=None):
+        """Run a Klein job: no translation (Klein reads any language), the menu's model."""
+        if self._klein_missing:
+            return self._show_error(self._t("error_klein_missing"))
+        self._run(job_key, call, done=done)
+
+    def _klein_marked(self, kind, job_key, field, empty_key, missing_key):
+        """Remove / replace / modify / add with Klein on the mark or selection; Modify without
+        one edits the whole visible canvas."""
+        self._clear_error()
+        text = field.text().strip() if field is not None else ""
+        if field is not None and not text:
+            return self._show_error(self._t(empty_key))
+
         def job(doc, engine, progress):
-            instruction = " ".join(self.edit_text.toPlainText().split())
-            if not instruction:
-                raise _InputError("error_empty_edit")
-            if self._klein_missing:
-                raise _InputError("error_klein_missing")
-            references = self.reference_rows() if self.edit_references_check.isChecked() else []
-            return self._ops.edit(doc, instruction, references=references, seed=self._seed(),
-                                  engine=engine, settings=self._settings, on_progress=progress)
-        self._run("edit_run", job)
+            common = dict(references=self._klein_refs(), seed=self._seed(), engine=engine,
+                          settings=self._settings, on_progress=progress)
+            if kind == "modify" and self._ops.mask_selection(doc, "modify") is None:
+                return self._ops.klein.edit(doc, text, **common)
+            return self._ops.klein.edit_marked(doc, self._mask(doc, missing_key, kind), kind, text,
+                                               **common)
+        self._klein_run(job_key, job)
 
     def _build_upscale_tab(self, page, layout):
         row = QHBoxLayout()
@@ -898,6 +950,8 @@ class AtelierPanel(QWidget):
         self.faceswap_texture_check.setToolTip(self._t("faceswap_texture_tooltip"))
         self.faceswap_texture_check.setChecked(True)
         layout.addWidget(self.faceswap_texture_check)
+        self._sdxl_only["faceswap"] = [self.faceswap_restore_check, self.faceswap_detail_check,
+                                       self.faceswap_tone_check, self.faceswap_texture_check]
         self.faceswap_button = self._primary(self._button("swap_faces", self.on_swap_faces))
         layout.addWidget(self.faceswap_button)
 
@@ -938,6 +992,8 @@ class AtelierPanel(QWidget):
             self.faceswap_reference_edit.setText(path)
 
     def on_swap_faces(self):
+        if self._klein("faceswap"):
+            return self._klein_swap_faces()
         reference = self.faceswap_reference_edit.text().strip()
         restore = self.faceswap_restore_check.isChecked()
         selected = self.faceswap_selected_radio.isChecked()
@@ -960,6 +1016,27 @@ class AtelierPanel(QWidget):
                                         seed=self._seed(), engine=engine,
                                         settings=self._edit_settings(doc), on_progress=progress)
         self._run("swap_faces", job)
+
+    def _klein_swap_faces(self):
+        """Change face with Klein: the reference face, limited by the selection or the faces
+        picked like with ReActor."""
+        self._clear_error()
+        reference = self.faceswap_reference_edit.text().strip()
+        selected = self.faceswap_selected_radio.isChecked()
+        chosen = self._picked_face_masks() if self.faceswap_chosen_radio.isChecked() else None
+
+        def job(doc, engine, progress):
+            if not reference:
+                raise _InputError("error_no_face_reference")
+            selection = self._selection(doc, "error_no_selection_faceswap") if selected else None
+            if chosen is not None:
+                if not chosen:
+                    raise _InputError("error_no_faces_chosen")
+                selection = self._ops.detection_selection(chosen)
+            return self._ops.klein.swap_faces(doc, reference, selection=selection,
+                                              seed=self._seed(), engine=engine,
+                                              settings=self._settings, on_progress=progress)
+        self._klein_run("swap_faces", job)
 
     def _build_save_tab(self, page, layout):
         """Save every generated layer and the final image with automatic names."""
@@ -1643,6 +1720,9 @@ class AtelierPanel(QWidget):
         return enhanced
 
     def on_generate(self):
+        if self._klein("create"):
+            return self._klein_generate()
+
         def job(enhanced):
             def run(doc, engine, progress):
                 prompt, techniques = self._prompt(), self._techniques()
@@ -1699,11 +1779,18 @@ class AtelierPanel(QWidget):
             pass
 
     def on_remove(self):
+        if self._klein("remove"):
+            return self._klein_marked("remove", "remove_object", None, None,
+                                      "error_no_selection_remove")
         self._run("remove_object", lambda doc, engine, progress: self._ops.remove(
             doc, self._mask(doc, "error_no_selection_remove", "remove"), seed=self._seed(),
             engine=engine, settings=self._edit_settings(doc), on_progress=progress))
 
     def on_replace(self):
+        if self._klein("replace"):
+            return self._klein_marked("replace", "replace", self.replace_edit,
+                                      "error_empty_replace", "error_no_mask_replace")
+
         def job(doc, engine, progress):
             prompt = self.replace_edit.text().strip()
             if not prompt:
@@ -1720,6 +1807,10 @@ class AtelierPanel(QWidget):
                                    lambda: self._run("replace", job), job_key="replace")
 
     def on_modify(self):
+        if self._klein("modify"):
+            return self._klein_marked("modify", "modify", self.modify_edit, "error_empty_modify",
+                                      "error_no_mask_modify")
+
         def job(doc, engine, progress):
             prompt = self.modify_edit.text().strip()
             if not prompt:
@@ -1769,6 +1860,10 @@ class AtelierPanel(QWidget):
         self.result_label.setText(self._t("mark_cleared" if removed else "mark_none"))
 
     def on_add_object(self):
+        if self._klein("add"):
+            return self._klein_marked("add", "add_object", self.object_edit, "error_empty_object",
+                                      "error_no_selection_add")
+
         def job(doc, engine, progress):
             prompt = self.object_edit.text().strip()
             if not prompt:
@@ -1935,6 +2030,8 @@ class AtelierPanel(QWidget):
         self._clear_error()
         if not self._chosen():
             return self._show_error(self._t("error_no_techniques"))
+        if self._klein("techniques"):
+            return self._klein_mix()
         if not self.technique_description_edit.text().strip():
             # Without a description only the kept edges hold the subjects; without them the model
             # would invent another scene, so the user describes the canvas (or presses Describe).
@@ -2035,6 +2132,36 @@ class AtelierPanel(QWidget):
                                  face_identity=round(self.technique_faces.value(), 2) or None,
                                  people_checkpoint=self._people_checkpoint(family))
         self._run("mix", job, done=self._mix_done)
+
+    def _klein_generate(self):
+        """Create with Klein: the prompt as written, the chosen painters and styles after it."""
+        self._clear_error()
+
+        def job(doc, engine, progress):
+            prompt = self._prompt()
+            phrases = [catalog.load().get(key).phrase for key, _ in self._techniques()]
+            return self._ops.klein.generate(doc, prompt, phrases, references=self._klein_refs(),
+                                            seed=self._seed(), engine=engine,
+                                            settings=self._settings, on_progress=progress)
+        self._klein_run("generate", job)
+
+    def _klein_mix(self):
+        """Painters and styles with Klein: each technique repaints the visible canvas."""
+        def job(doc, engine, progress):
+            techniques = self._chosen()
+            region = self.mix_regions_check.isChecked()
+            subject = self._region_subject(doc) if region else None
+            choices = [SimpleNamespace(technique=key, weight=weight,
+                                       region=("subject", "background")[index]
+                                       if region and index < 2 else "")
+                       for index, (key, weight) in enumerate(techniques)]
+            masks = {"subject": subject, "background": self._inverted(subject)} if region else {}
+            return self._ops.klein.mix(doc, choices,
+                                       description=self.technique_description_edit.text().strip(),
+                                       masks=masks, references=self._klein_refs(),
+                                       seed=self._seed(), engine=engine, settings=self._settings,
+                                       on_progress=progress, lang=self.lang)
+        self._klein_run("mix", job, done=self._mix_done)
 
     def _mix_done(self, result):
         names = ", ".join(layer.name() for layer in result.layers)

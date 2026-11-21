@@ -109,5 +109,29 @@ class UniqueTest(unittest.TestCase):
         self.assertEqual(names.unique_path(self.dir, "b.png"), self.dir / "b.png")
 
 
+class SaveFolderTest(unittest.TestCase):
+    def test_a_dated_folder_named_after_the_document_in_krita_atelier(self):
+        from datetime import datetime
+        when = datetime(2026, 11, 21, 10, 30, 5)
+        self.assertEqual(names.save_folder("/home/u/Pictures", "/w/Foto del Bar.kra", when),
+                         Path("/home/u/Pictures/Krita Atelier/2026-11-21 10-30 · foto-del-bar"))
+        self.assertEqual(names.save_folder("/p", "", when),
+                         Path("/p/Krita Atelier/2026-11-21 10-30 · atelier"))
+
+    def test_a_second_save_in_the_same_minute_gets_its_own_folder(self):
+        import tempfile
+        from datetime import datetime
+        when = datetime(2026, 11, 21, 10, 30)
+        with tempfile.TemporaryDirectory() as root:
+            first = names.save_folder(root, "uno.png", when)
+            first.mkdir(parents=True)
+            self.assertEqual(names.save_folder(root, "uno.png", when).name,
+                             "2026-11-21 10-30 · uno-2")
+
+    def test_recipe_folder_of_a_document(self):
+        self.assertEqual(names.recipe_folder("/w/foto bar.kra"), Path("/w/foto bar.atelier"))
+        self.assertIsNone(names.recipe_folder(""))
+
+
 if __name__ == "__main__":
     unittest.main()

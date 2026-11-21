@@ -63,3 +63,19 @@ def export_all(doc, folder, include_final=True):
             final = _final_image(doc, width, height)
         written.append(_save(final, folder, plan.final))
     return written
+
+
+RECIPES_FOLDER = "recipes"
+
+
+def export_recipes(doc, folder):
+    """Copy the document's recipes (`<document>.atelier/*.json`) into `folder/recipes`; returns
+    the written paths ([] when it has none)."""
+    import shutil
+    source = export_names.recipe_folder(doc.fileName())
+    files = sorted(source.glob("*.json")) if source is not None and source.is_dir() else []
+    if not files:
+        return []
+    target = Path(folder) / RECIPES_FOLDER
+    target.mkdir(parents=True, exist_ok=True)
+    return [Path(shutil.copy2(path, export_names.unique_path(target, path.name))) for path in files]

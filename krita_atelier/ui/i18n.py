@@ -382,7 +382,7 @@ STRINGS = {
         "hint_save": "Saves every layer the plugin painted (hidden alternatives too) and the final "
                      "image as PNG, named after the painters and styles. Nothing is overwritten.",
         "save_folder": "Folder",
-        "save_folder_placeholder": "next to the document, or Pictures/Krita Atelier",
+        "save_folder_placeholder": "empty: Pictures/Krita Atelier/<date time> · <document>",
         "choose_folder": "Choose...",
         "save_final": "Include the final image (what the canvas shows)",
         "save_all": "Save everything",
@@ -404,6 +404,13 @@ STRINGS = {
         "settings_sampler": "Sampler",
         "settings_scheduler": "Scheduler",
         "settings_auto_model": "Choose the model by style",
+        "save_ask_title": "Save",
+        "save_ask": "This image has recipes (how each result was made). Save only the images, or "
+                    "the images and their recipes?",
+        "save_images_only": "Images only",
+        "save_with_recipes": "Images and recipes",
+        "save_cancelled": "Nothing was saved.",
+        "saved_recipes": "And {count} recipes in the recipes folder.",
         "settings_save_recipes": "Save recipes",
         "settings_save_recipes_tooltip": "After each job, write how it was made (prompt, model, seed, "
                                          "settings) in a <document>.atelier folder next to the "
@@ -800,7 +807,7 @@ STRINGS = {
         "hint_save": "Guarda cada capa que pintó el plugin (también las alternativas ocultas) y la "
                      "imagen final en PNG, con nombres según los pintores y estilos. No sobrescribe nada.",
         "save_folder": "Carpeta",
-        "save_folder_placeholder": "junto al documento, o Imágenes/Krita Atelier",
+        "save_folder_placeholder": "vacío: Imágenes/Krita Atelier/<fecha hora> · <documento>",
         "choose_folder": "Elegir...",
         "save_final": "Incluir la imagen final (lo que muestra el lienzo)",
         "save_all": "Guardar todo",
@@ -822,6 +829,13 @@ STRINGS = {
         "settings_sampler": "Muestreador",
         "settings_scheduler": "Planificador",
         "settings_auto_model": "Elegir el modelo según el estilo",
+        "save_ask_title": "Guardar",
+        "save_ask": "Esta imagen tiene recetas (cómo se hizo cada resultado). ¿Guardar solo las "
+                    "imágenes, o las imágenes y sus recetas?",
+        "save_images_only": "Solo imágenes",
+        "save_with_recipes": "Imágenes y recetas",
+        "save_cancelled": "No se guardó nada.",
+        "saved_recipes": "Y {count} recetas en la carpeta recipes.",
         "settings_save_recipes": "Guardar recetas",
         "settings_save_recipes_tooltip": "Después de cada trabajo, guarda cómo se hizo (prompt, "
                                          "modelo, semilla, ajustes) en una carpeta "

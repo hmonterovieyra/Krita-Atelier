@@ -1232,6 +1232,7 @@ def build(out_dir):
     wb_nodes.add_paint_layer(save_doc, save_doc.rootNode(), "Generated", flat)
     wb_nodes.add_paint_layer(save_doc, save_doc.rootNode(), "Technique: Andy Warhol", flat)
     sv = make_panel(save_doc, PanelEngine())
+    sv._pictures_dir = lambda: "/pictures"
     res["save_default_folder"] = sv.default_save_folder(save_doc)
     save_folder = os.path.join(out_dir, "saved-ui")
     sv.save_folder_edit.setText(save_folder)
@@ -1243,6 +1244,41 @@ def build(out_dir):
     sv.save_all_button.click()
     res["save_without_final"] = sorted(set(os.listdir(save_folder)) - before_files)
     save_doc.close()
+
+    # Save without a folder: a dated folder per save under Pictures/Krita Atelier; a document with
+    # recipes asks images only or images and recipes (Cancel saves nothing).
+    pictures = os.path.join(out_dir, "pictures")
+    rec_doc = new_document("rec-ui", 40, 30)
+    wb_nodes.add_paint_layer(rec_doc, rec_doc.rootNode(), "Generated", flat)
+    rec_kra = os.path.join(out_dir, "rec-ui.kra")
+    rec_doc.saveAs(rec_kra)
+    rec_doc.waitForDone()
+    os.makedirs(os.path.join(out_dir, "rec-ui.atelier"), exist_ok=True)
+    with open(os.path.join(out_dir, "rec-ui.atelier", "20261121-101010-generate.json"), "w") as f:
+        f.write("{}")
+    rv = make_panel(rec_doc, PanelEngine())
+    rv._pictures_dir = lambda: pictures
+    answers = []
+    rv._save_asker = lambda: answers.pop(0)
+    saves = {}
+    for answer in ("recipes", "images", None):
+        answers.append(answer)
+        before = set(os.listdir(os.path.join(pictures, "Krita Atelier"))) if os.path.isdir(
+            os.path.join(pictures, "Krita Atelier")) else set()
+        rv.save_all_button.click()
+        after = set(os.listdir(os.path.join(pictures, "Krita Atelier"))) if os.path.isdir(
+            os.path.join(pictures, "Krita Atelier")) else set()
+        new = sorted(after - before)
+        saves[str(answer)] = {
+            "folders": [name.split(" · ")[1] if " · " in name else name for name in new],
+            "dated": all(len(name) > 16 and name[4] == "-" and name[13] == "-" for name in new),
+            "files": sorted(os.listdir(os.path.join(pictures, "Krita Atelier", new[0])))
+            if new else [],
+            "recipes": sorted(os.listdir(os.path.join(pictures, "Krita Atelier", new[0], "recipes")))
+            if new and os.path.isdir(os.path.join(pictures, "Krita Atelier", new[0], "recipes"))
+            else []}
+    res["save_dated"] = saves
+    rec_doc.close()
 
     # Change face: a reference image for every face, or only the selected ones.
     class SwapEngine(PanelEngine):

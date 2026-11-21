@@ -444,7 +444,19 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(s["error"], "")
         self.assertEqual(self.r["save_without_final"], ["save-ui_01_generated-2.png",
                                                         "save-ui_02_andy-warhol-2.png"])
-        self.assertTrue(self.r["save_default_folder"].endswith("Krita Atelier"))
+        self.assertTrue(self.r["save_default_folder"].startswith("/pictures/Krita Atelier/"))
+        self.assertTrue(self.r["save_default_folder"].endswith(" · save-ui"))
+
+    def test_save_without_a_folder_makes_a_dated_folder_and_asks_about_recipes(self):
+        d = self.r["save_dated"]
+        self.assertEqual(d["recipes"]["folders"], ["rec-ui"])
+        self.assertTrue(d["recipes"]["dated"])
+        self.assertEqual(d["recipes"]["files"], ["rec-ui_01_generated.png", "rec-ui_final.png",
+                                                 "recipes"])
+        self.assertEqual(d["recipes"]["recipes"], ["20261121-101010-generate.json"])
+        self.assertEqual(d["images"]["folders"], ["rec-ui-2"])  # same minute: its own folder
+        self.assertEqual(d["images"]["files"], ["rec-ui_01_generated.png", "rec-ui_final.png"])
+        self.assertEqual(d["None"]["folders"], [])  # Cancel saves nothing
 
     def test_one_tab_per_operation_with_its_own_run_button(self):
         self.assertEqual(self.r["tabs"], [tr("tab_" + key, "en") for key in (

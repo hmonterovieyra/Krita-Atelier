@@ -69,7 +69,7 @@ def default_operations():
     from ..operations.technique_mix import canvas_png, mix
     from ..vision import segment
     from ..operations.expand_canvas import expand
-    from ..operations.export import export_all
+    from ..operations.export import export_all, export_recipes
     from ..operations import face_swap, sources
     from ..vision import detect
     from ..operations import preview
@@ -92,7 +92,8 @@ def default_operations():
                            mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
                            activate_brush=mark.activate_brush, apply_color=apply_color,
                            apply_finishing=apply_finishing, find_subject=segment.find, mix=mix,
-                           canvas_png=canvas_png, export_all=export_all, detect=detect.detect,
+                           canvas_png=canvas_png, export_all=export_all,
+                           export_recipes=export_recipes, detect=detect.detect,
                            mark_from_masks=mark.mark_from_masks,
                            detection_selection=detect.selection_from_masks,
                            enhance_details=enhance_details, enhance_marked=enhance_marked,
@@ -169,6 +170,7 @@ class AtelierPanel(QWidget):
         self.reference_options = {}  # row widget -> its role combo, region check and region mask
         self._mood_describer = mood_describer
         self._marked_describer = None  # vision.analyze.describe_marked unless a test sets one
+        self._save_asker = None  # _ask_save (a dialog) unless a test sets one
         self.tab_pages = {}  # tab key -> page widget
         self._build()
         self.check_server()
@@ -1122,15 +1124,36 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.consolidate_button)
 
     @staticmethod
-    def default_save_folder(doc):
-        """Next to a saved document ("<name>_atelier"), else Pictures/Krita Atelier."""
+    def _pictures_dir():
         from pathlib import Path
         from PyQt5.QtCore import QStandardPaths
-        if doc.fileName():
-            path = Path(doc.fileName())
-            return str(path.parent / f"{path.stem}_atelier")
         pictures = QStandardPaths.writableLocation(QStandardPaths.PicturesLocation)
-        return str(Path(pictures or Path.home() / "Pictures") / "Krita Atelier")
+        return str(pictures or Path.home() / "Pictures")
+
+    def default_save_folder(self, doc):
+        """One dated folder per save: "<Pictures>/Krita Atelier/<date time> · <document>"."""
+        from datetime import datetime
+        from ..export_names import save_folder
+        return str(save_folder(self._pictures_dir(), doc.fileName() or doc.name(), datetime.now()))
+
+    def _ask_save(self):
+        """Images only ("images"), images and recipes ("recipes"), or None (cancelled)."""
+        from PyQt5.QtWidgets import QMessageBox
+        box = QMessageBox(QMessageBox.Question, self._t("save_ask_title"), self._t("save_ask"),
+                          parent=self)
+        images = box.addButton(self._t("save_images_only"), QMessageBox.AcceptRole)
+        recipes = box.addButton(self._t("save_with_recipes"), QMessageBox.AcceptRole)
+        box.addButton(QMessageBox.Cancel)
+        box.setDefaultButton(images)
+        box.exec_()
+        clicked = box.clickedButton()
+        return "images" if clicked is images else "recipes" if clicked is recipes else None
+
+    @staticmethod
+    def _has_recipes(doc):
+        from ..export_names import recipe_folder
+        folder = recipe_folder(doc.fileName())
+        return folder is not None and folder.is_dir() and any(folder.glob("*.json"))
 
     def on_choose_save_folder(self):
         folder = QFileDialog.getExistingDirectory(self, self._t("choose_folder"),
@@ -1146,7 +1169,14 @@ class AtelierPanel(QWidget):
         try:
             doc = self._document()
             folder = self.save_folder_edit.text().strip() or self.default_save_folder(doc)
+            with_recipes = False
+            if self._has_recipes(doc):
+                answer = (self._save_asker or self._ask_save)()
+                if answer is None:
+                    return self.result_label.setText(self._t("save_cancelled"))
+                with_recipes = answer == "recipes"
             paths = self._ops.export_all(doc, folder, include_final=self.save_final_check.isChecked())
+            recipes = self._ops.export_recipes(doc, folder) if with_recipes and paths else []
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
@@ -1154,7 +1184,10 @@ class AtelierPanel(QWidget):
         if not paths:
             return self.result_label.setText(self._t("saved_nothing"))
         names = "\n".join(str(path).replace("\\", "/").rsplit("/", 1)[-1] for path in paths)
-        self.result_label.setText(self._t("saved_files", count=len(paths), folder=folder) + "\n" + names)
+        lines = [self._t("saved_files", count=len(paths), folder=folder), names]
+        if recipes:
+            lines.append(self._t("saved_recipes", count=len(recipes)))
+        self.result_label.setText("\n".join(lines))
         self._reveal(self.result_label)
 
     def _build_settings_tab(self, page, layout):

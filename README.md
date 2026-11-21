@@ -144,7 +144,10 @@ the painters and the styles:
 | Technique: Vincent van Gogh — Saint-Rémy period | `mi-perro_02_vincent-van-gogh-saint-remy-period.png` |
 | Final image (visible techniques) | `mi-perro_final_andy-warhol+vincent-van-gogh.png` |
 
-The folder defaults to `<document>_atelier` next to a saved document, or `Pictures/Krita Atelier`.
+Without a folder, each save gets its own dated folder, `Pictures/Krita Atelier/2026-11-21 10-30 ·
+mi-perro` (a `-2`, `-3`... suffix when two saves fall in the same minute), so the saves sort by date.
+When the document has recipes, Save asks **Images only** or **Images and recipes**; the recipes are
+copied to a `recipes` folder inside the save folder (Cancel saves nothing).
 Your own layers, the marks and the finishing adjustments are not saved alone (the finishing is in
 the final image), and an existing file is never overwritten: a `-2`, `-3`... suffix is added.
 

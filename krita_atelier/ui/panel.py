@@ -586,6 +586,8 @@ class AtelierPanel(QWidget):
         for widget in self._klein_only.get(key, ()):
             widget.setEnabled(klein)
         if key == "techniques":
+            if not klein:  # the people option also needs its model installed
+                self._update_people_model()
             self._update_estimate()
 
     def _show_klein(self):

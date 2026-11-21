@@ -1476,6 +1476,7 @@ def build(out_dir):
                                    "faceswap": rp.faceswap_restore_check.isEnabled()}
     rp.model_menus["techniques"].setCurrentIndex(0)
     klein["sdxl_again_enabled"] = rp.technique_strength.isEnabled()
+    klein["people_model_after_toggle"] = rp.technique_people_model.isEnabled()
     res["klein_calls"] = klein
     roles_doc.close()
 

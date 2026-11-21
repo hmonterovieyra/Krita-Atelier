@@ -566,6 +566,8 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(k["sdxl_only_disabled"], {"techniques": False, "modify": False,
                                                    "faceswap": False})
         self.assertEqual(k["sdxl_again_enabled"], True)
+        # back on SDXL the people model option follows its install state again (not installed here)
+        self.assertEqual(k["people_model_after_toggle"], False)
 
     def test_buttons_reenabled_and_engine_runs_off_the_gui_thread(self):
         g = self.r["generate"]

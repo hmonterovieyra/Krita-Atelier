@@ -54,6 +54,13 @@ STRINGS = {
         "remove_what_tooltip": "FLUX.2 Klein needs the name of what to remove; SDXL fills the mark "
                                "from its surroundings without it",
         "error_empty_remove_klein": "With FLUX.2 Klein, write what to remove.",
+        "describe_marked": "Describe the mark",
+        "describe_marked_tooltip": "The local vision model names what the mark covers; you can "
+                                   "correct it before removing",
+        "prepare.describe_marked": "Preparing: the local model names what is marked...",
+        "error_describe_marked_failed": "The local model could not name what is marked: write it "
+                                        "in What to remove.",
+        "marked_described": "Marked: {text}",
         "model_sdxl": "SDXL",
         "model_klein": "FLUX.2 Klein",
         "model_tooltip": "SDXL: the classic pipeline with all its options. FLUX.2 Klein: edits "
@@ -456,6 +463,13 @@ STRINGS = {
         "remove_what_tooltip": "FLUX.2 Klein necesita el nombre de lo que hay que quitar; SDXL "
                                "rellena la marca con su entorno sin él",
         "error_empty_remove_klein": "Con FLUX.2 Klein, escriba qué quitar.",
+        "describe_marked": "Describir lo marcado",
+        "describe_marked_tooltip": "El modelo de visión local nombra lo que cubre la marca; puede "
+                                   "corregirlo antes de quitar",
+        "prepare.describe_marked": "Preparando: el modelo local nombra lo marcado...",
+        "error_describe_marked_failed": "El modelo local no pudo nombrar lo marcado: escríbalo en "
+                                        "Qué quitar.",
+        "marked_described": "Marcado: {text}",
         "model_sdxl": "SDXL",
         "model_klein": "FLUX.2 Klein",
         "model_tooltip": "SDXL: el proceso clásico con todas sus opciones. FLUX.2 Klein: edita a "

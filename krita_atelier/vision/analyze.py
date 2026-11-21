@@ -165,3 +165,31 @@ def describe_mood(sources, client=None):
     if not mood:
         raise VisionError("the vision model described no mood")
     return mood
+
+
+_MARKED_SYSTEM = (
+    "The image is a crop centred on something the user marked to remove from a picture. Name "
+    "the main object, person or animal in the centre with a short, specific English noun phrase "
+    "(at most 12 words: kind, colour, material, what it is doing), e.g. 'the red metal lamp post' "
+    "or 'the man in a blue jacket sitting on the bench'. Do not describe the background. Answer "
+    'only with a JSON object: {"object": "..."}'
+)
+
+
+def describe_marked(source, client=None):
+    """What the user marked, as a short English noun phrase for FLUX.2 Klein's Remove (it needs
+    the thing named); VisionError when the model fails or names nothing."""
+    client = client or OllamaClient()
+    raw, _ = _read(source)
+    message = {"role": "user", "content": "Name the main thing in the centre of this crop.",
+               "images": [base64.b64encode(raw).decode()]}
+    try:
+        content = client.chat([{"role": "system", "content": _MARKED_SYSTEM}, message],
+                              json_mode=True)
+        name = _text(parse_json_object(content).get("object"))
+    except LlmError as exc:
+        raise VisionError(f"vision model failed: {exc}") from exc
+    name = " ".join(name.split()).rstrip(".")
+    if not name:
+        raise VisionError("the vision model named nothing in the marked area")
+    return name

@@ -559,6 +559,9 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(k["sdxl_generate_calls"], 0)
         self.assertEqual(k["modify_without_mark"], {"call": "edit", "args": ["hazlo acuarela"]})
         self.assertEqual((k["remove_field_sdxl"], k["remove_field_klein"]), (False, True))
+        self.assertTrue(k["describe_button_klein"])
+        self.assertEqual(k["auto_described"], {"text": "the yellow square", "png": True,
+                                               "calls": 1})
         self.assertEqual(k["remove_empty"], {"error": tr("error_empty_remove_klein", "en"),
                                              "calls": 0})
         self.assertEqual(k["remove"], {"call": "edit_marked", "kind": "remove",

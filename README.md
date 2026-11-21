@@ -118,6 +118,9 @@ restore, detail, tone and texture in Change face).
   mask as SDXL; Klein edits the crop, centred on the mark, from a plain instruction, and only the
   marked area is kept. Klein needs the name of what to remove (**What to remove**, enabled with
   Klein): it ignores a mark it is shown, so the words say what and the mark says where.
+  **Describe the mark** asks the local vision model to name what the mark covers (e.g. "the red
+  fox sitting in snow"), editable before removing; with the local model on, **Remove** with an
+  empty field names it first and then removes.
   **Modify** without a mark edits the whole visible canvas from the instruction.
 - **Change face**: the reference face on the person of the canvas, limited by the selection or the
   faces picked.

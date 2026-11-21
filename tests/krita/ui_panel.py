@@ -1461,6 +1461,15 @@ def build(out_dir):
     rp.remove_button.click()
     klein["remove_empty"] = {"error": rp.error_label.text(),
                              "calls": len(klein_ops.edit_marked.calls)}
+    klein["describe_button_klein"] = rp.describe_marked_button.isEnabled()
+    rp.llm_toggle.setChecked(True)
+    seen = []
+    rp._marked_describer = lambda png, client=None: seen.append(png[:8]) or "the yellow square"
+    rp.remove_button.click()  # empty "What to remove" with the local model: named, then removed
+    process_events_until(lambda: bool(klein_ops.edit_marked.calls))
+    klein["auto_described"] = {"text": rp.remove_what_edit.text(),
+                               "png": bool(seen) and seen[0] == b"\x89PNG\r\n\x1a\n",
+                               "calls": len(klein_ops.edit_marked.calls)}
     rp.remove_what_edit.setText("the yellow square")
     rp.remove_button.click()
     process_events_until(lambda: bool(klein_ops.edit_marked.calls))

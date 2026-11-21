@@ -81,7 +81,7 @@ def default_operations():
     from ..operations import klein_edit
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
-                            swap_faces=klein_edit.swap_faces)
+                            swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png)
     return SimpleNamespace(generate=generate, klein=klein, remove=remove, add_object=add_object,
                            expand=expand,
                            upscale=upscale, replace=replace, modify=modify,
@@ -167,6 +167,7 @@ class AtelierPanel(QWidget):
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
         self.reference_options = {}  # row widget -> its role combo, region check and region mask
         self._mood_describer = mood_describer
+        self._marked_describer = None  # vision.analyze.describe_marked unless a test sets one
         self.tab_pages = {}  # tab key -> page widget
         self._build()
         self.check_server()
@@ -490,9 +491,13 @@ class AtelierPanel(QWidget):
         self.remove_what_edit.setPlaceholderText(self._t("remove_what_placeholder"))
         self.remove_what_edit.setToolTip(self._t("remove_what_tooltip"))
         self.remove_what_edit.setEnabled(False)  # Klein only; SDXL fills from the surroundings
-        form.addRow(self._t("remove_what"), self.remove_what_edit)
+        self.describe_marked_button = self._button("describe_marked", self.on_describe_marked)
+        self.describe_marked_button.setToolTip(self._t("describe_marked_tooltip"))
+        self.describe_marked_button.setEnabled(False)
+        form.addRow(self._t("remove_what"),
+                    self._field_row(page, self.remove_what_edit, self.describe_marked_button))
         layout.addLayout(form)
-        self._klein_only["remove"] = [self.remove_what_edit]
+        self._klein_only["remove"] = [self.remove_what_edit, self.describe_marked_button]
         layout.addLayout(self._mark_row("remove"))
         self.remove_button = self._primary(self._button("remove_object", self.on_remove))
         layout.addWidget(self.remove_button)
@@ -603,6 +608,40 @@ class AtelierPanel(QWidget):
             item.setToolTip(tooltip)
             if missing and combo.currentData() == "klein":
                 combo.setCurrentIndex(0)
+
+    def on_describe_marked(self, then=None):
+        """The local vision model names what the Remove mark covers, into "What to remove" (where
+        the user can correct it); `then` runs once it is written."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        if not self.llm_toggle.isChecked():
+            return self._show_error(self._t("error_describe_needs_model"))
+        try:
+            doc = self._document()
+            png = self._ops.klein.marked_png(doc, self._mask(doc, "error_no_selection_remove",
+                                                             "remove"))
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        describer = self._marked_describer
+        if describer is None:
+            from ..vision.analyze import describe_marked as describer
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._set_preparing(True, "prepare.describe_marked", "describe_marked")
+        start_async(lambda: describer(png, client),
+                    self._guarded(lambda name, error: self._marked_described(name, error, then)))
+
+    def _marked_described(self, name, error, then):
+        self._set_preparing(False)
+        name = (name or "").strip() if error is None else ""
+        if not name:
+            return self._show_error(self._t("error_describe_marked_failed"))
+        self.remove_what_edit.setText(name)
+        self.result_label.setText(self._t("marked_described", text=name))
+        if then is not None:
+            then()
 
     def _klein_refs(self):
         return self.reference_rows()
@@ -1793,6 +1832,8 @@ class AtelierPanel(QWidget):
 
     def on_remove(self):
         if self._klein("remove"):
+            if not self.remove_what_edit.text().strip() and self.llm_toggle.isChecked():
+                return self.on_describe_marked(then=self.on_remove)  # name it, then remove
             return self._klein_marked("remove", "remove_object", self.remove_what_edit,
                                       "error_empty_remove_klein", "error_no_selection_remove")
         self._run("remove_object", lambda doc, engine, progress: self._ops.remove(

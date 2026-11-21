@@ -250,3 +250,20 @@ def swap_faces(doc, reference, selection=None, seed=None, engine=None, settings=
                                [{"path": str(path), "weight": 1.0, "uploaded": face}],
                                model=wf.KLEIN_UNET)
     return _krita.finish(doc, layer, recipe, [])
+
+
+def marked_png(doc, selection, max_side=512):
+    """PNG bytes of the marked area with a little context (marks hidden), long side at most
+    `max_side`: what the vision model names for Remove with Klein."""
+    from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+    masked.check_selection(selection, "remove needs a brush mark or a selection around the area")
+    bbox = (selection.x(), selection.y(), selection.width(), selection.height())
+    x, y, w, h = plan.crop_box(bbox, doc.width(), doc.height(), margin_ratio=0.25, min_margin=16)
+    crop = _visible_canvas(doc).copy(x, y, w, h)
+    if max(w, h) > max_side:
+        crop = _krita.scaled(crop, *plan.fit_long_side(w, h, max_side))
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.WriteOnly)
+    crop.save(buffer, "PNG")
+    return bytes(data)

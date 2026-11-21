@@ -158,6 +158,24 @@ class EmptyMoodTest(FakeServer, unittest.TestCase):
             vision.describe_mood([PNG], self.client())
 
 
+class MarkedObjectTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"object": "  the red fox sitting in the snow. "})
+
+    def test_names_the_marked_object_in_one_request(self):
+        self.assertEqual(vision.describe_marked(PNG, self.client()), "the red fox sitting in the snow")
+        self.assertEqual(len(self.rec.requests), 1)
+        message = self.rec.last()["messages"][-1]
+        self.assertEqual(message["images"], [base64.b64encode(PNG).decode()])
+
+
+class EmptyMarkedObjectTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"object": ""})
+
+    def test_nothing_named_raises(self):
+        with self.assertRaises(vision.VisionError):
+            vision.describe_marked(PNG, self.client())
+
+
 class AspectsTest(unittest.TestCase):
     def test_only_detected_aspects_in_a_fixed_order(self):
         data = {"faces": [{"description": "x"}], "palette": ["#ffffff"], "objects": [],

@@ -1488,11 +1488,14 @@ def build(out_dir):
     roles_doc.setSelection(Selection())
     rp.model_menus["techniques"].setCurrentIndex(1)
     rp.model_menus["faceswap"].setCurrentIndex(1)
-    klein["sdxl_only_disabled"] = {"techniques": rp.technique_strength.isEnabled(),
+    klein["strength_with_klein"] = {"enabled": rp.technique_strength.isEnabled(),
+                                    "max": rp.technique_strength.maximum()}
+    klein["sdxl_only_disabled"] = {"techniques": rp.technique_fidelity.isEnabled(),
                                    "modify": rp.modify_strength.isEnabled(),
                                    "faceswap": rp.faceswap_restore_check.isEnabled()}
     rp.model_menus["techniques"].setCurrentIndex(0)
-    klein["sdxl_again_enabled"] = rp.technique_strength.isEnabled()
+    klein["sdxl_again_enabled"] = rp.technique_fidelity.isEnabled()
+    klein["strength_max_sdxl"] = rp.technique_strength.maximum()
     klein["people_model_after_toggle"] = rp.technique_people_model.isEnabled()
     res["klein_calls"] = klein
     roles_doc.close()

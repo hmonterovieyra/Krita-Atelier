@@ -56,6 +56,7 @@ MAX_EXPAND = 4096
 # (their menu shows SDXL and cannot change).
 MODEL_TABS = ("create", "techniques", "remove", "replace", "modify", "add", "faceswap")
 SDXL_ONLY_TABS = ("expand", "details")
+KLEIN_STRENGTH_RANGE = (0.1, 1.0)  # operations.klein_edit.mix: the opacity of its repaint
 PROGRESS_SCALE = 1000  # progress bar range: overall advance of the job in thousandths
 
 
@@ -465,7 +466,7 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.mix_regions_check)
         self.estimate_label = QLabel("", page)
         layout.addWidget(self.estimate_label)
-        self._sdxl_only["techniques"] = [self.technique_strength, self.technique_fidelity,
+        self._sdxl_only["techniques"] = [self.technique_fidelity,
                                          self.technique_style_reference, self.technique_people,
                                          self.technique_faces, self.technique_people_model]
         self.mix_button = self._primary(self._button("apply_technique", self.on_mix, name="mix"))
@@ -593,6 +594,11 @@ class AtelierPanel(QWidget):
         for widget in self._klein_only.get(key, ()):
             widget.setEnabled(klein)
         if key == "techniques":
+            # Klein's strength is how much of its full repaint shows, so it can reach 1
+            self.technique_strength.setRange(*(KLEIN_STRENGTH_RANGE if klein
+                                               else TECHNIQUE_STRENGTH_RANGE))
+            self.technique_strength.setToolTip(self._t("technique_strength_klein" if klein
+                                                       else "technique_strength_tooltip"))
             if not klein:  # the people option also needs its model installed
                 self._update_people_model()
             self._update_estimate()
@@ -2216,7 +2222,8 @@ class AtelierPanel(QWidget):
                                        description=self.technique_description_edit.text().strip(),
                                        masks=masks, references=self._klein_refs(),
                                        seed=self._seed(), engine=engine, settings=self._settings,
-                                       on_progress=progress, lang=self.lang)
+                                       on_progress=progress, lang=self.lang,
+                                       strength=round(self.technique_strength.value(), 2))
         self._klein_run("mix", job, done=self._mix_done)
 
     def _mix_done(self, result):

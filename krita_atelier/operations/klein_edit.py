@@ -152,11 +152,19 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
     return _krita.finish(doc, layer, recipe, warnings)
 
 
+GROUP_NAME = "Klein techniques"
+
+
 def mix(doc, choices, description="", masks=None, references=(), seed=None, engine=None,
-        settings=None, on_progress=None, lang="en", steps=4):
+        settings=None, on_progress=None, lang="en", steps=4, strength=1.0):
     """Repaint the visible canvas once per technique (its catalog phrase as a Klein instruction),
     one "Technique: …" layer each, mixed at their weights and limited to their region like the
-    SDXL mix; returns a MixResult."""
+    SDXL mix; returns a MixResult. Klein's distilled model cannot repaint part way (a partial
+    denoise gives back the photo), so `strength` (0 < s <= 1) is how much of the repaint shows
+    over the canvas: below 1 the layers go in a "Klein techniques" group at that opacity, which
+    the user can still change in Krita."""
+    if not 0 < strength <= 1:
+        raise ValueError(f"strength must be 0 < s <= 1, got {strength}")
     choices = list(choices)
     if not choices:
         raise ValueError("technique mixing needs at least one technique")
@@ -182,7 +190,12 @@ def mix(doc, choices, description="", masks=None, references=(), seed=None, engi
     with _krita.scratch() as folder:
         canvas_name = _krita.upload(engine, _krita.scaled(canvas, *size), folder, "mix", "canvas")
     uploaded = _upload_references(engine, refs, "mix")
-    layers, per_choice = [], []
+    layers, per_choice, group = [], [], None
+    if strength < 1:
+        existing = doc.rootNode().childNodes()
+        group = nodes.add_group(doc, doc.rootNode(), GROUP_NAME,
+                                above=existing[-1] if existing else None)
+        nodes.style(group, opacity=_opacity(strength))
     for index, choice in enumerate(choices):
         report(index)
         instruction = klein_text.style_instruction(style_prompt(choice.technique), description)
@@ -190,7 +203,12 @@ def mix(doc, choices, description="", masks=None, references=(), seed=None, engi
                     ) if on_progress is not None else None
         image = _run(engine, settings, seed, steps, instruction, size, [canvas_name] + uploaded,
                      (width, height), steps_cb)
-        layer = _krita.add_top_layer(doc, names[index], image)
+        if group is None:
+            layer = _krita.add_top_layer(doc, names[index], image)
+        else:
+            inside = group.childNodes()
+            layer = nodes.add_paint_layer(doc, group, names[index], image,
+                                          above=inside[-1] if inside else None)
         nodes.style(layer, opacity=_opacity(opacities[index]))
         if choice.region:
             nodes.add_transparency_mask(doc, layer, f"Region: {choice.region}", masks[choice.region])
@@ -203,7 +221,7 @@ def mix(doc, choices, description="", masks=None, references=(), seed=None, engi
     doc.refreshProjection()
     recipe = jobs.build_recipe("technique_mix", description, None, settings, seed,
                                _params(width, height, size, steps, techniques=per_choice,
-                                       source="canvas"),
+                                       source="canvas", strength=strength),
                                _entries(refs, uploaded), model=wf.KLEIN_UNET)
     path, save_warnings = jobs.save_recipe(recipe, doc.fileName())
     return MixResult(layers=layers, recipe=recipe, recipe_path=path,

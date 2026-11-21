@@ -393,6 +393,22 @@ def build(out_dir):
                                                                 region="")],
                                      description="a garden", seed=3, engine=klein_engine,
                                      settings=settings))
+    for node in edit_doc.rootNode().childNodes():  # the full technique layers cover the photo
+        if node.name().startswith("Technique: "):
+            node.setVisible(False)
+    edit_doc.refreshProjection()
+    soft = kl.mix(edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0, region="")],
+                  seed=3, engine=klein_engine, settings=settings, strength=0.6)
+    group = soft.layers[0].parentNode()
+    res["klein"]["mix_strength"] = {
+        "group": group.name(), "group_type": group.type(), "opacity": group.opacity(),
+        "children": [c.name() for c in group.childNodes()],
+        "layer_opacity": soft.layers[0].opacity(),
+        "recipe_strength": soft.recipe.params.get("strength")}
+    group.setVisible(False)
+    res["klein"]["bad_strength"] = capture(lambda: kl.mix(
+        edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0, region="")],
+        engine=klein_engine, settings=settings, strength=0))
     for node in edit_doc.rootNode().childNodes():  # the flat technique layers cover the photo
         if node.name().startswith("Technique: "):
             node.setVisible(False)

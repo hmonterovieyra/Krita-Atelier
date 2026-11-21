@@ -49,6 +49,9 @@ STRINGS = {
         "reference_weight": "Weight",
         "drop_references": "Or drag image files onto this tab",
         "model_menu": "Model",
+        "technique_strength_klein": "With FLUX.2 Klein: how much of its full repaint shows over the "
+                                    "canvas (the opacity of the \"Klein techniques\" group, which "
+                                    "you can still change in Krita). 1 shows the whole repaint.",
         "remove_what": "What to remove",
         "remove_what_placeholder": "e.g. the fox, the lamp post (FLUX.2 Klein)",
         "remove_what_tooltip": "FLUX.2 Klein needs the name of what to remove; SDXL fills the mark "
@@ -458,6 +461,9 @@ STRINGS = {
         "reference_weight": "Peso",
         "drop_references": "O arrastre archivos de imagen a esta pestaña",
         "model_menu": "Modelo",
+        "technique_strength_klein": "Con FLUX.2 Klein: cuánto de su repintado completo se ve sobre "
+                                    "el lienzo (la opacidad del grupo \"Klein techniques\", que "
+                                    "puede seguir cambiando en Krita). 1 muestra todo el repintado.",
         "remove_what": "Qué quitar",
         "remove_what_placeholder": "p. ej. el zorro, el poste de luz (FLUX.2 Klein)",
         "remove_what_tooltip": "FLUX.2 Klein necesita el nombre de lo que hay que quitar; SDXL "

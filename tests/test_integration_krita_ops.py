@@ -127,6 +127,12 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual((m["graphs"], m["uploads"]), (2, [[1248, 832]]))  # one canvas upload
         self.assertTrue(all("Description of the picture: a garden" in p for p in m["prompts"]))
         self.assertEqual(m["recipe"][0], "technique_mix")
+        # Intensity with Klein: the technique layers go in a group whose opacity is the strength
+        self.assertEqual(k["mix_strength"], {"group": "Klein techniques", "group_type": "grouplayer",
+                                             "opacity": 153, "children": ["Technique: Watercolor"],
+                                             "layer_opacity": 255, "recipe_strength": 0.6})
+        self.assertTrue(k["bad_strength"].startswith("ValueError: "), k["bad_strength"])
+        self.assertNotIn("Klein techniques", [n for n in k["mix"]["layers"]])
         f = k["face"]
         self.assertEqual((f["layers"], f["children"]), (["Swapped face"], [["Swapped face area"]]))
         self.assertEqual(f["uploads"], [[1248, 832], [16, 16]])

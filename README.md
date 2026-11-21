@@ -108,12 +108,15 @@ missing ones.
 With Klein the text goes as written, in any language (Klein's Qwen3 text encoder reads it, nothing
 is translated), and up to three images of the **References** tab guide the result (their role,
 weight and the shared mood are SDXL options). Options that only exist in SDXL are disabled while
-Klein is chosen (strength, fidelity, people and faces in Painters and styles; strength in Modify;
-restore, detail, tone and texture in Change face).
+Klein is chosen (fidelity, people and faces in Painters and styles; strength in Modify; restore,
+detail, tone and texture in Change face).
 
 - **Create**: text to image at the document size, the chosen painters and styles after the prompt.
 - **Painters and styles**: each technique repaints the visible canvas, one layer each, mixed at
-  their weights and per region like with SDXL.
+  their weights and per region like with SDXL. **Strength** (0.1–1) is how much of the repaint
+  shows: Klein's distilled model cannot repaint part way (a partial denoise gives the photo back,
+  checked on real images), so below 1 the layers go in a **Klein techniques** group at that
+  opacity, which you can still change in Krita.
 - **Remove, Replace, Modify, Add object**: the same crop around the mark and the same softened
   mask as SDXL; Klein edits the crop, centred on the mark, from a plain instruction, and only the
   marked area is kept. Klein needs the name of what to remove (**What to remove**, enabled with

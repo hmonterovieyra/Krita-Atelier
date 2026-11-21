@@ -1470,6 +1470,14 @@ def build(out_dir):
     klein["auto_described"] = {"text": rp.remove_what_edit.text(),
                                "png": bool(seen) and seen[0] == b"\x89PNG\r\n\x1a\n",
                                "calls": len(klein_ops.edit_marked.calls)}
+    rp.remove_what_edit.clear()
+    rp._marked_describer = lambda png, client=None: "the green bush"
+    calls = len(klein_ops.edit_marked.calls)
+    rp.describe_marked_button.click()  # the button only names it: nothing is removed
+    process_events_until(lambda: rp.remove_what_edit.text() != "")
+    klein["describe_button_click"] = {"text": rp.remove_what_edit.text(),
+                                      "error": rp.error_label.text(),
+                                      "calls": len(klein_ops.edit_marked.calls) - calls}
     rp.remove_what_edit.setText("the yellow square")
     rp.remove_button.click()
     process_events_until(lambda: bool(klein_ops.edit_marked.calls))

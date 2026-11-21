@@ -491,7 +491,9 @@ class AtelierPanel(QWidget):
         self.remove_what_edit.setPlaceholderText(self._t("remove_what_placeholder"))
         self.remove_what_edit.setToolTip(self._t("remove_what_tooltip"))
         self.remove_what_edit.setEnabled(False)  # Klein only; SDXL fills from the surroundings
-        self.describe_marked_button = self._button("describe_marked", self.on_describe_marked)
+        # a lambda: clicked() passes its "checked" flag, which is not what to run afterwards
+        self.describe_marked_button = self._button("describe_marked",
+                                                   lambda: self.on_describe_marked())
         self.describe_marked_button.setToolTip(self._t("describe_marked_tooltip"))
         self.describe_marked_button.setEnabled(False)
         form.addRow(self._t("remove_what"),
@@ -640,7 +642,7 @@ class AtelierPanel(QWidget):
             return self._show_error(self._t("error_describe_marked_failed"))
         self.remove_what_edit.setText(name)
         self.result_label.setText(self._t("marked_described", text=name))
-        if then is not None:
+        if callable(then):
             then()
 
     def _klein_refs(self):

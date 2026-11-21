@@ -117,8 +117,9 @@ def add_top_layer(doc, name, image, x=0, y=0):
     return nodes.add_paint_layer(doc, root, name, image, x, y, above=existing[-1] if existing else None)
 
 
-def finish(doc, layer, recipe, warnings):
+def finish(doc, layer, recipe, warnings, settings=None):
+    """Refresh the canvas and save the recipe (unless `settings.save_recipes` is off)."""
     doc.refreshProjection()
-    path, save_warnings = jobs.save_recipe(recipe, doc.fileName())
+    path, save_warnings = jobs.save_recipe(recipe, doc.fileName(), settings)
     return jobs.OperationResult(layer=layer, recipe=recipe, recipe_path=path,
                                 warnings=list(warnings) + save_warnings)

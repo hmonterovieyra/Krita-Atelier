@@ -52,4 +52,4 @@ def generate(doc, prompt, style="photo", techniques=(), references=(), face_refe
         + [{"path": path, "weight": w, "uploaded": name, "face": True}
            for (path, w), name in zip(faces, uploaded_faces)],
         analysis=analysis, interview=interview)
-    return _krita.finish(doc, layer, recipe, enhanced.warnings)
+    return _krita.finish(doc, layer, recipe, enhanced.warnings, settings)

@@ -267,6 +267,16 @@ class SettingsAndRecipesTest(unittest.TestCase):
         self.assertEqual(path.parent, self.tmp / "art.atelier")
         self.assertEqual(json.loads(path.read_text())["operation"], "remove")
 
+    def test_save_recipe_writes_nothing_when_recipes_are_off(self):
+        doc = self.tmp / "art.kra"
+        recipe = jobs.build_recipe("remove", "", None, jobs.OperationSettings(), 1, {})
+        off = jobs.OperationSettings(save_recipes=False)
+        self.assertEqual(jobs.save_recipe(recipe, str(doc), off), (None, []))
+        self.assertFalse((self.tmp / "art.atelier").exists())
+        self.assertEqual(jobs.save_recipe(recipe, "", off), (None, []))  # no unsaved-file warning
+        path, warnings = jobs.save_recipe(recipe, str(doc), jobs.OperationSettings())
+        self.assertEqual((path.parent, warnings), (self.tmp / "art.atelier", []))
+
     def test_save_recipe_without_file_name_warns(self):
         recipe = jobs.build_recipe("remove", "", None, jobs.OperationSettings(), 1, {})
         self.assertEqual(jobs.save_recipe(recipe, ""), (None, [jobs.NO_FILE_WARNING]))

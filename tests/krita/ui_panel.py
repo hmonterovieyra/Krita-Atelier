@@ -980,6 +980,14 @@ def build(out_dir):
     settings_doc.setSelection(settings_selection)
     sp.remove_button.click()
     res["settings_job_steps"] = getattr(set_ops.remove.calls[-1].get("settings"), "steps", None)
+    res["settings_recipes_default"] = sp.settings_save_recipes.isChecked()
+    sp.settings_save_recipes.setChecked(False)
+    sp.settings_save_button.click()
+    with open(settings_path) as saved_file:
+        res["settings_recipes_file"] = json.load(saved_file).get("save_recipes")
+    sp.remove_button.click()
+    res["settings_recipes_job"] = getattr(set_ops.remove.calls[-1].get("settings"), "save_recipes",
+                                          None)
     sp.settings_url.setText("ftp://example.com")
     sp.settings_save_button.click()
     res["settings_bad_url"] = sp.settings_status.text()

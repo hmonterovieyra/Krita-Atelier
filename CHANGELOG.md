@@ -16,6 +16,7 @@ All notable changes to Krita Atelier are documented here. The format follows
   its composition, its depth structure or its colour palette, and can be limited to the
   selection. "Describe the set" writes the mood the references share, added to the prompt.
 - Drag and drop of image files onto the References tab and the Change face tab.
+- Settings: Save recipes (on by default) turns off the `<document>.atelier` recipe folders.
 - A Model menu (SDXL or FLUX.2 Klein 4B) in Create, Painters and styles, Remove, Replace,
   Modify, Add object and Change face; Expand and Enhance details stay on SDXL. With Klein the
   text goes as written in any language and up to three reference images guide it. SDXL stays the

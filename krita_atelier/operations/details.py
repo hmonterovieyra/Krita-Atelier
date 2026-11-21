@@ -54,7 +54,7 @@ def enhance_details(doc, kinds, strength=plan.DEFAULT_DETAIL_STRENGTH, seed=None
     recipe = jobs.build_recipe(OPERATION, ", ".join(kinds), None, settings, seed,
                                {"mode": "auto", "kinds": kinds, "strength": strength,
                                 "details": repainted})
-    path, warnings = jobs.save_recipe(recipe, doc.fileName())
+    path, warnings = jobs.save_recipe(recipe, doc.fileName(), settings)
     return DetailsResult(layers, recipe, path, list(warnings), counts)
 
 
@@ -95,5 +95,5 @@ def enhance_marked(doc, selection, kind, strength=plan.DEFAULT_DETAIL_STRENGTH, 
     recipe = jobs.build_recipe(OPERATION, kind, None, settings, seed,
                                {"mode": "marked", "kinds": [kind], "strength": strength,
                                 "details": repainted})
-    path, warnings = jobs.save_recipe(recipe, doc.fileName())
+    path, warnings = jobs.save_recipe(recipe, doc.fileName(), settings)
     return DetailsResult(layers, recipe, path, list(warnings), {kind: len(layers)})

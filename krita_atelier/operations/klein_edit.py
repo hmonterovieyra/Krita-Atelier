@@ -78,7 +78,7 @@ def generate(doc, prompt, phrases=(), references=(), seed=None, engine=None, set
     recipe = jobs.build_recipe("generate", prompt, None, settings, seed,
                                _params(width, height, size, steps, prompt_sent=text),
                                _entries(refs, uploaded), model=wf.KLEIN_UNET)
-    return _krita.finish(doc, layer, recipe, warnings)
+    return _krita.finish(doc, layer, recipe, warnings, settings)
 
 
 def edit(doc, instruction, references=(), seed=None, engine=None, settings=None, on_progress=None,
@@ -110,7 +110,7 @@ def edit(doc, instruction, references=(), seed=None, engine=None, settings=None,
     recipe = jobs.build_recipe(OPERATION, text, None, settings, seed,
                                _params(width, height, size, steps), _entries(refs, uploaded),
                                model=wf.KLEIN_UNET)
-    return _krita.finish(doc, layer, recipe, warnings)
+    return _krita.finish(doc, layer, recipe, warnings, settings)
 
 
 def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=None,
@@ -149,7 +149,7 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
         _params(doc.width(), doc.height(), size, steps, instruction=instruction,
                 selection=list(bbox), crop=list(crop), grow=grow, feather=feather),
         _entries(refs, uploaded), model=wf.KLEIN_UNET)
-    return _krita.finish(doc, layer, recipe, warnings)
+    return _krita.finish(doc, layer, recipe, warnings, settings)
 
 
 GROUP_NAME = "Klein techniques"
@@ -223,7 +223,7 @@ def mix(doc, choices, description="", masks=None, references=(), seed=None, engi
                                _params(width, height, size, steps, techniques=per_choice,
                                        source="canvas", strength=strength),
                                _entries(refs, uploaded), model=wf.KLEIN_UNET)
-    path, save_warnings = jobs.save_recipe(recipe, doc.fileName())
+    path, save_warnings = jobs.save_recipe(recipe, doc.fileName(), settings)
     return MixResult(layers=layers, recipe=recipe, recipe_path=path,
                      warnings=list(warnings) + list(save_warnings))
 
@@ -267,7 +267,7 @@ def swap_faces(doc, reference, selection=None, seed=None, engine=None, settings=
     recipe = jobs.build_recipe("face_swap", "", None, settings, seed, params,
                                [{"path": str(path), "weight": 1.0, "uploaded": face}],
                                model=wf.KLEIN_UNET)
-    return _krita.finish(doc, layer, recipe, [])
+    return _krita.finish(doc, layer, recipe, [], settings)
 
 
 def marked_png(doc, selection, max_side=512):

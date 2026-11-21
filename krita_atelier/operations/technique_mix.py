@@ -351,5 +351,5 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
          "people_checkpoint": people_checkpoint,
          "face_identity": face_identity, "faces_found": len(faces) if face_identity else None},
         refs.entries, analysis=analysis, interview=interview)
-    path, warnings = jobs.save_recipe(recipe, doc.fileName())
+    path, warnings = jobs.save_recipe(recipe, doc.fileName(), settings)
     return MixResult(layers=layers, recipe=recipe, recipe_path=path, warnings=list(warnings))

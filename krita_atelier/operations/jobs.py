@@ -26,6 +26,7 @@ class OperationSettings:
     sampler_name: str = "dpmpp_2m"
     scheduler: str = "karras"
     timeout: int = 600
+    save_recipes: bool = True  # write a recipe next to the document after each job
 
     def sampler(self, seed):
         return Sampler(self.checkpoint, seed=seed, steps=self.steps, cfg=self.cfg,
@@ -172,8 +173,11 @@ def build_recipe(operation, user_prompt, enhanced, settings, seed, params, refer
     )
 
 
-def save_recipe(recipe, document_path):
-    """Save next to the document; without a file name return (None, [NO_FILE_WARNING])."""
+def save_recipe(recipe, document_path, settings=None):
+    """Save next to the document; without a file name return (None, [NO_FILE_WARNING]). With
+    `settings.save_recipes` off nothing is written and nothing is warned: (None, [])."""
+    if settings is not None and not getattr(settings, "save_recipes", True):
+        return None, []
     if not document_path:
         return None, [NO_FILE_WARNING]
     return recipe.save_next_to(Path(document_path)), []

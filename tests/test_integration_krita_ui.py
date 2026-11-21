@@ -58,6 +58,10 @@ class KritaPanelTest(unittest.TestCase):
         self.assertIn("Settings saved to", saved["text"])
         self.assertIn("8", saved["estimate"])
         self.assertEqual(self.r["settings_job_steps"], 8)
+        # recipes: on by default; turned off, saved to the file and passed to the job
+        self.assertTrue(self.r["settings_recipes_default"])
+        self.assertIs(self.r["settings_recipes_file"], False)
+        self.assertIs(self.r["settings_recipes_job"], False)
         self.assertEqual(self.r["settings_bad_url"], tr("settings_bad_url", "en"))
         self.assertEqual(self.r["settings_url_kept"], "ftp://example.com")
 

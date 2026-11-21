@@ -25,4 +25,4 @@ def modify(doc, selection, prompt, strength=plan.DEFAULT_MODIFY_STRENGTH, seed=N
     layer, params = masked.inpaint_selection(doc, selection, enhanced, seed, strength, engine, settings,
                                              "modify", LAYER_NAME, MASK_NAME, on_progress)
     recipe = jobs.build_recipe("modify", original_prompt or prompt, enhanced, settings, seed, dict(params, strength=strength))
-    return _krita.finish(doc, layer, recipe, enhanced.warnings)
+    return _krita.finish(doc, layer, recipe, enhanced.warnings, settings)

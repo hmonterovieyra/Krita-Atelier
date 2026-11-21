@@ -1167,6 +1167,10 @@ class AtelierPanel(QWidget):
         self.settings_auto_model.setToolTip(self._t("settings_auto_model_tooltip"))
         self.settings_auto_model.setChecked(self._config.auto_model)
         form.addRow("", self.settings_auto_model)
+        self.settings_save_recipes = QCheckBox(self._t("settings_save_recipes"), page)
+        self.settings_save_recipes.setToolTip(self._t("settings_save_recipes_tooltip"))
+        self.settings_save_recipes.setChecked(self._config.save_recipes)
+        form.addRow("", self.settings_save_recipes)
         self.settings_steps = QSpinBox(page)
         self.settings_steps.setRange(*settings_file.STEPS_RANGE)
         self.settings_steps.setValue(self._config.steps)
@@ -1217,7 +1221,8 @@ class AtelierPanel(QWidget):
             steps=self.settings_steps.value(), cfg=round(self.settings_cfg.value(), 2),
             sampler_name=self.settings_sampler.currentText(),
             scheduler=self.settings_scheduler.currentText(),
-            timeout=self.settings_timeout.value(), server_url=url)
+            timeout=self.settings_timeout.value(), server_url=url,
+            save_recipes=self.settings_save_recipes.isChecked())
         try:
             written = settings_file.save(candidate, self._config_path)
         except OSError as exc:

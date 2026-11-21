@@ -32,4 +32,4 @@ def upscale(doc, factor, engine=None, settings=None, on_progress=None):
     recipe = jobs.build_recipe("upscale", "", None, settings, 0,
                                {"factor": factor, "old_size": [width, height], "new_size": [new_w, new_h]},
                                model=wf.UPSCALE_MODELS[factor])
-    return _krita.finish(doc, layer, recipe, [])
+    return _krita.finish(doc, layer, recipe, [], settings)

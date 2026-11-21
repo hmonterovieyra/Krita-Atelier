@@ -124,4 +124,4 @@ def _refine(doc, engine, settings, seed, prompt, light_from, cutout, bbox, heigh
          "object_prompt": obj_enhanced.positive, "object_negative": obj_enhanced.negative,
          "object_size": list(OBJECT_SIZE), "object_bbox": list(bbox), "crop": list(crop),
          "work_size": [work_w, work_h], "refine_denoise": REFINE_DENOISE, **(extra_params or {})})
-    return _krita.finish(doc, layer, recipe, enhanced.warnings)
+    return _krita.finish(doc, layer, recipe, enhanced.warnings, settings)

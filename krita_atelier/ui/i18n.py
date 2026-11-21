@@ -404,6 +404,10 @@ STRINGS = {
         "settings_sampler": "Sampler",
         "settings_scheduler": "Scheduler",
         "settings_auto_model": "Choose the model by style",
+        "settings_save_recipes": "Save recipes",
+        "settings_save_recipes_tooltip": "After each job, write how it was made (prompt, model, seed, "
+                                         "settings) in a <document>.atelier folder next to the "
+                                         "document. Off: no folder is created.",
         "settings_auto_model_tooltip": "Photos use a photographic model, painters and styles an artistic one and anime or manga an anime one, among the checkpoints ComfyUI lists. The model above is used when none fits.",
         "models_by_style": "Models in use - photo: {photo}; painting: {art}; anime: {anime}",
         "models_unknown": "Models in use: waiting for the server's list of checkpoints.",
@@ -818,6 +822,11 @@ STRINGS = {
         "settings_sampler": "Muestreador",
         "settings_scheduler": "Planificador",
         "settings_auto_model": "Elegir el modelo según el estilo",
+        "settings_save_recipes": "Guardar recetas",
+        "settings_save_recipes_tooltip": "Después de cada trabajo, guarda cómo se hizo (prompt, "
+                                         "modelo, semilla, ajustes) en una carpeta "
+                                         "<documento>.atelier junto al documento. Desactivado: no se "
+                                         "crea ninguna carpeta.",
         "settings_auto_model_tooltip": "Las fotos usan un modelo fotográfico, los pintores y estilos uno artístico y el anime o manga uno de anime, entre los checkpoints que lista ComfyUI. Si ninguno corresponde, se usa el modelo de arriba.",
         "models_by_style": "Modelos en uso - foto: {photo}; pintura: {art}; anime: {anime}",
         "models_unknown": "Modelos en uso: esperando la lista de checkpoints del servidor.",

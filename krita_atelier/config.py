@@ -35,12 +35,13 @@ class Settings:
     scheduler: str = _DEFAULTS.scheduler
     timeout: int = _DEFAULTS.timeout
     server_url: str = DEFAULT_URL
+    save_recipes: bool = True  # a recipe next to the document after each job
 
     def operation_settings(self):
         """The `jobs.OperationSettings` the operations take."""
         return OperationSettings(checkpoint=self.checkpoint, steps=self.steps, cfg=self.cfg,
                                  sampler_name=self.sampler_name, scheduler=self.scheduler,
-                                 timeout=self.timeout)
+                                 timeout=self.timeout, save_recipes=self.save_recipes)
 
 
 def path(custom=None):
@@ -76,8 +77,9 @@ def validated(data):
     checkpoint = data.get("checkpoint")
     if isinstance(checkpoint, str) and checkpoint.strip():
         out["checkpoint"] = checkpoint.strip()
-    if isinstance(data.get("auto_model"), bool):
-        out["auto_model"] = data["auto_model"]
+    for key in ("auto_model", "save_recipes"):
+        if isinstance(data.get(key), bool):
+            out[key] = data[key]
     for key, (low, high), cast in (("steps", STEPS_RANGE, int), ("cfg", CFG_RANGE, float),
                                    ("timeout", TIMEOUT_RANGE, int)):
         value = _number(data.get(key), low, high, cast)

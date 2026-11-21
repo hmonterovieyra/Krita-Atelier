@@ -47,4 +47,4 @@ def expand(doc, left=0, top=0, right=0, bottom=0, prompt="", seed=None, engine=N
         {"left": left, "top": top, "right": right, "bottom": bottom, "old_size": [width, height],
          "new_size": [new_w, new_h], "job_size": [src_w, src_h], "job_padding": pads,
          "feather": FEATHER})
-    return _krita.finish(doc, layer, recipe, enhanced.warnings)
+    return _krita.finish(doc, layer, recipe, enhanced.warnings, settings)

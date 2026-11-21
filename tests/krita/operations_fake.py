@@ -348,6 +348,61 @@ def build(out_dir):
                    "recipe": {"operation": result.recipe.operation, "seed": result.recipe.seed,
                               "references": len(result.recipe.references),
                               "path": bool(result.recipe_path)}}
+
+    # The other Klein operations on the same picture.
+    from types import SimpleNamespace
+    from krita_atelier.operations import klein_edit as kl
+    klein_engine = FakeEngine()
+
+    def klein_step(name, call):
+        before = snapshot(edit_doc)
+        n_graphs, n_uploads = len(klein_engine.graphs), len(klein_engine.uploads)
+        result = call()
+        layers = getattr(result, "layers", None) or [result.layer]
+        res["klein"][name] = {
+            "layers": [l.name() for l in layers],
+            "children": [[c.name() for c in l.childNodes()] for l in layers],
+            "bounds": [_bounds(l) for l in layers],
+            "graphs": len(klein_engine.graphs) - n_graphs,
+            "prompts": [g["prompts"][0] for g in klein_engine.graphs[n_graphs:]],
+            "uploads": [u["size"] for u in klein_engine.uploads[n_uploads:]],
+            "models": [g["inputs"].get("UnetLoaderGGUF", {}).get("unet_name")
+                       for g in klein_engine.graphs[n_graphs:]],
+            "recipe": [result.recipe.operation, result.recipe.checkpoint],
+            "unchanged": all(snapshot(edit_doc)[k] == v for k, v in before.items())}
+
+    res["klein"] = {}
+    klein_step("generate", lambda: kl.generate(edit_doc, "un zorro en la nieve", ["watercolor"],
+                                               references=[ref], seed=1, engine=klein_engine,
+                                               settings=settings))
+    mark_sel = Selection()
+    mark_sel.select(100, 50, 60, 40, 255)
+    klein_step("remove", lambda: kl.edit_marked(edit_doc, mark_sel, "remove", "", seed=2,
+                                                engine=klein_engine, settings=settings))
+    klein_step("replace", lambda: kl.edit_marked(edit_doc, mark_sel, "replace", "a blue vase",
+                                                 references=[red], seed=2, engine=klein_engine,
+                                                 settings=settings))
+    for covering in ("Edited", "Generated"):  # the fake engine paints them in one flat colour
+        _named(edit_doc, covering).setVisible(False)
+    edit_doc.refreshProjection()
+    klein_step("mix", lambda: kl.mix(edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0,
+                                                                region=""),
+                                                SimpleNamespace(technique="pop_art", weight=0.5,
+                                                                region="")],
+                                     description="a garden", seed=3, engine=klein_engine,
+                                     settings=settings))
+    for node in edit_doc.rootNode().childNodes():  # the flat technique layers cover the photo
+        if node.name().startswith("Technique: "):
+            node.setVisible(False)
+    edit_doc.refreshProjection()
+    klein_step("face", lambda: kl.swap_faces(edit_doc, ref, selection=mark_sel, seed=4,
+                                             engine=klein_engine, settings=settings))
+    res["klein"]["bad_kind"] = capture(lambda: kl.edit_marked(edit_doc, mark_sel, "paint", "x",
+                                                              engine=klein_engine,
+                                                              settings=settings))
+    res["klein"]["no_selection"] = capture(lambda: kl.edit_marked(edit_doc, None, "modify", "x",
+                                                                  engine=klein_engine,
+                                                                  settings=settings))
     edit_doc.close()
     return res
 

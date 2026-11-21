@@ -15,6 +15,15 @@ def check_selection(selection, message):
         raise ValueError(message)
 
 
+def marked_region(doc, selection):
+    """(bbox, crop, grow, feather, mask) of a marked area: the selection's box, the crop around it
+    with context, and the grown, feathered mask of the crop."""
+    bbox = (selection.x(), selection.y(), selection.width(), selection.height())
+    crop = plan.crop_box(bbox, doc.width(), doc.height())
+    grow, feather = plan.mask_softening(bbox)
+    return bbox, crop, grow, feather, _krita.softened_mask(selection, crop, grow, feather)
+
+
 def inpaint_selection(doc, selection, enhanced, seed, denoise, engine, settings, operation,
                       layer_name, mask_name, on_progress=None, mark_operation=...,
                       sharpen=False):
@@ -31,12 +40,9 @@ def inpaint_selection(doc, selection, enhanced, seed, denoise, engine, settings,
     if mark_operation is ...:
         mark_operation = operation
     stages = progress.Stages(on_progress, STAGES)
-    bbox = (selection.x(), selection.y(), selection.width(), selection.height())
-    crop = plan.crop_box(bbox, doc.width(), doc.height())
+    bbox, crop, grow, feather, mask = marked_region(doc, selection)
     cx, cy, cw, ch = crop
     work_w, work_h = plan.fit_long_side(cw, ch, plan.CROP_SIDE)
-    grow, feather = plan.mask_softening(bbox)
-    mask = _krita.softened_mask(selection, crop, grow, feather)
 
     with mark.hidden_marks(doc, mark_operation):
         stages.start("upload")

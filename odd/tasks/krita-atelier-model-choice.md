@@ -18,7 +18,7 @@ Branch: feat/model-choice (from feat/reference-roles at c8d9304). Delivery: ask-
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S2, S4, S7 | inline | done (RED then GREEN; the crop edit is klein_edit with the marked crop as image 2) | feat(klein): text to image and instructions |
-| T2 | S2–S5, S7 | inline | pending: Klein operations | |
+| T2 | S2–S5, S7 | inline | done (Krita IT: generate, remove, replace, mix, face with the fake engine; SDXL ops unchanged) | feat(klein): operations |
 | T3 | S1, S6, S7 | inline | pending: model menus, Edit tab removed | |
 | T4 | S1–S6 | inline | pending: real ComfyUI check | |
 

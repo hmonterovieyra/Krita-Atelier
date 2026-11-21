@@ -99,6 +99,40 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(e["pixel"], [30, 90, 200, 255])
         self.assertEqual(e["recipe"], {"operation": "edit", "seed": 4, "references": 3, "path": True})
 
+    def test_klein_versions_of_the_operations(self):
+        k, model = self.result["klein"], "flux-2-klein-4b-Q4_K_M.gguf"
+        for name in ("generate", "remove", "replace", "mix", "face"):
+            self.assertEqual(set(k[name]["models"]), {model}, name)
+            self.assertEqual(k[name]["recipe"][1], model, name)
+            self.assertTrue(k[name]["unchanged"], name)
+        g = k["generate"]
+        self.assertEqual((g["layers"], g["bounds"]), (["Generated"], [[0, 0, 300, 200]]))
+        self.assertEqual(g["prompts"], ["un zorro en la nieve, watercolor"])
+        self.assertEqual(g["uploads"], [[16, 16]])  # only the reference: no canvas
+        # remove and replace: the crop and the marked crop at the Klein size, then the references;
+        # the patch stays inside the crop, limited by the softened mark
+        for name, layer, mask, uploads in (
+                ("remove", "Removed object", "Removed area", [[1120, 944], [1120, 944]]),
+                ("replace", "Replaced object", "Replaced area",
+                 [[1120, 944], [1120, 944], [16, 16]])):
+            step = k[name]
+            self.assertEqual((step["layers"], step["children"]), ([layer], [[mask]]), name)
+            self.assertEqual(step["bounds"], [[68, 18, 124, 104]], name)
+            self.assertEqual(step["uploads"], uploads, name)
+            self.assertIn("red area of image 2", step["prompts"][0], name)
+        self.assertIn("a blue vase", k["replace"]["prompts"][0])
+        m = k["mix"]
+        self.assertEqual(m["layers"], ["Technique: Watercolor", "Technique: Pop Art"])
+        self.assertEqual((m["graphs"], m["uploads"]), (2, [[1248, 832]]))  # one canvas upload
+        self.assertTrue(all("Description of the picture: a garden" in p for p in m["prompts"]))
+        self.assertEqual(m["recipe"][0], "technique_mix")
+        f = k["face"]
+        self.assertEqual((f["layers"], f["children"]), (["Swapped face"], [["Swapped face area"]]))
+        self.assertEqual(f["uploads"], [[1248, 832], [16, 16]])
+        self.assertTrue(k["bad_kind"].startswith("ValueError: unknown marked operation"))
+        self.assertEqual(k["no_selection"],
+                         "ValueError: modify needs a brush mark or a selection around the area")
+
     def test_generate_large_document_scales_down_then_up(self):
         big = self.result["big"]
         self.assertEqual((big["latent"]["width"], big["latent"]["height"]), (1536, 768))

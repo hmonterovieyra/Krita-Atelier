@@ -49,6 +49,11 @@ STRINGS = {
         "reference_weight": "Weight",
         "drop_references": "Or drag image files onto this tab",
         "model_menu": "Model",
+        "remove_what": "What to remove",
+        "remove_what_placeholder": "e.g. the fox, the lamp post (FLUX.2 Klein)",
+        "remove_what_tooltip": "FLUX.2 Klein needs the name of what to remove; SDXL fills the mark "
+                               "from its surroundings without it",
+        "error_empty_remove_klein": "With FLUX.2 Klein, write what to remove.",
         "model_sdxl": "SDXL",
         "model_klein": "FLUX.2 Klein",
         "model_tooltip": "SDXL: the classic pipeline with all its options. FLUX.2 Klein: edits "
@@ -446,6 +451,11 @@ STRINGS = {
         "reference_weight": "Peso",
         "drop_references": "O arrastre archivos de imagen a esta pestaña",
         "model_menu": "Modelo",
+        "remove_what": "Qué quitar",
+        "remove_what_placeholder": "p. ej. el zorro, el poste de luz (FLUX.2 Klein)",
+        "remove_what_tooltip": "FLUX.2 Klein necesita el nombre de lo que hay que quitar; SDXL "
+                               "rellena la marca con su entorno sin él",
+        "error_empty_remove_klein": "Con FLUX.2 Klein, escriba qué quitar.",
         "model_sdxl": "SDXL",
         "model_klein": "FLUX.2 Klein",
         "model_tooltip": "SDXL: el proceso clásico con todas sus opciones. FLUX.2 Klein: edita a "

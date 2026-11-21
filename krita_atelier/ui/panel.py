@@ -162,6 +162,7 @@ class AtelierPanel(QWidget):
         self._klein_missing = None  # Klein files the server lacks; None until the server answers
         self.model_menus = {}  # tab key -> its model combo (SDXL or FLUX.2 Klein)
         self._sdxl_only = {}  # tab key -> the widgets that only work with SDXL
+        self._klein_only = {}  # tab key -> the widgets that only work with FLUX.2 Klein
         self._doc_family = {}  # document key -> model family of its last generation or technique
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
         self.reference_options = {}  # row widget -> its role combo, region check and region mask
@@ -484,6 +485,14 @@ class AtelierPanel(QWidget):
         return field, improve
 
     def _build_remove_tab(self, page, layout):
+        form = QFormLayout()
+        self.remove_what_edit = QLineEdit(page)
+        self.remove_what_edit.setPlaceholderText(self._t("remove_what_placeholder"))
+        self.remove_what_edit.setToolTip(self._t("remove_what_tooltip"))
+        self.remove_what_edit.setEnabled(False)  # Klein only; SDXL fills from the surroundings
+        form.addRow(self._t("remove_what"), self.remove_what_edit)
+        layout.addLayout(form)
+        self._klein_only["remove"] = [self.remove_what_edit]
         layout.addLayout(self._mark_row("remove"))
         self.remove_button = self._primary(self._button("remove_object", self.on_remove))
         layout.addWidget(self.remove_button)
@@ -574,6 +583,8 @@ class AtelierPanel(QWidget):
         klein = self._klein(key)
         for widget in self._sdxl_only.get(key, ()):
             widget.setEnabled(not klein)
+        for widget in self._klein_only.get(key, ()):
+            widget.setEnabled(klein)
         if key == "techniques":
             self._update_estimate()
 
@@ -1780,8 +1791,8 @@ class AtelierPanel(QWidget):
 
     def on_remove(self):
         if self._klein("remove"):
-            return self._klein_marked("remove", "remove_object", None, None,
-                                      "error_no_selection_remove")
+            return self._klein_marked("remove", "remove_object", self.remove_what_edit,
+                                      "error_empty_remove_klein", "error_no_selection_remove")
         self._run("remove_object", lambda doc, engine, progress: self._ops.remove(
             doc, self._mask(doc, "error_no_selection_remove", "remove"), seed=self._seed(),
             engine=engine, settings=self._edit_settings(doc), on_progress=progress))

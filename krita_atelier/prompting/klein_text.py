@@ -1,18 +1,19 @@
 """The instructions FLUX.2 Klein receives for each operation (pure Python, stdlib only).
 
-Klein edits "image 1" (the canvas or a crop of it); for marked operations "image 2" is the same
-picture with the mark painted red, so the model knows where to act. Reference images follow.
-The user's own words are kept as written: Klein's text encoder reads any language.
+Klein edits "image 1" (the canvas or a crop of it) and follows plain instructions that name the
+thing to change; it ignores a mark painted on a second image (checked on real images), so marked
+operations send a crop centred on the mark and keep only the masked area of the result. Reference
+images follow image 1. The user's own words are kept as written: Klein reads any language.
 """
 
-KEEP = "Keep everything outside it unchanged, with the same lighting, perspective and style."
+KEEP = "Keep everything else unchanged, with the same lighting, perspective and style."
 _MARKED = {
-    "remove": "Remove what is inside the red area of image 2 from image 1{hint} and fill that area "
-              "with a seamless continuation of the surrounding background. ",
-    "replace": "In image 1, replace what is inside the red area of image 2 with: {text}. ",
-    "modify": "In image 1, change what is inside the red area of image 2: {text}. ",
-    "add": "In image 1, add {text} inside the red area of image 2, standing naturally in the "
-           "scene with matching light and shadows. ",
+    "remove": "Remove {text} from the image and fill its place with a seamless continuation of the "
+              "surrounding background. ",
+    "replace": "Replace the main object in the center of the image with {text}. ",
+    "modify": "{text}. ",
+    "add": "Add {text} in the center of the image, standing naturally in the scene with matching "
+           "light and shadows. ",
 }
 
 
@@ -22,14 +23,13 @@ def _clean(text):
 
 def marked_instruction(kind, text):
     """The instruction of a marked operation (remove, replace, modify, add); `text` is the user's
-    description (optional for remove, where it names what to take away)."""
+    words: what to remove, what to put instead, the change, or what to add."""
     if kind not in _MARKED:
         raise ValueError(f"unknown marked operation {kind!r}; expected one of {tuple(_MARKED)}")
-    text = _clean(text)
-    if kind != "remove" and not text:
-        raise ValueError(f"{kind} needs a description")
-    hint = f" ({text})" if text else ""
-    return _MARKED[kind].format(text=text, hint=hint) + KEEP
+    text = _clean(text).rstrip(".")
+    if not text:
+        raise ValueError(f"{kind} with FLUX.2 Klein needs a description")
+    return _MARKED[kind].format(text=text) + KEEP
 
 
 def style_instruction(phrase, description=""):

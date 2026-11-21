@@ -1455,7 +1455,13 @@ def build(out_dir):
     sel = Selection()
     sel.select(60, 50, 40, 30, 255)
     roles_doc.setSelection(sel)
+    klein["remove_field_sdxl"] = rp.remove_what_edit.isEnabled()
     rp.model_menus["remove"].setCurrentIndex(1)
+    klein["remove_field_klein"] = rp.remove_what_edit.isEnabled()
+    rp.remove_button.click()
+    klein["remove_empty"] = {"error": rp.error_label.text(),
+                             "calls": len(klein_ops.edit_marked.calls)}
+    rp.remove_what_edit.setText("the yellow square")
     rp.remove_button.click()
     process_events_until(lambda: bool(klein_ops.edit_marked.calls))
     marked = klein_ops.edit_marked.calls[-1] if klein_ops.edit_marked.calls else {"args": []}

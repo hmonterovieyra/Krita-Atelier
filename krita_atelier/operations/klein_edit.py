@@ -5,7 +5,7 @@ An alternative chosen per tab next to the SDXL operations, never a replacement: 
 adds new layers like its SDXL counterpart and saves a recipe whose model is Klein. Requires Krita
 and PyQt5; import only from code running inside Krita.
 """
-from PyQt5.QtGui import QColor, QImage, QPainter
+from PyQt5.QtGui import QImage
 
 from ..comfyui import workflows as wf
 from ..prompting import klein_text
@@ -20,8 +20,6 @@ OPERATION = "edit"
 MAX_REFERENCES = 3  # Klein reads the canvas plus up to three references at 6 GB
 REFERENCES_LIMITED = "references_limited"  # warning: only the first MAX_REFERENCES were used
 STAGES = ("upload", "edit", "layers")
-MARK_COLOR = QColor(255, 0, 0)
-MARK_OPACITY = 0.55  # the mark shown to Klein: red over the picture, still readable under it
 MARKED_LAYERS = {"remove": ("Removed object", "Removed area"),
                  "replace": ("Replaced object", "Replaced area"),
                  "modify": ("Modified area", "Modified area mask"),
@@ -115,26 +113,14 @@ def edit(doc, instruction, references=(), seed=None, engine=None, settings=None,
     return _krita.finish(doc, layer, recipe, warnings)
 
 
-def marked_image(image, mask):
-    """`image` with the mask painted red at MARK_OPACITY: how Klein is shown where to act."""
-    red = QImage(image.size(), QImage.Format_ARGB32)
-    red.fill(MARK_COLOR)
-    alpha = mask.convertToFormat(QImage.Format_Grayscale8)
-    red.setAlphaChannel(alpha)
-    out = image.convertToFormat(QImage.Format_ARGB32)
-    painter = QPainter(out)
-    painter.setOpacity(MARK_OPACITY)
-    painter.drawImage(0, 0, red)
-    painter.end()
-    return out
-
-
 def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=None,
                 settings=None, on_progress=None, steps=4):
     """Remove, replace, modify or add (`kind`) inside a mark or selection: the same crop and the
-    same grown, feathered mask as the SDXL operations; Klein edits the crop (image 1) knowing
-    where from the crop with the mark in red (image 2), and only the masked area is kept, on a
-    new layer limited by a transparency mask. The mark is consumed like in SDXL."""
+    same grown, feathered mask as the SDXL operations. Klein edits the crop, which is centred on
+    the mark, from a plain instruction naming the thing (`text`: what to remove, what to put
+    instead, the change, what to add); it ignores a mark drawn on a second image, so the mask is
+    what limits the change: only the masked area is kept, on a new layer with a transparency
+    mask. The mark is consumed like in SDXL."""
     instruction = klein_text.marked_instruction(kind, text)
     masked.check_selection(selection, f"{kind} needs a brush mark or a selection around the area")
     refs, warnings = _references(references)
@@ -150,10 +136,7 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
         stages.start("upload")
         with _krita.scratch() as folder:
             region = _krita.projection(doc).copy(*crop)
-            picture = _krita.scaled(region, *size)
-            shown = marked_image(picture, _krita.scaled(mask, *size))
-            names = [_krita.upload(engine, picture, folder, kind, "image"),
-                     _krita.upload(engine, shown, folder, kind, "marked")]
+            names = [_krita.upload(engine, _krita.scaled(region, *size), folder, kind, "image")]
         uploaded = _upload_references(engine, refs, kind)
         patch = _run(engine, settings, seed, steps, instruction, size, names + uploaded, (cw, ch),
                      stages.start("edit"))

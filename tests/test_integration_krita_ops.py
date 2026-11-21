@@ -109,18 +109,19 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual((g["layers"], g["bounds"]), (["Generated"], [[0, 0, 300, 200]]))
         self.assertEqual(g["prompts"], ["un zorro en la nieve, watercolor"])
         self.assertEqual(g["uploads"], [[16, 16]])  # only the reference: no canvas
-        # remove and replace: the crop and the marked crop at the Klein size, then the references;
-        # the patch stays inside the crop, limited by the softened mark
+        # remove and replace: the crop at the Klein size, then the references; the patch stays
+        # inside the crop, limited by the softened mark
         for name, layer, mask, uploads in (
-                ("remove", "Removed object", "Removed area", [[1120, 944], [1120, 944]]),
-                ("replace", "Replaced object", "Replaced area",
-                 [[1120, 944], [1120, 944], [16, 16]])):
+                ("remove", "Removed object", "Removed area", [[1120, 944]]),
+                ("replace", "Replaced object", "Replaced area", [[1120, 944], [16, 16]])):
             step = k[name]
             self.assertEqual((step["layers"], step["children"]), ([layer], [[mask]]), name)
             self.assertEqual(step["bounds"], [[68, 18, 124, 104]], name)
             self.assertEqual(step["uploads"], uploads, name)
-            self.assertIn("red area of image 2", step["prompts"][0], name)
-        self.assertIn("a blue vase", k["replace"]["prompts"][0])
+        self.assertTrue(k["remove"]["prompts"][0].startswith("Remove the yellow square from"))
+        self.assertIn("with a blue vase", k["replace"]["prompts"][0])
+        self.assertEqual(k["remove_without_text"],
+                         "ValueError: remove with FLUX.2 Klein needs a description")
         m = k["mix"]
         self.assertEqual(m["layers"], ["Technique: Watercolor", "Technique: Pop Art"])
         self.assertEqual((m["graphs"], m["uploads"]), (2, [[1248, 832]]))  # one canvas upload

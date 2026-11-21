@@ -115,8 +115,10 @@ restore, detail, tone and texture in Change face).
 - **Painters and styles**: each technique repaints the visible canvas, one layer each, mixed at
   their weights and per region like with SDXL.
 - **Remove, Replace, Modify, Add object**: the same crop around the mark and the same softened
-  mask as SDXL; Klein sees the crop and the crop with the mark in red, and only the marked area is
-  kept. **Modify** without a mark edits the whole visible canvas from the instruction.
+  mask as SDXL; Klein edits the crop, centred on the mark, from a plain instruction, and only the
+  marked area is kept. Klein needs the name of what to remove (**What to remove**, enabled with
+  Klein): it ignores a mark it is shown, so the words say what and the mark says where.
+  **Modify** without a mark edits the whole visible canvas from the instruction.
 - **Change face**: the reference face on the person of the canvas, limited by the selection or the
   faces picked.
 

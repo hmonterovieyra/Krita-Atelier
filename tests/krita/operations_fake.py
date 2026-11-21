@@ -377,7 +377,9 @@ def build(out_dir):
                                                settings=settings))
     mark_sel = Selection()
     mark_sel.select(100, 50, 60, 40, 255)
-    klein_step("remove", lambda: kl.edit_marked(edit_doc, mark_sel, "remove", "", seed=2,
+    res["klein"]["remove_without_text"] = capture(lambda: kl.edit_marked(
+        edit_doc, mark_sel, "remove", "", engine=klein_engine, settings=settings))
+    klein_step("remove", lambda: kl.edit_marked(edit_doc, mark_sel, "remove", "the yellow square", seed=2,
                                                 engine=klein_engine, settings=settings))
     klein_step("replace", lambda: kl.edit_marked(edit_doc, mark_sel, "replace", "a blue vase",
                                                  references=[red], seed=2, engine=klein_engine,

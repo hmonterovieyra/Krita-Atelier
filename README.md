@@ -15,7 +15,7 @@ limits.
 - Krita AI Diffusion with its local managed server, `http://127.0.0.1:8188`.
 - Optional: Ollama with `gemma3:4b` for translation, prompt rewriting, reference analysis and the
   canvas description. Without it the rule-based enhancer runs and nothing is translated.
-- Optional: FLUX.2 Klein 4B for the **Edit (Klein)** tab, in the ComfyUI models folder:
+- Optional: FLUX.2 Klein 4B for the **Model** menu of the tabs, in the ComfyUI models folder:
   `diffusion_models/flux-2-klein-4b-Q4_K_M.gguf` (unsloth/FLUX.2-klein-4B-GGUF),
   `text_encoders/qwen_3_4b_fp4_flux2.safetensors` and `vae/flux2-vae.safetensors`
   (Comfy-Org/Flux-2-Klein-4B), plus the ComfyUI-GGUF node. Apache 2.0.

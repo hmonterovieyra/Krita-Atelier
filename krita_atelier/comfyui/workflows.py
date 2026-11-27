@@ -440,13 +440,16 @@ def sam3_prompt(text, limit=SAM3_MAX_DETECTIONS):
 
 
 def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, refine_iterations=2,
-                individual_masks=True, prefix="atelier_segment", checkpoint=SAM3_MODEL):
-    """Segment what `text` describes (open vocabulary) or what is inside `boxes`, with SAM 3.1.
+                individual_masks=True, prefix="atelier_segment", checkpoint=SAM3_MODEL,
+                positive=None, negative=None):
+    """Segment what `text` describes (open vocabulary), what is inside `boxes` or what the
+    `positive` points touch (leaving out what the `negative` ones do), with SAM 3.1.
 
-    `boxes` holds at most one (x, y, width, height) rectangle in the image's pixels; the graph saves one image
-    per mask, so each detected object comes back as a grayscale PNG."""
-    if not text and not boxes:
-        raise ValueError("sam3_detect needs a text prompt or at least one box")
+    `boxes` holds at most one (x, y, width, height) rectangle in the image's pixels; the points are
+    JSON pixel coordinates ([{"x": .., "y": ..}], workbench.mask_points.coords). The graph saves one
+    image per mask, so each detected object comes back as a grayscale PNG."""
+    if not text and not boxes and not positive:
+        raise ValueError("sam3_detect needs a text prompt, a box or a point to take in")
     if len(boxes) > 1:
         raise ValueError("sam3_detect takes one box (a PrimitiveBoundingBox node)")
     g = Graph()
@@ -461,6 +464,10 @@ def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, re
         (x, y, width, height), = boxes
         inputs["bboxes"] = g.out(g.add("PrimitiveBoundingBox", x=int(x), y=int(y),
                                        width=int(width), height=int(height)))
+    if positive:
+        inputs["positive_coords"] = positive
+    if negative:
+        inputs["negative_coords"] = negative
     detected = g.add("SAM3_Detect", **inputs)
     masks = g.add("MaskToImage", mask=g.out(detected, 0))
     g.add("SaveImage", images=g.out(masks), filename_prefix=prefix)

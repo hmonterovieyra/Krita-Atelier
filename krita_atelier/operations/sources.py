@@ -3,7 +3,8 @@
 layer made of that image and its own changes only.
 
 The images are the user's layers (any top-level layer the plugin did not make, untagged); a layer
-the plugin made belongs to the images in its tag. Marks and the Detect preview are never tagged.
+the plugin made belongs to the images in its tag. Marks, the Detect preview and the points layer
+are never tagged.
 
 Requires Krita and PyQt5; import only from code running inside Krita.
 """
@@ -12,6 +13,7 @@ from ..workbench import nodes
 from . import _krita, finishing, mark, preview, selective_color
 
 FINAL_LAYER = "Final image"
+POINTS_LAYER = "Atelier points"  # operations.mask_points.LAYER: SAM's points, never an image
 _PLUGIN_NAMES = set(finishing.NAMES) | set(selective_color.LAYERS) | {FINAL_LAYER}
 
 
@@ -19,7 +21,8 @@ def _layers(doc):
     """The top-level layers without marks, the preview and the selection pseudo node."""
     helpers = {node.uniqueId() for node in mark.marks(doc)}
     return [node for node in nodes.top_level(doc)
-            if node.name() != preview.PREVIEW_LAYER and node.uniqueId() not in helpers]
+            if node.name() not in (preview.PREVIEW_LAYER, POINTS_LAYER)
+            and node.uniqueId() not in helpers]
 
 
 def _image_of(node):

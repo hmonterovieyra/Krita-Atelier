@@ -638,6 +638,21 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(p["result"], tr("piece_in", "en", piece=tr("clutter.poles", "en"),
                                          part=tr("cleanup_title", "en")))
         self.assertEqual(c["pieces_after_clean"], [])  # the mark used: nothing listed
+        pt = c["points"]
+        self.assertEqual(pt["none"], tr("points_none", "en"))  # no point painted: a refusal
+        self.assertTrue(pt["layer"], pt)  # + Point: the points layer
+        self.assertIn("Atelier points", pt["top"])  # near the top, over the photo
+        self.assertEqual(pt["placing"], tr("points_placing_add", "en",
+                                           part=tr("cleanup_title", "en")))
+        f = pt["found"]
+        self.assertEqual((f["error"], f["added"]), ("", 1))
+        self.assertTrue(f["result"].startswith(tr("points_added", "en",
+                                                  part=tr("cleanup_title", "en"))), f["result"])
+        # the points layer is never one of the document's images (the test document has two)
+        self.assertNotIn("Atelier points", f["result"])
+        self.assertEqual(f["last"], tr("clutter.picked", "en"))
+        self.assertFalse(f["layer_left"])
+        self.assertEqual(f["centre"], 255)  # what SAM found is in the mark
         self.assertEqual(c["no_category"], {"error": tr("error_cleanup_no_category", "en"),
                                             "calls": 0})
         self.assertEqual(c["no_area"], {"error": tr("error_no_mask_cleanup", "en"), "calls": 0})

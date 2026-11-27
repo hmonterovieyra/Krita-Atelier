@@ -3,12 +3,14 @@
 Skipped unless ATELIER_KRITA_IT=1 (fake engine). The real end-to-end `generate` also needs
 ATELIER_COMFY_IT=1 and the ComfyUI server at http://127.0.0.1:8188.
 """
+import json
 import os
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
+from krita_atelier.operations import plan
 from krita_atelier.prompting import klein_text as kt
 
 from tests.test_integration_krita import run_krita_module
@@ -140,6 +142,32 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(w["working_size"], [2048, 280])
         self.assertEqual(w["filled"], [90, 200, 120])
         self.assertEqual(w["bounds"], [0, 0, 2200, 300])
+
+    def test_points_ask_sam_what_they_touch_and_leave_out(self):
+        p = self.result["points"]
+        self.assertTrue(p["none"].startswith("NoPoints"), p["none"])  # no point: a refusal
+        self.assertEqual(p["on_top"], "Atelier points")
+        [[(px, py)], [(nx, ny)]] = p["read"]  # each dot's middle, within the grid's step
+        self.assertTrue(abs(px - 1200) <= 5 and abs(py - 500) <= 5, p["read"])
+        self.assertTrue(abs(nx - 300) <= 5 and abs(ny - 200) <= 5, p["read"])
+        f = p["found"]
+        # the document (2400 px) is seen by SAM at the working size: the points are scaled
+        width, height = plan.fit_long_side(2400, 1000, plan.MAX_SIDE)
+        sx, sy = width / 2400, height / 1000
+        self.assertEqual(json.loads(f["positive"]), [{"x": round(px * sx), "y": round(py * sy)}])
+        self.assertEqual(json.loads(f["negative"]), [{"x": round(nx * sx), "y": round(ny * sy)}])
+        self.assertFalse(f["text"])  # points alone, no prompt
+        self.assertEqual(f["size"], [2400, 1000])  # the mask back at document size
+        x, y, w, h = f["bbox"]  # the fake SAM's middle box
+        self.assertTrue(abs(x - 600) <= 3 and abs(y - 250) <= 3 and abs(w - 1200) <= 4
+                        and abs(h - 500) <= 4, f["bbox"])
+        self.assertFalse(f["layer_left"])  # found: the points are gone
+        self.assertTrue(f["mark_shown"])  # hidden from SAM only while it looked
+        self.assertEqual(p["piece"]["label"], "picked")  # cut to the mask's rect (x 600-1800)
+        px, py, pw, ph = p["piece"]["box"]
+        self.assertTrue(px == 0 and abs(py - 250) <= 5 and pw == 1200 and abs(ph - 500) <= 8,
+                        p["piece"])
+        self.assertTrue(p["outside"])  # nothing of it in that mask's rect: no piece
 
     def test_integrate_matches_the_colour_then_repaints_with_room_for_shadows(self):
         s = self.result["integrate"]["sdxl"]

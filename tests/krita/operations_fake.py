@@ -574,6 +574,7 @@ def build(out_dir):
     edit_doc.close()
     res["integrate"] = _integrate(settings)
     res["cleanup"] = _cleanup(settings)
+    res["points"] = _points(settings)
     return res
 
 
@@ -681,6 +682,46 @@ def _cleanup(settings):
     out["wide"] = {"working_size": big.recipe.params["working_size"],
                    "filled": pixel(big.layer, 2050, 150)[:3], "bounds": _bounds(big.layer)}
     wide.close()
+    return out
+
+
+def _points(settings):
+    """Find from points: green and red dots on the points layer become SAM's points (scaled to
+    the image it sees), the plugin's own layers are hidden from it, the layer goes once found."""
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations import mark as mk, mask_points as mpo
+    from krita_atelier.workbench import mask_points as mpt, nodes as wb_nodes
+    out = {}
+    doc = new_document("points", 2400, 1000)  # SAM sees it at the plugin's working size
+    photo = QImage(2400, 1000, QImage.Format_ARGB32)
+    photo.fill(QColor(120, 160, 220))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    engine = FakeEngine()
+    out["none"] = capture(lambda: mpo.find(doc, engine=engine, settings=settings))
+    mark_layer = mk.ensure_mark(doc, "cleanup")
+    layer = mpo.ensure_layer(doc)
+    out["on_top"] = doc.rootNode().childNodes()[-1].name()
+    dots = QImage(2400, 1000, QImage.Format_ARGB32)
+    dots.fill(QColor(0, 0, 0, 0))
+    for (x, y), colour in (((1200, 500), mpt.POSITIVE), ((300, 200), mpt.NEGATIVE)):
+        for yy in range(y - 10, y + 10):
+            for xx in range(x - 10, x + 10):
+                dots.setPixelColor(xx, yy, QColor(*colour))
+    layer.setPixelData(wb_nodes.bgra_bytes(dots), 0, 0, 2400, 1000)
+    out["read"] = [list(map(list, side)) for side in mpo.read(doc)]
+    found = mpo.find(doc, engine=engine, settings=settings)
+    inputs = engine.graphs[-1]["inputs"]["SAM3_Detect"]
+    out["found"] = {"bbox": list(found.bbox) if found else None,
+                    "size": [found.mask.width(), found.mask.height()] if found else None,
+                    "positive": inputs.get("positive_coords"),
+                    "negative": inputs.get("negative_coords"),
+                    "text": "conditioning" in inputs,
+                    "layer_left": mpo.find_layer(doc) is not None,
+                    "mark_shown": mark_layer.visible()}
+    piece = mpo.piece_in(found, (600, 0, 1200, 1000))
+    out["piece"] = {"label": piece.label, "box": list(piece.box)} if piece else None
+    out["outside"] = mpo.piece_in(found, (0, 0, 100, 100)) is None
+    doc.close()
     return out
 
 

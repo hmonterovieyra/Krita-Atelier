@@ -4,7 +4,8 @@ per mask (Add, Erase, Soften edge), then for the chosen mask what was found in i
 hardness, shift). It only draws and reports: the tab decides what each action does.
 
 Callbacks (set by the tab): on_show(shown), on_compare(pressed), on_edit(key, mode) with a mode
-of operations.mark.MASK_MODES or "pick" (Touch to remove), on_piece(key, index, included),
+of operations.mark.MASK_MODES, "pick" (Touch to remove) or POINT_MODES (a point to take in or
+to leave out, Find from points), on_piece(key, index, included),
 on_refine(key, values) after the refine sliders rest a moment, on_refine_done(key) when the
 refined mask is kept (another mask chosen, Keep or a brush).
 """
@@ -15,6 +16,7 @@ from PyQt5.QtWidgets import (QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLa
 from ..workbench import mask_edges
 
 REFINE_DELAY_MS = 200
+POINT_MODES = ("point_add", "point_subtract", "point_find")
 _CSS_COLOURS = {"red": "#ff3c3c", "yellow": "#ffc800", "pink": "#e600c8", "cyan": "#00c8ff",
                 "green": "#28c850", "purple": "#a050ff", "orange": "#ff8c00", "white": "#ffffff",
                 "blue": "#283cff"}
@@ -94,6 +96,18 @@ class MaskPanel(QGroupBox):
         found.addWidget(self.pick_button)
         layout.addWidget(self.found_box)
         self.found_box.setVisible(False)
+        points = QGroupBox(t("points_title"), self)  # SAM from points painted on the photo
+        points.setToolTip(t("points_tooltip"))
+        points_row = QHBoxLayout(points)
+        self.point_buttons = {}
+        for mode in POINT_MODES:
+            button = QPushButton(t("points_" + mode[len("point_"):]), points)
+            button.setObjectName("points_" + mode[len("point_"):])
+            button.setToolTip(t("points_" + mode[len("point_"):] + "_tooltip"))
+            button.clicked.connect(lambda _c=False, m=mode: self._edit(self._refining, m))
+            points_row.addWidget(button, 1 if mode == "point_find" else 0)
+            self.point_buttons[mode] = button
+        layout.addWidget(points)
         refine = QGroupBox(t("refine_title"), self)
         refine.setToolTip(t("refine_tooltip"))
         form = QFormLayout(refine)

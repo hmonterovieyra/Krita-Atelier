@@ -1809,6 +1809,39 @@ def build(out_dir):
         back = bytes(mark_ops.find_mark(roles_doc, "cleanup").pixelData(cx, cy, 1, 1))[3]
         clean["pieces"]["alpha"] = [before, out_alpha, back]
         clean["pieces"]["result"] = rp.result_label.text()
+    # points: + Point takes the green brush on a points layer; Find from points adds what SAM
+    # finds there to the mark as one more piece; with no point it refuses
+    from krita_atelier.operations import mask_points as points_ops
+    from krita_atelier.workbench import mask_points as points_pure, nodes as points_nodes
+    from PyQt5.QtGui import QColor as PColor, QImage as PImage
+    pts = {}
+    calls = len(roles_ops.points_find.calls)
+    mark_panel.point_buttons["point_find"].click()
+    process_events_until(lambda: rp._job is None)
+    pts["none"] = rp.error_label.text()
+    mark_panel.point_buttons["point_add"].click()
+    layer = points_ops.find_layer(roles_doc)
+    # headless Krita has no view: the active node cannot be read, the layer on top can
+    pts["layer"] = layer is not None
+    pts["top"] = [n.name() for n in roles_doc.rootNode().childNodes()][-2:]
+    pts["placing"] = rp.result_label.text()
+    dot = PImage(200, 160, PImage.Format_ARGB32)
+    dot.fill(PColor(0, 0, 0, 0))
+    for yy in range(75, 85):
+        for xx in range(95, 105):
+            dot.setPixelColor(xx, yy, PColor(*points_pure.POSITIVE))
+    layer.setPixelData(points_nodes.bgra_bytes(dot), 0, 0, 200, 160)
+    listed = mark_panel.pieces_list.count()
+    mark_panel.point_buttons["point_find"].click()
+    process_events_until(lambda: len(roles_ops.points_find.calls) > calls + 1)
+    process_events_until(lambda: rp._job is None)
+    pts["found"] = {"error": rp.error_label.text(), "result": rp.result_label.text(),
+                    "added": mark_panel.pieces_list.count() - listed,
+                    "last": mark_panel.pieces("cleanup")[-1][0],
+                    "layer_left": points_ops.find_layer(roles_doc) is not None,
+                    "centre": bytes(mark_ops.find_mark(roles_doc, "cleanup")
+                                    .pixelData(100, 80, 1, 1))[3]}
+    clean["points"] = pts
     calls = len(roles_ops.cleanup_find.calls)
     rp._clutter_checker = lambda png, keys, client=None: []
     rp.cleanup_find_button.click()  # the model sees none of them: SAM is not asked

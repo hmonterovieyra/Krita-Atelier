@@ -121,6 +121,7 @@ def default_operations():
     from ..operations import portrait
     from ..operations import landscape
     from ..operations import mask_layers
+    from ..operations import mask_points
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
                             swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png)
@@ -156,6 +157,8 @@ def default_operations():
                            mask_set_piece=mask_layers.set_piece,
                            activate_mark_tool=mark.activate_mark_tool,
                            mask_touched=mask_layers.touched,
+                           points_activate=mask_points.activate, points_find=mask_points.find,
+                           points_piece=mask_points.piece_in,
                            portrait_realistic_gains=portrait.realistic_gains,
                            portrait_realistic_image=portrait.realistic_image,
                            landscape_analyze=landscape.analyze,
@@ -1257,8 +1260,10 @@ class AtelierPanel(QWidget):
         panel = MaskPanel(self._t, items, page, show_tooltip, show_toggle)
         self.mask_panels[kind] = panel
         panel.on_show, panel.on_compare = on_show, on_compare
-        panel.on_edit = lambda key, mode: (self._mask_pick(kind, key) if mode == "pick"
-                                           else on_edit(key, mode))
+        panel.on_edit = lambda key, mode: (
+            self._mask_pick(kind, key) if mode == "pick"
+            else self._mask_points(kind, key, mode) if mode.startswith("point_")
+            else on_edit(key, mode))
         panel.on_refine = lambda key, values: self._refine_mask(kind, key, values)
         panel.on_refine_done = lambda key: self._refine_bases.pop((kind, key), None)
         panel.on_piece = lambda key, index, included: self._mask_piece(kind, key, index, included)
@@ -1305,6 +1310,11 @@ class AtelierPanel(QWidget):
         for store in (self._refine_bases, self._picking):
             for key in [k for k in store if k[0] == kind]:
                 del store[key]
+        self._list_pieces(kind)
+
+    def _list_pieces(self, kind):
+        """The panel lists what each mask was found as (and what points added to it)."""
+        panel = self._mask_panel_of(kind)
         owner = self._mask_owner(kind)
         pieces = getattr(owner, "pieces", {}) or {}
         for key in panel.add_buttons:
@@ -1383,6 +1393,50 @@ class AtelierPanel(QWidget):
                 panel.set_piece_included(key, index, False)
                 gone.append(panel.pieces(key)[index][0])
         return gone
+
+    def _mask_points(self, kind, key, mode):
+        """+ Point and − Point take the brush in green or red on the points layer; Find from
+        points adds what SAM finds there to this mask, as one more piece."""
+        if self._mask_owner(kind) is None or self._job is not None:
+            return
+        self._clear_error()
+        if mode != "point_find":
+            try:
+                self._ops.points_activate(self._krita(), self._document(), mode == "point_add")
+            except _InputError as exc:
+                return self._show_error(self._t(exc.key))
+            except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+                return self._show_error(payload.error_message(exc, self.lang))
+            return self.result_label.setText(self._t(
+                "points_placing_" + mode[len("point_"):], part=self._mask_name(kind, key)))
+
+        def job(doc, engine, progress):
+            found = self._ops.points_find(doc, engine=engine, settings=self._settings,
+                                          on_progress=progress)
+            if found is None:
+                raise _InputError("points_nothing")
+            return found
+        self._run("points_find", job, done=lambda found: self._points_found(kind, key, found))
+
+    def _points_found(self, kind, key, found):
+        owner = self._mask_owner(kind)
+        try:
+            doc, layer, rect, colour = self._mask_target(kind, key)
+            piece = self._ops.points_piece(found, rect)
+            if piece is None:
+                return self._show_error(self._t("points_outside", part=self._mask_name(kind, key)))
+            self._ops.mask_set_piece(doc, layer, rect, piece, True, colour)
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        if kind.startswith("mark:"):
+            self._mark_pieces[key] = self._mark_pieces.get(key, []) + [piece]
+        elif isinstance(getattr(owner, "pieces", None), dict):
+            owner.pieces.setdefault(key, []).append(piece)
+        self._list_pieces(kind)
+        self._mask_panel_of(kind).set_shown(True)
+        self.result_label.setText(self._t("points_added", part=self._mask_name(kind, key)))
+        if kind.startswith("mark:"):
+            self._update_area()
 
     def _mark_edit(self, operation, mode):
         """The mark's panel: Add is the plain brush (on_mark); Erase and Soften edge take the

@@ -442,6 +442,26 @@ STRINGS = {
         "pieces_picking": "Touch to remove on the {part} mask: touch each piece you do not want "
                           "with the eraser, then hide the masks.",
         "pieces_removed": "Taken out whole: {pieces}.",
+        "points_title": "Points",
+        "points_tooltip": "Paint dots on the photo: a green dot on what to take into this mask, a "
+                          "red dot on what to leave out; Find from points adds what they touch.",
+        "points_add": "+ Point",
+        "points_add_tooltip": "The brush in green on a points layer: a dot on what to take in.",
+        "points_subtract": "− Point",
+        "points_subtract_tooltip": "The brush in red on a points layer: a dot on what to leave out.",
+        "points_find": "Find from points",
+        "points_find_tooltip": "SAM looks at what the points touch and adds it to this mask as "
+                               "one more piece.",
+        "points_placing_add": "Paint a green dot on each thing to take into the {part} mask, "
+                              "then Find from points.",
+        "points_placing_subtract": "Paint a red dot on what to leave out of the {part} mask, "
+                                   "then Find from points.",
+        "points_none": "Paint at least one green point (+ Point) on what to take in.",
+        "points_nothing": "SAM found nothing at those points: move them and try again.",
+        "points_outside": "What the points touch is outside the {part} mask's area.",
+        "points_added": "Added to the {part} mask: what the points touch.",
+        "concept.picked": "picked with points",
+        "clutter.picked": "Picked with points",
         "pieces_picking_mark": "Touch to remove on the {part} mark: touch each piece you do not "
                                "want with the eraser; they go out whole when you run it.",
         "piece_out": "{piece} left out of the {part} mask.",
@@ -1264,6 +1284,29 @@ STRINGS = {
         "pieces_picking": "Tocar para quitar en la máscara de {part}: toque con la goma cada "
                           "pieza que no quiera y luego oculte las máscaras.",
         "pieces_removed": "Quitado entero: {pieces}.",
+        "points_title": "Puntos",
+        "points_tooltip": "Pinte puntos sobre la foto: uno verde sobre lo que entra en esta "
+                          "máscara, uno rojo sobre lo que queda fuera; Buscar desde puntos agrega "
+                          "lo que tocan.",
+        "points_add": "+ Punto",
+        "points_add_tooltip": "El pincel en verde sobre una capa de puntos: un punto sobre lo que "
+                              "entra.",
+        "points_subtract": "− Punto",
+        "points_subtract_tooltip": "El pincel en rojo sobre una capa de puntos: un punto sobre lo "
+                                   "que queda fuera.",
+        "points_find": "Buscar desde puntos",
+        "points_find_tooltip": "SAM mira lo que tocan los puntos y lo agrega a esta máscara como "
+                               "una pieza más.",
+        "points_placing_add": "Pinte un punto verde sobre cada cosa que entra en la máscara de "
+                              "{part}, luego Buscar desde puntos.",
+        "points_placing_subtract": "Pinte un punto rojo sobre lo que queda fuera de la máscara de "
+                                   "{part}, luego Buscar desde puntos.",
+        "points_none": "Pinte al menos un punto verde (+ Punto) sobre lo que entra.",
+        "points_nothing": "SAM no encontró nada en esos puntos: muévalos y pruebe otra vez.",
+        "points_outside": "Lo que tocan los puntos está fuera del área de la máscara de {part}.",
+        "points_added": "Agregado a la máscara de {part}: lo que tocan los puntos.",
+        "concept.picked": "elegido con puntos",
+        "clutter.picked": "Elegido con puntos",
         "pieces_picking_mark": "Tocar para quitar en la marca de {part}: toque con la goma cada "
                                "pieza que no quiera; sale entera al ejecutarla.",
         "piece_out": "{piece} quedó fuera de la máscara de {part}.",

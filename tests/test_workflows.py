@@ -478,6 +478,23 @@ class Sam3Test(unittest.TestCase):
         with self.assertRaises(ValueError):
             wf.sam3_detect("img.png", boxes=[(0, 0, 1, 1), (2, 2, 1, 1)])
 
+    def test_points_take_in_and_leave_out_without_a_prompt(self):
+        # SAM3_Detect takes JSON pixel points: checked on a real photo (a point on a beanie took
+        # it whole, a point on the face left the face out)
+        g = wf.sam3_detect("img.png", positive='[{"x": 1, "y": 2}]',
+                           negative='[{"x": 3, "y": 4}]', individual_masks=False)
+        detect = one(g, "SAM3_Detect")[1]["inputs"]
+        self.assertEqual((detect["positive_coords"], detect["negative_coords"]),
+                         ('[{"x": 1, "y": 2}]', '[{"x": 3, "y": 4}]'))
+        self.assertNotIn("conditioning", detect)
+        self.assertNotIn("bboxes", detect)
+        g = wf.sam3_detect("img.png", positive='[{"x": 1, "y": 2}]')
+        self.assertNotIn("negative_coords", one(g, "SAM3_Detect")[1]["inputs"])
+
+    def test_points_to_leave_out_alone_are_not_a_prompt(self):
+        with self.assertRaises(ValueError):
+            wf.sam3_detect("img.png", negative='[{"x": 3, "y": 4}]')
+
     def test_needs_a_prompt_or_a_box(self):
         with self.assertRaises(ValueError):
             wf.sam3_detect("img.png")

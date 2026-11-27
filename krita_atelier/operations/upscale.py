@@ -36,8 +36,10 @@ def upscale(doc, factor, engine=None, settings=None, on_progress=None, clean=Fal
 
     stages.start("layers")
 
+    _krita.breathe()
     doc.scaleImage(new_w, new_h, int(doc.xRes()), int(doc.yRes()), "Bicubic")
     doc.waitForDone()
+    _krita.breathe()
     layer = _krita.add_top_layer(doc, LAYER_NAME, result)
     recipe = jobs.build_recipe("upscale", "", None, settings, 0,
                                {"factor": factor, "old_size": [width, height], "new_size": [new_w, new_h],

@@ -111,8 +111,16 @@ def analyze(doc, areas=ls.AREAS, engine=None, settings=None):
             objects = [(concept, obj) for concept in ls.CONCEPTS[area]
                        for obj in found.get(concept, [])]
             if objects:
-                masks[area] = _union([obj.mask for _c, obj in objects], w, h)
+                masks[area] = [obj.mask for _c, obj in objects]
                 pieces[area] = [(concept, obj) for concept, obj in objects]
+    # pixel by pixel (4.6 s on a 4310 px photo): on the job's worker thread
+    return _krita.off_gui(engine, _scene, canvas, masks, pieces, w, h)
+
+
+def _scene(canvas, found, pieces, w, h):
+    """The Scene from SAM's masks: each area's union, the sky refined, the pieces cut to it.
+    Pure work (QImage and bytes, no Krita call)."""
+    masks = {area: _union(images, w, h) for area, images in found.items()}
     if "sky" in masks:
         masks["sky"] = _refined_sky(canvas, masks["sky"])
     rect = (0, 0, w, h)
@@ -293,6 +301,7 @@ def _build(doc, scene):
         above = siblings[index - 1] if index else None
     group = nodes.add_group(doc, doc.rootNode(), GROUP, above=above)
     group.setPassThroughMode(True)
+    group.setVisible(False)  # built hidden: Krita recomputes the image once, when it is shown
     for area, name in NEW_LAYERS.items():  # first: the area's own sliders then act on them
         if area in scene.masks:
             new = nodes.new_paint_layer(doc, name)
@@ -314,6 +323,7 @@ def _build(doc, scene):
         group.addChildNode(light, None)
         light.setVisible(False)
     _BUILT[id(doc)] = scene.version
+    group.setVisible(True)
     return group
 
 
@@ -361,7 +371,8 @@ def apply(doc, scene, values, sky=None, sky_strength=100, sky_warmth=0, water=No
             node.setVisible(layer.shown)
             if layer.shown:
                 shown.append(node.name())
-    doc.refreshProjection()
+    # no forced refresh: Krita redraws the changed layers in its own threads (a slider moved on
+    # a large photo never holds the window)
     return shown
 
 

@@ -15,6 +15,10 @@ Progress: the engine reports sampler steps from a worker or websocket thread; `T
 hands them to the GUI thread through a queued signal (`_ProgressRelay`), so the callback that
 updates widgets always runs on the GUI thread (during the local event loop).
 
+Pure work an operation does between engine calls (refining a mask pixel by pixel, writing a
+large PNG) goes the same way through `ThreadedEngine.offload`; Krita calls stay on the GUI
+thread, which lets Krita handle its events now and then (operations._krita.breathe).
+
 `start_async` runs a call in a worker thread without blocking and hands the outcome to a
 callback on the GUI thread (used for the server reachability check).
 """
@@ -138,6 +142,11 @@ class ThreadedEngine:
 
     def run_nodes(self, graph, timeout=600):
         return self._call(self._engine.run_nodes, graph, timeout=timeout)
+
+    def offload(self, fn, *args):
+        """Run pure work (no Krita calls: pixels, QImage, PNG files) off the GUI thread like an
+        engine call, so a long stretch of it never holds the window (operations._krita.off_gui)."""
+        return self._call(fn, *args)
 
     def cancel(self):
         if self.cancelled:  # one interrupt per job: a second one could stop a later job

@@ -288,6 +288,7 @@ class AtelierPanel(QWidget):
         self.mark_buttons, self.clear_mark_buttons = {}, {}
         self.mark_panels, self.mask_panels = {}, {}  # Objects marks / every mask panel by kind
         self._refine_bases, self._picking = {}, {}
+        self._live_running, self._live_again = False, set()  # one live preview drawn at a time
         self._mark_pieces = {}  # operation -> [mask_layers.Piece] its Find painted into its mark
         self.selection_mark_buttons = {}  # per marked tab: the active selection into its mark
         self.area_labels = {}  # per marked tab: which area its operation will use
@@ -1542,7 +1543,31 @@ class AtelierPanel(QWidget):
             label.setText(str(slider.value()))
             slider.blockSignals(False)
 
+    def _live_guarded(self, live):
+        """Run a live preview once at a time: while one is drawn Krita handles its events now
+        and then (operations._krita.breathe), and a preview timer firing meanwhile only asks
+        for one more draw once this one ends."""
+        if self._live_running:
+            self._live_again.add(live)
+            return False
+        return True
+
+    def _live_finished(self, live):
+        self._live_running = False
+        if live in self._live_again:
+            self._live_again.discard(live)
+            QTimer.singleShot(0, live)
+
     def on_portrait_live(self):
+        if not self._live_guarded(self.on_portrait_live):
+            return
+        self._live_running = True
+        try:
+            self._portrait_live()
+        finally:
+            self._live_finished(self.on_portrait_live)
+
+    def _portrait_live(self):
         if self._portrait_parts is None:
             return
         if self._job is not None:  # applied when the job ends (_run)
@@ -1923,6 +1948,15 @@ class AtelierPanel(QWidget):
         return values
 
     def on_landscape_live(self):
+        if not self._live_guarded(self.on_landscape_live):
+            return
+        self._live_running = True
+        try:
+            self._landscape_live()
+        finally:
+            self._live_finished(self.on_landscape_live)
+
+    def _landscape_live(self):
         if self._scene is None:
             return
         if self._job is not None:  # applied when the job ends (_run)

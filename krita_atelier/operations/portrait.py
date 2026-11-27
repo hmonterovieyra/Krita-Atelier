@@ -515,10 +515,12 @@ def _build(doc, parts):
     group = nodes.add_group(doc, doc.rootNode(), GROUP.format(number=parts.face.number),
                             above=above)
     group.setPassThroughMode(True)
+    group.setVisible(False)  # built hidden: Krita recomputes the image once, when it is shown
     side = min(parts.face.box[2], parts.face.box[3])
     for part in fp.PARTS:
         if part not in parts.masks:
             continue
+        _krita.breathe()  # each part's layers take a while to make on a large photo
         if part == "heal":  # at the bottom: every other change acts on the healed skin
             healed = nodes.new_paint_layer(doc, HEALED)
             group.addChildNode(healed, None)
@@ -549,6 +551,7 @@ def _build(doc, parts):
                                          nodes.configured_filter(layer.filter, layer.properties),
                                          selection.duplicate())
             group.addChildNode(node, None)
+    group.setVisible(True)
     return group
 
 
@@ -738,8 +741,10 @@ def apply(doc, parts, values, tone=None, realistic=None, lips=None, eyes=None):
     group.setVisible(True)
     side = min(parts.face.box[2], parts.face.box[3])
     shown = []
+    _krita.breathe()
     if "skin" in parts.masks:
         shown += _apply_tone(parts, children, tone, realistic)
+        _krita.breathe()
     if "lips" in parts.masks:
         shown += _apply_lips(parts, children, lips)
     if "eyes" in parts.masks:
@@ -755,7 +760,8 @@ def apply(doc, parts, values, tone=None, realistic=None, lips=None, eyes=None):
             node.setVisible(layer.shown)
             if layer.shown:
                 shown.append(node.name())
-    doc.refreshProjection()
+    # no forced refresh: Krita redraws the changed layers in its own threads, so a slider moved
+    # on a large photo never holds the window (a refresh took 3.6 s on a 4225 px photo)
     return shown
 
 
@@ -788,14 +794,17 @@ def commit(doc, parts):
         masks.setVisible(False)
     group.setVisible(True)
     x, y, w, h = parts.rect
+    _krita.breathe()
     with preview.hidden(doc):
         doc.refreshProjection()
         doc.waitForDone()
         image = doc.projection(x, y, w, h).convertToFormat(QImage.Format_ARGB32)
+    _krita.breathe()
     everything = _soft(_union(list(parts.masks.values()), w, h), _feather(parts, "skin"))
     if "skin" in parts.masks:  # the skin's edge reaches past its mask (skin by colour)
         everything = bytes(map(max, everything, _faded_skin(parts)))
     image.setAlphaChannel(nodes.gray_image(everything, w, h))
+    _krita.breathe()
     group.remove()
     if masks is not None:
         masks.remove()

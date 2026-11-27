@@ -123,6 +123,24 @@ class SkiesTest(unittest.TestCase):
         for sky in ls.SKIES:
             self.assertIn("sky", sky.words, sky.key)
 
+    def test_many_daytime_skies(self):
+        day = [sky.key for sky in ls.SKIES if sky.group == "day"]
+        self.assertGreaterEqual(len(day), 18)
+        for key in ("morning", "midday", "afternoon", "mackerel", "tropical_day",
+                    "hazy_summer", "bright_overcast", "mountain"):
+            self.assertIn(key, day)
+
+    def test_every_look_has_a_thumbnail_and_a_name_in_both_languages(self):
+        from pathlib import Path
+        from krita_atelier.ui.i18n import STRINGS
+        assets = Path(ls.__file__).resolve().parent.parent / "assets"
+        for area, folder in (("sky", "skies"), ("water", "waters")):
+            for look in ls.catalog(area):
+                self.assertTrue((assets / folder / f"{look.key}.jpg").is_file(), look.key)
+                for language in ("en", "es"):
+                    self.assertIn(f"{area}_look.{look.key}", STRINGS[language],
+                                  (language, look.key))
+
     def test_words_and_light(self):
         self.assertIn("sunset", ls.sky_words("sunset"))
         self.assertGreater(ls.sky_warmth("sunset"), 0)

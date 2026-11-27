@@ -10,6 +10,7 @@ from pathlib import Path
 
 from krita_atelier.operations.plan import mark_brush_size
 from krita_atelier.ui.i18n import tr
+from krita_atelier.workbench import landscape as landscape_catalog
 from tests.test_integration_krita import run_krita_module
 
 KRITA = os.environ.get("ATELIER_KRITA_IT") == "1"
@@ -763,8 +764,9 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(set(a["enabled"]), {True})
         self.assertEqual(a["top"], ["Photo", "Atelier landscape masks"])
         m = l["menus"]
-        self.assertEqual(len(m["sky"]["keys"]), 28)  # 27 skies and your own photo
-        self.assertEqual(m["sky"]["icons"], 27)  # every sky with its thumbnail
+        skies = len(landscape_catalog.SKIES)
+        self.assertEqual(len(m["sky"]["keys"]), skies + 1)  # every sky and your own photo
+        self.assertEqual(m["sky"]["icons"], skies)  # every sky with its thumbnail
         self.assertEqual(m["sky"]["keys"][-1], "own")
         self.assertEqual((len(m["water"]["keys"]), m["water"]["icons"]), (11, 10))
         self.assertTrue(a["result"].startswith(tr("landscape_found", "en", areas="")[:7]))

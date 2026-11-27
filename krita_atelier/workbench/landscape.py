@@ -176,6 +176,16 @@ def refine_sky(bgra, mask, band):
     return bytes(out)
 
 
+def cover_thin(sky, near, thick):
+    """`sky` with the thin gaps in it filled: what is not sky but lies `near` it and is not
+    `thick` joins it. A cable (SAM's sky and refine_sky both leave it out) and the lines a clean
+    up leaves of it then get no line through a new sky; poles, lamps, roofs (thick) stay in
+    front. One byte per pixel each."""
+    if not len(sky) == len(near) == len(thick):
+        raise ValueError("sky, near and thick must have the same size")
+    return bytes(255 if k < 128 and n >= 128 else s for s, n, k in zip(sky, near, thick))
+
+
 def join_cleaned(bgra, local, mask, changed, near):
     """The sky's mask with what a clean up removed after the sky was found: a pixel that
     `changed` since then, lies `near` the sky and now has the sky's colour around it (`local`,

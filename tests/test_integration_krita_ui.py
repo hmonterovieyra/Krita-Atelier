@@ -814,7 +814,9 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(l["hidden"]["version"], 2)  # read back each time hidden (Touch, then here)
         self.assertIn("New sky", l["hidden"]["shown"])
         ap = l["applied"]
-        self.assertEqual(ap["top"], ["Photo", "Retouched landscape"])
+        # the clean up made before Apply stays under the retouch, tagged with the photo only
+        # (the landscape preview is never one of the document's images)
+        self.assertEqual(ap["top"], ["Photo", "Cleaned · Photo", "Retouched landscape"])
         self.assertEqual((ap["result"], ap["enabled"]), (tr("landscape_applied", "en"), False))
 
     def test_integrate_tab_runs_sdxl_or_klein_on_its_area(self):

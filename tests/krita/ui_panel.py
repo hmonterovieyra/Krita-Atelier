@@ -2214,6 +2214,24 @@ def build(out_dir):
     lp.landscape_masks_button.setChecked(False)
     process_events_until(lambda: False, 300)
     land["hidden"] = {"version": lp._scene.version, "shown": land_shown()}
+    # a clean up after the preview: the preview is drawn again with the cleaned layer under it
+    from krita import Selection as _Sel
+    draws = len(ls_ops.landscape_apply.calls)
+    area = _Sel()
+    area.select(10, 10, 20, 10, 255)
+    ls_doc.setSelection(area)
+    lp.show_tab("scene_cleanup")
+    lp.cleanup_button.click()
+    process_events_until(lambda: lp._job is None)
+    process_events_until(lambda: len(ls_ops.landscape_apply.calls) > draws, 2000)
+    order = top_names(ls_doc)
+    land["clean_after"] = {"error": lp.error_label.text(),
+                           "redrawn": len(ls_ops.landscape_apply.calls) > draws,
+                           "cleaned_under": [n for n in order if n.startswith("Cleaned")] != [] and
+                           order.index(next(n for n in order if n.startswith("Cleaned")))
+                           < order.index("Atelier landscape")}
+    ls_doc.setSelection(_Sel())
+    lp.show_tab("landscape")
     lp.landscape_apply_button.click()
     land["applied"] = {"top": top_names(ls_doc), "result": lp.result_label.text(),
                        "enabled": lp.landscape_apply_button.isEnabled()}

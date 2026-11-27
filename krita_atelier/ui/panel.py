@@ -60,6 +60,7 @@ MARK_COLOUR_NAMES = {"remove": "red", "replace": "blue", "modify": "green", "add
 TAB_MARKS = {"scene_cleanup": ("cleanup", "smooth")}  # a tab holding more marks than its own
 MARK_PANEL_OPERATIONS = ("remove", "replace", "modify", "add", "integrate", "cleanup", "smooth")
 # the mask panel on their marks (Details keeps a plain mark row)
+REMOVAL_JOBS = ("cleanup", "smooth", "remove_object")  # Landscape redraws its new sky after them
 MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "tab_<operation>"  # a tab holding more than its own mark
 
 # The tabs grouped by subject, each group's sections in the order of work (a group of one section
@@ -4293,6 +4294,8 @@ class AtelierPanel(QWidget):
                     self._t("sources_mixed", images=", ".join(before["sources"]))])))
             self._refresh_images()
             self._set_busy(None)
+            if outcome == "job_done" and job_key in REMOVAL_JOBS and self._scene is not None:
+                self._landscape_pending = True  # the new sky goes over what was removed now
             if self._portrait_pending:  # a Portrait change made while the job ran (S10)
                 self._portrait_pending = False
                 QTimer.singleShot(0, self.on_portrait_live)

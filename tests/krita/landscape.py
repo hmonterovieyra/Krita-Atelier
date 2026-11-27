@@ -78,6 +78,14 @@ def build():
                             _krita.projection(doc).copy(0, 0, W, H))
     out["refined"] = {"sky": scene.masks["sky"].pixelColor(100, 20).red(),
                       "cable": scene.masks["sky"].pixelColor(100, 35).red()}
+    from PyQt5.QtGui import QColor as _PC
+    poled = _picture()
+    for y in range(0, 70):
+        for x in range(60, 76):  # a pole: dark and thick, inside SAM's sky
+            poled.setPixelColor(x, y, _PC(*CABLE))
+    thick = landscape._refined_sky(poled, raw_sky)
+    out["thick"] = {"pole": thick.pixelColor(68, 20).red(), "cable": thick.pixelColor(150, 35).red(),
+                    "sky": thick.pixelColor(150, 20).red()}
     points = {"sky": (100, 20), "cable": (100, 35), "trees": (100, 95), "water": (100, 150)}
     out["before"] = {k: _rgb(doc, *p) for k, p in points.items()}
     group = landscape.show_masks(doc, scene)
@@ -226,6 +234,33 @@ def build():
                      "lamp_on_trees": followed.masks["sky"].pixelColor(155, 90).red(),
                      "layer": bytes(sky_layer.pixelData(155, 40, 1, 1))[3],
                      "sky": followed.masks["sky"].pixelColor(60, 40).red()}
+    doc.close()
+
+    # a new sky first, then the cable cleaned: the clean up's layer lands on top of the new sky
+    # (filled with the old sky along the cable); the preview takes it under itself and the new
+    # sky covers where the cable was
+    doc = _doc("landscape-clean-after-sky")
+    cable_scene = landscape.Scene((0, 0, W, H), {"sky": landscape._refined_sky(_picture(),
+                                                                               _band(0, 70))},
+                                  _krita.projection(doc).copy(0, 0, W, H))
+    landscape.show_masks(doc, cable_scene)
+    landscape.set_masks_visible(doc, False)
+    orange = _QImage(60, 30, _QImage.Format_ARGB32)
+    orange.fill(_QColor(240, 140, 60))
+    new_sky = lambda sc: landscape.area_image(sc, "sky", landscape.placed_photo(sc, "sky", orange))  # noqa: E731
+    landscape.apply(doc, cable_scene, {}, sky=new_sky(cable_scene))
+    before = _rgb(doc, 100, 35)
+    cleaned = _picture()
+    for y in (35, 36):
+        for x in range(W):
+            cleaned.setPixelColor(x, y, _QColor(*SKY))  # MAT's fill: the old sky
+    nodes_mod.add_paint_layer(doc, doc.rootNode(), "Cleaned · Photo", cleaned,
+                              above=doc.rootNode().childNodes()[-1])
+    out["clean_after_sky_top_before"] = _top(doc)
+    followed = landscape.follow_canvas(doc, cable_scene)
+    landscape.apply(doc, followed, {}, sky=new_sky(followed))
+    out["clean_after_sky"] = {"cable_before": before, "cable": _rgb(doc, 100, 35),
+                              "sky": _rgb(doc, 100, 20), "top": _top(doc)}
     doc.close()
 
     doc = _doc("landscape-discard")

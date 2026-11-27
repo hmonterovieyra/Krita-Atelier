@@ -13,7 +13,13 @@ from ..workbench import nodes
 from . import _krita, finishing, mark, preview, selective_color
 
 FINAL_LAYER = "Final image"
+OWN_PREFIX = "Atelier "  # the plugin's previews and masks ("Atelier landscape", "Atelier face 1")
 POINTS_LAYER = "Atelier points"  # operations.mask_points.LAYER: SAM's points, never an image
+FLAT_LAYER = "Flat image"  # what the screen showed, as one layer (flatten_visible)
+
+
+class NothingVisible(ValueError):
+    ui_key = "error_flat_nothing"
 _PLUGIN_NAMES = set(finishing.NAMES) | set(selective_color.LAYERS) | {FINAL_LAYER}
 
 
@@ -30,7 +36,7 @@ def _image_of(node):
     base, tagged = export_names.untag(node.name())
     if tagged:
         return tagged
-    if export_names.is_generated(base) or base in _PLUGIN_NAMES:
+    if export_names.is_generated(base) or base in _PLUGIN_NAMES or base.startswith(OWN_PREFIX):
         return []
     return [node.name()]
 

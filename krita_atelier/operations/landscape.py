@@ -19,6 +19,7 @@ from krita import Selection
 from PyQt5.QtCore import QByteArray
 from PyQt5.QtGui import QColor, QImage, QPainter
 
+from .. import export_names
 from ..vision import detect, segment
 from ..workbench import face_parts as fp
 from ..workbench import landscape as ls
@@ -41,6 +42,9 @@ FRINGE_KNOWN = 64  # a colour mean over less than this coverage (of 255) is not 
 CLEAN_CHANGE = 24  # a pixel this different (grey levels) from the analyzed photo was cleaned
 CLEAN_NEAR = 20  # what a clean up removed joins the sky within the long side / this of it
 CLEAN_MEANS = 40  # the sky's colour near a pixel: its mean over the long side / this
+THIN = 400  # a dark line in the sky thinner than about the long side / this is a cable (11 px
+# on a 4310 px photo): it joins the sky; a pole, a lamp or a roof edge is thicker and stays out
+THICK_CORE = 200  # once blurred, a thick part keeps at least this
 SKY_BAND = 80  # the sky's band of possible gaps: the long side / this (15 px on 1216)
 EDGE = 600  # areas' soft edge: the long side / this (2 px on 1216: cables stay crisp)
 NAMES = {"sky": "Sky", "vegetation": "Vegetation", "water": "Water"}
@@ -73,6 +77,30 @@ def _union(images, width, height):
 
 def find_group(doc):
     return next((node for node in nodes.top_level(doc) if node.name() == GROUP), None)
+
+
+# What a clean up, Smooth artifacts or Remove leaves takes something out of the photo: under the
+# preview, so a new sky covers where it was. Made after the new sky it landed on top and showed
+# the old sky along every removed cable (reported on a real photo).
+REMOVALS = ("Cleaned", "Smoothed", "Removed object")
+
+
+def _removals_under(doc):
+    """Move the removal layers above the preview (REMOVALS, tagged or not) right under it,
+    in their order; False when there was nothing to move."""
+    group = find_group(doc)
+    if group is None:
+        return False
+    top = nodes.top_level(doc)
+    at = next(i for i, node in enumerate(top) if node.uniqueId() == group.uniqueId())
+    moving = [node for node in top[at + 1:]
+              if export_names.untag(node.name())[0] in REMOVALS]
+    below = top[at - 1] if at else None
+    for node in moving:
+        node.remove()
+        doc.rootNode().addChildNode(node, below)
+        below = node
+    return bool(moving)
 
 
 def _masks_group(doc):
@@ -182,12 +210,28 @@ def follow_canvas(doc, scene):
 
 
 def _refined_sky(canvas, mask):
-    """SAM's sky without the cables and poles in it, with the sky-coloured gaps around it."""
+    """SAM's sky without the poles and lamps in it, with the sky-coloured gaps around it; thin
+    gaps in it (cables, what a clean up left of them: SAM leaves them out too) join it, so a new
+    sky has no line through it."""
     w, h = mask.width(), mask.height()
     reach = max(2, round(max(w, h) / SKY_BAND))
     band = nodes.gray_bytes(nodes.blurred(mask, reach)).translate(bytes([0] + [255] * 255))
-    sky = ls.refine_sky(nodes.bgra_bytes(canvas), nodes.gray_bytes(mask), band)
-    return nodes.gray_image(sky, w, h)
+    sam = nodes.gray_bytes(mask.convertToFormat(QImage.Format_Grayscale8))
+    sky = ls.refine_sky(nodes.bgra_bytes(canvas), sam, band)
+    return nodes.gray_image(_thin_gaps_filled(sky, w, h), w, h)
+
+
+def _thin_gaps_filled(sky, w, h):
+    """`sky` with every gap thinner than about the long side / THIN next to it filled; what is
+    thicker (a pole, a lamp, a roof, the ground) stays out. Qt's shrink-and-grow blur: only a
+    thick part keeps its full strength once blurred."""
+    reach = max(3, round(max(w, h) / THIN))
+    grown = lambda data: nodes.gray_bytes(nodes.blurred(nodes.gray_image(data, w, h), reach))  # noqa: E731
+    rest = sky.translate(bytes([255] * 128 + [0] * 128))  # what is not sky
+    core = grown(rest).translate(bytes(0 if v < THICK_CORE else 255 for v in range(256)))
+    thick = grown(core).translate(bytes([0] + [255] * 255))
+    near = grown(sky).translate(bytes([0] + [255] * 255))
+    return ls.cover_thin(sky, near, thick)
 
 
 # -- the masks as layers ----------------------------------------------------------------------
@@ -332,6 +376,7 @@ def apply(doc, scene, values, sky=None, sky_strength=100, sky_warmth=0, water=No
     """Show `values` ({area: {control: value}}), the new `sky` and `water` (images from
     `area_image` or `photo_image`) at their strength and, with a `sky_warmth`, the new sky's light
     on the rest, as the preview. Returns the names of the layers that change something."""
+    _removals_under(doc)
     group = find_group(doc)
     children = {child.name(): child for child in group.childNodes()} if group else {}
     if set(children) != _expected(scene) or _BUILT.get(id(doc), scene.version) != scene.version:

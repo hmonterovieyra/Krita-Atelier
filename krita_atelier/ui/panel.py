@@ -181,6 +181,8 @@ def default_operations():
                            enhance_details=enhance_details, enhance_marked=enhance_marked,
                            swap_faces=face_swap.swap_faces,
                            source_snapshot=sources.snapshot, tag_new=sources.tag_new,
+                           flatten_visible=sources.flatten_visible,
+                           flatten_all=sources.flatten_all,
                            image_sources=sources.image_sources, consolidate=sources.consolidate,
                            show_preview=preview.show,
                            clear_preview=preview.clear)
@@ -350,7 +352,8 @@ class AtelierPanel(QWidget):
                                self.upscale4_button, self.check_server_button,
                                self.server_start_button, self.settings_save_button,
                                self.save_browse_button, self.save_all_button,
-                               self.consolidate_button, self.detect_button,
+                               self.consolidate_button, self.flat_button, self.flat_all_button,
+                               self.detect_button,
                                *self.detect_mark_buttons.values(), self.detect_select_button,
                                self.detect_clear_button,
                                self.details_button, self.faceswap_browse_button,
@@ -447,6 +450,15 @@ class AtelierPanel(QWidget):
         box = QWidget(self)
         layout = QVBoxLayout(box)
         layout.setContentsMargins(0, 0, 0, 0)
+        # what the screen shows becomes one layer, from any section (the layers under it hidden)
+        self.flat_button = self._button("flat", self.on_flatten)
+        self.flat_button.setToolTip(self._t("flat_tooltip"))
+        self.flat_all_button = self._button("flat_all", self.on_flatten_all)
+        self.flat_all_button.setToolTip(self._t("flat_all_tooltip"))
+        flat_row = QHBoxLayout()
+        flat_row.addWidget(self.flat_button, 1)
+        flat_row.addWidget(self.flat_all_button, 1)
+        layout.addLayout(flat_row)
         seed_row = QHBoxLayout()
         seed_row.addWidget(QLabel(self._t("seed"), box))
         self.seed_edit = QLineEdit(box)
@@ -4350,6 +4362,68 @@ class AtelierPanel(QWidget):
             return self._show_error(payload.error_message(exc, self.lang), str(exc))
         self.result_label.setText(self._t("consolidated", layer=layer.name()))
         self._refresh_images()
+
+    def on_flatten(self):
+        """What the screen shows, without the plugin's marks and masks, into one "Flat image"
+        layer; the layers that went into it are hidden, never deleted."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            layer = self._ops.flatten_visible(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            if getattr(exc, "ui_key", None):
+                return self._show_error(self._t(exc.ui_key))
+            return self._show_error(payload.error_message(exc, self.lang), str(exc))
+        self.result_label.setText(self._t("flat_done", layer=layer.name()))
+        self._refresh_images()
+
+    def _ask_flatten_all(self):
+        """True when the user confirms Flatten completely."""
+        from PyQt5.QtWidgets import QMessageBox
+        answer = QMessageBox.question(self, self._t("flat_all"), self._t("flat_all_ask"),
+                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        return answer == QMessageBox.Yes
+
+    def on_flatten_all(self):
+        """One layer with every change seen so far; the other layers, the marks and the masks go
+        (asked first). What the plugin knew about the old layers is forgotten."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            doc = self._document()
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        if not self._ask_flatten_all():
+            return
+        try:
+            self._ops.flatten_all(doc)
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            if getattr(exc, "ui_key", None):
+                return self._show_error(self._t(exc.ui_key))
+            return self._show_error(payload.error_message(exc, self.lang), str(exc))
+        self._forget_layers()
+        self.result_label.setText(self._t("flat_all_done"))
+        self._refresh_images()
+        self._update_area()
+
+    def _forget_layers(self):
+        """The document's layers were replaced: the analyzed faces and scene, the found pieces,
+        the added object and the masks being refined belong to layers that are gone."""
+        if self._scene is not None:
+            self._landscape_done()
+        if self._portrait_parts is not None:
+            self._portrait_parts = None
+            self._set_masks_button(False)
+            self._portrait_enable(False)
+        self._mark_pieces.clear()
+        self._added_layer = None
+        self.add_integrate_button.hide()
+        for kind in list(self.mask_panels):
+            self._forget_refine(kind)
 
     def _set_busy(self, engine, name=None):
         self._job = engine

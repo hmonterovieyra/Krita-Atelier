@@ -836,6 +836,25 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(i["auto_described"], {"args": ["the yellow square"],
                                                "text": "the yellow square"})
 
+    def test_flatten_what_is_visible_from_any_section(self):
+        f = self.r["flat_button"]
+        self.assertEqual((f["error"], f["calls"], f["layers"]), ("", 1, ["Flat image"]))
+        self.assertEqual(f["result"], tr("flat_done", "en", layer="Flat image"))
+        self.assertTrue(f["in_save_list"])  # the flat image is one of the document's images
+
+    def test_a_clean_up_redraws_the_new_sky_over_what_it_removed(self):
+        c = self.r["landscape_tab"]["clean_after"]
+        self.assertEqual(c, {"error": "", "redrawn": True, "cleaned_under": True})
+
+    def test_flatten_completely_asks_first_then_leaves_one_layer(self):
+        f = self.r["flat_all_button"]
+        self.assertEqual(f["no"], {"asked": 1, "same": True, "calls": 0})
+        self.assertEqual((f["error"], f["calls"]), ("", 1))
+        self.assertEqual(f["layers"], ["Flat image"])
+        self.assertEqual(f["result"], tr("flat_all_done", "en"))
+        # what the plugin knew about the old layers is forgotten
+        self.assertEqual((f["pieces"], f["added"], f["integrate_hidden"]), ({}, None, True))
+
     def test_integrate_is_the_step_after_add_and_takes_a_pasted_layer(self):
         st = self.r["klein_calls"]["integrate_step"]
         self.assertEqual((st["hidden_before"], st["shown"]), (True, True))  # shown once added

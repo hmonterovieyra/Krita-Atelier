@@ -82,7 +82,67 @@ def build(out_dir):
     res["final_count"] = [n.name() for n in doc.rootNode().childNodes()].count("Final image · Background")
     res["unknown"] = _error(lambda: sources.consolidate(doc, "nope"))
     doc.close()
+    res["flat"] = _flat()
+    res["flat_all"] = _flat_all()
     return res
+
+
+def _flat_all():
+    """Flatten completely: one layer with everything the screen shows (the plugin's previews
+    included), without its marks, masks and points; hidden layers and the helpers are gone."""
+    from krita_atelier.operations import mark, mask_points, sources
+    out = {}
+    doc = new_document("flat-all", 60, 40)
+    _layer(doc, "hidden photo", (0, 0, 200), visible=False)
+    _layer(doc, "Removed object", (200, 0, 0))
+    group = doc.createGroupLayer("Atelier landscape")  # a live preview: part of what is seen
+    doc.rootNode().addChildNode(group, doc.rootNode().childNodes()[-1])
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.workbench import nodes
+    half = QImage(30, 40, QImage.Format_ARGB32)
+    half.fill(QColor(0, 150, 0))
+    nodes.add_paint_layer(doc, group, "New sky", half)
+    mark.ensure_mark(doc, "remove")
+    mask_points.ensure_layer(doc)
+    layer = sources.flatten_all(doc)
+    out["layers"] = [n.name() for n in doc.rootNode().childNodes() if n.type() != "selectionmask"]
+    out["name"] = layer.name()
+    out["left"], out["right"] = _rgb(layer, 5, 5), _rgb(layer, 50, 5)
+    out["size"] = [layer.bounds().width(), layer.bounds().height()]
+    out["sources"] = sources.visible_sources(doc)
+    layer.setVisible(False)
+    out["nothing"] = _error(lambda: sources.flatten_all(doc))
+    doc.close()
+    return out
+
+
+def _flat():
+    """Flatten what is visible: a "Flat image" layer under the plugin's helpers, made of what the
+    screen shows without them; every layer that went into it is hidden, never deleted."""
+    from krita_atelier.operations import mark, mask_points, sources
+    out = {}
+    doc = new_document("flat", 60, 40)
+    hidden = _layer(doc, "hidden photo", (0, 0, 200), visible=False)
+    _layer(doc, "Removed object", (200, 0, 0))
+    mark.ensure_mark(doc, "remove")  # cyan-ish helpers on screen, never in the flat image
+    mask_points.ensure_layer(doc)
+    flat = sources.flatten_visible(doc)
+    names = [n.name() for n in doc.rootNode().childNodes()]
+    by_name = {n.name(): n for n in doc.rootNode().childNodes()}
+    out["first"] = {"name": flat.name(), "pixel": _rgb(flat), "names": names,
+                    "visible": [n for n in names if by_name[n].visible()],
+                    "hidden_untouched": not hidden.visible(),
+                    "sources": sources.visible_sources(doc)}
+    _layer(doc, "Technique: Goya", (0, 150, 0))
+    again = sources.flatten_visible(doc)  # step by step: a new flat of what is seen now
+    out["second"] = {"name": again.name(), "pixel": _rgb(again),
+                     "first_visible": flat.visible()}
+    for node in doc.rootNode().childNodes():
+        if not node.name().startswith("Atelier"):
+            node.setVisible(False)
+    out["nothing"] = _error(lambda: sources.flatten_visible(doc))
+    doc.close()
+    return out
 
 
 def _error(fn):

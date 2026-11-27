@@ -48,5 +48,32 @@ class KritaSourcesTest(unittest.TestCase):
         self.assertIn("nope", self.r["unknown"])
 
 
+    def test_what_is_visible_is_flattened_into_one_layer_without_the_helpers(self):
+        f = self.r["flat"]["first"]
+        self.assertEqual(f["name"], "Flat image")
+        self.assertEqual(f["pixel"], [200, 0, 0])  # the photo as seen, no mark colour in it
+        # under the helpers, which stay on top and shown
+        self.assertEqual(f["names"][-3:], ["Flat image", "Atelier mark: remove", "Atelier points"])
+        self.assertEqual(f["visible"], ["Flat image", "Atelier mark: remove", "Atelier points"])
+        self.assertTrue(f["hidden_untouched"])
+        self.assertEqual(f["sources"], ["Flat image"])  # the flat image is the image now
+        s = self.r["flat"]["second"]
+        self.assertEqual((s["name"], s["pixel"], s["first_visible"]),
+                         ("Flat image 2", [0, 150, 0], False))
+        self.assertTrue(self.r["flat"]["nothing"].startswith("NothingVisible"),
+                        self.r["flat"]["nothing"])
+
+
+    def test_flatten_completely_leaves_one_layer_with_everything_seen(self):
+        f = self.r["flat_all"]
+        self.assertEqual(f["layers"], ["Flat image"])  # hidden layers, marks and points gone
+        self.assertEqual(f["name"], "Flat image")
+        self.assertEqual(f["left"], [0, 150, 0])  # the live preview is part of it
+        self.assertEqual(f["right"], [200, 0, 0])  # no mark colour in it
+        self.assertEqual(f["size"], [60, 40])
+        self.assertEqual(f["sources"], ["Flat image"])
+        self.assertTrue(f["nothing"].startswith("NothingVisible"), f["nothing"])
+
+
 if __name__ == "__main__":
     unittest.main()

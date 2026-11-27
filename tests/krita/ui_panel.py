@@ -1901,6 +1901,28 @@ def build(out_dir):
     clean["no_area"] = {"error": rp.error_label.text(),
                         "calls": len(roles_ops.cleanup.calls) - calls}
     res["cleanup_section"] = clean
+    # Flatten what is visible, below the tabs: one "Flat image" layer, from any section
+    rp.show_tab("landscape")
+    rp.flat_button.click()
+    res["flat_button"] = {"error": rp.error_label.text(), "result": rp.result_label.text(),
+                          "layers": [n for n in top_level(roles_doc) if n.startswith("Flat image")],
+                          "calls": len(roles_ops.flatten_visible.calls),
+                          "in_save_list": rp.save_image_combo.findData("Flat image") >= 0}
+    # Flatten completely asks first: No leaves the document as it was, Yes leaves one layer
+    asked_all = []
+    rp._ask_flatten_all = lambda: asked_all.append(1) or False
+    before = [n for n in top_level(roles_doc)]
+    rp.flat_all_button.click()
+    no = {"asked": len(asked_all), "same": [n for n in top_level(roles_doc)] == before,
+          "calls": len(roles_ops.flatten_all.calls)}
+    rp._added_layer = object()
+    rp._ask_flatten_all = lambda: True
+    rp.flat_all_button.click()
+    res["flat_all_button"] = {
+        "no": no, "error": rp.error_label.text(), "result": rp.result_label.text(),
+        "layers": [n for n in top_level(roles_doc)], "calls": len(roles_ops.flatten_all.calls),
+        "pieces": dict(rp._mark_pieces), "added": rp._added_layer,
+        "integrate_hidden": rp.add_integrate_button.isHidden()}
     roles_doc.close()
 
     # Develop: Automatic fills the sliders and draws once; the sliders redraw live after a pause

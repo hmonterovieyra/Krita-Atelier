@@ -84,6 +84,67 @@ def _members(doc, source):
             if source in _image_of(node) and export_names.untag(node.name())[0] != FINAL_LAYER]
 
 
+def _helper(node):
+    """A layer the plugin shows over the photo while working: a mark, the Detect preview, SAM's
+    points or a group of masks (Portrait, Landscape)."""
+    name = node.name()
+    return (name in (preview.PREVIEW_LAYER, POINTS_LAYER) or mark._is_mark(node)
+            or (name.startswith("Atelier") and name.endswith(" masks")))
+
+
+def _free_name(doc, base):
+    taken = {node.name() for node in nodes.top_level(doc)}
+    if base not in taken:
+        return base
+    return next(f"{base} {n}" for n in range(2, len(taken) + 3) if f"{base} {n}" not in taken)
+
+
+def flatten_visible(doc):
+    """Add "Flat image" (then "Flat image 2", ...) with what the screen shows, without the
+    plugin's marks, masks, points or Detect preview; it sits under them, above every other
+    layer, and the layers that went into it are hidden (never deleted). Returns the layer."""
+    top = nodes.top_level(doc)
+    helpers = [node for node in top if _helper(node) and node.visible()]
+    content = [node for node in top if not _helper(node) and node.visible()]
+    if not content:
+        raise NothingVisible("nothing visible to flatten")
+    for node in helpers:
+        node.setVisible(False)
+    try:
+        doc.refreshProjection()
+        image = _krita.projection(doc)
+    finally:
+        for node in helpers:
+            node.setVisible(True)
+    under = [node for node in top if not _helper(node)][-1]
+    layer = nodes.add_paint_layer(doc, doc.rootNode(), _free_name(doc, FLAT_LAYER), image,
+                                  above=under)
+    for node in content:
+        node.setVisible(False)
+    doc.refreshProjection()
+    return layer
+
+
+def flatten_all(doc):
+    """Flatten completely: the document becomes one "Flat image" layer with everything the
+    screen shows (the plugin's previews included), without its marks, masks, points and Detect
+    preview; hidden layers are dropped. Returns the layer."""
+    top = nodes.top_level(doc)
+    if not [node for node in top if not _helper(node) and node.visible()]:
+        raise NothingVisible("nothing visible to flatten")
+    for node in top:
+        if _helper(node):
+            node.remove()
+    _krita.breathe()
+    image = _krita.projection(doc)
+    _krita.breathe()
+    for node in nodes.top_level(doc):
+        node.remove()
+    layer = nodes.add_paint_layer(doc, doc.rootNode(), FLAT_LAYER, image)
+    doc.refreshProjection()
+    return layer
+
+
 def consolidate(doc, source):
     """Add "Final image · <source>" on top: what that image and its own visible changes show,
     without the other images, the marks or the preview. The layers that went into it are hidden

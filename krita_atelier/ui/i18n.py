@@ -817,6 +817,20 @@ STRINGS = {
         "save_all": "Save everything",
         "save_image": "Image",
         "save_image_tooltip": "The images of this document: your own layers, and the ones each change was made from (the name after « · »).",
+        "flat": "Flatten what is visible",
+        "flat_tooltip": "Adds \"Flat image\" with what the screen shows (without the plugin's "
+                        "marks, masks and points) as one layer; the layers that went into it are "
+                        "hidden, never deleted.",
+        "flat_done": "Flattened into \"{layer}\" (the layers that went into it are hidden).",
+        "error_flat_nothing": "Nothing is visible to flatten.",
+        "flat_all": "Flatten completely",
+        "flat_all_tooltip": "The document becomes one layer with every change you see; the other "
+                            "layers, the marks and the masks go. It asks first.",
+        "flat_all_ask": "Leave one layer with everything the screen shows now? The other layers "
+                        "(hidden ones too), the marks and the masks are deleted, and the faces "
+                        "and the landscape must be analyzed again. Save first if you may want "
+                        "the layers back.",
+        "flat_all_done": "Flattened completely: one layer, \"Flat image\", with every change.",
         "consolidate": "Consolidate into a final image",
         "consolidate_tooltip": "Adds \"Final image · <image>\" on top with that image and its own visible changes, without the other images; the layers that went into it are hidden, never deleted.",
         "consolidated": "Consolidated into \"{layer}\" (the layers that went into it are hidden).",
@@ -1699,6 +1713,21 @@ STRINGS = {
         "save_all": "Guardar todo",
         "save_image": "Imagen",
         "save_image_tooltip": "Las imágenes de este documento: sus propias capas, y de cuál salió cada cambio (el nombre después de « · »).",
+        "flat": "Aplanar lo visible",
+        "flat_tooltip": "Agrega \"Flat image\" con lo que se ve en pantalla (sin las marcas, "
+                        "máscaras ni puntos del plugin) como una sola capa; las capas que la "
+                        "forman quedan ocultas, nunca se borran.",
+        "flat_done": "Aplanado en \"{layer}\" (las capas que lo forman quedaron ocultas).",
+        "error_flat_nothing": "No hay nada visible para aplanar.",
+        "flat_all": "Aplanar completamente",
+        "flat_all_tooltip": "El documento queda en una sola capa con todos los cambios que se ven; "
+                            "las demás capas, las marcas y las máscaras se van. Pregunta antes.",
+        "flat_all_ask": "¿Dejar una sola capa con todo lo que se ve ahora? Las demás capas "
+                        "(también las ocultas), las marcas y las máscaras se borran, y habrá que "
+                        "analizar de nuevo las caras y el paisaje. Guarde antes si quiere poder "
+                        "recuperar las capas.",
+        "flat_all_done": "Aplanado completo: una sola capa, \"Flat image\", con todos los "
+                         "cambios.",
         "consolidate": "Consolidar en imagen final",
         "consolidate_tooltip": "Agrega arriba \"Final image · <imagen>\" con esa imagen y sus propios cambios visibles, sin las demás imágenes; las capas que la forman se ocultan, nunca se borran.",
         "consolidated": "Consolidado en \"{layer}\" (las capas que la forman quedaron ocultas).",

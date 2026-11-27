@@ -832,6 +832,18 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(i["auto_described"], {"args": ["the yellow square"],
                                                "text": "the yellow square"})
 
+    def test_integrate_is_the_step_after_add_and_takes_a_pasted_layer(self):
+        st = self.r["klein_calls"]["integrate_step"]
+        self.assertEqual((st["hidden_before"], st["shown"]), (True, True))  # shown once added
+        self.assertEqual(st["error"], "")
+        self.assertTrue(st["mark"])  # the added object is Integrate's mark
+        self.assertEqual((st["centre"], st["corner"]), (255, 0))
+        self.assertEqual(st["what"], st["object"])  # its name and light come along
+        self.assertEqual(st["light"], "behind")
+        self.assertEqual(st["tab"], "integrate")
+        self.assertEqual(st["result"], tr("integrate_step_ready", "en"))
+        self.assertEqual(st["no_layer"], tr("error_integrate_no_layer", "en"))
+
     def test_model_menus_choose_klein_per_tab(self):
         m = self.r["model_menus"]
         self.assertEqual(m["tabs"], ["create", "techniques", "remove", "replace", "modify", "add",

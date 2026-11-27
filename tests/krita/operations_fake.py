@@ -575,6 +575,7 @@ def build(out_dir):
     res["integrate"] = _integrate(settings)
     res["cleanup"] = _cleanup(settings)
     res["points"] = _points(settings)
+    res["integrate_layer"] = _integrate_layer()
     return res
 
 
@@ -682,6 +683,50 @@ def _cleanup(settings):
     out["wide"] = {"working_size": big.recipe.params["working_size"],
                    "filled": pixel(big.layer, 2050, 150)[:3], "bounds": _bounds(big.layer)}
     wide.close()
+    return out
+
+
+def _integrate_layer():
+    """Integrate's mark from a layer: its transparency mask when it has one (what Add makes),
+    else what is painted on it (a pasted layer); it replaces what the mark held."""
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations import integrate as ig, mark as mk
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    doc = new_document("integrate-layer", 200, 100)
+    photo = QImage(200, 100, QImage.Format_ARGB32)
+    photo.fill(QColor(120, 160, 220))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    old = QImage(200, 100, QImage.Format_Grayscale8)
+    old.fill(QColor(0, 0, 0))
+    for yy in range(0, 10):
+        for xx in range(0, 10):
+            old.setPixelColor(xx, yy, QColor(255, 255, 255))
+    mk.mark_from_masks(doc, "integrate", [old])  # something painted before
+    pasted = QImage(60, 40, QImage.Format_ARGB32)
+    pasted.fill(QColor(200, 30, 30))
+    layer = wb_nodes.add_paint_layer(doc, doc.rootNode(), "Pasted", pasted, 100, 40)
+    node = ig.mark_from_layer(doc, layer)
+    alpha = lambda x, y: bytes(node.pixelData(x, y, 1, 1))[3]
+    out["pasted"] = {"name": node.name(), "inside": alpha(120, 60), "outside": alpha(50, 60),
+                     "old": alpha(5, 5)}
+    masked = QImage(200, 100, QImage.Format_ARGB32)
+    masked.fill(QColor(30, 200, 30))  # a full layer limited by its mask, like Add's
+    added = wb_nodes.add_paint_layer(doc, doc.rootNode(), "Added object", masked)
+    area = QImage(200, 100, QImage.Format_Grayscale8)
+    area.fill(QColor(0, 0, 0))
+    for yy in range(20, 60):
+        for xx in range(20, 60):
+            area.setPixelColor(xx, yy, QColor(255, 255, 255))
+    wb_nodes.add_transparency_mask(doc, added, "Added object area", area)
+    node = ig.mark_from_layer(doc, added)
+    alpha = lambda x, y: bytes(node.pixelData(x, y, 1, 1))[3]
+    out["masked"] = {"inside": alpha(40, 40), "outside": alpha(150, 80)}
+    empty = wb_nodes.add_paint_layer(doc, doc.rootNode(), "Empty", QImage(10, 10,
+                                                                         QImage.Format_ARGB32))
+    empty.setPixelData(bytes(10 * 10 * 4), 0, 0, 10, 10)
+    out["empty"] = capture(lambda: ig.mark_from_layer(doc, empty))
+    doc.close()
     return out
 
 

@@ -113,7 +113,7 @@ def default_operations():
     from ..operations.replace_object import replace
     from ..operations.upscale import upscale
     from ..operations import klein_edit
-    from ..operations.integrate import integrate
+    from ..operations.integrate import integrate, mark_from_layer as integrate_mark_from_layer
     from ..operations import cleanup
     from ..operations import develop
     from ..operations import smooth
@@ -140,6 +140,7 @@ def default_operations():
                            mark_from_masks=mark.mark_from_masks,
                            mark_from_selection=mark.mark_from_selection,
                            integrate=integrate,
+                           integrate_mark_from_layer=integrate_mark_from_layer,
                            cleanup_find=cleanup.find, cleanup=cleanup.clean,
                            develop_analyze=develop.analyze, develop_apply=develop.apply,
                            develop_remove=develop.remove,
@@ -342,6 +343,7 @@ class AtelierPanel(QWidget):
                                *self.selection_mark_buttons.values(),
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.integrate_button,
+                               self.add_integrate_button, self.integrate_layer_button,
                                self.integrate_describe_button, self.expand_button, self.upscale2_button,
                                self.upscale4_button, self.check_server_button,
                                self.server_start_button, self.settings_save_button,
@@ -777,6 +779,12 @@ class AtelierPanel(QWidget):
         layout.addLayout(self._mark_row("add"))
         self.add_object_button = self._primary(self._button("add_object", self.on_add_object))
         layout.addWidget(self.add_object_button)
+        # the next step: the object just added goes to Integrate with its name and light
+        self.add_integrate_button = self._button("add_integrate", self.on_add_integrate)
+        self.add_integrate_button.setToolTip(self._t("add_integrate_tooltip"))
+        self.add_integrate_button.hide()  # shown once an object was added
+        layout.addWidget(self.add_integrate_button)
+        self._added_layer = None
 
     def _build_integrate_tab(self, page, layout):
         """Make a marked object belong to the picture: its colour matched to its surroundings,
@@ -811,6 +819,9 @@ class AtelierPanel(QWidget):
         self._sdxl_only["integrate"] = [self.integrate_strength]
         layout.addLayout(form)
         layout.addLayout(self._mark_row("integrate"))
+        self.integrate_layer_button = self._button("integrate_layer", self.on_integrate_layer)
+        self.integrate_layer_button.setToolTip(self._t("integrate_layer_tooltip"))
+        layout.addWidget(self.integrate_layer_button)
         self.integrate_button = self._primary(self._button("integrate", self.on_integrate))
         layout.addWidget(self.integrate_button)
 
@@ -3594,6 +3605,52 @@ class AtelierPanel(QWidget):
         self.result_label.setText("\n".join(lines + self._model_line(result) +
                                              ([self._size_note] if self._size_note else [])))
         self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in result.warnings)
+        self._added_layer = result.layer
+        self.add_integrate_button.show()
+
+    def on_add_integrate(self):
+        """Integrate, the step after Add: the object just added becomes Integrate's mark, its
+        name and its light come along, and Integrate comes to the front."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        layer = self._added_layer
+        try:
+            doc = self._document()
+            if layer is None or doc.nodeByUniqueID(layer.uniqueId()) is None:
+                raise _InputError("error_integrate_no_added")
+            self._ops.integrate_mark_from_layer(doc, layer)
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            if getattr(exc, "ui_key", None):
+                return self._show_error(self._t(exc.ui_key))
+            return self._show_error(payload.error_message(exc, self.lang))
+        self.integrate_what_edit.setText(self.object_edit.text().strip())
+        self.integrate_light_combo.setCurrentIndex(
+            self.integrate_light_combo.findData(self.light_combo.currentData()))
+        self.show_tab("integrate")
+        self.result_label.setText(self._t("integrate_step_ready"))
+
+    def on_integrate_layer(self):
+        """A pasted layer: the active layer's object becomes Integrate's mark."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            doc = self._document()
+            layer = doc.activeNode()
+            if layer is None or layer.type() != "paintlayer":
+                raise _InputError("error_integrate_no_layer")
+            self._ops.integrate_mark_from_layer(doc, layer)
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            if getattr(exc, "ui_key", None):
+                return self._show_error(self._t(exc.ui_key))
+            return self._show_error(payload.error_message(exc, self.lang))
+        self.result_label.setText(self._t("integrate_layer_ready", layer=layer.name()))
+        self._update_area()
 
     @staticmethod
     def _inverted(mask):

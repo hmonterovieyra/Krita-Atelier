@@ -143,6 +143,13 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(w["filled"], [90, 200, 120])
         self.assertEqual(w["bounds"], [0, 0, 2200, 300])
 
+    def test_integrate_marks_a_layer_by_its_mask_or_its_paint(self):
+        r = self.result["integrate_layer"]
+        self.assertEqual(r["pasted"], {"name": "Atelier mark: integrate", "inside": 255,
+                                       "outside": 0, "old": 0})  # replaces what was marked
+        self.assertEqual(r["masked"], {"inside": 255, "outside": 0})  # Add's mask, not its pixels
+        self.assertTrue(r["empty"].startswith("EmptyLayer"), r["empty"])
+
     def test_points_ask_sam_what_they_touch_and_leave_out(self):
         p = self.result["points"]
         self.assertTrue(p["none"].startswith("NoPoints"), p["none"])  # no point: a refusal

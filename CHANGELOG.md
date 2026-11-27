@@ -8,6 +8,16 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Objects: Integrate is the step after Add. Once an object is added, Integrate it → makes the
+  added object Integrate's mark, with its name and its Light from, and brings Integrate to the
+  front. For a pasted object, Mark the active layer marks what that layer holds.
+- Every mask panel has Points: + Point and − Point paint green or red dots on a points layer, and
+  Find from points adds what SAM finds there (leaving out what the red dots touch) to the chosen
+  mask as one more piece, listed with the others.
+- Clean up the scene: what Find marked is listed piece by piece in the mark's panel (cables,
+  poles, lamps...): untick one to take it out of the mark, or use Touch to remove; the touched
+  pieces go out whole when Clean up runs.
+
 - Remove with FLUX.2 Klein, Fill without naming: when fal's object-remove LoRA for Klein 4B is
   installed (flux-2-klein-4B-object-remove.safetensors in models/loras), the mark is framed by a
   red box instead of covered by a grey patch; on a real photo the patch made Klein draw a new

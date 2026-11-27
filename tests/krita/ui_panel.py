@@ -1694,11 +1694,29 @@ def build(out_dir):
     rp.object_edit.setText("un robot plateado")
     rp.light_combo.setCurrentIndex(rp.light_combo.findData("behind"))
     calls = len(klein_ops.edit_marked.calls)
+    step_hidden_before = rp.add_integrate_button.isHidden()
     rp.add_object_button.click()
     process_events_until(lambda: len(klein_ops.edit_marked.calls) > calls)
+    process_events_until(lambda: rp._job is None)
     added = klein_ops.edit_marked.calls[-1] if len(klein_ops.edit_marked.calls) > calls else {}
     klein["add"] = {"args": added.get("args"), "light_from": added.get("light_from"),
                     "error": rp.error_label.text()}
+    # Integrate it: the object Add just made goes into Integrate's mark, with its name and light
+    from krita_atelier.operations import mark as step_marks
+    step = {"hidden_before": step_hidden_before, "shown": not rp.add_integrate_button.isHidden()}
+    rp.integrate_what_edit.clear()
+    rp.add_integrate_button.click()
+    integ_mark = step_marks.find_mark(roles_doc, "integrate")
+    step.update({"mark": integ_mark is not None,
+                 "centre": bytes(integ_mark.pixelData(100, 85, 1, 1))[3] if integ_mark else None,
+                 "corner": bytes(integ_mark.pixelData(2, 2, 1, 1))[3] if integ_mark else None,
+                 "what": rp.integrate_what_edit.text(), "object": rp.object_edit.text(),
+                 "light": rp.integrate_light_combo.currentData(), "tab": rp._current_tab(),
+                 "error": rp.error_label.text(), "result": rp.result_label.text()})
+    rp.on_clear_mark("integrate")
+    rp.integrate_layer_button.click()  # headless Krita has no active layer: a refusal
+    step["no_layer"] = rp.error_label.text()
+    klein["integrate_step"] = step
     rp.model_menus["add"].setCurrentIndex(0)
     for node in hidden_for_add:
         node.setVisible(True)

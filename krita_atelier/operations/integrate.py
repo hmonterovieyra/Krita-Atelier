@@ -26,6 +26,26 @@ DEFAULT_STRENGTH = plan.INTEGRATE_STRENGTH
 STATS_SIDE = 128  # colour statistics are read on a copy this small
 
 
+class EmptyLayer(ValueError):
+    ui_key = "error_integrate_layer_empty"
+
+
+def mark_from_layer(doc, node):
+    """Integrate's mark becomes `node`'s object: what its transparency mask shows of it (what
+    Add makes), else what is painted on it (a pasted layer); what the mark held is replaced.
+    Returns the mark layer."""
+    width, height = doc.width(), doc.height()
+    alpha = bytes(node.pixelData(0, 0, width, height))[3::4]
+    shown = next((child for child in node.childNodes() if child.type() == "transparencymask"),
+                 None)
+    if shown is not None:
+        alpha = bytes(map(min, alpha, bytes(shown.pixelData(0, 0, width, height))))
+    if not alpha or max(alpha) < 128:
+        raise EmptyLayer(f"layer {node.name()!r} has nothing to integrate")
+    mark.clear_mark(doc, OPERATION)
+    return mark.mark_from_masks(doc, OPERATION, [nodes.gray_image(alpha, width, height)])
+
+
 def _rgba(image):
     return nodes._packed(image.convertToFormat(QImage.Format_RGBA8888), 4)
 

@@ -442,6 +442,19 @@ STRINGS = {
         "pieces_picking": "Touch to remove on the {part} mask: touch each piece you do not want "
                           "with the eraser, then hide the masks.",
         "pieces_removed": "Taken out whole: {pieces}.",
+        "add_integrate": "Integrate it →",
+        "add_integrate_tooltip": "The next step: the object just added becomes Integrate's mark, "
+                                 "with its name and its light.",
+        "integrate_step_ready": "The added object is marked in purple: adjust it, then Integrate.",
+        "integrate_layer": "Mark the active layer",
+        "integrate_layer_tooltip": "For a pasted object: what is painted on the active layer (or "
+                                   "what its transparency mask shows) becomes the mark.",
+        "integrate_layer_ready": "Marked in purple: what layer {layer} holds. Then Integrate.",
+        "error_integrate_no_layer": "Choose the layer with the object (a paint layer) in Krita's "
+                                    "Layers docker first.",
+        "error_integrate_layer_empty": "That layer has nothing painted to integrate.",
+        "error_integrate_no_added": "The added object's layer is gone: mark the object or use "
+                                    "Mark the active layer.",
         "points_title": "Points",
         "points_tooltip": "Paint dots on the photo: a green dot on what to take into this mask, a "
                           "red dot on what to leave out; Find from points adds what they touch.",
@@ -1284,6 +1297,21 @@ STRINGS = {
         "pieces_picking": "Tocar para quitar en la máscara de {part}: toque con la goma cada "
                           "pieza que no quiera y luego oculte las máscaras.",
         "pieces_removed": "Quitado entero: {pieces}.",
+        "add_integrate": "Integrarlo →",
+        "add_integrate_tooltip": "El paso siguiente: el objeto recién agregado pasa a ser la marca "
+                                 "de Integrar, con su nombre y su luz.",
+        "integrate_step_ready": "El objeto agregado quedó marcado en violeta: ajústelo y luego "
+                                "Integrar.",
+        "integrate_layer": "Marcar la capa activa",
+        "integrate_layer_tooltip": "Para un objeto pegado: lo pintado en la capa activa (o lo que "
+                                   "muestra su máscara de transparencia) pasa a ser la marca.",
+        "integrate_layer_ready": "Marcado en violeta: lo que contiene la capa {layer}. Luego "
+                                 "Integrar.",
+        "error_integrate_no_layer": "Elija primero la capa con el objeto (una capa de pintura) en "
+                                    "el panel de Capas de Krita.",
+        "error_integrate_layer_empty": "Esa capa no tiene nada pintado para integrar.",
+        "error_integrate_no_added": "La capa del objeto agregado ya no está: marque el objeto o "
+                                    "use Marcar la capa activa.",
         "points_title": "Puntos",
         "points_tooltip": "Pinte puntos sobre la foto: uno verde sobre lo que entra en esta "
                           "máscara, uno rojo sobre lo que queda fuera; Buscar desde puntos agrega "

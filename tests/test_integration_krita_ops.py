@@ -117,6 +117,12 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(c["find_poles"], {"utility pole": 1})
         self.assertEqual(c["mark"], {"name": "Atelier mark: cleanup", "centre": 255, "corner": 0})
         self.assertEqual(c["find_cables"], {"power line": 1, "cable": 1})
+        # each instance found is a piece, named by its kind, cut to its box
+        [pole] = c["poles_pieces"]
+        self.assertEqual((pole["label"], pole["included"]), ("poles", True))
+        self.assertEqual(pole["size"], pole["box"][2:])
+        self.assertTrue(0 < pole["box"][2] < 1200 and 0 < pole["box"][3] <= 500, pole)
+        self.assertEqual(c["cables_pieces"], ["cables", "cables"])  # both concepts are cables
         self.assertEqual(c["find_prompts"], ["power line:40", "cable:40"])  # 8 missed cables
         self.assertTrue(c["find_unknown"].startswith("ValueError: unknown clutter categories"))
         k = c["clean"]

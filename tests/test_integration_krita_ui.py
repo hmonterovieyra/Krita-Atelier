@@ -631,6 +631,13 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(f["area"], tr("area.mark", "en"))
         self.assertEqual(f["remove_area"], tr("area.none", "en"))  # Remove keeps its own mark
         self.assertEqual(c["clean"], {"error": "", "layers": ["Cleaned"], "mark_left": False})
+        p = c["pieces"]  # the pole found is one piece in the mark's panel, named by its kind
+        self.assertEqual(p["names"], [tr("clutter.poles", "en")])
+        self.assertEqual((p["listed"], p["shown"]), (1, True))
+        self.assertEqual(p["alpha"], [255, 0, 255])  # unticked it leaves the mark, ticked it is back
+        self.assertEqual(p["result"], tr("piece_in", "en", piece=tr("clutter.poles", "en"),
+                                         part=tr("cleanup_title", "en")))
+        self.assertEqual(c["pieces_after_clean"], [])  # the mark used: nothing listed
         self.assertEqual(c["no_category"], {"error": tr("error_cleanup_no_category", "en"),
                                             "calls": 0})
         self.assertEqual(c["no_area"], {"error": tr("error_no_mask_cleanup", "en"), "calls": 0})

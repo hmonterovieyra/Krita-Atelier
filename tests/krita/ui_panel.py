@@ -1792,6 +1792,23 @@ def build(out_dir):
     rp.show_tab("remove")  # Remove, in Objects, keeps its own mark
     clean["find"]["remove_area"] = rp.area_labels["remove"].text()
     rp.show_tab("scene_cleanup")
+    # what Find painted is listed piece by piece in the mark's panel; unticked, it leaves the mark
+    mark_panel = rp.mark_panels["cleanup"]
+    pieces = rp._mark_pieces.get("cleanup", [])
+    clean["pieces"] = {"names": [n for n, _i in mark_panel.pieces("cleanup")],
+                       "listed": mark_panel.pieces_list.count(),
+                       "shown": not mark_panel.found_box.isHidden()}
+    if pieces:
+        px, py, pw, ph = pieces[0].box
+        cx, cy = px + pw // 2, py + ph // 2
+        node = mark_ops.find_mark(roles_doc, "cleanup")
+        before = bytes(node.pixelData(cx, cy, 1, 1))[3]
+        mark_panel.pieces_list.item(0).setCheckState(QtNs.Unchecked)
+        out_alpha = bytes(mark_ops.find_mark(roles_doc, "cleanup").pixelData(cx, cy, 1, 1))[3]
+        mark_panel.pieces_list.item(0).setCheckState(QtNs.Checked)
+        back = bytes(mark_ops.find_mark(roles_doc, "cleanup").pixelData(cx, cy, 1, 1))[3]
+        clean["pieces"]["alpha"] = [before, out_alpha, back]
+        clean["pieces"]["result"] = rp.result_label.text()
     calls = len(roles_ops.cleanup_find.calls)
     rp._clutter_checker = lambda png, keys, client=None: []
     rp.cleanup_find_button.click()  # the model sees none of them: SAM is not asked
@@ -1820,6 +1837,7 @@ def build(out_dir):
     clean["clean"] = {"error": rp.error_label.text(),
                       "layers": [n for n in top_level(roles_doc) if n.startswith("Cleaned")],
                       "mark_left": mark_ops.find_mark(roles_doc, "cleanup") is not None}
+    clean["pieces_after_clean"] = mark_panel.pieces("cleanup")
     for box in rp.cleanup_checks.values():
         box.setChecked(False)
     calls = len(roles_ops.cleanup_find.calls)

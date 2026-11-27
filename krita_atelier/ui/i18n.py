@@ -442,6 +442,8 @@ STRINGS = {
         "pieces_picking": "Touch to remove on the {part} mask: touch each piece you do not want "
                           "with the eraser, then hide the masks.",
         "pieces_removed": "Taken out whole: {pieces}.",
+        "pieces_picking_mark": "Touch to remove on the {part} mark: touch each piece you do not "
+                               "want with the eraser; they go out whole when you run it.",
         "piece_out": "{piece} left out of the {part} mask.",
         "piece_in": "{piece} back in the {part} mask.",
         "concept.sky": "sky",
@@ -1262,6 +1264,8 @@ STRINGS = {
         "pieces_picking": "Tocar para quitar en la máscara de {part}: toque con la goma cada "
                           "pieza que no quiera y luego oculte las máscaras.",
         "pieces_removed": "Quitado entero: {pieces}.",
+        "pieces_picking_mark": "Tocar para quitar en la marca de {part}: toque con la goma cada "
+                               "pieza que no quiera; sale entera al ejecutarla.",
         "piece_out": "{piece} quedó fuera de la máscara de {part}.",
         "piece_in": "{piece} volvió a la máscara de {part}.",
         "concept.sky": "cielo",

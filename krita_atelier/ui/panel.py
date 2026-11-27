@@ -284,6 +284,7 @@ class AtelierPanel(QWidget):
         self.mark_buttons, self.clear_mark_buttons = {}, {}
         self.mark_panels, self.mask_panels = {}, {}  # Objects marks / every mask panel by kind
         self._refine_bases, self._picking = {}, {}
+        self._mark_pieces = {}  # operation -> [mask_layers.Piece] its Find painted into its mark
         self.selection_mark_buttons = {}  # per marked tab: the active selection into its mark
         self.area_labels = {}  # per marked tab: which area its operation will use
         self.tabs = QTabWidget(self)
@@ -1273,8 +1274,10 @@ class AtelierPanel(QWidget):
         owner is the open document (its whole rect)."""
         if kind.startswith("mark:"):
             doc = self._krita().activeDocument()
-            return None if doc is None else SimpleNamespace(rect=(0, 0, doc.width(),
-                                                                  doc.height()), pieces={})
+            key = kind[len("mark:"):]
+            return None if doc is None else SimpleNamespace(
+                rect=(0, 0, doc.width(), doc.height()),
+                pieces={key: self._mark_pieces.get(key, [])})
         return self._portrait_parts if kind == "portrait" else self._scene
 
     def _mask_name(self, kind, key):
@@ -1306,7 +1309,8 @@ class AtelierPanel(QWidget):
         pieces = getattr(owner, "pieces", {}) or {}
         for key in panel.add_buttons:
             found = pieces.get(key, [])
-            labels = [self._t("concept." + p.label) for p in found]
+            prefix = "clutter." if kind.startswith("mark:") else "concept."
+            labels = [self._t(prefix + p.label) for p in found]
             panel.set_pieces(key, list(zip(mask_pieces.names(labels),
                                            [p.included for p in found])))
 
@@ -1333,6 +1337,8 @@ class AtelierPanel(QWidget):
             return
         self._clear_error()
         try:
+            if kind.startswith("mark:"):  # what was touched goes out first, as it was asked
+                self._apply_picks(kind)
             doc, layer, rect, colour = self._mask_target(kind, key)
             piece = self._ops.mask_set_piece(doc, layer, rect, owner.pieces[key][index],
                                              included, colour)
@@ -1352,13 +1358,17 @@ class AtelierPanel(QWidget):
         try:
             _doc, layer, rect, _colour = self._mask_target(kind, key)
             self._picking[(kind, key)] = self._ops.mask_alpha(layer, rect)
-            edit = (self._ops.portrait_edit_mask if kind == "portrait"
-                    else self._ops.landscape_edit_mask)
-            edit(self._krita(), self._document(), self._mask_owner(kind), key, "erase")
+            if kind.startswith("mark:"):  # a mark is never hidden: its pieces go out on use
+                self._ops.activate_mark_tool(self._krita(), self._document(), key, "erase")
+            else:
+                edit = (self._ops.portrait_edit_mask if kind == "portrait"
+                        else self._ops.landscape_edit_mask)
+                edit(self._krita(), self._document(), self._mask_owner(kind), key, "erase")
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
         self._mask_panel_of(kind).set_shown(True)
-        self.result_label.setText(self._t("pieces_picking", part=self._mask_name(kind, key)))
+        self.result_label.setText(self._t("pieces_picking_mark" if kind.startswith("mark:")
+                                          else "pieces_picking", part=self._mask_name(kind, key)))
 
     def _apply_picks(self, kind):
         """The pieces touched with Touch to remove go out of their masks whole; returns their
@@ -3324,20 +3334,41 @@ class AtelierPanel(QWidget):
             doc, categories, engine=engine, settings=self._settings, on_progress=progress),
             done=lambda counts: self._cleanup_found(counts, note))
 
-    def _cleanup_found(self, counts, note=""):
-        total = sum(counts.values())
+    def _cleanup_found(self, found, note=""):
+        total = sum(found.counts.values())
+        self._mark_pieces["cleanup"] = self._mark_pieces.get("cleanup", []) + list(found.pieces)
+        self._forget_refine("mark:cleanup")  # each piece found is listed in the mark's panel
         lines = [self._t("cleanup_found", count=total) if total
                  else self._t("cleanup_nothing_found"), note]
         self.result_label.setText("\n".join(line for line in lines if line))
         self._update_area()
 
+    def _forget_mark_pieces(self, operation):
+        """The mark is gone (cleared or used): nothing found in it is listed any more."""
+        if self._mark_pieces.pop(operation, None) is not None and "mark:" + operation in \
+                self.mask_panels:
+            self._forget_refine("mark:" + operation)
+
     def on_cleanup(self):
-        """Fill the cleanup mark (or the selection) with MAT."""
+        """Fill the cleanup mark (or the selection) with MAT; the pieces touched with Touch to
+        remove go out of the mark first."""
+        if self._job is not None:
+            return
+        try:
+            gone = self._apply_picks("mark:cleanup")
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
         if not self._has_mask("error_no_mask_cleanup", "cleanup"):
             return
         self._run("cleanup", lambda doc, engine, progress: self._ops.cleanup(
             doc, self._mask(doc, "error_no_mask_cleanup", "cleanup"), seed=self._seed(),
             engine=engine, settings=self._settings, on_progress=progress))
+        doc = self._krita().activeDocument()
+        if doc is not None and self._ops.find_mark(doc, "cleanup") is None:
+            self._forget_mark_pieces("cleanup")
+        if gone and not self.error_label.text():
+            self.result_label.setText(self.result_label.text() + "\n" +
+                                      self._t("pieces_removed", pieces=", ".join(gone)))
 
     def on_smooth_find(self):
         """Paint what is left on smooth surfaces (inside the selection, else everywhere) into
@@ -3428,6 +3459,8 @@ class AtelierPanel(QWidget):
             removed = self._ops.clear_mark(self._document(), operation)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
+        self._picking.pop(("mark:" + operation, operation), None)
+        self._forget_mark_pieces(operation)
         self.result_label.setText(self._t("mark_cleared" if removed else "mark_none"))
         self._update_area()
 

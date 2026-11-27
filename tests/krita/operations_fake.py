@@ -642,12 +642,17 @@ def _cleanup(settings):
     photo.fill(QColor(120, 160, 220))
     wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
     engine = FakeEngine()
-    out["find_poles"] = cleanup.find(doc, ["poles"], engine=engine, settings=settings)
+    found = cleanup.find(doc, ["poles"], engine=engine, settings=settings)
+    out["find_poles"] = found.counts
+    out["poles_pieces"] = [{"label": p.label, "box": list(p.box), "included": p.included,
+                            "size": [p.mask.width(), p.mask.height()]} for p in found.pieces]
     cleanup_mark = mk.find_mark(doc, "cleanup")
     out["mark"] = {"name": cleanup_mark.name() if cleanup_mark else None,
                    "centre": bytes(cleanup_mark.pixelData(600, 250, 1, 1))[3] if cleanup_mark else None,
                    "corner": bytes(cleanup_mark.pixelData(10, 10, 1, 1))[3] if cleanup_mark else None}
-    out["find_cables"] = cleanup.find(doc, ["cables"], engine=engine, settings=settings)
+    found = cleanup.find(doc, ["cables"], engine=engine, settings=settings)
+    out["find_cables"] = found.counts
+    out["cables_pieces"] = [p.label for p in found.pieces]
     out["find_prompts"] = engine.graphs[-1]["prompts"]
     out["find_unknown"] = capture(lambda: cleanup.find(doc, ["clouds"], engine=engine,
                                                        settings=settings))

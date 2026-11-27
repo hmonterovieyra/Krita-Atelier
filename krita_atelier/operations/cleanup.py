@@ -11,11 +11,13 @@ PyQt5; import only from code running inside Krita.
 """
 from PyQt5.QtGui import QImage, QPainter
 
+from dataclasses import dataclass, field
+
 from ..comfyui import workflows as wf
 from ..vision import clutter, detect, segment
 from ..workbench import nodes
 from ..workbench.compose import add_refine_layer
-from . import _krita, jobs, mark, masked, plan, preview, progress
+from . import _krita, jobs, mark, mask_layers, masked, plan, preview, progress
 
 OPERATION = "cleanup"
 LAYER = ("Cleaned", "Cleaned area")
@@ -24,9 +26,17 @@ FIND_STAGES = ("upload", "segment", "masks")
 CLEAN_STAGES = ("upload", "fill", "layers")
 
 
+@dataclass
+class Found:
+    """What `find` painted into the cleanup mark: {concept: instances found} and each instance
+    as a mask_layers.Piece over the whole document, labelled by its clutter category."""
+    counts: dict
+    pieces: list = field(default_factory=list)
+
+
 def find(doc, categories, engine=None, settings=None, on_progress=None):
-    """Paint every instance of the chosen categories into the cleanup mark; returns
-    {concept: instances found}. The mark is left as it was when nothing is found."""
+    """Paint every instance of the chosen categories into the cleanup mark; returns a Found.
+    The mark is left as it was when nothing is found."""
     concepts = clutter.concepts(categories)
     engine, settings = _krita.defaults(engine, settings)
     stages = progress.Stages(on_progress, FIND_STAGES)
@@ -40,7 +50,11 @@ def find(doc, categories, engine=None, settings=None, on_progress=None):
     masks = [obj.mask for objects in found.values() for obj in objects]
     if masks:
         mark.mark_from_masks(doc, OPERATION, masks)
-    return {name: len(objects) for name, objects in found.items()}
+    rect = (0, 0, doc.width(), doc.height())
+    pieces = [mask_layers.piece_of(clutter.category_of(name), obj.mask, obj.bbox, rect)
+              for name, objects in found.items() for obj in objects]
+    return Found({name: len(objects) for name, objects in found.items()},
+                 [piece for piece in pieces if piece is not None])
 
 
 def _covers(mask, box):

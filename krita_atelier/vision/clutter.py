@@ -32,6 +32,15 @@ CATEGORIES = (
     Category("cars", ("car",), ticked=False, seen_as="cars"),
 )
 _BY_KEY = {category.key: category for category in CATEGORIES}
+_BY_CONCEPT = {}
+for _category in CATEGORIES:
+    for _concept in _category.concepts:
+        _BY_CONCEPT.setdefault(_concept, _category.key)
+
+
+def category_of(concept):
+    """The key of the category that looks for `concept` (the concept itself when none does)."""
+    return _BY_CONCEPT.get(concept, concept)
 
 
 def concepts(keys):

@@ -29,8 +29,14 @@ class KritaExportTest(unittest.TestCase):
         self.r = self.result
 
     def test_the_names_match_the_layers_the_operations_create(self):
-        self.assertTrue(self.r["layer_names"])
+        self.assertEqual(self.r["layer_names"], {"missing": [], "extra": []})
         self.assertTrue(self.r["prefix"])
+
+    def test_the_newer_operations_and_the_layers_inside_groups_are_saved(self):
+        self.assertEqual(self.r["newer"], [
+            "calle_01_cleaned.png", "calle_02_smoothed.png", "calle_03_integrated-object.png",
+            "calle_04_foto-bar_edited.png", "calle_05_ai-refine.png", "calle_06_claude-monet.png",
+            "calle_final_claude-monet.png"])  # named after the visible techniques, as before
 
     def test_every_generated_layer_and_the_final_image_are_saved_with_automatic_names(self):
         # hidden alternatives are saved too; the user's own layer and the mark are not

@@ -190,6 +190,25 @@ class KleinEditTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             wf.klein_edit(wf.Klein(seed=1), "x", 1000, 768, ["canvas.png"])
 
+    def test_no_lora_by_default(self):
+        _, guider = one(self.g, "CFGGuider")
+        self.assertEqual(source(self.g, guider["inputs"]["model"]), "UnetLoaderGGUF")
+        self.assertEqual(by_type(self.g, "LoraLoaderModelOnly"), [])
+
+    def test_loras_patch_the_model_in_order(self):
+        model = wf.Klein(seed=1, loras=(("remove.safetensors", 1.1), ("style.safetensors", 0.5)))
+        g = wf.klein_edit(model, "Remove the highlighted object from the scene", 512, 512,
+                          ["canvas.png"])
+        _, guider = one(g, "CFGGuider")
+        last = g[guider["inputs"]["model"][0]]
+        self.assertEqual(last["class_type"], "LoraLoaderModelOnly")
+        self.assertEqual((last["inputs"]["lora_name"], last["inputs"]["strength_model"]),
+                         ("style.safetensors", 0.5))
+        first = g[last["inputs"]["model"][0]]
+        self.assertEqual((first["inputs"]["lora_name"], first["inputs"]["strength_model"]),
+                         ("remove.safetensors", 1.1))
+        self.assertEqual(source(g, first["inputs"]["model"]), "UnetLoaderGGUF")
+
     def test_without_images_it_is_text_to_image(self):
         g = wf.klein_edit(wf.Klein(seed=2), "a red fox", 1024, 1024, [])
         self.assertEqual(by_type(g, "ReferenceLatent"), [])
@@ -247,6 +266,26 @@ class UpscaleTest(unittest.TestCase):
     def test_unsupported_factor(self):
         with self.assertRaises(ValueError):
             wf.upscale("img.png", 3.5)
+
+    def test_jpeg_artifacts_cleaned_before_the_upscale(self):
+        g = wf.upscale("img.png", 4, model=wf.PHOTO_UPSCALE, clean=wf.DEJPEG)
+        names = [n["inputs"]["model_name"] for _, n in by_type(g, "UpscaleModelLoader")]
+        self.assertEqual(sorted(names), sorted([wf.DEJPEG, wf.PHOTO_UPSCALE]))
+        _, save = one(g, "SaveImage")
+        last = g[save["inputs"]["images"][0]]
+        first = g[last["inputs"]["image"][0]]
+        self.assertEqual(g[first["inputs"]["upscale_model"][0]]["inputs"]["model_name"],
+                         wf.DEJPEG)  # the 1x cleaner first, on the photo itself
+        self.assertEqual(source(g, first["inputs"]["image"]), "LoadImage")
+
+    def test_a_4x_photo_model_scaled_to_the_size_asked(self):
+        g = wf.upscale("img.png", 2, model=wf.PHOTO_UPSCALE, size=(400, 300))
+        self.assertEqual(one(g, "UpscaleModelLoader")[1]["inputs"]["model_name"],
+                         "4xNomosWebPhoto_RealPLKSR.safetensors")
+        _, scale = one(g, "ImageScale")
+        self.assertEqual((scale["inputs"]["width"], scale["inputs"]["height"],
+                          scale["inputs"]["upscale_method"]), (400, 300, "lanczos"))
+        self.assertEqual(source(g, one(g, "SaveImage")[1]["inputs"]["images"]), "ImageScale")
 
 
 class ImageToImageTest(unittest.TestCase):
@@ -381,6 +420,35 @@ class Sam3Test(unittest.TestCase):
         g = wf.sam3_detect("img.png", text="cat", individual_masks=False)
         self.assertEqual(one(g, "CLIPTextEncode")[1]["inputs"]["text"], "cat:8")  # union of them all
 
+    def test_many_prompts_can_give_one_mask_each(self):
+        # Landscape needs each area as one mask: 40 masks of every concept took 126 s
+        g, outputs = wf.sam3_detect_many("img.png", ["tree", "sky"], individual=False)
+        for node in (n for n in g.values() if n["class_type"] == "SAM3_Detect"):
+            self.assertFalse(node["inputs"]["individual_masks"])
+        g, _ = wf.sam3_detect_many("img.png", ["tree"])
+        self.assertTrue(one(g, "SAM3_Detect")[1]["inputs"]["individual_masks"])
+
+    def test_many_prompts_can_ask_for_more_instances(self):
+        # Clean up: 8 found only part of the cables of a street (checked on a real image)
+        g, outputs = wf.sam3_detect_many("img.png", ["power line"], limit=40)
+        encoder = next(n for n in outputs["power line"] if g[n]["class_type"] == "CLIPTextEncode")
+        self.assertEqual(g[encoder]["inputs"]["text"], "power line:40")
+
+    def test_mat_fills_each_tile_with_one_model(self):
+        g, saves = wf.mat_fill([("t0.png", "m0.png"), ("t1.png", "m1.png")], seed=3)
+        model = one(g, "INPAINT_LoadInpaintModel")[1]["inputs"]
+        self.assertEqual(model["model_name"], "MAT_Places512_G_fp16.safetensors")
+        fills = by_type(g, "INPAINT_InpaintWithModel")
+        self.assertEqual(len(fills), 2)
+        self.assertEqual({fill["inputs"]["seed"] for _, fill in fills}, {3})
+        self.assertEqual([g[s]["class_type"] for s in saves], ["SaveImage", "SaveImage"])
+        images = sorted(n["inputs"]["image"] for _, n in by_type(g, "LoadImage"))
+        masks = sorted((n["inputs"]["image"], n["inputs"]["channel"])
+                       for _, n in by_type(g, "LoadImageMask"))
+        self.assertEqual((images, masks), (["t0.png", "t1.png"], [("m0.png", "red"), ("m1.png", "red")]))
+        with self.assertRaises(ValueError):
+            wf.mat_fill([])
+
     def test_many_prompts_need_at_least_one(self):
         with self.assertRaises(ValueError):
             wf.sam3_detect_many("img.png", [])
@@ -396,12 +464,19 @@ class Sam3Test(unittest.TestCase):
                          (0.35, 2, True))
         self.assertEqual(source(g, one(g, "SaveImage")[1]["inputs"]["images"]), "MaskToImage")
 
-    def test_boxes_are_pixel_rectangles(self):
+    def test_a_box_is_a_pixel_rectangle_from_a_primitive_node(self):
+        # ComfyUI refuses a literal: SAM3_Detect's bboxes input must come from a node
         g = wf.sam3_detect("img.png", boxes=[(10, 20, 30, 40)], individual_masks=False)
         detect = one(g, "SAM3_Detect")[1]["inputs"]
-        self.assertEqual(detect["bboxes"], [{"x": 10, "y": 20, "width": 30, "height": 40}])
+        self.assertEqual(source(g, detect["bboxes"]), "PrimitiveBoundingBox")
+        box = one(g, "PrimitiveBoundingBox")[1]["inputs"]
+        self.assertEqual(box, {"x": 10, "y": 20, "width": 30, "height": 40})
         self.assertNotIn("conditioning", detect)
         self.assertFalse(detect["individual_masks"])
+
+    def test_one_box_at_most(self):
+        with self.assertRaises(ValueError):
+            wf.sam3_detect("img.png", boxes=[(0, 0, 1, 1), (2, 2, 1, 1)])
 
     def test_needs_a_prompt_or_a_box(self):
         with self.assertRaises(ValueError):
@@ -429,6 +504,14 @@ class FaceSwapTest(unittest.TestCase):
         self.assertEqual((boost["inputs"]["boost_model"], boost["inputs"]["interpolation"]),
                          ("codeformer-v0.1.0.pth", "Bicubic"))
         self.assertEqual(one(g, "ReActorFaceSwap")[1]["inputs"]["face_boost"], [boost_id, 0])
+
+    def test_hyperswap_draws_at_256_without_the_boost(self):
+        # the boost made up for inswapper's 128 px; HyperSwap's face is sharp already
+        g = wf.face_swap("canvas.png", "reference.png", model=wf.HYPERSWAP)
+        swap = one(g, "ReActorFaceSwap")[1]["inputs"]
+        self.assertEqual(swap["swap_model"], "hyperswap_1a_256.onnx")
+        self.assertEqual(by_type(g, "ReActorFaceBoost"), [])
+        self.assertEqual(swap["face_restore_model"], "codeformer-v0.1.0.pth")  # still asked for
 
     def test_the_restoration_can_be_turned_off(self):
         g = wf.face_swap("canvas.png", "reference.png", restore=False)

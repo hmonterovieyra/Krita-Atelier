@@ -24,7 +24,8 @@ TEXTURE_LAYER = "Original texture"  # the original face high-passed in Overlay m
 
 
 def swap_faces(doc, reference, selection=None, restore=True, detail=DETAIL_STRENGTH, tone=True,
-               texture=True, engine=None, settings=None, on_progress=None, seed=None):
+               texture=True, engine=None, settings=None, on_progress=None, seed=None,
+               swapper=None):
     """Swap the faces of what the canvas shows (marks and the Detect preview hidden) for the
     first face of the `reference` image file. With a `selection` only the faces inside it change
     (a transparency mask from the grown, feathered selection). With `detail` (0.2..0.7, None: off)
@@ -32,7 +33,8 @@ def swap_faces(doc, reference, selection=None, restore=True, detail=DETAIL_STREN
     like Enhance details, on its own "Enhanced face" layer. With `tone` and `texture` the new
     faces take the hue and saturation, and the fine grain, of the faces they replace (editable
     "Original tone" and "Original texture" layers limited to those faces). The user's layers
-    stay untouched."""
+    stay untouched. `swapper` is ReActor's swap model the user chose; without it HyperSwap when
+    ReActor lists it, inswapper otherwise."""
     path = Path(reference) if reference else None
     if path is None or not path.is_file():
         raise ValueError("change face needs a reference image with a face")
@@ -47,7 +49,11 @@ def swap_faces(doc, reference, selection=None, restore=True, detail=DETAIL_STREN
         original = _krita.projection(doc)
         canvas = _krita.upload(engine, original, folder, "face_swap", "image")
     source = engine.upload(str(path), _krita.unique_name("face_swap", "reference", path))
-    image = _krita.run_image(engine, wf.face_swap(canvas, source, restore=restore), settings,
+    if swapper is None:
+        listing = getattr(engine, "face_swappers", None)
+        swapper = wf.HYPERSWAP if listing is not None and wf.HYPERSWAP in listing() else None
+    image = _krita.run_image(engine, wf.face_swap(canvas, source, restore=restore,
+                                                  model=swapper), settings,
                              width, height, progress=stages.start("generate"))
 
     stages.start("layers")
@@ -67,7 +73,8 @@ def swap_faces(doc, reference, selection=None, restore=True, detail=DETAIL_STREN
     if faces and (tone or texture):
         _original_look(doc, original, faces, tone, texture)
     params.update(tone=bool(tone), texture=bool(texture))
-    recipe = jobs.build_recipe("face_swap", "", None, settings, 0, params, model=wf.FACE_SWAP_MODEL)
+    recipe = jobs.build_recipe("face_swap", "", None, settings, 0, params,
+                               model=swapper or wf.FACE_SWAP_MODEL)
     return _krita.finish(doc, layer, recipe, [], settings)
 
 

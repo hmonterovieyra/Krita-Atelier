@@ -15,9 +15,11 @@ from krita import ManagedColor, Selection
 from PyQt5.QtCore import QByteArray
 from PyQt5.QtGui import QColor, QImage
 
+from ..workbench import nodes
 from . import plan
 
-OPERATIONS = ("remove", "replace", "modify", "add", "details")
+OPERATIONS = ("remove", "replace", "modify", "add", "details", "integrate", "cleanup",
+              "smooth")
 MARK_LAYER = "Atelier mark"  # Phase 1 name, and prefix of the per-operation names
 MARK_NAMES = {operation: f"{MARK_LAYER}: {operation}" for operation in OPERATIONS}
 MARK_COLORS = {
@@ -26,6 +28,9 @@ MARK_COLORS = {
     "modify": (40, 170, 90),   # green
     "add": (235, 190, 30),     # yellow
     "details": (240, 140, 20),  # orange: what Enhance details repaints
+    "integrate": (150, 70, 210),  # purple: the object Integrate blends into the scene
+    "cleanup": (0, 200, 220),  # cyan: what Clean up the photo fills
+    "smooth": (255, 90, 170),  # pink: what Smooth artifacts fills from around
 }
 MARK_OPACITY = 128  # about 50 %: the image stays visible under the paint
 BRUSH_TOOL = "KritaShape/KisToolBrush"
@@ -75,7 +80,7 @@ def ensure_mark(doc, operation="remove"):
             node = legacy
     stack = [n for n in root.childNodes() if n.type() != "selectionmask"]
     if node is None:
-        node = doc.createNode(mark_name(operation), "paintlayer")
+        node = nodes.new_paint_layer(doc, mark_name(operation))
         root.addChildNode(node, stack[-1] if stack else None)
     elif not stack or stack[-1].uniqueId() != node.uniqueId():
         node.remove()
@@ -103,23 +108,28 @@ def discard_mark(doc, operation="remove"):
     return clear_mark(doc, operation)
 
 
-def _painted(doc, operation="remove"):
-    """(binary alpha bytes, x, y, width, height) of the visible mark's painted pixels, or None."""
+def _painted(doc, operation="remove", graded=False):
+    """(alpha bytes, x, y, width, height) of the visible mark's painted pixels, or None. The
+    alpha is binary (any paint marks the pixel), or as painted with `graded` (a softened edge
+    stays soft)."""
     node = find_mark(doc, operation)
     if node is None or not node.visible():
         return None
     box = node.bounds()
     if box.width() <= 0 or box.height() <= 0:
         return None
-    alpha = bytes(node.pixelData(box.x(), box.y(), box.width(), box.height()))[3::4].translate(_BINARY)
+    raw = bytes(node.pixelData(box.x(), box.y(), box.width(), box.height()))[3::4]
+    alpha = raw.translate(_BINARY)
     if not alpha.strip(b"\x00"):
         return None
-    return alpha, box.x(), box.y(), box.width(), box.height()
+    return raw if graded else alpha, box.x(), box.y(), box.width(), box.height()
 
 
 def mark_selection(doc, operation="remove"):
-    """Selection of this operation's visible painted pixels, or None when nothing is painted."""
-    painted = _painted(doc, operation)
+    """Selection of this operation's visible painted pixels, or None when nothing is painted;
+    graded where the mark's edge was softened (Soften edge, Refine edge): the operations grow
+    and feather it after, and a binary one turned a soft edge into a wider hard one."""
+    painted = _painted(doc, operation, graded=True)
     if painted is None:
         return None
     alpha, x, y, width, height = painted
@@ -184,7 +194,28 @@ def activate_brush(app, doc, operation="remove"):
     """Switch Krita to the freehand brush with this operation's colour and a size that suits the
     document. Needs a window with a view (absent when Krita runs headless); returns what could be
     done: {"tool": bool, "view": bool}."""
-    color = mark_color(operation)
+    return activate_colour(app, doc, mark_color(operation))
+
+
+def activate_mark_tool(app, doc, operation, mode="add"):
+    """This operation's mark (created or shown) as the active layer and the brush in its colour,
+    the eraser or a blur brush (`mode`, MASK_MODES)."""
+    node = ensure_mark(doc, operation)
+    doc.setActiveNode(node)
+    return activate_colour(app, doc, mark_color(operation), mode)
+
+
+MASK_MODES = ("add", "erase", "soften")
+SOFTEN_PRESETS = ("x) Filter Blur", "k) Blender Blur")  # Krita's brushes that blur what they
+# pass over (the pixels and their alpha): a mask's edge becomes soft where it is brushed
+
+
+def activate_colour(app, doc, color, mode="add"):
+    """The freehand brush in `color` (r, g, b), plain and sized for the document; `mode` "erase"
+    puts it in Krita's eraser mode (what it paints over is taken out), "soften" takes a blur
+    brush (what it passes over is blurred)."""
+    if mode not in MASK_MODES:
+        raise ValueError(f"mode must be one of {MASK_MODES}, got {mode!r}")
     action = app.action(BRUSH_TOOL)
     if action is not None:
         action.trigger()
@@ -194,7 +225,15 @@ def activate_brush(app, doc, operation="remove"):
         _plain_brush(app, view)
         view.setForeGroundColor(ManagedColor.fromQColor(QColor(*color), view.canvas()))
         view.setBrushSize(float(plan.mark_brush_size(doc.width(), doc.height())))
-    return {"tool": action is not None, "view": view is not None}
+        if mode == "soften":
+            presets = app.resources("preset") or {}
+            blur = next((presets[name] for name in SOFTEN_PRESETS if name in presets), None)
+            if blur is not None:
+                view.setCurrentBrushPreset(blur)
+    eraser = app.action(ERASE_MODE)
+    if mode == "erase" and eraser is not None and not eraser.isChecked():
+        eraser.trigger()  # after the plain brush, which turns the eraser mode off
+    return {"tool": action is not None, "view": view is not None, "mode": mode}
 
 
 MARK_PRESETS = ("b) Basic-1", "b) Basic-2 Opacity", "b) Basic-5 Size")
@@ -244,5 +283,22 @@ def mark_from_masks(doc, operation, masks):
     node = ensure_mark(doc, operation)
     paint_union(doc, node, masks, mark_color(operation))
     doc.setActiveNode(node)
+    doc.refreshProjection()
+    return node
+
+
+def mark_from_selection(doc, operation):
+    """Paint the active selection (e.g. Detect -> Make it the selection) into this operation's
+    mark, over what it holds, then deselect so the brush and the eraser can add or remove parts
+    anywhere (Krita confines strokes to a live selection). Returns the mark layer, or None when
+    nothing is selected."""
+    from ..workbench import nodes
+    selection = doc.selection()
+    if selection is None or selection.width() <= 0 or selection.height() <= 0:
+        return None
+    width, height = doc.width(), doc.height()
+    mask = nodes.gray_image(selection.pixelData(0, 0, width, height), width, height)
+    node = mark_from_masks(doc, operation, [mask])
+    doc.setSelection(None)  # Selection() would leave an empty live selection: nothing paints
     doc.refreshProjection()
     return node

@@ -168,11 +168,15 @@ def describe_mood(sources, client=None):
 
 
 _MARKED_SYSTEM = (
-    "The image is a crop centred on something the user marked to remove from a picture. Name "
-    "the main object, person or animal in the centre with a short, specific English noun phrase "
-    "(at most 12 words: kind, colour, material, what it is doing), e.g. 'the red metal lamp post' "
-    "or 'the man in a blue jacket sitting on the bench'. Do not describe the background. Answer "
-    'only with a JSON object: {"object": "..."}'
+    "The image is a crop of a picture. A bright green outline surrounds the area the user marked; "
+    "the outline is not part of the picture. Name everything inside the green outline as one "
+    "short, specific English noun phrase (at most 15 words: kind, colour, material, what it is "
+    "doing). When the outline holds several things or an object with its parts, name them all "
+    "together, never only the smallest or most striking part: e.g. 'the glass of juice with a "
+    "pink straw', 'the red metal lamp post' or 'the man in a blue jacket sitting on the bench'. "
+    "Ignore everything outside the outline, even if it is larger or more striking, and do not "
+    "describe the background. Answer only with a JSON object: "
+    '{"object": "..."}'
 )
 
 
@@ -181,7 +185,7 @@ def describe_marked(source, client=None):
     the thing named); VisionError when the model fails or names nothing."""
     client = client or OllamaClient()
     raw, _ = _read(source)
-    message = {"role": "user", "content": "Name the main thing in the centre of this crop.",
+    message = {"role": "user", "content": "Name everything inside the green outline.",
                "images": [base64.b64encode(raw).decode()]}
     try:
         content = client.chat([{"role": "system", "content": _MARKED_SYSTEM}, message],

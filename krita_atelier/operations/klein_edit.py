@@ -5,7 +5,7 @@ An alternative chosen per tab next to the SDXL operations, never a replacement: 
 adds new layers like its SDXL counterpart and saves a recipe whose model is Klein. Requires Krita
 and PyQt5; import only from code running inside Krita.
 """
-from PyQt5.QtGui import QImage
+from PyQt5.QtGui import QImage, QPainter
 
 from ..comfyui import workflows as wf
 from ..prompting import klein_text
@@ -23,7 +23,8 @@ STAGES = ("upload", "edit", "layers")
 MARKED_LAYERS = {"remove": ("Removed object", "Removed area"),
                  "replace": ("Replaced object", "Replaced area"),
                  "modify": ("Modified area", "Modified area mask"),
-                 "add": ("Added object", "Added object area")}
+                 "add": ("Added object", "Added object area"),
+                 "integrate": ("Integrated object", "Integrated object area")}
 
 
 def _references(references):
@@ -53,8 +54,9 @@ def _not_blank(image):
         raise EmptyCanvasError("the canvas is empty: generate or open an image before editing it")
 
 
-def _run(engine, settings, seed, steps, text, size, images, out_size, stage):
-    graph = wf.klein_edit(wf.Klein(seed=seed, steps=steps), text, size[0], size[1], images)
+def _run(engine, settings, seed, steps, text, size, images, out_size, stage, loras=()):
+    graph = wf.klein_edit(wf.Klein(seed=seed, steps=steps, loras=tuple(loras)), text, size[0],
+                          size[1], images)
     return _krita.run_image(engine, graph, settings, *out_size, progress=stage)
 
 
@@ -114,20 +116,34 @@ def edit(doc, instruction, references=(), seed=None, engine=None, settings=None,
 
 
 def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=None,
-                settings=None, on_progress=None, steps=4):
+                settings=None, on_progress=None, steps=4, instruction=None, extra_params=None,
+                fill=False, light_from=None):
     """Remove, replace, modify or add (`kind`) inside a mark or selection: the same crop and the
-    same grown, feathered mask as the SDXL operations. Klein edits the crop, which is centred on
+    same softened mask as the SDXL operations. Klein edits the crop, which is centred on
     the mark, from a plain instruction naming the thing (`text`: what to remove, what to put
     instead, the change, what to add); it ignores a mark drawn on a second image, so the mask is
     what limits the change: only the masked area is kept, on a new layer with a transparency
-    mask. The mark is consumed like in SDXL."""
-    instruction = klein_text.marked_instruction(kind, text)
+    mask. The mark is consumed like in SDXL. `instruction` replaces the one built from `text`
+    (Integrate's); `extra_params` go into the recipe. With `fill` the removed thing is not named:
+    the mark is covered by a flat grey patch before upload and Klein fills it with the background,
+    or with `text` when given (what goes there); when fal's object-remove LoRA is installed and
+    nothing is named, a red box frames the mark instead of the patch (_boxed). Add takes
+    `light_from` (where the light comes from, as the photo is seen; Add object's Light from)."""
     masked.check_selection(selection, f"{kind} needs a brush mark or a selection around the area")
+    engine, settings = _krita.defaults(engine, settings)
+    boxed = fill and not text.strip() and wf.REMOVE_LORA in _loras(engine)
+    loras = ((wf.REMOVE_LORA, wf.REMOVE_LORA_STRENGTH),) if boxed else ()
+    if boxed:
+        instruction = klein_text.REMOVE_HIGHLIGHTED
+    elif fill:
+        instruction = klein_text.fill_instruction(text)
     refs, warnings = _references(references)
     stages = progress.Stages(on_progress, STAGES)
-    engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
-    bbox, crop, grow, feather, mask = masked.marked_region(doc, selection)
+    bbox, crop, grow, feather, mask = masked.marked_region(doc, selection, kind)
+    share = min(1.0, bbox[3] / crop[3]) if kind == "add" else None  # the mark's height for Klein
+    instruction = instruction or klein_text.marked_instruction(kind, text, light_from=light_from,
+                                                               height_share=share)
     cx, cy, cw, ch = crop
     size = plan.klein_size(cw, ch)
     layer_name_, mask_name = MARKED_LAYERS[kind]
@@ -136,20 +152,112 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
         stages.start("upload")
         with _krita.scratch() as folder:
             region = _krita.projection(doc).copy(*crop)
-            names = [_krita.upload(engine, _krita.scaled(region, *size), folder, kind, "image")]
+            sent = region
+            if boxed:
+                sent = _boxed(_krita.scaled(region, *size),
+                              [round(v * f) for v, f in zip(
+                                  (bbox[0] - cx, bbox[1] - cy, bbox[2], bbox[3]),
+                                  (size[0] / cw, size[1] / ch) * 2)])
+            elif fill:
+                sent = _krita.scaled(_patched(region, mask), *size)
+            else:
+                sent = _krita.scaled(region, *size)
+            names = [_krita.upload(engine, sent, folder, kind, "image")]
         uploaded = _upload_references(engine, refs, kind)
         patch = _run(engine, settings, seed, steps, instruction, size, names + uploaded, (cw, ch),
-                     stages.start("edit"))
+                     stages.start("edit"), loras)
         stages.start("layers")
+        if kind == "add":  # only what Klein added: the object whole and its shadow, like SDXL
+            mask = _added(engine, settings, region, patch, mask)
         layer = add_refine_layer(doc, patch, mask, x=cx, y=cy, name=layer_name_,
                                  mask_name=mask_name)
     mark.discard_mark(doc, kind)
     recipe = jobs.build_recipe(
         kind, text, None, settings, seed,
         _params(doc.width(), doc.height(), size, steps, instruction=instruction,
-                selection=list(bbox), crop=list(crop), grow=grow, feather=feather),
+                selection=list(bbox), crop=list(crop), grow=grow, feather=feather,
+                **dict(extra_params or {}, **({"fill": True} if fill else {}),
+                       **({"remover": "lora"} if boxed else {}),
+                       **({"kept": "added"} if kind == "add" else {}),
+                       **({"light_from": light_from} if light_from else {}))),
         _entries(refs, uploaded), model=wf.KLEIN_UNET)
     return _krita.finish(doc, layer, recipe, warnings, settings)
+
+
+def _added(engine, settings, region, patch, mark_mask):
+    """The layer mask of what Klein added to the crop: its change from the original (blurred, so
+    the one-pixel shift of a full re-render does not count) connected to the mark, which is the
+    object and its shadow; SAM's mask of the object inside that change's box puts back the thin
+    parts the change misses (legs on a road of the same grey). Klein shifts the colours of the
+    whole crop a little: keeping its repaint only where the mark is left a visible halo, and an
+    object larger than the mark was cut by it."""
+    from ..vision import segment
+    w, h = region.width(), region.height()
+    change = nodes.gray_image(nodes.difference(region, patch), w, h)
+    change = nodes.gray_bytes(nodes.blurred(change, plan.ADD_CHANGE_SCALE)).translate(
+        plan.ADD_CHANGE_LEVELS)
+    gw, gh = plan.fit_long_side(w, h, plan.ADD_GRID_SIDE) if max(w, h) > plan.ADD_GRID_SIDE \
+        else (w, h)
+    small = lambda data: nodes.gray_bytes(  # noqa: E731
+        _krita.scaled(nodes.gray_image(data, w, h), gw, gh)).translate(plan.ADD_CHANGE_LEVELS)
+    kept = plan.touching(small(change), small(nodes.gray_bytes(mark_mask)), gw, gh)
+    kept = nodes.gray_bytes(_krita.scaled(nodes.gray_image(kept, gw, gh), w, h))
+    kept = bytes(map(min, kept, change))  # back at full size: the change itself, not the grid
+    added = nodes.gray_image(kept, w, h)
+    box = segment.mask_bbox(added)
+    if box is None:
+        raise ValueError("FLUX.2 Klein added nothing where the mark is; try another seed or "
+                         "describe the object differently")
+    with _krita.scratch() as folder:
+        name, (sw, sh) = segment.upload_canvas(engine, patch, folder, "add")
+    sx, sy = sw / w, sh / h
+    scaled_box = (round(box[0] * sx), round(box[1] * sy), max(1, round(box[2] * sx)),
+                  max(1, round(box[3] * sy)))
+    graph = wf.sam3_detect(name, boxes=[scaled_box], individual_masks=False,
+                           prefix="atelier_klein_add")
+    for obj in segment._objects(segment.masks_or_none(engine, graph, settings.timeout), "object",
+                                (w, h)):
+        added = nodes.gray_image(bytes(map(max, nodes.gray_bytes(added),
+                                           nodes.gray_bytes(obj.mask))), w, h)
+    edge = nodes.gray_bytes(nodes.blurred(added, plan.ADD_EDGE_SCALE)).translate(
+        plan.ADD_EDGE_LEVELS)  # a little room around it, then a soft edge
+    return nodes.blurred(nodes.gray_image(edge, w, h), plan.ADD_EDGE_SCALE).convertToFormat(
+        QImage.Format_Grayscale8)
+
+
+def _loras(engine):
+    """The LoRAs the server lists ([] for an engine that cannot say)."""
+    listing = getattr(engine, "loras", None)
+    try:
+        return listing() if listing is not None else []
+    except Exception:  # noqa: BLE001 - no listing: the patch is used, as before
+        return []
+
+
+BOX_RGB = (255, 0, 0)  # the object-remove LoRA's highlight
+
+
+def _boxed(image, box):
+    """`image` (the scaled crop) with a red box drawn just outside `box` (x, y, w, h in its
+    pixels), as the object-remove LoRA was trained."""
+    from PyQt5.QtGui import QColor, QPen
+    width = max(3, round(max(image.width(), image.height()) / 170))
+    out = image.convertToFormat(QImage.Format_ARGB32)
+    painter = QPainter(out)
+    painter.setPen(QPen(QColor(*BOX_RGB), width))
+    x, y, w, h = box
+    painter.drawRect(x - width, y - width, w + 2 * width, h + 2 * width)
+    painter.end()
+    return out
+
+
+def _patched(region, mask):
+    """The crop with the mark (`mask` >= 128, same size) covered by the flat grey patch."""
+    width, height = region.width(), region.height()
+    rgba = nodes._packed(region.convertToFormat(QImage.Format_RGBA8888), 4)
+    gray = nodes._packed(mask.convertToFormat(QImage.Format_Grayscale8), 1)
+    data = plan.patch_pixels(rgba, gray)
+    return QImage(data, width, height, width * 4, QImage.Format_RGBA8888).copy()
 
 
 GROUP_NAME = "Klein techniques"
@@ -270,16 +378,37 @@ def swap_faces(doc, reference, selection=None, seed=None, engine=None, settings=
     return _krita.finish(doc, layer, recipe, [], settings)
 
 
+OUTLINE_RGB = (0, 255, 0)  # the vision prompt names this colour: "green outline"
+
+
+def _outlined(crop, mask):
+    """The crop with a bright green band drawn just outside the mark (`mask`, same size)."""
+    from PyQt5.QtGui import QColor
+    width, height = crop.width(), crop.height()
+    band = plan.mask_outline(nodes._packed(mask.convertToFormat(QImage.Format_Grayscale8), 1),
+                             width, height, thickness=max(2, round(max(width, height) / 170)))
+    image = crop.convertToFormat(QImage.Format_ARGB32)
+    colour = QColor(*OUTLINE_RGB)
+    for index, value in enumerate(band):
+        if value:
+            image.setPixelColor(index % width, index // width, colour)
+    return image
+
+
 def marked_png(doc, selection, max_side=512):
-    """PNG bytes of the marked area with a little context (marks hidden), long side at most
-    `max_side`: what the vision model names for Remove with Klein."""
+    """PNG bytes of the marked area with a little context (marks hidden) and a green outline
+    around the mark, long side at most `max_side`: what the vision model names for Remove with
+    Klein (without the outline it named whatever stood out in the crop)."""
     from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
     masked.check_selection(selection, "remove needs a brush mark or a selection around the area")
     bbox = (selection.x(), selection.y(), selection.width(), selection.height())
     x, y, w, h = plan.crop_box(bbox, doc.width(), doc.height(), margin_ratio=0.25, min_margin=16)
     crop = _visible_canvas(doc).copy(x, y, w, h)
+    mask = _krita.softened_mask(selection, (x, y, w, h), 0, 0)
     if max(w, h) > max_side:
-        crop = _krita.scaled(crop, *plan.fit_long_side(w, h, max_side))
+        size = plan.fit_long_side(w, h, max_side)
+        crop, mask = _krita.scaled(crop, *size), _krita.scaled(mask, *size)
+    crop = _outlined(crop, mask)
     data = QByteArray()
     buffer = QBuffer(data)
     buffer.open(QIODevice.WriteOnly)

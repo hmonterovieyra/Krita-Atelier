@@ -17,19 +17,58 @@ _MARKED = {
 }
 
 
+# Where the light comes from, as the photo is seen (workbench.geometry.LIGHT_SIDES).
+_ADD_LIGHT = {"left": "the left of the image", "right": "the right of the image",
+              "top": "above, high overhead", "bottom": "below, from underneath",
+              "behind": "behind it, backlit, with a bright rim around its outline"}
+
+
 def _clean(text):
     return " ".join(str(text or "").split())
 
 
-def marked_instruction(kind, text):
+def marked_instruction(kind, text, light_from=None, height_share=None):
     """The instruction of a marked operation (remove, replace, modify, add); `text` is the user's
-    words: what to remove, what to put instead, the change, or what to add."""
+    words: what to remove, what to put instead, the change, or what to add. Add takes where the
+    light comes from (`light_from`, as the photo is seen; without it the light is the scene's)
+    and how tall the object is (`height_share` of the image height: Klein ignores a mark, the
+    crop is centred on it)."""
     if kind not in _MARKED:
         raise ValueError(f"unknown marked operation {kind!r}; expected one of {tuple(_MARKED)}")
+    if light_from is not None and (kind != "add" or light_from not in _ADD_LIGHT):
+        raise ValueError(f"only add takes a light, one of {tuple(_ADD_LIGHT)}; got {light_from!r}")
+    if height_share is not None and (kind != "add" or not 0 < height_share <= 1):
+        raise ValueError(f"only add takes a height share in (0, 1]; got {height_share!r}")
     text = _clean(text).rstrip(".")
     if not text:
         raise ValueError(f"{kind} with FLUX.2 Klein needs a description")
-    return _MARKED[kind].format(text=text) + KEEP
+    if light_from is None and height_share is None:
+        return _MARKED[kind].format(text=text) + KEEP
+    size = (f", about {round(100 * height_share)}% of the image height tall with its feet near the "
+            "bottom of the middle" if height_share is not None else "")
+    light = (f", lit from {_ADD_LIGHT[light_from]}, with its shadow falling away from that light"
+             if light_from is not None else " with matching light and shadows")
+    return f"Add {text} in the center of the image{size}, standing naturally in the scene{light}. " \
+        + KEEP
+
+
+# fal's object-remove LoRA for Klein 4B (workflows.REMOVE_LORA) was trained on this one prompt,
+# with the object framed by a red box.
+REMOVE_HIGHLIGHTED = "Remove the highlighted object from the scene"
+
+
+def fill_instruction(fill_with=""):
+    """Remove without naming: the mark is covered by a flat grey patch before Klein sees it, and
+    Klein fills the patch (for what is hard to name, e.g. an arm cut by the frame). `fill_with`
+    names what goes there instead (e.g. "the beige wall"): without it Klein continues whatever
+    surrounds the patch, a person included (checked on a real photo)."""
+    fill_with = _clean(fill_with).rstrip(".")
+    if fill_with:
+        return (f"Fill the flat grey patch in image 1 with {fill_with}; do not extend people, hair "
+                "or clothes into the patch. " + KEEP)
+    return ("Fill the flat grey patch in image 1 with a seamless continuation of the surrounding "
+            "background, matching its texture, lighting and perspective; nothing remains where the "
+            "patch was. " + KEEP)
 
 
 def style_instruction(phrase, description=""):
@@ -53,3 +92,48 @@ def create_prompt(prompt, phrases=()):
     if not prompt:
         raise ValueError("creating needs a prompt")
     return ", ".join([prompt] + [_clean(p) for p in phrases if _clean(p)])
+
+
+def integrate_instruction(text, light_from):
+    """Make the marked object (`text`, optional) belong to the scene: its light, colour, shadows,
+    sharpness and malformed parts, keeping what it is and where it stands."""
+    if light_from not in _ADD_LIGHT:
+        raise ValueError(f"light_from must be one of {tuple(_ADD_LIGHT)}, got {light_from!r}")
+    thing = _clean(text).rstrip(".") or "the object in the center of the image"
+    side = {"left": "the left", "right": "the right"}.get(light_from, _ADD_LIGHT[light_from])
+    return (f"Make {thing} belong to the scene: match the scene's lighting coming from "
+            f"{side}, its colour grading, sharpness and grain; add natural contact shadows "
+            "where it touches other surfaces; fix any malformed or badly drawn parts. Keep its "
+            "shape, pose, identity and position. " + KEEP)
+
+
+def skin_tone_instruction(words):
+    """Portrait's realistic skin tone: Klein repaints the person with that tone (only the colours
+    of its skin are taken: it also turns the face, checked on a real photo)."""
+    words = _clean(words).rstrip(".")
+    if not words:
+        raise ValueError("a skin tone needs its words")
+    return (f"Change the skin tone of the person in image 1 to {words}, with natural, realistic "
+            "skin shading, highlights and texture on the face, neck and chest. Keep the face "
+            "shape, features, expression, eyes, teeth, hair, jewellery, clothes and everything "
+            "else exactly unchanged, with the same lighting and photo style.")
+
+
+def sky_instruction(words):
+    """Landscape's new sky: Klein repaints the photo with that sky (only its sky is kept)."""
+    words = _clean(words).rstrip(".")
+    if not words:
+        raise ValueError("a new sky needs its words")
+    return (f"Replace the sky in image 1 with {words}. Keep the buildings, trees, cables, poles, "
+            "people, water and everything else exactly unchanged, with the same perspective and "
+            "photo style.")
+
+
+def water_instruction(words):
+    """Landscape's new water: Klein repaints the photo with that water (only its water is kept)."""
+    words = _clean(words).rstrip(".")
+    if not words:
+        raise ValueError("a new water needs its words")
+    return (f"Replace the water in image 1 with {words}. Keep the coast, rocks, boats, buildings, "
+            "the sky and everything else exactly unchanged, with the same perspective and photo "
+            "style.")

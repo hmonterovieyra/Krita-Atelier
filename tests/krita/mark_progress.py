@@ -7,7 +7,8 @@ import traceback
 from types import SimpleNamespace
 
 from operations_fake import FakeEngine, new_document, recipes, snapshot, tree
-from ui_panel import PanelEngine, Recorder, buttons_enabled, make_panel, top_level
+from ui_panel import (PanelEngine, Recorder, buttons_enabled, make_panel, process_events_until,
+                      top_level)
 
 L_SHAPE = ((40, 40, 80, 16), (40, 40, 16, 80))  # bbox 40..119, (100, 100) unpainted
 SMALL = (20, 20, 20, 20)  # a second, disjoint painted box for the other operation's mark
@@ -109,6 +110,19 @@ def operations(out_dir):
     paint(node)
     sel = mark.mark_selection(doc, REMOVE)
     res["mark_selection"] = [sel.x(), sel.y(), sel.width(), sel.height()]
+    # a softened edge stays soft in the selection (the operations grow and feather it after)
+    soft_doc = new_document("mark-soft", 100, 40)
+    soft = mark.ensure_mark(soft_doc, MODIFY)
+    from PyQt5.QtCore import QByteArray as _QBA
+    ramp = bytearray()
+    for _y in range(40):
+        for x in range(100):
+            ramp += bytes((0, 200, 0, 0 if x < 20 else 255 if x >= 60 else (x - 20) * 255 // 40))
+    soft.setPixelData(_QBA(bytes(ramp)), 0, 0, 100, 40)
+    soft_sel = mark.mark_selection(soft_doc, MODIFY)
+    res["mark_graded"] = {"values": [bytes(soft_sel.pixelData(x, 20, 1, 1))[0] for x in (10, 40, 80)],
+                          "bbox": list(mark.mark_bbox(soft_doc, MODIFY))}
+    soft_doc.close()
     res["remove_bbox"] = mark.mark_bbox(doc, REMOVE)
 
     # A second operation's mark coexists; neither interferes with the other.
@@ -224,6 +238,8 @@ def operations(out_dir):
     action = Krita.instance().action(mark.BRUSH_TOOL)
     res["brush_action_checked"] = action.isChecked() if action is not None else None
     res["brush_fake_view"] = _brush_with_fake_view(doc, MODIFY)
+    res["eraser_fake_view"] = {mode: _eraser_with_fake_view(doc, True, mode)
+                               for mode in ("add", "erase", "soften")}
     from krita import ManagedColor, View
     res["brush_api"] = {"setBrushSize": hasattr(View, "setBrushSize"),
                         "setForeGroundColor": hasattr(View, "setForeGroundColor"),
@@ -247,6 +263,52 @@ def operations(out_dir):
 def plan_placement(box):
     from krita_atelier.operations import plan
     return plan.placement_from_bbox(*box)
+
+
+def _eraser_with_fake_view(doc, checked, mode):
+    """activate_colour in `mode` when Krita's eraser mode starts `checked`: the plain brush
+    turns it off, then Erase turns it on; Soften takes the blur preset. Returns the eraser mode
+    at the end, the presets the view got and the result."""
+    from krita_atelier.operations import mark
+    state = {"checked": checked, "presets": []}
+
+    class Action:
+        def __init__(self, name):
+            self.name = name
+
+        def trigger(self):
+            if self.name == mark.ERASE_MODE:
+                state["checked"] = not state["checked"]
+
+        def isChecked(self):
+            return state["checked"] if self.name == mark.ERASE_MODE else False
+
+    class FakeView:
+        def canvas(self):
+            return None
+
+        def setCurrentBrushPreset(self, preset):
+            state["presets"].append(preset)
+
+        def __getattr__(self, name):
+            return lambda *args: None
+
+    class Window:
+        def activeView(self):
+            return FakeView()
+
+    class App:
+        def action(self, name):
+            return Action(name)
+
+        def resources(self, kind):
+            return {"b) Basic-1": "BASIC", "x) Filter Blur": "BLUR"} if kind == "preset" else {}
+
+        def activeWindow(self):
+            return Window()
+
+    result = mark.activate_colour(App(), doc, (255, 255, 255), mode=mode)
+    return {"eraser_mode": state["checked"], "presets": state["presets"], "result": result}
 
 
 def _brush_with_fake_view(doc, operation):
@@ -364,6 +426,26 @@ def panel_checks(out_dir):
     engine.block = False
     res["after_cancel"] = {**bar(), "error": panel.error_label.text()}
 
+    # The Objects marks on the shared mask panel: Add (the brush), Erase, Soften edge, Refine edge
+    mp = panel.mark_panels
+    res["mark_panels"] = {"ops": sorted(mp), "add": [mp[op].add_buttons[op].text() for op in sorted(mp)],
+                          "same_button": all(panel.mark_buttons[op] is mp[op].add_buttons[op]
+                                             for op in mp)}
+    mark.ensure_mark(doc, MODIFY)
+    paint(mark.find_mark(doc, MODIFY), [SMALL], (40, 200, 80))
+    mp[MODIFY].erase_buttons[MODIFY].click()
+    res["mark_erase"] = {"args": ops.activate_mark_tool.calls[-1]["args"],
+                         "result": panel.result_label.text(), "error": panel.error_label.text()}
+    modify_mark = mark.find_mark(doc, MODIFY)
+    before_alpha = bytes(modify_mark.pixelData(0, 0, doc.width(), doc.height()))[3::4]
+    mp[MODIFY].refine_sliders["shift"][0].setValue(80)
+    process_events_until(lambda: False, 500)
+    after_alpha = bytes(modify_mark.pixelData(0, 0, doc.width(), doc.height()))[3::4]
+    res["mark_refine"] = {"grew": sum(1 for v in after_alpha if v) > sum(1 for v in before_alpha if v),
+                          "result": panel.result_label.text(), "error": panel.error_label.text()}
+    mp[MODIFY].keep_refined()
+    mark.clear_mark(doc, MODIFY)
+
     # Each section has its own mark; the remove one is still the old alias.
     panel.mark_buttons[REMOVE].click()
     res["mark_button"] = {"top": top_level(doc)[-1],
@@ -412,6 +494,7 @@ def panel_checks(out_dir):
     doc.setSelection(Selection())
     panel.object_edit.setText("a small ferret")
     panel.light_combo.setCurrentIndex(panel.light_combo.findData("right"))
+    panel.add_scale_check.setChecked(False)  # as tall as the mark
     panel.add_object_button.click()
     call = ops.add_object.calls[-1]
     res["add_with_mark"] = {"error": panel.error_label.text(),

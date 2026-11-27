@@ -80,12 +80,17 @@ class KritaMarkAndProgressTest(unittest.TestCase):
                              "opacity": 128, "visible": True, "empty_mask": True,
                              "colors": {"remove": [230, 30, 30], "replace": [40, 110, 230],
                                         "modify": [40, 170, 90], "add": [235, 190, 30],
-                                        "details": [240, 140, 20]},
+                                        "details": [240, 140, 20],
+                                        "integrate": [150, 70, 210],
+                                        "cleanup": [0, 200, 220], "smooth": [255, 90, 170]},
                              "names": {"remove": "Atelier mark: remove",
                                        "replace": "Atelier mark: replace",
                                        "modify": "Atelier mark: modify",
                                        "add": "Atelier mark: add",
-                                       "details": "Atelier mark: details"}})
+                                       "details": "Atelier mark: details",
+                                       "integrate": "Atelier mark: integrate",
+                                       "cleanup": "Atelier mark: cleanup",
+                                       "smooth": "Atelier mark: smooth"}})
         self.assertEqual(self.ops["mark_selection"], L_BOX)
         self.assertEqual(self.ops["remove_bbox"], L_BOX)
 
@@ -115,8 +120,8 @@ class KritaMarkAndProgressTest(unittest.TestCase):
 
     def test_clear_mark_removes_only_that_operation(self):
         self.assertEqual(self.ops["clear_replace"], [True, True, True])
-        self.assertEqual(self.ops["clear"], [True, False, True, True, False])
-        self.assertEqual(self.ops["clear_again"], [False, False, False, False, False])
+        self.assertEqual(self.ops["clear"], [True, False, True, True, False, False, False, False])
+        self.assertEqual(self.ops["clear_again"], [False] * 8)
         self.assertEqual(self.ops["marks_left"], [])
 
     def test_failed_job_keeps_the_mark_and_adds_nothing(self):
@@ -131,9 +136,21 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(a["bbox"], [60, 90, 40, 50])
         self.assertEqual(a["placement"], [80, 140, 50])  # feet at the bottom centre, height of the paint
 
+    def test_mask_modes_add_erase_and_soften(self):
+        # Krita left in eraser mode: Add and Soften leave it, Erase takes it; Soften takes a
+        # blur brush after the plain one
+        e = self.ops["eraser_fake_view"]
+        result = lambda mode: {"tool": True, "view": True, "mode": mode}  # noqa: E731
+        self.assertEqual(e["add"], {"eraser_mode": False, "presets": ["BASIC"],
+                                    "result": result("add")})
+        self.assertEqual(e["erase"], {"eraser_mode": True, "presets": ["BASIC"],
+                                      "result": result("erase")})
+        self.assertEqual(e["soften"], {"eraser_mode": False, "presets": ["BASIC", "BLUR"],
+                                       "result": result("soften")})
+
     def test_brush_uses_the_operation_colour(self):
         brush = self.ops["brush"]
-        self.assertEqual(set(brush), {"tool", "view"})
+        self.assertEqual(set(brush), {"tool", "view", "mode"})
         if brush["tool"]:
             self.assertIn(self.ops["brush_action_checked"], (True, False))
         self.assertEqual(self.ops["brush_api"], {"setBrushSize": True, "setForeGroundColor": True,
@@ -142,7 +159,7 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         model, (blue, green, red, alpha) = fake.pop("color")  # BGRA; values depend on the profile
         self.assertEqual((model, alpha), ("RGBA", 255))
         self.assertTrue(green > red and green > blue and green > 80, (blue, green, red))  # "modify" green
-        self.assertEqual(fake, {"result": {"tool": True, "view": True}, "action": "KritaShape/KisToolBrush",
+        self.assertEqual(fake, {"result": {"tool": True, "view": True, "mode": "add"}, "action": "KritaShape/KisToolBrush",
                                 "triggered": True, "size": 8.0,  # 4 % of the 160 px short side
                                 "preset": "BASIC-1", "blend": "normal", "opacity": 1.0})
 
@@ -152,10 +169,30 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertTrue(legacy["painted"])  # the painted content is kept
         self.assertNotIn("Atelier mark", legacy["layers"])
 
+    def test_a_soft_mark_edge_stays_soft_in_the_selection(self):
+        g = self.ops["mark_graded"]
+        self.assertEqual(g["values"][0], 0)
+        self.assertTrue(100 < g["values"][1] < 160)  # half way along the ramp: graded
+        self.assertEqual(g["values"][2], 255)
+        self.assertEqual(g["bbox"], [21, 0, 79, 40])  # the faint edge still counts as painted
+
+    def test_objects_marks_have_the_mask_panel(self):
+        p = self.ui["mark_panels"]
+        self.assertEqual(p["ops"], ["add", "cleanup", "integrate", "modify", "remove", "replace",
+                                    "smooth"])
+        self.assertEqual(p["add"], ["Mark with brush"] * 7)
+        self.assertTrue(p["same_button"])  # Mark with brush is the panel's Add
+        e = self.ui["mark_erase"]
+        self.assertEqual((e["args"], e["error"]), (["modify", "erase"], ""))
+        self.assertEqual(e["result"], tr("mask_erasing", "en", part=tr("tab_modify", "en")))
+        r = self.ui["mark_refine"]
+        self.assertEqual((r["grew"], r["error"]), (True, ""))
+        self.assertEqual(r["result"], tr("refine_done", "en", part=tr("tab_modify", "en")))
+
     def test_panel_has_mark_and_clear_buttons_in_every_section(self):
         b = self.ui["mark_buttons"]
-        self.assertEqual(b["remove"], ["Mark with brush"] * 5)
-        self.assertEqual(b["clear"], ["Clear mark"] * 5)
+        self.assertEqual(b["remove"], ["Mark with brush"] * 8)
+        self.assertEqual(b["clear"], ["Clear mark"] * 8)
         self.assertEqual(b["aliases"], [True, True])  # the old attributes point at the remove mark
 
     def test_the_add_mark_without_a_view_says_where_to_paint(self):

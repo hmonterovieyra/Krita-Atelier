@@ -8,6 +8,7 @@ Requires Krita and PyQt5; import only from code running inside Krita.
 """
 from contextlib import contextmanager
 
+from ..workbench import nodes
 from . import mark
 
 PREVIEW_LAYER = "Atelier preview"
@@ -29,7 +30,7 @@ def show(doc, masks):
     root = doc.rootNode()
     stack = [n for n in root.childNodes() if n.type() != "selectionmask"]
     if node is None:
-        node = doc.createNode(PREVIEW_LAYER, "paintlayer")
+        node = nodes.new_paint_layer(doc, PREVIEW_LAYER)
         root.addChildNode(node, stack[-1] if stack else None)
     elif stack and stack[-1].uniqueId() != node.uniqueId():
         node.remove()

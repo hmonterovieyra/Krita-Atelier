@@ -11,6 +11,13 @@ IPADAPTER_SDXL = "ip-adapter_sdxl_vit-h.safetensors"
 IPADAPTER_FACE_SDXL = "ip-adapter-plus-face_sdxl_vit-h.safetensors"
 CLIP_VISION = "clip-vision_vit-h.safetensors"
 UPSCALE_MODELS = {2: "OmniSR_X2_DIV2K.safetensors", 4: "OmniSR_X4_DIV2K.safetensors"}
+# Phips's 4x model for real photos (OpenModelDB): on a real face, at OmniSR's speed (2 s for a
+# 512 px crop), it drew hair strands and skin texture where OmniSR and 4xNomos2 DAT2 (5x slower)
+# stayed soft. Used by the Upscale tab when installed; x2 is its 4x scaled down.
+PHOTO_UPSCALE = "4xNomosWebPhoto_RealPLKSR.safetensors"
+# Phips's 1x JPEG cleaner: on a real JPEG it smoothed the compression blocks of a cheek and kept
+# the hair (about 10 s on a 2.6 MP photo); Upscale's "Clean JPEG artifacts first".
+DEJPEG = "1xDeJPG_realplksr_otf.safetensors"
 SAM3_MODEL = "sam3.1_multiplex_fp16.safetensors"
 SAM3_DEFAULT_THRESHOLD = 0.35
 CONTROLNET_UNION_SDXL = "xinsir-controlnet-union-sdxl-1.0-promax.safetensors"
@@ -232,8 +239,34 @@ def _fooocus_inpaint(g, sampler, ckpt, pos, neg, pixels, mask, denoise, referenc
                 vae=g.out(ckpt, 2), pixels=pixels, mask=mask)
     model = _with_references(g, g.out(ckpt, 0), references)
     patched = g.add("INPAINT_ApplyFooocusInpaint", model=model, patch=g.out(patch), latent=g.out(enc, 2))
+    # No DifferentialDiffusion: on a real photo (A/B, 2026-11-22) it changed more inside a soft
+    # mask at denoise 0.55 (a logo's letters, a straw) and showed no better edge: the crop is
+    # already composited back through the soft mask.
     ks = _ksampler(g, sampler, g.out(patched), g.out(enc, 0), g.out(enc, 1), g.out(enc, 3), denoise)
     return g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
+
+
+MAT_MODEL = "MAT_Places512_G_fp16.safetensors"  # comfyui-inpaint-nodes, installed with Krita AI
+
+
+def mat_fill(tiles, seed=0, prefix="atelier_cleanup"):
+    """Fill the masked part of each (image, mask) tile with MAT, which needs no prompt (Clean up:
+    it removed poles, lamps and cables where Klein drew grey beams). The model loads once; returns
+    (graph, the SaveImage node id of each tile, in order). MAT works on a 512 square: tiles of
+    that size keep the fill sharp."""
+    tiles = list(tiles)
+    if not tiles:
+        raise ValueError("mat_fill needs at least one tile")
+    g = Graph()
+    model = g.add("INPAINT_LoadInpaintModel", model_name=MAT_MODEL)
+    saves = []
+    for index, (image, mask) in enumerate(tiles):
+        img = g.add("LoadImage", image=image)
+        msk = g.add("LoadImageMask", image=mask, channel="red")
+        filled = g.add("INPAINT_InpaintWithModel", inpaint_model=g.out(model), image=g.out(img),
+                       mask=g.out(msk), seed=int(seed))
+        saves.append(g.add("SaveImage", images=g.out(filled), filename_prefix=f"{prefix}_{index}"))
+    return g.nodes, saves
 
 
 def inpaint(sampler, image, mask, positive, negative, denoise=1.0, references=(), prefix="atelier",
@@ -286,6 +319,13 @@ KLEIN_FILES = {"UnetLoaderGGUF": ("unet_name", KLEIN_UNET),
                "VAELoader": ("vae_name", KLEIN_VAE)}
 
 
+# fal's object-remove LoRA (Apache-2.0, ComfyUI-converted file, renamed): removes what a red box
+# frames, prompt klein_text.REMOVE_HIGHLIGHTED, strength 1.1 as its card says. On a real photo it
+# filled the mark with the background where the grey patch made Klein draw a new stick.
+REMOVE_LORA = "flux-2-klein-4B-object-remove.safetensors"
+REMOVE_LORA_STRENGTH = 1.1
+
+
 @dataclass
 class Klein:
     """FLUX.2 Klein 4B, the distilled model: a few steps at CFG 1."""
@@ -296,6 +336,7 @@ class Klein:
     unet: str = KLEIN_UNET
     text_encoder: str = KLEIN_TEXT_ENCODER
     vae: str = KLEIN_VAE
+    loras: tuple = ()  # ((file name in models/loras, strength), ...), applied in order
 
 
 def klein_edit(model, instruction, width, height, images, prefix="atelier_edit"):
@@ -318,7 +359,11 @@ def klein_edit(model, instruction, width, height, images, prefix="atelier_edit")
         latent = g.out(g.add("VAEEncode", pixels=g.out(scaled), vae=g.out(vae)))
         positive = g.out(g.add("ReferenceLatent", conditioning=positive, latent=latent))
         negative = g.out(g.add("ReferenceLatent", conditioning=negative, latent=latent))
-    guider = g.add("CFGGuider", model=g.out(unet), positive=positive, negative=negative,
+    patched = g.out(unet)
+    for name, strength in model.loras:
+        patched = g.out(g.add("LoraLoaderModelOnly", model=patched, lora_name=name,
+                              strength_model=float(strength)))
+    guider = g.add("CFGGuider", model=patched, positive=positive, negative=negative,
                    cfg=model.cfg)
     noise = g.add("RandomNoise", noise_seed=model.seed)
     sampler = g.add("KSamplerSelect", sampler_name=model.sampler_name)
@@ -331,37 +376,51 @@ def klein_edit(model, instruction, width, height, images, prefix="atelier_edit")
     return g.nodes
 
 
-def upscale(image, factor, prefix="atelier"):
+def upscale(image, factor, prefix="atelier", model=None, size=None, clean=None):
+    """Upscale with the factor's OmniSR model, or with `model` (a 4x one), then lanczos to `size`
+    (width, height) when given (a 4x model asked for x2); `clean` is a 1x model run on the photo
+    first (DEJPEG)."""
     if factor not in UPSCALE_MODELS:
         raise ValueError(f"unsupported upscale factor {factor}; use one of {sorted(UPSCALE_MODELS)}")
     g = Graph()
     img = g.add("LoadImage", image=image)
-    model = g.add("UpscaleModelLoader", model_name=UPSCALE_MODELS[factor])
-    up = g.add("ImageUpscaleWithModel", upscale_model=g.out(model), image=g.out(img))
+    if clean:
+        cleaner = g.add("UpscaleModelLoader", model_name=clean)
+        img = g.add("ImageUpscaleWithModel", upscale_model=g.out(cleaner), image=g.out(img))
+    loader = g.add("UpscaleModelLoader", model_name=model or UPSCALE_MODELS[factor])
+    up = g.add("ImageUpscaleWithModel", upscale_model=g.out(loader), image=g.out(img))
+    if size is not None:
+        up = g.add("ImageScale", image=g.out(up), upscale_method="lanczos", width=int(size[0]),
+                   height=int(size[1]), crop="disabled")
     g.add("SaveImage", images=g.out(up), filename_prefix=prefix)
     return g.nodes
 
 
 FACE_SWAP_MODEL = "inswapper_128.onnx"  # ReActor's swap model (ComfyUI/models/insightface)
+# FaceFusion's HyperSwap (ComfyUI/models/hyperswap), used when ReActor lists it: on a real photo
+# it drew the new face sharp at 256 px, kept the gaze and the expression and looked more like the
+# reference, in 3 s; inswapper came out blurred, or smooth and younger once restored.
+HYPERSWAP = "hyperswap_1a_256.onnx"
 FACE_RESTORE_MODEL = "codeformer-v0.1.0.pth"  # ComfyUI/models/facerestore_models
 EVERY_FACE = ",".join(str(i) for i in range(8))
 
 
-def face_swap(image, reference, restore=True, prefix="atelier_face_swap"):
+def face_swap(image, reference, restore=True, prefix="atelier_face_swap", model=None):
     """ReActor: every face found in `image` takes the first face of `reference` (both uploaded
     images), restored with CodeFormer unless `restore` is False (a sharper, less smooth face).
-    Restored faces are also boosted before they are pasted: inswapper draws a face at 128 px,
-    which came out blurred on a large face."""
+    With inswapper (`model` None) restored faces are also boosted before they are pasted: it
+    draws a face at 128 px, which came out blurred on a large face; HyperSwap draws at 256."""
+    model = model or FACE_SWAP_MODEL
     g = Graph()
     target = g.add("LoadImage", image=image)
     source = g.add("LoadImage", image=reference)
     extra = {}
-    if restore:
+    if restore and model == FACE_SWAP_MODEL:
         extra["face_boost"] = g.out(g.add(
             "ReActorFaceBoost", enabled=True, boost_model=FACE_RESTORE_MODEL, interpolation="Bicubic",
             visibility=1.0, codeformer_weight=0.5, restore_with_main_after=False))
     swapped = g.add("ReActorFaceSwap", enabled=True, input_image=g.out(target), **extra,
-                    source_image=g.out(source), swap_model=FACE_SWAP_MODEL,
+                    source_image=g.out(source), swap_model=model,
                     facedetection="retinaface_resnet50",
                     face_restore_model=FACE_RESTORE_MODEL if restore else "none",
                     face_restore_visibility=1.0, codeformer_weight=0.5, detect_gender_input="no",
@@ -384,10 +443,12 @@ def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, re
                 individual_masks=True, prefix="atelier_segment", checkpoint=SAM3_MODEL):
     """Segment what `text` describes (open vocabulary) or what is inside `boxes`, with SAM 3.1.
 
-    `boxes` are (x, y, width, height) rectangles in the image's pixels; the graph saves one image
+    `boxes` holds at most one (x, y, width, height) rectangle in the image's pixels; the graph saves one image
     per mask, so each detected object comes back as a grayscale PNG."""
     if not text and not boxes:
         raise ValueError("sam3_detect needs a text prompt or at least one box")
+    if len(boxes) > 1:
+        raise ValueError("sam3_detect takes one box (a PrimitiveBoundingBox node)")
     g = Graph()
     ckpt = g.add("CheckpointLoaderSimple", ckpt_name=checkpoint)
     img = g.add("LoadImage", image=image)
@@ -396,9 +457,10 @@ def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, re
     if text:
         inputs["conditioning"] = g.out(g.add("CLIPTextEncode", clip=g.out(ckpt, 1),
                                              text=sam3_prompt(text)))
-    if boxes:
-        inputs["bboxes"] = [{"x": int(x), "y": int(y), "width": int(width), "height": int(height)}
-                            for x, y, width, height in boxes]
+    if boxes:  # SAM3_Detect refuses a literal box: it must come from a node
+        (x, y, width, height), = boxes
+        inputs["bboxes"] = g.out(g.add("PrimitiveBoundingBox", x=int(x), y=int(y),
+                                       width=int(width), height=int(height)))
     detected = g.add("SAM3_Detect", **inputs)
     masks = g.add("MaskToImage", mask=g.out(detected, 0))
     g.add("SaveImage", images=g.out(masks), filename_prefix=prefix)
@@ -406,10 +468,12 @@ def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, re
 
 
 def sam3_detect_many(image, texts, threshold=SAM3_DEFAULT_THRESHOLD, refine_iterations=2,
-                     prefix="atelier_detect", checkpoint=SAM3_MODEL):
+                     prefix="atelier_detect", checkpoint=SAM3_MODEL, limit=SAM3_MAX_DETECTIONS,
+                     individual=True):
     """One graph that segments every prompt in `texts` (each once) with one SAM 3.1 model and one
-    image, so the model loads once. Returns (graph, {text: [its node ids, SaveImage last]}): run it
-    with `run_nodes` to get each prompt's masks, one PNG per detected instance."""
+    image, so the model loads once; each prompt asks for up to `limit` instances. Returns (graph, {text: [its node ids, SaveImage last]}): run it
+    with `run_nodes` to get each prompt's masks, one PNG per detected instance (one PNG with
+    them all when not `individual`)."""
     texts = list(dict.fromkeys(text for text in texts if text))
     if not texts:
         raise ValueError("sam3_detect_many needs at least one prompt")
@@ -418,10 +482,10 @@ def sam3_detect_many(image, texts, threshold=SAM3_DEFAULT_THRESHOLD, refine_iter
     img = g.add("LoadImage", image=image)
     outputs = {}
     for index, text in enumerate(texts):
-        encoded = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=sam3_prompt(text))
+        encoded = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=sam3_prompt(text, limit))
         detected = g.add("SAM3_Detect", model=g.out(ckpt, 0), image=g.out(img),
                          conditioning=g.out(encoded), threshold=threshold,
-                         refine_iterations=refine_iterations, individual_masks=True)
+                         refine_iterations=refine_iterations, individual_masks=individual)
         masks = g.add("MaskToImage", mask=g.out(detected, 0))
         saved = g.add("SaveImage", images=g.out(masks), filename_prefix=f"{prefix}_{index}")
         outputs[text] = [encoded, detected, masks, saved]

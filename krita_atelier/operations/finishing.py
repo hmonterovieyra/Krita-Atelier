@@ -9,9 +9,10 @@ Each effect is a new named layer, so the user can hide, reorder, soften or delet
 - vignette is a live black layer in Multiply mode with a radial mask;
 - grain is a seeded noise layer in Overlay mode.
 
-Krita 5.3 filter layers do not apply their filter reliably in scripts (measured: no visible change
-with Gaussian blur, Levels or a mask), so focus, depth of field and tone bake the filter into a new
-copy layer instead. The copies snapshot the composite at that moment; the masks stay editable.
+Focus, depth of field and tone bake the filter into a new copy layer. (They were written when
+filter layers seemed not to apply in scripts; the cause was the empty selection they were created
+with, see nodes.add_filter_layer and operations.develop.) The copies snapshot the composite at
+that moment; the masks stay editable.
 
 Requires Krita and PyQt5; import only from code running inside Krita.
 """

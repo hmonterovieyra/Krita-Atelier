@@ -101,7 +101,7 @@ def _refine(doc, engine, settings, seed, prompt, light_from, cutout, bbox, heigh
     cx, cy, cw, ch = crop
     work_w, work_h = plan.fit_long_side(cw, ch, plan.CROP_SIDE)
     obj = _krita.scaled(cutout.copy(*bbox), placement.width, placement.height)
-    grow, feather = plan.mask_softening((0, 0, placement.width, placement.height))
+    grow, feather = plan.mask_softening((0, 0, placement.width, placement.height), "add_object")
     mask = _krita.softened_mask(_krita.selection_from_alpha(obj, placement.x, placement.y),
                                 crop, grow, feather)
 

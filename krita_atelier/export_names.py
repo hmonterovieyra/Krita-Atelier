@@ -14,11 +14,14 @@ MAX_SLUG = 60
 FINAL_TECHNIQUES = 3  # techniques named in the final file; the rest become "+N-more"
 DEFAULT_BASE = "atelier"
 TECHNIQUE_PREFIX = "Technique: "  # operations.technique_mix.LAYER_PREFIX
-# The image layers the operations add (their LAYER_NAME / GROUP_NAME); checked against the
-# operation modules by the Krita integration test.
+# The image layers the operations add (their LAYER_NAME / GROUP_NAME); checked against every
+# operation module by the Krita integration test (Clean up, Smooth, Integrate and Klein's Edited
+# were once missing, and Save left them out).
 GENERATED_LAYERS = ("Generated", "Removed object", "Replaced object", "Modified area",
-                    "Expanded area", "Added object", "AI upscale", "Enhanced face", "Enhanced hand",
-                    "Enhanced foot", "Swapped face", "Original tone", "Original texture")
+                    "Expanded area", "Added object", "AI refine", "AI upscale", "Enhanced face",
+                    "Enhanced hand", "Enhanced foot", "Swapped face", "Original tone",
+                    "Original texture", "Cleaned", "Smoothed", "Integrated colour",
+                    "Integrated object", "Edited", "Retouched face", "Retouched landscape")
 
 
 TAG = " · "  # "Removed object · foto bar": the image a layer was made from

@@ -33,6 +33,35 @@ def gray_image(data, width, height):
     return QImage(bytes(data), width, height, width, QImage.Format_Grayscale8).copy()
 
 
+def blurred(image, scale):
+    """`image` shrunk `scale` times and grown back: a fast blur done by Qt."""
+    from PyQt5.QtCore import Qt
+    w, h = image.width(), image.height()
+    small = image.scaled(max(1, w // scale), max(1, h // scale), Qt.IgnoreAspectRatio,
+                         Qt.SmoothTransformation)
+    return small.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+
+
+def masked_mean(image, mask, scale):
+    """Each pixel's mean colour of `image` where `mask` (Grayscale8) is, around it (ARGB32:
+    alpha is how much of the mask was near; 0 where none was)."""
+    weighted = image.convertToFormat(QImage.Format_ARGB32)
+    weighted.setAlphaChannel(mask)
+    smooth = blurred(weighted.convertToFormat(QImage.Format_ARGB32_Premultiplied), scale)
+    return smooth.convertToFormat(QImage.Format_ARGB32)
+
+
+def difference(a, b):
+    """|a - b| per pixel of two images of the same size, as grey bytes."""
+    from PyQt5.QtGui import QPainter
+    out = a.convertToFormat(QImage.Format_RGB32)
+    painter = QPainter(out)
+    painter.setCompositionMode(QPainter.CompositionMode_Difference)
+    painter.drawImage(0, 0, b.convertToFormat(QImage.Format_RGB32))
+    painter.end()
+    return gray_bytes(out)
+
+
 def mask_image(doc, area):
     """A document-sized Grayscale8 image from raw mask bytes."""
     return gray_image(area, doc.width(), doc.height())
@@ -66,10 +95,23 @@ def style(node, blend=None, opacity=None, inherit_alpha=None):
     return node
 
 
+SRGB_8BIT = ("RGBA", "U8", "sRGB-elle-V2-srgbtrc.icc")  # what the plugin's QImage pixels are
+
+
+def new_paint_layer(doc, name):
+    """A paint layer in 8-bit sRGB whatever the document's depth: the plugin writes 8-bit BGRA
+    pixels, which a 16 or 32-bit layer (a camera NEF opens as 16-bit) showed as nothing; Krita
+    converts the layer when it composes the image."""
+    node = doc.createNode(name, "paintlayer")
+    if (node.colorModel(), node.colorDepth()) != SRGB_8BIT[:2]:
+        node.setColorSpace(*SRGB_8BIT)
+    return node
+
+
 def add_paint_layer(doc, parent, name, image, x=0, y=0, above=None):
     """New paint layer under parent (stacked just above `above`, or at the bottom)."""
     image = load_image(image)
-    node = doc.createNode(name, "paintlayer")
+    node = new_paint_layer(doc, name)
     node.setPixelData(bgra_bytes(image), x, y, image.width(), image.height())
     parent.addChildNode(node, above)
     return node
@@ -108,14 +150,19 @@ def add_filter_mask(doc, node, mask_name, filter_name, properties=None, above=No
 
 
 def add_filter_layer(doc, name, filter_name, properties=None, above=None, selection=None):
-    """Top-level filter layer (applies to the image below it), above `above` when given."""
-    layer = doc.createFilterLayer(name, configured_filter(filter_name, properties),
-                                  selection or Selection())
+    """Top-level filter layer (applies to the image below it), above `above` when given.
+
+    Without a selection it covers the whole canvas: Krita filters only what the layer's
+    selection holds, so an empty Selection() would leave every pixel unchanged."""
+    if selection is None:
+        selection = Selection()
+        selection.select(0, 0, doc.width(), doc.height(), 255)
+    layer = doc.createFilterLayer(name, configured_filter(filter_name, properties), selection)
     if layer is None:
         raise ValueError(f"Krita could not create a filter layer for {filter_name!r}")
     if above is not None:
         layer.remove()
-        doc.rootNode().addChildNode(layer, above)
+    doc.rootNode().addChildNode(layer, above)  # on top without `above`: it was left out of the tree
     return layer
 
 

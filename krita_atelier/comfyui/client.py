@@ -161,7 +161,10 @@ class ComfyClient:
     def _choices(self, node, field):
         info = self._json("GET", f"/object_info/{node}")
         try:
-            return list(info[node]["input"]["required"][field][0])
+            spec = info[node]["input"]["required"][field]
+            if spec[0] == "COMBO":  # ComfyUI's new node schema: ["COMBO", {"options": [...]}]
+                return list(spec[1]["options"])
+            return list(spec[0])
         except (KeyError, IndexError, TypeError) as exc:
             raise ComfyError(f"ComfyUI did not list the {field} of {node}") from exc
 
@@ -177,6 +180,20 @@ class ComfyClient:
         """The face swap models ReActor lists, or [] when its node is not installed."""
         try:
             return self._choices("ReActorFaceSwap", "swap_model")
+        except ComfyError:
+            return []
+
+    def upscalers(self):
+        """The upscale model files the server can load, or [] when it cannot list them."""
+        try:
+            return self._choices("UpscaleModelLoader", "model_name")
+        except ComfyError:
+            return []
+
+    def loras(self):
+        """The LoRA files the server can load, or [] when it cannot list them."""
+        try:
+            return self._choices("LoraLoaderModelOnly", "lora_name")
         except ComfyError:
             return []
 

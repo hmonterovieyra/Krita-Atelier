@@ -27,4 +27,4 @@ version = { attr = "krita_atelier.__version__" }
 include = ["krita_atelier*"]
 
 [tool.setuptools.package-data]
-krita_atelier = ["catalog/catalog.json"]
+krita_atelier = ["catalog/catalog.json", "assets/skies/*.jpg", "assets/waters/*.jpg"]

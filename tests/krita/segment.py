@@ -83,7 +83,8 @@ def build(out_dir):
     box_inputs = node_inputs(box_engine.raw_graphs[0], "SAM3_Detect")
     res["box"] = {"bbox": list(found.bbox),
                   "detect": {k: box_inputs[k] for k in ("threshold", "refine_iterations",
-                                                        "individual_masks", "bboxes")}}
+                                                        "individual_masks")},
+                  "box_node": _box(box_engine.raw_graphs[0], box_inputs["bboxes"])}
     res["normalized"] = list(segment.normalized_box([0.5, 0.5, 0.25, 0.25], 120, 80))
 
     empty_engine = SegmentEngine([mask_image(120, 80, [])])
@@ -97,8 +98,8 @@ def build(out_dir):
     res["big"] = {"uploaded": big_engine.sizes,
                   "mask": [big_objects[0].mask.width(), big_objects[0].mask.height()],
                   "box": list(big_objects[0].bbox),
-                  "graph_box": [n["inputs"]["bboxes"] for n in big_box_engine.raw_graphs[0].values()
-                                if n["class_type"] == "SAM3_Detect"][0],
+                  "graph_box": _box(big_box_engine.raw_graphs[0],
+                                    node_inputs(big_box_engine.raw_graphs[0], "SAM3_Detect")["bboxes"]),
                   "box_found": list(big_in_box.bbox)}
     big.close()
     res["errors"] = {"no_text": _error(lambda: segment.find(doc, "  ", engine=empty_engine,
@@ -123,6 +124,12 @@ def _error(fn):
     except Exception as exc:  # noqa: BLE001 - the error is the observed effect
         return f"{type(exc).__name__}: {exc}"
     return None
+
+
+def _box(graph, link):
+    """The box a SAM3_Detect input links to: [class, its inputs] (ComfyUI wants a node)."""
+    node = graph[link[0]]
+    return [node["class_type"], node["inputs"]]
 
 
 def __main__(args):

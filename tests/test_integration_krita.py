@@ -102,6 +102,29 @@ class WorkbenchComposeTest(unittest.TestCase):
         self.assertLess(sum(px["object"]), sum(px["corner"]))  # dark cutout through its masks
         self.assertEqual(px["refine"], [120, 90, 60])  # white transparency mask shows the patch
 
+    def test_each_light_shapes_the_shadow_rim_and_exposure(self):
+        lights = self.result["lights"]
+        feet = 110
+        left = lights["left"]["cast_rows"]
+        self.assertLess(left[0], feet)  # a side light: the shadow lies behind, up the image
+        top = lights["top"]["cast_rows"]
+        self.assertGreater(top[0], left[0])  # from above: shorter
+        self.assertLessEqual(top[1], feet + 1)
+        self.assertIsNone(lights["bottom"]["cast_rows"])  # from below: none on the ground
+        behind = lights["behind"]["cast_rows"]
+        self.assertGreaterEqual(behind[0], feet - 1)  # backlit: in front of the feet
+        self.assertGreater(behind[1], feet + 5)
+        rims = {side: lights[side]["rim"] for side in lights}
+        self.assertGreater(rims["left"]["left"], rims["left"]["right"])
+        self.assertGreater(rims["right"]["right"], rims["right"]["left"])
+        self.assertGreater(rims["top"]["top"], rims["top"]["bottom"])
+        self.assertGreater(rims["bottom"]["bottom"], rims["bottom"]["top"])
+        behind_rim = rims["behind"]
+        self.assertEqual(behind_rim["middle"], 0)  # a glow from the outline inwards
+        self.assertGreater(min(behind_rim["left"], behind_rim["top"], behind_rim["bottom"]), 0)
+        self.assertEqual(lights["left"]["exposure_v"], -10)
+        self.assertEqual(lights["behind"]["exposure_v"], -35)  # a backlit object is darker
+
     def test_pixel_helpers_drop_row_padding(self):
         self.assertEqual(self.result["gray_bytes_len"], 13 * 3)
         self.assertEqual(self.result["bgra_bytes_len"], 13 * 3 * 4)

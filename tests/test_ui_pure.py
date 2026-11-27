@@ -188,3 +188,37 @@ class SpanishFormTest(unittest.TestCase):
     def test_the_spanish_panel_addresses_the_user_as_usted(self):
         from krita_atelier.ui.i18n import tr
         self.assertEqual(tr("translation_title", "es"), "Revise la traducción")
+
+
+class AreaSourceTest(unittest.TestCase):
+    """The line under each marked tab: which area the operation will use."""
+
+    def test_the_mark_wins_and_says_so_when_a_selection_is_also_active(self):
+        self.assertEqual(payload.area_source(True, False), "area.mark")
+        self.assertEqual(payload.area_source(True, True), "area.mark_over_selection")
+
+    def test_without_a_mark_the_active_selection_is_used(self):
+        self.assertEqual(payload.area_source(False, True), "area.selection")
+
+    def test_nothing_marked_or_selected(self):
+        self.assertEqual(payload.area_source(False, False), "area.none")
+        self.assertEqual(payload.area_source(False, False, canvas_fallback=True), "area.canvas")
+
+    def test_every_line_is_translated(self):
+        for key in ("area.mark", "area.mark_over_selection", "area.selection", "area.none",
+                    "area.canvas"):
+            for language in ("en", "es"):
+                self.assertNotEqual(i18n.tr(key, language), key, (key, language))
+
+
+class NamesPhraseTest(unittest.TestCase):
+    """What Detect picked, as the text of Remove's "What to remove" (Klein needs it named)."""
+
+    def test_names_join_in_order_without_repeats(self):
+        self.assertEqual(payload.names_phrase(["clock"]), "the clock")
+        self.assertEqual(payload.names_phrase(["clock", "dial", "clock"]), "the clock and the dial")
+        self.assertEqual(payload.names_phrase(["glass", "straw", "lemon"]),
+                         "the glass, the straw and the lemon")
+
+    def test_nothing_picked_is_empty(self):
+        self.assertEqual(payload.names_phrase([]), "")

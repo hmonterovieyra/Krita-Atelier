@@ -1,8 +1,9 @@
 """"Save everything": one PNG per layer the plugin painted and the final image, named by
 `export_names` from the document, the painters and the styles.
 
-Every generated layer is saved, hidden alternatives included, at the document size with its
-transparency; the user's own layers, the marks and the finishing adjustments are not saved alone
+Every generated layer is saved, hidden alternatives and those inside groups included, at the
+document size with its transparency; the user's own layers, the marks and the adjustments
+(finishing, Develop, Portrait) are not saved alone
 (the finishing is part of the final image). The final image is what the canvas shows, with the
 marks hidden while it is read. Nothing is overwritten.
 
@@ -17,8 +18,18 @@ from . import mark, preview
 
 
 def generated_layers(doc):
-    """The top-level layers the plugin painted, bottom to top."""
-    return [node for node in doc.rootNode().childNodes() if export_names.is_generated(node.name())]
+    """The layers the plugin painted, bottom to top: at the top level and inside groups that are
+    not images themselves (Klein techniques below 100 %); a generated group ("Added object") is
+    one image. Adjustment groups (Develop, Portrait) hold no image: they are in the final one."""
+    def walk(parent):
+        found = []
+        for node in parent.childNodes():
+            if export_names.is_generated(node.name()):
+                found.append(node)
+            elif node.type() == "grouplayer":
+                found.extend(walk(node))
+        return found
+    return walk(doc.rootNode())
 
 
 def _save(image, folder, file_name):

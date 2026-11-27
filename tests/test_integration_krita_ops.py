@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from krita_atelier.prompting import klein_text as kt
+
 from tests.test_integration_krita import run_krita_module
 
 KRITA = os.environ.get("ATELIER_KRITA_IT") == "1"
@@ -84,6 +86,17 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual([(r.get("role"), r.get("region")) for r in roles["references"]],
                          [("style", True), ("structure", None), ("palette", None)])
 
+    def test_klein_add_keeps_only_what_it_added_whole(self):
+        a = self.result["klein"]["add"]
+        self.assertEqual((a["layer"], a["area"], a["kept"]),
+                         ("Added object", "Added object area", "added"))
+        self.assertEqual(a["mark_inside_crop"], [True] * 4)
+        # the figure is kept whole, past the mark above and below it
+        self.assertEqual((a["figure_inside_mark"], a["figure_above_mark"], a["figure_below_mark"]),
+                         (255, 255, 255))
+        self.assertEqual((a["stray"], a["beside"]), (0, 0))  # nothing else of the repaint
+        self.assertEqual(a["sam_boxes"], [1])  # SAM completes the object inside its box
+
     def test_klein_edit_adds_an_edited_layer_from_the_canvas_and_three_references(self):
         e = self.result["edit"]
         self.assertTrue(e["empty_error"].startswith("EmptyCanvasError"), e["empty_error"])
@@ -98,6 +111,57 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(e["bounds"], [0, 0, 300, 200])
         self.assertEqual(e["pixel"], [30, 90, 200, 255])
         self.assertEqual(e["recipe"], {"operation": "edit", "seed": 4, "references": 3, "path": True})
+
+    def test_cleanup_finds_clutter_into_its_mark_then_fills_it_with_mat_in_tiles(self):
+        c = self.result["cleanup"]
+        self.assertEqual(c["find_poles"], {"utility pole": 1})
+        self.assertEqual(c["mark"], {"name": "Atelier mark: cleanup", "centre": 255, "corner": 0})
+        self.assertEqual(c["find_cables"], {"power line": 1, "cable": 1})
+        self.assertEqual(c["find_prompts"], ["power line:40", "cable:40"])  # 8 missed cables
+        self.assertTrue(c["find_unknown"].startswith("ValueError: unknown clutter categories"))
+        k = c["clean"]
+        self.assertEqual((k["layer"], k["children"]), ("Cleaned", ["Cleaned area"]))
+        self.assertEqual(k["filled"], [90, 200, 120])  # the fake MAT colour
+        self.assertEqual(k["area"], [255, 0])  # only the mark (grown a little) changes
+        self.assertEqual((k["tiles"], k["recipe_tiles"]), (3, 3))  # 1200 px wide: three tiles
+        self.assertEqual(k["model"], "MAT_Places512_G_fp16.safetensors")
+        self.assertFalse(k["mark_left"])  # the mark is consumed
+        self.assertEqual(c["corner_tiles"], 1)  # tiles without anything to fill are skipped
+        self.assertEqual(c["corner_filled"], [90, 200, 120])
+        self.assertEqual(c["no_selection"],
+                         "ValueError: clean up needs a mark or a selection over what to remove")
+        w = c["wide"]  # a large photo is filled at 2048 px and scaled back
+        self.assertEqual(w["working_size"], [2048, 280])
+        self.assertEqual(w["filled"], [90, 200, 120])
+        self.assertEqual(w["bounds"], [0, 0, 2200, 300])
+
+    def test_integrate_matches_the_colour_then_repaints_with_room_for_shadows(self):
+        s = self.result["integrate"]["sdxl"]
+        self.assertEqual(s["layer"], "Integrated object")
+        self.assertEqual(s["top_level"][-3:], ["Object", "Integrated colour", "Integrated object"])
+        self.assertEqual(s["colour_children"], ["Integrated colour area"])
+        r, g, b, a = s["colour_inside"]
+        self.assertGreater(b, 100)  # the yellow (blue 20) took the beige surroundings (blue 150)
+        self.assertEqual(s["colour_mask"], [255, 0])  # only the object is recoloured
+        name, near, far = s["object_mask"]
+        self.assertEqual(name, "Integrated object area")
+        self.assertGreater(near, 0)  # 5 px outside the object: room for its contact shadow
+        self.assertEqual(far, 0)
+        self.assertEqual(s["denoise"], 0.4)
+        self.assertTrue(s["positive"].startswith("a yellow box, seamlessly integrated"))
+        self.assertIn("lighting from the right", s["positive"])
+        self.assertIn("halo", s["negative"])
+        self.assertEqual(s["recipe"], ["integrate", 1.0, "right", 0.4])
+        k = self.result["integrate"]["klein"]
+        self.assertEqual(k["layer"], "Integrated object")
+        self.assertNotIn("Integrated colour", k["top_level"])  # colour match 0: no colour layer
+        self.assertTrue(k["prompt"].startswith(
+            "Make the object in the center of the image belong to the scene"))
+        self.assertEqual(k["recipe"], ["integrate", "flux-2-klein-4b-Q4_K_M.gguf", 0.0])
+        self.assertEqual(self.result["integrate"]["no_selection"],
+                         "ValueError: integrate needs a brush mark or a selection around the object")
+        self.assertEqual(self.result["integrate"]["bad_colour"],
+                         "ValueError: colour match amount must be 0..1, got 2")
 
     def test_klein_versions_of_the_operations(self):
         k, model = self.result["klein"], "flux-2-klein-4b-Q4_K_M.gguf"
@@ -120,6 +184,27 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
             self.assertEqual(step["uploads"], uploads, name)
         self.assertTrue(k["remove"]["prompts"][0].startswith("Remove the yellow square from"))
         self.assertIn("with a blue vase", k["replace"]["prompts"][0])
+        self.assertNotEqual(k["remove"]["centres"], [[128, 128, 128]])  # named: no patch
+        f = k["remove_fill"]
+        self.assertEqual((f["layers"], f["children"]), (["Removed object"], [["Removed area"]]))
+        self.assertEqual((f["bounds"], f["uploads"]), ([[68, 18, 124, 104]], [[1120, 944]]))
+        self.assertEqual(f["centres"], [[128, 128, 128]])  # the mark is covered before upload
+        self.assertEqual(f["prompts"], [kt.fill_instruction()])
+        self.assertEqual(f["params"], {"fill": True, "instruction": kt.fill_instruction()})
+        self.assertEqual(f["recipe"][0], "remove")
+        lf = k["remove_fill_lora"]  # the object-remove LoRA installed: a red box, no grey patch
+        self.assertEqual(lf["prompts"], [kt.REMOVE_HIGHLIGHTED])
+        self.assertEqual((lf["lora"]["lora_name"], lf["lora"]["strength_model"]),
+                         ("flux-2-klein-4B-object-remove.safetensors", 1.1))
+        self.assertGreater(lf["reds"], 100)  # the box drawn around the mark
+        self.assertNotEqual(lf["centre"], [128, 128, 128])  # the object itself still shows
+        self.assertEqual(lf["params"], {"fill": True, "remover": "lora",
+                                        "instruction": kt.REMOVE_HIGHLIGHTED})
+        self.assertEqual(lf["layers"], ["Removed object"])
+        w = k["remove_fill_with"]  # what goes there, named instead of what is removed
+        self.assertEqual((w["prompts"], w["centres"]),
+                         ([kt.fill_instruction("the green wall")], [[128, 128, 128]]))
+        self.assertTrue(f["unchanged"])
         self.assertEqual(k["remove_without_text"],
                          "ValueError: remove with FLUX.2 Klein needs a description")
         m = k["mix"]
@@ -184,6 +269,18 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(s["pixel"], [250, 220, 20, 255])
         self.assertEqual([u["size"] for u in s["uploads"]], [[260, 170]])
         self.assert_recipe("upscale")
+
+    def test_upscale_uses_the_photo_model_when_installed(self):
+        p = self.result["upscale_photo"]
+        self.assertEqual(p["model"], "4xNomosWebPhoto_RealPLKSR.safetensors")
+        self.assertEqual(p["graph"]["model_name"], "4xNomosWebPhoto_RealPLKSR.safetensors")
+        self.assertEqual((p["scaled"]["width"], p["scaled"]["height"]), (240, 160))  # 4x to x2
+        self.assertEqual(p["canvas"], [240, 160])
+
+    def test_upscale_can_clean_jpeg_artifacts_first(self):
+        c = self.result["upscale_clean"]
+        self.assertTrue(c["params"])
+        self.assertEqual(c["graph"], ["4xNomosWebPhoto_RealPLKSR.safetensors"])  # last one listed
 
     def test_upscale_rejects_unsupported_factor_without_touching_canvas(self):
         self.assertIn("factor", self.result["upscale_bad_factor"])

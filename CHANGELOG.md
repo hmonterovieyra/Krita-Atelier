@@ -8,6 +8,18 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Landscape: 12 more daytime skies (morning, midday, afternoon, fair weather, mackerel sky,
+  broken clouds, lenticular clouds, bright sun, hazy summer, tropical, mountain blue, bright
+  overcast), with their thumbnails.
+
+- Flatten completely, next to it: after asking, the document becomes one "Flat image" layer
+  with every change the screen shows (live previews included); the other layers, hidden ones
+  too, and the marks, masks and points are deleted, and the analyzed faces and landscape are
+  forgotten.
+- Flatten what is visible, below the tabs: what the screen shows (without the plugin's marks,
+  masks and points) becomes one "Flat image" layer under them, then "Flat image 2"...; the layers
+  that went into it are hidden, never deleted, and the flat image is the image the next jobs use.
+
 - Objects: Integrate is the step after Add. Once an object is added, Integrate it → makes the
   added object Integrate's mark, with its name and its Light from, and brings Integrate to the
   front. For a pasted object, Mark the active layer marks what that layer holds.
@@ -54,6 +66,23 @@ All notable changes to Krita Atelier are documented here. The format follows
   remove takes the eraser, and every piece it touched goes out whole when the masks are hidden.
 
 ### Fixed
+
+- Landscape: a new sky no longer has lines through it where cables were. SAM and the sky's
+  refinement both left every cable out of the sky's mask, so a cable, or what a clean up left of
+  it, showed through the new sky; now every gap in the sky thinner than about the photo's long
+  side / 400 (11 px on a 4310 px photo) joins it, and poles, lamps and roofs stay in front.
+  Checked with the real SAM: three of four drawn cables covered, a 40 px pole kept. Fine twigs
+  against the sky are covered too.
+- Landscape: cables cleaned after a new sky was shown left lines of the old sky across it (the
+  clean up's layer landed on top of the new sky). Clean up, Smooth artifacts and Remove now go
+  under the landscape preview, which is drawn again as soon as they end. The preview is no
+  longer counted as one of the document's images (it tagged new layers "· Atelier landscape").
+
+- Krita no longer shows "not responding" during heavy jobs on large photos. Measured on 4225 and
+  4310 px photos, the longest time the window was held went from 9.2 s to 0.9 s for Portrait's
+  Apply (each slider move) and from 4.9 s to 0.5 s for Landscape's Analyze. The previews are
+  built hidden and drawn by Krita in its own threads; pixel work and large PNGs run off the
+  window's thread; long Krita steps let the window answer between them.
 
 - Landscape: after Clean up the scene, a new sky showed ghosts of the removed lamps, poles and
   cables (the sky's mask, found before, had left them out); the sky's mask now follows what a

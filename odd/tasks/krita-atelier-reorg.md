@@ -1,7 +1,7 @@
 # Krita Atelier: reorganization by subject and one mask standard
 
 Objective: regroup the 19 tabs into six groups by subject (Create, Photo, People, Landscape, Objects, Output), merge the overlapping object tabs, and give every tab that handles masks the same mask panel.
-Branch: feat/model-choice (uncommitted; the user commits). Delivery: ask-on-risk. Test runner: stdlib unittest; Krita IT with ATELIER_KRITA_IT=1.
+Branch: feat/model-choice (T1-T3 in 54d609c, T4-T6 in e815dd7, T7-T9 in their own commits). Delivery: ask-on-risk. Test runner: stdlib unittest; Krita IT with ATELIER_KRITA_IT=1.
 
 ## Specs
 
@@ -15,16 +15,16 @@ Branch: feat/model-choice (uncommitted; the user commits). Delivery: ask-on-risk
 
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S2, S4 | inline | done (test_mask_edges RED then GREEN; Krita IT written with the code) | uncommitted |
-| T2 | S2, S4, S5 | inline | done (UI IT extended with the code; tabs rendered and checked) | uncommitted |
-| T3 | S2, S4 | inline | done for Landscape (test_mask_pieces written with the module, RED not observed; Krita IT and UI IT with the code); Clean up moves to T4 | uncommitted |
-| T4 | S1, S3, S5 | inline | done (navigation; then the marks on the mask panel: Krita mark IT and UI IT RED then GREEN) | uncommitted |
-| T5 | S1, S3, S5 | inline | done (six groups, sections as a second row; show_tab reaches every section) | uncommitted |
-| T6 | S1, S3, S5 | inline | Clean up and Smooth done (UI IT RED then GREEN); Details and Change face were already in People (T5) | uncommitted |
+| T1 | S2, S4 | inline | done (test_mask_edges RED then GREEN; Krita IT written with the code) | 54d609c feat(masks): mask panel |
+| T2 | S2, S4, S5 | inline | done (UI IT extended with the code; tabs rendered and checked) | 54d609c feat(masks): mask panel |
+| T3 | S2, S4 | inline | done for Landscape (test_mask_pieces written with the module, RED not observed; Krita IT and UI IT with the code); Clean up moves to T4 | 54d609c feat(masks): mask panel |
+| T4 | S1, S3, S5 | inline | done (navigation; then the marks on the mask panel: Krita mark IT and UI IT RED then GREEN) | e815dd7 feat(ui): groups |
+| T5 | S1, S3, S5 | inline | done (six groups, sections as a second row; show_tab reaches every section) | e815dd7 feat(ui): groups |
+| T6 | S1, S3, S5 | inline | done: Clean up and Smooth (UI IT RED then GREEN); Details and Change face were already in People (T5) | e815dd7 feat(ui): groups |
 
-| T7 | S2, S4 | inline | done (test_clutter RED then GREEN; Krita ops and UI IT written before the code, run after it: RED not observed) | feat(cleanup): pieces |
-| T8 | S4 | inline | done (test_mask_points and test_workflows RED then GREEN; Krita ops and UI IT written after the code: RED not observed) | feat(masks): points |
-| T9 | S3, S5 | inline | done (Krita ops and UI IT RED then GREEN) | feat(integrate): step after Add |
+| T7 | S2, S4 | inline | done (test_clutter RED then GREEN; Krita ops and UI IT written before the code, run after it: RED not observed) | 34582c1 feat(cleanup): pieces |
+| T8 | S4 | inline | done (test_mask_points and test_workflows RED then GREEN; Krita ops and UI IT written after the code: RED not observed) | 534b950 feat(masks): points |
+| T9 | S3, S5 | inline | done (Krita ops and UI IT RED then GREEN) | a85263a feat(integrate): step after Add |
 
 - T7: Clean up the scene: what Find painted into the cleanup mark listed piece by piece in its mask panel (left in or out, Touch to remove), like Landscape.
 - T8: points (+/-) for SAM in the mask panel: click on the canvas to add or take out what SAM finds there (research quick win #2).
@@ -51,3 +51,4 @@ Branch: feat/model-choice (uncommitted; the user commits). Delivery: ask-on-risk
 - L11 (2026-11-27) T7 done: cleanup.find returns Found(counts, pieces), each instance a mask_layers.Piece over the document labelled by its clutter category (clutter.category_of); the cleanup mark's panel lists them (untick takes a piece out, tick puts it back); Touch to remove takes the eraser on the mark and the touched pieces go out whole when Clean up runs or a piece is toggled (a mark has no Hide). Pieces are forgotten when the mark is cleared or used. Krita ops + UI IT: 109 OK (2 skipped). Not tried in the GUI.
 - L12 (2026-11-27) T8 done. Probe first on the real ComfyUI with prueba_102.jpg: SAM3_Detect with positive_coords only (no prompt) took the background from a point on it, the whole beanie from a point on it; with a negative point on the face the face stayed out. Built: every mask panel has Points (+ Point, − Point: the brush in green or red on an "Atelier points" layer on top; Find from points). The dots are read on a grid (workbench.mask_points.dots, at most 512 cells along the long side), scaled to the image SAM sees, SAM runs on the photo without the plugin's own layers (marks, masks, previews, points), and what it found is added to the chosen mask as one more piece ("picked with points"), listed and toggled like the others (Landscape and marks; Portrait has no piece list: added to the mask only). No point: a refusal; nothing found: the points stay. Found while testing: the points layer counted as one of the document's images in the "several images" note: sources leaves it out. Krita ops + UI + export IT: 116 OK (2 skipped). Not tried in the GUI.
 - L13 (2026-11-27) T9 done, reading S3 with S5: the Integrate section stays (every function keeps working) and becomes the step after Add: once an object is added, Add shows "Integrate it →", which makes the added layer's object (its transparency mask over its paint) Integrate's mark, replacing what it held, carries the object's text and Light from, and brings Integrate to the front. For pasted layers Integrate has "Mark the active layer" (a paint layer: its paint, or what its transparency mask shows; an empty layer or no paint layer refused). Full suite: 947 OK (17 skipped). Not tried in the GUI (headless Krita has no active layer: only the refusal is tested in the panel; the marking itself in the ops IT).
+- L14 (2026-11-28, docs sync) Commit column filled from git: T1-T3 54d609c, T4-T6 e815dd7, T7 34582c1, T8 534b950, T9 a85263a. All tasks done.

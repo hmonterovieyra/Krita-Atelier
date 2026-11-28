@@ -1,7 +1,7 @@
 # Krita Atelier: Landscape tab (sky, vegetation, water)
 
 Objective: a tab that finds the sky, the vegetation and the water of a photo as editable masks, gives each live colour controls, replaces the sky, and applies or discards everything, like Portrait.
-Branch: feat/model-choice (uncommitted; no commits until the user asks). Delivery: ask-on-risk. Test runner: stdlib unittest; Krita IT with ATELIER_KRITA_IT=1.
+Branch: feat/model-choice (committed in 7c7f92e; the panel grouping in e815dd7). Delivery: ask-on-risk. Test runner: stdlib unittest; Krita IT with ATELIER_KRITA_IT=1.
 
 ## Specs
 
@@ -20,13 +20,13 @@ Branch: feat/model-choice (uncommitted; no commits until the user asks). Deliver
 
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S2, S3 | inline | done (test_landscape RED then GREEN) | uncommitted |
-| T2 | S2, S3 | inline | done (Krita IT written after the module; real coast and street) | uncommitted |
-| T3 | S4, S6, S7 | inline | done (catalogs with thumbnails, own photo, new water) | uncommitted |
-| T5 | S8 | inline | done (Krita mark IT and UI IT extended, written with the code; eraser action not checked in the GUI: headless has no window) | uncommitted |
-| T6 | S9 | inline | done (mark IT, UI IT and a landscape IT for a graded mask, written with the code; the blur brush not tried in the GUI) | uncommitted |
-| T7 | S10 | inline | done (test_landscape RED then GREEN; Krita IT written with the code; real flow on the street photo) | uncommitted |
-| T4 | S2-S7 | inline | done (UI IT; tab rendered and checked) | uncommitted |
+| T1 | S2, S3 | inline | done (test_landscape RED then GREEN) | 7c7f92e |
+| T2 | S2, S3 | inline | done (Krita IT written after the module; real coast and street) | 7c7f92e |
+| T3 | S4, S6, S7 | inline | done (catalogs with thumbnails, own photo, new water) | 7c7f92e |
+| T5 | S8 | inline | done (Krita mark IT and UI IT extended, written with the code; eraser action not checked in the GUI: headless has no window) | 7c7f92e |
+| T6 | S9 | inline | done (mark IT, UI IT and a landscape IT for a graded mask, written with the code; the blur brush not tried in the GUI) | 7c7f92e |
+| T7 | S10 | inline | done (test_landscape RED then GREEN; Krita IT written with the code; real flow on the street photo) | 7c7f92e |
+| T4 | S2-S7 | inline | done (UI IT; tab rendered and checked) | 7c7f92e |
 
 ## Log
 
@@ -37,3 +37,4 @@ Branch: feat/model-choice (uncommitted; no commits until the user asks). Deliver
 - L4 (2026-11-22) S8 verbatim. Edit mask took only the brush (erasing needed the E key, never shown). Each mask now has "Add to mask (colour)" and "Erase" (the brush in Krita's eraser mode), in Landscape and Portrait alike.
 - L5 (2026-11-22) S9 verbatim. A third button per mask, Soften edge: the brush tool with Krita's "x) Filter Blur" preset ("k) Blender Blur" if missing), eraser mode off; the masks are read back graded (alpha) and nothing thresholds them on the way to the preview (checked with a ramp mask in Krita). mark.activate_colour takes a mode: add, erase, soften.
 - L6 (2026-11-22) S10 verbatim. Reproduced on the street photo with the real clean up (SAM + MAT, 105 pieces): analyzed before the clean up, the sky's mask had left the poles, lamps and cables out (on purpose: they stay in front of a new sky) and the cleaned pixels showed as blue ghosts through the new sky; analyzed after, fine. Fixed: landscape.follow_canvas (0.2 s) joins to the sky what changed since the analysis, lies near the sky and now has the sky's colour (workbench.landscape.join_cleaned), the mask layer too; the panel runs it when the layers changed (canvas_signature) before a new sky and on every live update. The user's screenshot also showed a light jagged line at the skyline: the old sky in the soft edge; the New sky layer now trades only the old-sky part of each edge pixel for the new sky (workbench.landscape.sky_fringe with face_parts.edge_matte, 1.5 s once per mask version); a colour mean over little coverage gave white blots (trusted from 25 % coverage; otherwise a plain blend). Real: no ghosts, no blue fringe on cables and tree tops; deep gaps inside the crowns stay light. Full suite: 936 OK (17 skipped).
+- L7 (2026-11-28, docs sync) Commit column filled from git: this document and its tasks landed in 7c7f92e; the panel grouping that holds the tab is e815dd7.

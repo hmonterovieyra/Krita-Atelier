@@ -18,7 +18,7 @@ Branch: feat/roadmap (worktree .claude/worktrees/roadmap, so the user's checkout
 | --- | --- | --- | --- | --- |
 | T1 | S2 | inline | done (test_cables RED then GREEN; Krita ops IT RED then GREEN; real SAM on three photos) | feat(cleanup): cables as lines |
 | T2 | S3 | inline | pending | - |
-| T3 | S4 | inline | pending | - |
+| T3 | S4 | - | covered by existing work (face_parts.lift, smooth.with_grain); no change | - |
 | T4 | S5 | inline | pending | - |
 | T5 | S6 | ask | pending | - |
 
@@ -26,3 +26,4 @@ Branch: feat/roadmap (worktree .claude/worktrees/roadmap, so the user's checkout
 
 - L1 (2026-11-27) User: "mientras pruebo esto comienza a trabajar en el resto de las cosas que aun no se hacen". Today's work committed on feat/model-choice in five units (c33e9a1..2ac8539); new work in a worktree on feat/roadmap so the user's Krita (which loads the plugin from the main checkout) is not touched while testing. Order: cables first (the user's current pain), then the no-download items; downloads asked before.
 - L2 (2026-11-27) T1. No numpy or OpenCV in Krita's Python. Lines: darker than the surroundings (blurred at the working long side / 100) by 25 over surroundings of at least 90, thin (Qt shrink-and-grow thickness test), at least the long side / 20 long, grown 2 px, at 1600 px. First real probe without the sky: 4 drawn cables found but 54 false lines on prueba_111 (window frames, curbs, facade edges). Then only in the sky SAM finds ("sky" asked in the same graph) closed over thin gaps: a facade edge against the sky (sky on one side) still came in; with the sky closed (grown then shrunk) only gaps with sky on both sides: cables.jpg 4 lines (the four cables, end to end), prueba_111 and prueba_101 0. Find on 4310 px: 31 s, the lines off the GUI thread.
+- L3 (2026-11-27) T3 checked: Under the eyes (face_parts.lift) already trades the blurred shading (low frequency) for the cheek's and keeps each pixel's detail (high frequency), dark creases at DARK_KEEP; the healing brush fills the spots and puts the skin's grain back (smooth.with_grain). That is the roadmap's frequency separation: nothing to add. T2 (Remove's shadow: Remove has no light direction) and T4 (Integrate's contact shadow: on by default or a choice?) need a product decision; T5 needs downloads approved.

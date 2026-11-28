@@ -8,6 +8,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Photo > Straighten: levels a tilted horizon and makes converging verticals parallel on a new
+  "Straightened" layer, zoomed just enough to leave no empty corner. GeoCalib (local, CC BY 4.0
+  weights) measures the camera through Krita Atelier's own ComfyUI node
+  (comfyui_nodes/atelier_geocalib). On a real photo tilted on purpose, the result measured
+  roll -0.08 and pitch -0.13 degrees (from 3.05 and -2.01).
+
 - Integrate: Contact shadow (ticked by default) adds a "Contact shadow" layer: the object's
   shadow on the ground away from Light from (long and flat for a side light, toward the viewer
   for a back light, none from above) and a dark contact under its base, never over the object.

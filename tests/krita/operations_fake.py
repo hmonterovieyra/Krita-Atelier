@@ -18,6 +18,8 @@ class FakeEngine:
     def __init__(self):
         self.uploads, self.graphs, self._results, self._sizes = [], [], {}, {}
         self.sam_error = None  # e.g. SAM's no-match message: the detection graph fails with it
+        self.camera = {"roll": 10.0, "pitch": 0.0, "focal": 500.0, "vfov": 60.0}  # GeoCalib's
+        self.text_error = None  # e.g. ComfyUI without the AtelierGeoCalib node
 
     def loras(self):
         return []  # no LoRA installed
@@ -112,6 +114,19 @@ class FakeEngine:
 
     def download(self, image):
         return self._results[image["filename"]]
+
+    def run_text(self, graph, key, timeout=600):
+        """Like Krita Atelier's GeoCalib node: the camera as JSON under `key`."""
+        import json as _json
+        from krita_atelier.comfyui.client import ComfyError
+        types = {n["class_type"]: n["inputs"] for n in graph.values()}
+        self.graphs.append({"types": sorted(types), "prompts": [], "inputs": {},
+                            "denoises": [], "key": key,
+                            "image_size": list(self._sizes.get(types.get("LoadImage", {})
+                                                               .get("image"), ()))})
+        if self.text_error:
+            raise ComfyError(self.text_error)
+        return [_json.dumps(self.camera)]
 
     def run_nodes(self, graph, timeout=600):
         """Like ComfyUI: each SaveImage node gets the images of the graph (the fake SAM box)."""
@@ -575,6 +590,7 @@ def build(out_dir):
     res["integrate"] = _integrate(settings)
     res["cleanup"] = _cleanup(settings)
     res["points"] = _points(settings)
+    res["straighten"] = _straighten(settings)
     res["integrate_layer"] = _integrate_layer()
     return res
 
@@ -762,6 +778,43 @@ def _integrate_layer():
                                                                          QImage.Format_ARGB32))
     empty.setPixelData(bytes(10 * 10 * 4), 0, 0, 10, 10)
     out["empty"] = capture(lambda: ig.mark_from_layer(doc, empty))
+    doc.close()
+    return out
+
+
+def _straighten(settings):
+    """Straighten: GeoCalib (the fake says roll 10) measures a smaller copy; the picture is turned
+    back to level on a "Straightened" layer with no empty corner."""
+    import math
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations import straighten
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    doc = new_document("straighten", 2048, 1024)
+    photo = QImage(2048, 1024, QImage.Format_ARGB32)
+    photo.fill(QColor(200, 210, 220))
+    cx, cy = 1024, 512
+    for d in range(-700, 701):  # a horizon tilted 10 degrees up to the right on screen
+        x, y = cx + d, cy - d * math.tan(math.radians(10))
+        for t in range(-3, 4):
+            photo.setPixelColor(int(round(x)), int(round(y)) + t, QColor(20, 20, 30))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    engine = FakeEngine()
+    camera = straighten.measure(doc, engine=engine, settings=settings)
+    out["measure"] = {"roll": camera.roll, "focal": camera.focal, "key": engine.graphs[-1]["key"],
+                      "types": engine.graphs[-1]["types"],
+                      "sent": engine.graphs[-1]["image_size"]}
+    result = straighten.apply(doc, camera, settings=settings)
+    layer = result.layer
+    dark = lambda x, y: sum(pixel(layer, x, y)[:3]) < 200  # noqa: E731
+    out["level"] = {"name": layer.name(), "on_line": [dark(cx + d, cy) for d in (-400, 0, 400)],
+                    "corners": [pixel(layer, x, y)[3] for x, y in ((1, 1), (2046, 1), (1, 1022),
+                                                                   (2046, 1022))],
+                    "zoom": result.recipe.params["zoom"]}
+    out["neither"] = capture(lambda: straighten.apply(doc, camera, level=False, verticals=False))
+    missing = FakeEngine()
+    missing.text_error = "Cannot execute because node AtelierGeoCalib does not exist."
+    out["missing"] = capture(lambda: straighten.measure(doc, engine=missing, settings=settings))
     doc.close()
     return out
 

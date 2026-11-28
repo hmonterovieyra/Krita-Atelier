@@ -481,7 +481,7 @@ class KritaPanelTest(unittest.TestCase):
         groups = ("create", "photo", "people", "landscape", "objects", "output")
         self.assertEqual(self.r["tabs"], [tr("group_" + g, "en") for g in groups])
         sections = {"create": ("create", "references", "techniques", "expand"),
-                    "photo": ("develop", "finish", "upscale"),
+                    "photo": ("straighten", "develop", "finish", "upscale"),
                     "people": ("portrait", "details", "faceswap"),
                     "landscape": ("landscape", "scene_cleanup"),
                     "objects": ("detect", "remove", "replace", "modify", "add", "integrate"),
@@ -836,6 +836,12 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(i["describe_button"], {"text": "the yellow square", "error": "", "calls": 0})
         self.assertEqual(i["auto_described"], {"args": ["the yellow square"],
                                                "text": "the yellow square"})
+
+    def test_straighten_measures_and_levels_in_one_click(self):
+        st = self.r["straighten_tab"]
+        self.assertEqual(st["none"], tr("error_straighten_nothing", "en"))
+        self.assertEqual((st["error"], st["layers"]), ("", ["Straightened"]))
+        self.assertIn("+10.0", st["result"])  # what GeoCalib measured is said
 
     def test_flatten_what_is_visible_from_any_section(self):
         f = self.r["flat_button"]

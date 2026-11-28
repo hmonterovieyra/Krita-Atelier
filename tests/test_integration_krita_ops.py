@@ -157,6 +157,21 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(r["masked"], {"inside": 255, "outside": 0})  # Add's mask, not its pixels
         self.assertTrue(r["empty"].startswith("EmptyLayer"), r["empty"])
 
+    def test_straighten_measures_with_geocalib_then_levels_on_a_layer(self):
+        s = self.result["straighten"]
+        m = s["measure"]
+        self.assertEqual((m["roll"], m["key"]), (10.0, "calibration"))
+        self.assertEqual(m["types"], ["AtelierGeoCalib", "LoadImage"])
+        self.assertEqual(m["sent"], [1024, 512])  # measured on a copy, long side 1024
+        self.assertEqual(m["focal"], 1000.0)  # the focal length back in document pixels
+        lv = s["level"]
+        self.assertEqual(lv["name"], "Straightened")
+        self.assertEqual(lv["on_line"], [True, True, True])  # the horizon level now
+        self.assertEqual(lv["corners"], [255] * 4)  # zoomed: no empty corner
+        self.assertGreater(lv["zoom"], 1.0)
+        self.assertTrue(s["neither"].startswith("ValueError"), s["neither"])
+        self.assertTrue(s["missing"].startswith("GeoCalibMissing"), s["missing"])
+
     def test_points_ask_sam_what_they_touch_and_leave_out(self):
         p = self.result["points"]
         self.assertTrue(p["none"].startswith("NoPoints"), p["none"])  # no point: a refusal

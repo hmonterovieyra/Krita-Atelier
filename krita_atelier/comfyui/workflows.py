@@ -376,6 +376,18 @@ def klein_edit(model, instruction, width, height, images, prefix="atelier_edit")
     return g.nodes
 
 
+GEOCALIB_NODE = "AtelierGeoCalib"  # comfyui_nodes/atelier_geocalib: GeoCalib (CC BY 4.0 weights)
+
+
+def geocalib(image):
+    """The camera's roll, pitch and focal length of the uploaded `image` (Krita Atelier's own
+    node, comfyui_nodes/atelier_geocalib); read with the client's `run_text`."""
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    g.add(GEOCALIB_NODE, image=g.out(img))
+    return g.nodes
+
+
 def upscale(image, factor, prefix="atelier", model=None, size=None, clean=None):
     """Upscale with the factor's OmniSR model, or with `model` (a 4x one), then lanczos to `size`
     (width, height) when given (a 4x model asked for x2); `clean` is a 1x model run on the photo

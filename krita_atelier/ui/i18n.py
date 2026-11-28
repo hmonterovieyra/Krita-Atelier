@@ -307,6 +307,21 @@ STRINGS = {
         "tab_add": "Add object",
         "tab_expand": "Expand",
         "tab_upscale": "Upscale",
+        "tab_straighten": "Straighten",
+        "straighten_intro": "Levels a tilted horizon and makes converging verticals (buildings "
+                            "shot looking up) parallel. GeoCalib measures the camera; the result "
+                            "is a new layer, zoomed just enough to leave no empty corner.",
+        "straighten_level": "Level the horizon",
+        "straighten_level_tooltip": "Undo the camera's tilt (roll).",
+        "straighten_verticals": "Straighten the verticals",
+        "straighten_verticals_tooltip": "Undo the camera looking up or down (pitch): walls and "
+                                        "poles become parallel.",
+        "straighten": "Straighten",
+        "straighten_done": "Tilt {roll}°, looking up or down {pitch}°: corrected, zoomed {zoom} %.",
+        "error_straighten_nothing": "Tick the horizon, the verticals or both.",
+        "error_geocalib_missing": "ComfyUI has no Camera calibration (GeoCalib) node: link "
+                                  "comfyui_nodes/atelier_geocalib into ComfyUI/custom_nodes, install "
+                                  "GeoCalib there and restart ComfyUI.",
         "upscale_clean": "Clean JPEG artifacts first",
         "upscale_clean_tooltip": "Removes the blocks and halos of JPEG compression before "
                                  "upscaling (1xDeJPG; about 10 s more on a 2.6 MP photo).",
@@ -1182,6 +1197,23 @@ STRINGS = {
         "tab_add": "Agregar objeto",
         "tab_expand": "Ampliar lienzo",
         "tab_upscale": "Escalar",
+        "tab_straighten": "Enderezar",
+        "straighten_intro": "Nivela un horizonte torcido y vuelve paralelas las verticales que "
+                            "convergen (edificios fotografiados hacia arriba). GeoCalib mide la "
+                            "cámara; el resultado es una capa nueva, ampliada lo justo para no "
+                            "dejar esquinas vacías.",
+        "straighten_level": "Nivelar el horizonte",
+        "straighten_level_tooltip": "Deshace la inclinación de la cámara (roll).",
+        "straighten_verticals": "Enderezar las verticales",
+        "straighten_verticals_tooltip": "Deshace la cámara mirando hacia arriba o abajo (pitch): "
+                                        "paredes y postes quedan paralelos.",
+        "straighten": "Enderezar",
+        "straighten_done": "Inclinación {roll}°, mirando arriba o abajo {pitch}°: corregido, "
+                           "ampliado {zoom} %.",
+        "error_straighten_nothing": "Marque el horizonte, las verticales o ambos.",
+        "error_geocalib_missing": "ComfyUI no tiene el nodo de calibración de cámara (GeoCalib): "
+                                  "enlace comfyui_nodes/atelier_geocalib en ComfyUI/custom_nodes, "
+                                  "instale GeoCalib ahí y reinicie ComfyUI.",
         "upscale_clean": "Limpiar artefactos JPEG antes",
         "upscale_clean_tooltip": "Quita los bloques y halos de la compresión JPEG antes de "
                                  "escalar (1xDeJPG; unos 10 s más en una foto de 2,6 MP).",

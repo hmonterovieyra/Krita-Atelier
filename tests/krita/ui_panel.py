@@ -1903,6 +1903,19 @@ def build(out_dir):
     clean["no_area"] = {"error": rp.error_label.text(),
                         "calls": len(roles_ops.cleanup.calls) - calls}
     res["cleanup_section"] = clean
+    # Straighten, first in Photo: GeoCalib (the fake says roll 10) measures, then a layer
+    rp.show_tab("straighten")
+    rp.straighten_level_check.setChecked(False)
+    rp.straighten_verticals_check.setChecked(False)
+    rp.straighten_button.click()
+    none_error = rp.error_label.text()
+    rp.straighten_level_check.setChecked(True)
+    rp.straighten_verticals_check.setChecked(True)
+    rp.straighten_button.click()
+    process_events_until(lambda: rp._job is None)
+    res["straighten_tab"] = {"none": none_error, "error": rp.error_label.text(),
+                             "result": rp.result_label.text(),
+                             "layers": [n for n in top_level(roles_doc) if n == "Straightened"]}
     # Flatten what is visible, below the tabs: one "Flat image" layer, from any section
     rp.show_tab("landscape")
     rp.flat_button.click()

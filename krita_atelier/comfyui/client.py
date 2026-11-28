@@ -93,6 +93,16 @@ class ComfyClient:
             raise ComfyError("ComfyUI job failed: " + ("; ".join(errors) or status["status_str"]))
         return [img for out in entry.get("outputs", {}).values() for img in out.get("images", [])]
 
+    def run_text(self, graph, key, timeout=600):
+        """Queue a graph and return the texts its output nodes show under `key` (a node of
+        Krita Atelier's own that returns {"ui": {key: [...]}}); ComfyError when it fails."""
+        entry = self._finished(self.queue(graph), timeout)
+        if entry["status"]["status_str"] != "success":
+            errors = [error.get("exception_message", "") for error in self._errors(entry)]
+            raise ComfyError("ComfyUI job failed: " + ("; ".join(errors)
+                                                       or entry["status"]["status_str"]))
+        return [text for out in entry.get("outputs", {}).values() for text in out.get(key, [])]
+
     def free(self):
         """Unload ComfyUI's cached models and free the GPU memory they hold."""
         self._json("POST", "/free", {"unload_models": True, "free_memory": True})

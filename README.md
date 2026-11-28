@@ -19,6 +19,12 @@ limits.
   `diffusion_models/flux-2-klein-4b-Q4_K_M.gguf` (unsloth/FLUX.2-klein-4B-GGUF),
   `text_encoders/qwen_3_4b_fp4_flux2.safetensors` and `vae/flux2-vae.safetensors`
   (Comfy-Org/Flux-2-Klein-4B), plus the ComfyUI-GGUF node. Apache 2.0.
+- Optional: **Straighten** (Photo) needs GeoCalib in ComfyUI. Link
+  `comfyui_nodes/atelier_geocalib` into `ComfyUI/custom_nodes`, run
+  `pip install --no-deps git+https://github.com/cvg/GeoCalib` with ComfyUI's Python (torch,
+  kornia and opencv come with the usual nodes) and restart ComfyUI; the weights (116 MB) download
+  on first use. GeoCalib by Veicht et al., ETH Zurich: code Apache-2.0, weights CC BY 4.0
+  (https://github.com/cvg/GeoCalib).
 
 ## Install
 

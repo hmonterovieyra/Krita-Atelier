@@ -831,6 +831,10 @@ class AtelierPanel(QWidget):
         self.integrate_strength.setToolTip(self._t("integrate_strength_tooltip"))
         form.addRow(self._t("modify_strength"), self.integrate_strength)
         self._sdxl_only["integrate"] = [self.integrate_strength]
+        self.integrate_shadow_check = QCheckBox(self._t("integrate_shadow"), page)
+        self.integrate_shadow_check.setChecked(True)
+        self.integrate_shadow_check.setToolTip(self._t("integrate_shadow_tooltip"))
+        form.addRow("", self.integrate_shadow_check)
         layout.addLayout(form)
         layout.addLayout(self._mark_row("integrate"))
         self.integrate_layer_button = self._button("integrate_layer", self.on_integrate_layer)
@@ -3509,6 +3513,7 @@ class AtelierPanel(QWidget):
             return self._ops.integrate(
                 doc, self._mask(doc, "error_no_mask_integrate", "integrate"), what,
                 light_from=self.integrate_light_combo.currentData(),
+                contact_shadow=self.integrate_shadow_check.isChecked(),
                 colour=round(self.integrate_colour.value(), 2),
                 strength=round(self.integrate_strength.value(), 2), seed=self._seed(),
                 engine=engine, settings=self._settings if klein else self._edit_settings(doc, what),

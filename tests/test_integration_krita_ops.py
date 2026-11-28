@@ -183,6 +183,14 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
                         p["piece"])
         self.assertTrue(p["outside"])  # nothing of it in that mask's rect: no piece
 
+    def test_integrate_adds_a_contact_shadow_away_from_the_light(self):
+        sh = self.result["integrate"]["shadow"]
+        self.assertEqual(sh["top"], "Contact shadow")  # its own layer, to dose with its opacity
+        self.assertGreater(sh["right_low"], 0)  # lit from the left: on the ground to the right
+        self.assertEqual((sh["left"], sh["on_object"], sh["high_right"]), (0, 0, 0))
+        self.assertGreater(sh["base"], 0)  # the contact under the base
+        self.assertTrue(sh["recipe"])
+
     def test_integrate_matches_the_colour_then_repaints_with_room_for_shadows(self):
         s = self.result["integrate"]["sdxl"]
         self.assertEqual(s["layer"], "Integrated object")

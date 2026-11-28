@@ -614,6 +614,20 @@ def _integrate(settings):
         "positive": graph["prompts"][0], "negative": graph["prompts"][1],
         "recipe": [result.recipe.operation, result.recipe.params.get("colour"),
                    result.recipe.params.get("light_from"), result.recipe.params.get("strength")]}
+    # a contact shadow: lit from the left, cast to the right on the ground, never on the object
+    shaded = new_document("integrate-shadow", 200, 100)
+    wb_nodes.add_paint_layer(shaded, shaded.rootNode(), "Object", square.copy(0, 0, 120, 100),
+                             above=shaded.rootNode().childNodes()[0])
+    cast = integrate(shaded, sel, "a yellow box", light_from="left", colour=0.0, seed=5,
+                     engine=FakeEngine(), settings=settings, contact_shadow=True)
+    layer = _named(shaded, "Contact shadow")
+    at = lambda x, y: bytes(layer.pixelData(x, y, 1, 1))[3] if layer else None  # noqa: E731
+    out["shadow"] = {
+        "top": [n.name() for n in shaded.rootNode().childNodes() if n.type() != "selectionmask"][-1],
+        "right_low": at(95, 66), "left": at(20, 66), "on_object": at(60, 50),
+        "high_right": at(95, 32), "base": at(60, 70),
+        "recipe": cast.recipe.params.get("contact_shadow")}
+    shaded.close()
     klein_engine = FakeEngine()
     plain = new_document("integrate-klein", 120, 100)
     wb_nodes.add_paint_layer(plain, plain.rootNode(), "Object", square, above=plain.rootNode().childNodes()[0])

@@ -488,6 +488,10 @@ STRINGS = {
         "concept.picked": "picked with points",
         "clutter.picked": "Picked with points",
         "clutter.lines": "Cables found as lines",
+        "integrate_shadow": "Contact shadow",
+        "integrate_shadow_tooltip": "Adds a \"Contact shadow\" layer: the object's shadow on the "
+                                    "ground, away from Light from, and a dark contact under its "
+                                    "base. Lower the layer's opacity to soften it.",
         "pieces_picking_mark": "Touch to remove on the {part} mark: touch each piece you do not "
                                "want with the eraser; they go out whole when you run it.",
         "piece_out": "{piece} left out of the {part} mask.",
@@ -1375,6 +1379,10 @@ STRINGS = {
         "concept.picked": "elegido con puntos",
         "clutter.picked": "Elegido con puntos",
         "clutter.lines": "Cables encontrados como líneas",
+        "integrate_shadow": "Sombra de contacto",
+        "integrate_shadow_tooltip": "Agrega una capa \"Contact shadow\": la sombra del objeto en "
+                                    "el piso, opuesta a Luz desde, y un contacto oscuro bajo su "
+                                    "base. Baje la opacidad de la capa para suavizarla.",
         "pieces_picking_mark": "Tocar para quitar en la marca de {part}: toque con la goma cada "
                                "pieza que no quiera; sale entera al ejecutarla.",
         "piece_out": "{piece} quedó fuera de la máscara de {part}.",

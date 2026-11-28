@@ -8,6 +8,11 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Integrate: Contact shadow (ticked by default) adds a "Contact shadow" layer: the object's
+  shadow on the ground away from Light from (long and flat for a side light, toward the viewer
+  for a back light, none from above) and a dark contact under its base, never over the object.
+  Drawn without a model; lower the layer's opacity to soften it.
+
 - Clean up the scene finds the cables SAM misses: with Cables ticked, the thin dark lines with
   the sky on both sides join the mark as one more piece ("Cables found as lines"), without a
   model. On a street with four cables SAM marked them in parts and the lines completed all four;

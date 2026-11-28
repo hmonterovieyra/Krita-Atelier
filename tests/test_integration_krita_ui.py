@@ -829,6 +829,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual((s["light_from"], s["colour"], s["strength"], s["klein"]),
                          ("right", 0.5, 0.45, False))
         self.assertEqual(s["layers"], ["Integrated colour", "Integrated object"])
+        self.assertEqual((s["shadow_ticked"], s["contact_shadow"]), (True, True))  # on by default
         self.assertFalse(i["strength_with_klein"])  # Klein has no repaint strength
         self.assertEqual(i["klein"], {"klein": True, "error": ""})
         self.assertEqual(i["no_area"], tr("error_no_mask_integrate", "en"))

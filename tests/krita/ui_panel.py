@@ -1760,6 +1760,8 @@ def build(out_dir):
     process_events_until(lambda: rp._job is None)
     call = roles_ops.integrate.calls[-1] if roles_ops.integrate.calls else {}
     integ_res["sdxl"] = {"args": call.get("args"), "light_from": call.get("light_from"),
+                         "contact_shadow": call.get("contact_shadow"),
+                         "shadow_ticked": rp.integrate_shadow_check.isChecked(),
                          "colour": call.get("colour"), "strength": call.get("strength"),
                          "klein": call.get("klein"), "error": rp.error_label.text(),
                          "layers": [n for n in top_level(roles_doc) if n.startswith("Integrated")]}

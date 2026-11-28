@@ -649,6 +649,15 @@ class AtelierPanel(QWidget):
         self.develop_auto_button.setToolTip(self._t("develop_auto_tooltip"))
         layout.addWidget(self.develop_auto_button)
         form = QFormLayout()
+        # HDR looks: a starting point for the sliders, built on Automatic (imaging.tone)
+        self.develop_hdr_combo = QComboBox(page)
+        self.develop_hdr_combo.addItem(self._t("develop_hdr_choose"), None)
+        for look in tone.HDR_LOOKS:
+            self.develop_hdr_combo.addItem(self._t("hdr." + look), look)
+        self.develop_hdr_combo.setToolTip(self._t("develop_hdr_tooltip"))
+        self.develop_hdr_combo.activated.connect(
+            lambda index: self.on_develop_hdr(self.develop_hdr_combo.itemData(index)))
+        form.addRow(self._t("develop_hdr"), self.develop_hdr_combo)
         self.develop_sliders, self.develop_values = {}, {}
         # live: the photo follows the sliders, redrawn once they pause (operations.develop)
         self._develop_timer = QTimer(self)
@@ -4125,6 +4134,24 @@ class AtelierPanel(QWidget):
             return self._show_error(payload.error_message(exc, self.lang))
         self._set_develop_sliders(develop)
         self._run_develop(develop)
+
+    def on_develop_hdr(self, look):
+        """An HDR look as the starting point: Automatic for this photo, the look on top, the
+        sliders set to it and the photo drawn; every slider can move on from there."""
+        if look is None or self._job is not None:
+            return
+        self._clear_error()
+        try:
+            base = self._ops.develop_analyze(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        develop = tone.hdr_look(look, base)
+        self._set_develop_sliders(develop)
+        self._run_develop(develop)
+        if not self.error_label.text():
+            self.result_label.setText(self._t("develop_hdr_done", look=self._t("hdr." + look)))
 
     def on_develop_reset(self):
         """Every control to zero and the develop group out (the next move reads the photo's

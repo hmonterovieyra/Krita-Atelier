@@ -658,11 +658,20 @@ class KritaPanelTest(unittest.TestCase):
                                             "calls": 0})
         self.assertEqual(c["no_area"], {"error": tr("error_no_mask_cleanup", "en"), "calls": 0})
 
+    def test_an_hdr_look_is_the_sliders_starting_point(self):
+        h = self.r["develop_tab"]["hdr"]
+        self.assertEqual(h["looks"], [None, "natural", "soft", "vivid", "dramatic", "detail"])
+        self.assertEqual(h["values"], h["expected"])  # Automatic with the look on top
+        self.assertEqual((h["draws"], h["error"]), (1, ""))
+        self.assertEqual(h["result"], tr("develop_hdr_done", "en", look=tr("hdr.dramatic", "en")))
+        self.assertIn("Detail", h["group"])  # the gritty-detail layer shows
+
     def test_develop_tab_is_live_automatic_and_reset(self):
         d = self.r["develop_tab"]
         self.assertEqual(d["sliders"], {"brightness": [-100, 100, 0], "contrast": [-100, 100, 0],
                                         "shadows": [0, 100, 0], "highlights": [0, 100, 0],
-                                        "local_contrast": [0, 100, 0], "vibrance": [-100, 100, 0]})
+                                        "local_contrast": [0, 100, 0], "detail": [0, 100, 0],
+                                        "vibrance": [-100, 100, 0]})
         self.assertFalse(d["has_apply"])  # the photo follows the sliders
         a = d["auto"]
         self.assertEqual((a["error"], a["calls"], a["draws"], a["draws_after"]), ("", 1, 1, 1))
@@ -677,7 +686,8 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(live["same_layers"])
         self.assertEqual(live["group"], ["Shadows", "Vibrance"])
         self.assertEqual(live["arg"], {"brightness": 0, "contrast": 0, "shadows": 40,
-                                       "highlights": 0, "local_contrast": 0, "vibrance": -20})
+                                       "highlights": 0, "local_contrast": 0, "detail": 0,
+                                       "vibrance": -20})
         self.assertEqual(live["result"], tr("develop_done", "en", count=2))
         r = d["reset"]
         self.assertEqual((r["group"], r["result"], r["values"], r["labels"]),

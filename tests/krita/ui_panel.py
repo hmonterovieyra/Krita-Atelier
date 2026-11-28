@@ -1997,6 +1997,18 @@ def build(out_dir):
                         "values": sorted({s.value() for s in dp.develop_sliders.values()}),
                         "labels": sorted({v.text() for v in dp.develop_values.values()}),
                         "draws": len(applied)}
+    # an HDR look: Automatic then the look on top, as the sliders' starting point, drawn once
+    from krita_atelier.imaging import tone as tone_mod
+    draws = len(applied)
+    looks = [dp.develop_hdr_combo.itemData(i) for i in range(dp.develop_hdr_combo.count())]
+    index = dp.develop_hdr_combo.findData("dramatic")
+    dp.develop_hdr_combo.setCurrentIndex(index)
+    dp.develop_hdr_combo.activated.emit(index)
+    expected = tone_mod.hdr_look("dramatic", real_ops.develop_analyze(dev_doc))
+    develop["hdr"] = {"looks": looks, "values": {k: s.value() for k, s in dp.develop_sliders.items()},
+                      "expected": {k: getattr(expected, k) for k in tone_mod.CONTROLS},
+                      "draws": len(applied) - draws, "result": dp.result_label.text(),
+                      "error": dp.error_label.text(), "group": develop_group()}
     res["develop_tab"] = develop
     dev_doc.close()
 

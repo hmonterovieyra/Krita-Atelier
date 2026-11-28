@@ -633,6 +633,20 @@ STRINGS = {
         "develop_highlights_tooltip": "Tones down only the bright areas (sun, artificial light).",
         "develop_local_contrast": "Local contrast",
         "develop_local_contrast_tooltip": "Detail and depth in every area: the HDR look.",
+        "develop_detail": "Detail",
+        "develop_detail_tooltip": "Fine textures stand out (small-scale local contrast): the "
+                                  "gritty HDR look.",
+        "develop_hdr": "HDR look",
+        "develop_hdr_tooltip": "A starting point: Automatic for this photo with an HDR look on "
+                               "top (lifted shadows, held highlights, local contrast, detail and "
+                               "colour). Every slider can be moved from there.",
+        "develop_hdr_choose": "Choose a look...",
+        "develop_hdr_done": "HDR {look}: move the sliders from here.",
+        "hdr.natural": "Natural",
+        "hdr.soft": "Soft",
+        "hdr.vivid": "Vivid",
+        "hdr.dramatic": "Dramatic",
+        "hdr.detail": "Gritty detail",
         "develop_vibrance": "Vibrance",
         "develop_vibrance_tooltip": "More or less colour saturation.",
         "develop_reset": "Reset",
@@ -1554,6 +1568,20 @@ STRINGS = {
         "develop_highlights_tooltip": "Baja solo las zonas claras (sol, luz artificial).",
         "develop_local_contrast": "Contraste local",
         "develop_local_contrast_tooltip": "Detalle y profundidad en cada zona: el aspecto HDR.",
+        "develop_detail": "Detalle",
+        "develop_detail_tooltip": "Resalta las texturas finas (contraste local a pequeña escala): "
+                                  "el HDR más marcado.",
+        "develop_hdr": "Estilo HDR",
+        "develop_hdr_tooltip": "Un punto de partida: Automático para esta foto con un estilo HDR "
+                               "encima (sombras abiertas, luces contenidas, contraste local, "
+                               "detalle y color). Desde ahí se puede mover cada control.",
+        "develop_hdr_choose": "Elegir un estilo...",
+        "develop_hdr_done": "HDR {look}: ajuste los controles desde aquí.",
+        "hdr.natural": "Natural",
+        "hdr.soft": "Suave",
+        "hdr.vivid": "Vívido",
+        "hdr.dramatic": "Dramático",
+        "hdr.detail": "Detalle marcado",
         "develop_vibrance": "Viveza",
         "develop_vibrance_tooltip": "Más o menos saturación del color.",
         "develop_reset": "Restablecer",

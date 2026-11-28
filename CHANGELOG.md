@@ -8,6 +8,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Photo > Develop: HDR looks (Natural, Soft, Vivid, Dramatic, Gritty detail) as a starting point
+  built on Automatic, every slider movable from there, and a new Detail control (small-scale
+  local contrast).
+
 - Photo > Straighten: levels a tilted horizon and makes converging verticals parallel on a new
   "Straightened" layer, zoomed just enough to leave no empty corner. GeoCalib (local, CC BY 4.0
   weights) measures the camera through Krita Atelier's own ComfyUI node

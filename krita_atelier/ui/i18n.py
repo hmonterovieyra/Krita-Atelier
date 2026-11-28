@@ -307,6 +307,23 @@ STRINGS = {
         "tab_add": "Add object",
         "tab_expand": "Expand",
         "tab_upscale": "Upscale",
+        "tab_denoise": "Reduce noise",
+        "denoise_method": "Method",
+        "denoise_method_tooltip": "Krita's wavelet reducer: instant, no AI. AI: a small model that "
+                                  "cleans the noise keeping more detail (1xDeNoise, through "
+                                  "ComfyUI, a few seconds).",
+        "denoise.wavelet": "Krita (no AI)",
+        "denoise.ai": "AI (1xDeNoise)",
+        "denoise_strength": "Strength",
+        "denoise_strength_tooltip": "How much noise goes; too much washes the detail. Moving it "
+                                    "changes the photo at once.",
+        "denoise": "Reduce noise",
+        "denoise_remove": "Remove",
+        "denoise_done": "Noise reduced: {layer}. Move Strength to adjust it.",
+        "denoise_removed": "Noise reduction removed.",
+        "denoise_none": "There was no noise reduction to remove.",
+        "error_denoise_model_missing": "The AI model 1xDeNoise_realplksr_otf.safetensors is not "
+                                       "in ComfyUI's upscale_models folder.",
         "tab_sharpen": "Sharpen",
         "sharpen_method": "Method",
         "sharpen_method_tooltip": "High pass: frequency separation, natural and fine. Unsharp mask: "
@@ -1246,6 +1263,23 @@ STRINGS = {
         "tab_add": "Agregar objeto",
         "tab_expand": "Ampliar lienzo",
         "tab_upscale": "Escalar",
+        "tab_denoise": "Reducir ruido",
+        "denoise_method": "Método",
+        "denoise_method_tooltip": "Reductor wavelet de Krita: al instante, sin IA. IA: un modelo "
+                                  "chico que limpia el ruido conservando más detalle (1xDeNoise, "
+                                  "por ComfyUI, unos segundos).",
+        "denoise.wavelet": "Krita (sin IA)",
+        "denoise.ai": "IA (1xDeNoise)",
+        "denoise_strength": "Fuerza",
+        "denoise_strength_tooltip": "Cuánto ruido se va; demasiado lava el detalle. Al moverlo la "
+                                    "foto cambia al instante.",
+        "denoise": "Reducir ruido",
+        "denoise_remove": "Quitar",
+        "denoise_done": "Ruido reducido: {layer}. Mueva Fuerza para ajustarlo.",
+        "denoise_removed": "Reducción de ruido quitada.",
+        "denoise_none": "No había reducción de ruido para quitar.",
+        "error_denoise_model_missing": "El modelo de IA 1xDeNoise_realplksr_otf.safetensors no está "
+                                       "en la carpeta upscale_models de ComfyUI.",
         "tab_sharpen": "Enfoque",
         "sharpen_method": "Método",
         "sharpen_method_tooltip": "Paso alto: separación de frecuencias, natural y fino. Máscara de "

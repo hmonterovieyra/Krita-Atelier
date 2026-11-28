@@ -408,6 +408,16 @@ def upscale(image, factor, prefix="atelier", model=None, size=None, clean=None):
     return g.nodes
 
 
+def restore_1x(image, model, prefix="atelier"):
+    """A 1x model (denoise, JPEG artifacts) over the uploaded image, at its size."""
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    loader = g.add("UpscaleModelLoader", model_name=model)
+    out = g.add("ImageUpscaleWithModel", upscale_model=g.out(loader), image=g.out(img))
+    g.add("SaveImage", images=g.out(out), filename_prefix=prefix)
+    return g.nodes
+
+
 FACE_SWAP_MODEL = "inswapper_128.onnx"  # ReActor's swap model (ComfyUI/models/insightface)
 # FaceFusion's HyperSwap (ComfyUI/models/hyperswap), used when ReActor lists it: on a real photo
 # it drew the new face sharp at 256 px, kept the gaze and the expression and looked more like the

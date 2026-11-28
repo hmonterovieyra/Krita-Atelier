@@ -1903,6 +1903,28 @@ def build(out_dir):
     clean["no_area"] = {"error": rp.error_label.text(),
                         "calls": len(roles_ops.cleanup.calls) - calls}
     res["cleanup_section"] = clean
+    # Reduce noise: wavelet live after the first click; the AI refuses without its model
+    rp.show_tab("denoise")
+    denoised, real_denoise = [], roles_ops.denoise_apply
+    roles_ops.denoise_apply = lambda doc, d: (denoised.append(d), real_denoise(doc, d))[1]
+    dn_res = {"methods": [rp.denoise_method_combo.itemData(i)
+                          for i in range(rp.denoise_method_combo.count())]}
+    rp.denoise_button.click()
+    dn_res["first"] = [n for n in top_level(roles_doc) if n == "Atelier denoise"] and \
+        ["Noise reduction"]
+    dn_res["error"] = rp.error_label.text()
+    rp.denoise_slider.setValue(30)
+    process_events_until(lambda: len(denoised) > 1, 2000)
+    dn_res["live"] = [d.strength for d in denoised[1:]]
+    rp.denoise_method_combo.setCurrentIndex(rp.denoise_method_combo.findData("ai"))
+    rp.denoise_button.click()
+    process_events_until(lambda: rp._job is None)
+    dn_res["ai_error"] = rp.error_label.text()
+    rp.denoise_remove_button.click()
+    dn_res["removed"] = [rp.result_label.text(),
+                         [n for n in top_level(roles_doc) if n == "Atelier denoise"]]
+    rp.denoise_method_combo.setCurrentIndex(0)
+    res["denoise_tab"] = dn_res
     # Sharpen: nothing until the button; then the controls redraw live; Remove; separation
     rp.show_tab("sharpen")
     sp = {"methods": [rp.sharpen_method_combo.itemData(i)

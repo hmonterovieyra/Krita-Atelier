@@ -25,7 +25,7 @@ class FakeEngine:
         return []  # no LoRA installed
 
     def upscalers(self):
-        return []  # only the default upscale models
+        return list(getattr(self, "installed", []))  # only the default upscale models
 
     def upload(self, path, name=None):
         from PyQt5.QtGui import QImage
@@ -88,7 +88,8 @@ class FakeEngine:
             w, h = types["ImageScale"]["width"], types["ImageScale"]["height"]
             kind = "remove" if types["KSampler"]["denoise"] >= 1.0 else "refine"
         elif "ImageUpscaleWithModel" in types:
-            factor = 4 if "X4" in types["UpscaleModelLoader"]["model_name"] else 2
+            model = types["UpscaleModelLoader"]["model_name"]
+            factor = 1 if model.startswith("1x") else 4 if "X4" in model else 2
             w, h = (s * factor for s in self._sizes[types["LoadImage"]["image"]])
             kind = "upscale"
         else:

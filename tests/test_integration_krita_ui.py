@@ -481,7 +481,8 @@ class KritaPanelTest(unittest.TestCase):
         groups = ("create", "photo", "people", "landscape", "objects", "output")
         self.assertEqual(self.r["tabs"], [tr("group_" + g, "en") for g in groups])
         sections = {"create": ("create", "references", "techniques", "expand"),
-                    "photo": ("straighten", "develop", "sharpen", "finish", "upscale"),
+                    "photo": ("straighten", "develop", "denoise", "sharpen", "finish",
+                              "upscale"),
                     "people": ("portrait", "details", "faceswap"),
                     "landscape": ("landscape", "scene_cleanup"),
                     "objects": ("detect", "remove", "replace", "modify", "add", "integrate"),
@@ -858,6 +859,14 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(abs(x - 80) <= 4 and abs(y - 20) <= 4, r["grown"])
         self.assertGreater(x + w, 100 + 20)
         self.assertGreaterEqual(h, 60)
+
+    def test_reduce_noise_is_live_and_the_ai_needs_its_model(self):
+        dn = self.r["denoise_tab"]
+        self.assertEqual(dn["methods"], ["wavelet", "ai"])
+        self.assertEqual((dn["first"], dn["error"]), (["Noise reduction"], ""))
+        self.assertEqual(dn["live"], [30])  # the strength alone, live
+        self.assertEqual(dn["ai_error"], tr("error_denoise_model_missing", "en"))
+        self.assertEqual(dn["removed"], [tr("denoise_removed", "en"), []])
 
     def test_sharpen_is_live_after_the_first_click(self):
         sp = self.r["sharpen_tab"]

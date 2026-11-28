@@ -66,7 +66,7 @@ MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "ta
 # The tabs grouped by subject, each group's sections in the order of work (a group of one section
 # shows its page with no second row of tabs).
 GROUPS = (("create", ("create", "references", "techniques", "expand")),
-          ("photo", ("straighten", "develop", "sharpen", "finish", "upscale")),
+          ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "upscale")),
           ("people", ("portrait", "details", "faceswap")),
           ("landscape", ("landscape", "scene_cleanup")),
           ("objects", ("detect", "remove", "replace", "modify", "add", "integrate")),
@@ -125,6 +125,7 @@ def default_operations():
     from ..operations import straighten
     from ..operations import shadow_area
     from ..operations import sharpen as sharpening
+    from ..operations import denoise as denoising
     from ..operations import mask_points
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
@@ -166,6 +167,8 @@ def default_operations():
                            remove_with_shadow=shadow_area.with_shadow,
                            sharpen_apply=sharpening.apply, sharpen_remove=sharpening.remove,
                            sharpen_separate=sharpening.separate,
+                           denoise_apply=denoising.apply, denoise_ai=denoising.apply_ai,
+                           denoise_remove=denoising.remove,
                            points_activate=mask_points.activate, points_find=mask_points.find,
                            points_piece=mask_points.piece_in,
                            portrait_realistic_gains=portrait.realistic_gains,
@@ -318,6 +321,7 @@ class AtelierPanel(QWidget):
                            ("expand", self._build_expand_tab),
                            ("upscale", self._build_upscale_tab),
                            ("straighten", self._build_straighten_tab),
+                           ("denoise", self._build_denoise_tab),
                            ("sharpen", self._build_sharpen_tab),
                            ("finish", self._build_finish_tab),
                            ("detect", self._build_detect_tab),
@@ -357,6 +361,7 @@ class AtelierPanel(QWidget):
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.integrate_button,
                                self.straighten_button, self.sharpen_button,
+                               self.denoise_button, self.denoise_remove_button,
                                self.sharpen_remove_button, self.separate_button,
                                self.add_integrate_button, self.integrate_layer_button,
                                self.integrate_describe_button, self.expand_button, self.upscale2_button,
@@ -2058,6 +2063,88 @@ class AtelierPanel(QWidget):
             return self._show_error(payload.error_message(exc, self.lang))
         self._landscape_done()
         self.result_label.setText(self._t("landscape_discarded"))
+
+    def _build_denoise_tab(self, page, layout):
+        """Krita's wavelet noise reducer (live) or the 1x AI model; the strength stays live
+        (operations.denoise)."""
+        from ..imaging import denoise as dn
+        form = QFormLayout()
+        self.denoise_method_combo = QComboBox(page)
+        for method in dn.METHODS:
+            self.denoise_method_combo.addItem(self._t("denoise." + method), method)
+        self.denoise_method_combo.setToolTip(self._t("denoise_method_tooltip"))
+        form.addRow(self._t("denoise_method"), self.denoise_method_combo)
+        self.denoise_slider = QSlider(Qt.Horizontal, page)
+        self.denoise_slider.setRange(*dn.STRENGTH_RANGE)
+        self.denoise_slider.setValue(dn.Denoise().strength)
+        self.denoise_slider.setToolTip(self._t("denoise_strength_tooltip"))
+        value = QLabel(str(self.denoise_slider.value()), page)
+        value.setMinimumWidth(32)
+        self.denoise_slider.valueChanged.connect(lambda v: value.setText(str(v)))
+        self._denoise_timer = QTimer(self)
+        self._denoise_timer.setSingleShot(True)
+        self._denoise_timer.setInterval(DEVELOP_DELAY_MS)
+        self._denoise_timer.timeout.connect(self._denoise_live)
+        self.denoise_slider.valueChanged.connect(lambda _v: self._denoise_shown
+                                                 and self._denoise_timer.start())
+        row = QHBoxLayout()
+        row.addWidget(self.denoise_slider, 1)
+        row.addWidget(value)
+        form.addRow(self._t("denoise_strength"), row)
+        layout.addLayout(form)
+        buttons = QHBoxLayout()
+        self.denoise_button = self._primary(self._button("denoise", self.on_denoise))
+        self.denoise_remove_button = self._button("denoise_remove", self.on_denoise_remove)
+        buttons.addWidget(self.denoise_button, 1)
+        buttons.addWidget(self.denoise_remove_button)
+        layout.addLayout(buttons)
+        self._denoise_shown = None  # the method on the photo, once it is
+
+    def on_denoise(self):
+        from ..imaging import denoise as dn
+        method, strength = self.denoise_method_combo.currentData(), self.denoise_slider.value()
+        if method == "ai":
+            return self._run("denoise", lambda doc, engine, progress: self._ops.denoise_ai(
+                doc, strength, engine=engine, settings=self._settings, on_progress=progress),
+                done=lambda shown: self._denoised("ai", shown))
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            shown = self._ops.denoise_apply(self._document(), dn.Denoise(method, strength))
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._denoised(method, shown)
+
+    def _denoised(self, method, shown):
+        self._denoise_shown = method
+        self.result_label.setText(self._t("denoise_done", layer=", ".join(shown) or "-"))
+
+    def _denoise_live(self):
+        """The strength moved: only the shown layer's filter or opacity changes."""
+        from ..imaging import denoise as dn
+        if self._denoise_shown is None or self._job is not None:
+            return
+        try:
+            shown = self._ops.denoise_apply(self._document(), dn.Denoise(
+                self._denoise_shown, self.denoise_slider.value()))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._denoised(self._denoise_shown, shown)
+
+    def on_denoise_remove(self):
+        if self._job is not None:
+            return
+        self._clear_error()
+        self._denoise_timer.stop()
+        try:
+            removed = self._ops.denoise_remove(self._document())
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._denoise_shown = None
+        self.result_label.setText(self._t("denoise_removed" if removed else "denoise_none"))
 
     def _build_sharpen_tab(self, page, layout):
         """A method and its controls, live on a sharpening layer; and the retoucher's frequency

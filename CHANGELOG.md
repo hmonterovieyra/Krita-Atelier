@@ -8,6 +8,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Photo > Reduce noise (before Sharpen): Krita's wavelet noise reducer on a live layer (no AI,
+  instant), or the AI method with 1xDeNoise (RealPLKSR, CC BY 4.0) through ComfyUI, its
+  strength the layer's opacity. Measured on a real crop with sensor-like noise.
+
 - Photo > Sharpen: three methods on an editable layer, live once applied: High pass (frequency
   separation, an Overlay layer dosed by its opacity), Unsharp mask (amount, radius, threshold)
   and Edges only (contours sharper, skies and skin left smooth). Separate frequencies adds the
@@ -101,6 +105,9 @@ All notable changes to Krita Atelier are documented here. The format follows
   remove takes the eraser, and every piece it touched goes out whole when the masks are hidden.
 
 ### Fixed
+
+- Upscale, Clean JPEG artifacts and Remove with Klein never used their installed models from the
+  panel (RealPLKSR, 1xDeJPG, the object-remove LoRA): the panel's engine did not list them.
 
 - Landscape and Portrait: the sliders changed nothing on screen. Krita does not redraw a filter
   layer whose filter changed, and the preview had stopped forcing the redraw (to keep Krita

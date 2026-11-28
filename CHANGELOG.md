@@ -8,6 +8,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Clean up the scene finds the cables SAM misses: with Cables ticked, the thin dark lines with
+  the sky on both sides join the mark as one more piece ("Cables found as lines"), without a
+  model. On a street with four cables SAM marked them in parts and the lines completed all four;
+  on two photos without cables no line was found (window frames, curbs and facade edges against
+  the sky are left out).
+
 - Landscape: 12 more daytime skies (morning, midday, afternoon, fair weather, mackerel sky,
   broken clouds, lenticular clouds, bright sun, hazy summer, tropical, mountain blue, bright
   overcast), with their thumbnails.

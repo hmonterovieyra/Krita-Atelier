@@ -656,6 +656,28 @@ def _cleanup(settings):
     out["find_cables"] = found.counts
     out["cables_pieces"] = [p.label for p in found.pieces]
     out["find_prompts"] = engine.graphs[-1]["prompts"]
+    # cables SAM misses: thin dark lines over the light sky, found without a model, only in the
+    # sky SAM finds (the fake SAM's middle box: x 300-900, y 125-375); a thick dark pole and a
+    # line outside the sky are not cables
+    lined = new_document("cleanup-lines", 1200, 500)
+    sky = QImage(1200, 500, QImage.Format_ARGB32)
+    sky.fill(QColor(150, 190, 240))
+    for x in range(1200):
+        for dy in (0, 1):
+            sky.setPixelColor(x, 80 + x // 12 + dy, QColor(30, 30, 35))  # a cable, 2 px
+    for y in range(0, 500):
+        for x in range(700, 760):
+            sky.setPixelColor(x, y, QColor(50, 45, 40))  # a pole, 60 px
+    for x in range(0, 1200):
+        sky.setPixelColor(x, 460, QColor(30, 30, 35))  # a dark line on the ground, not the sky
+    wb_nodes.add_paint_layer(lined, lined.rootNode(), "Photo", sky)
+    found = cleanup.find(lined, ["cables"], engine=FakeEngine(), settings=settings)
+    line_mark = mk.find_mark(lined, "cleanup")
+    alpha = lambda x, y: bytes(line_mark.pixelData(x, y, 1, 1))[3]  # noqa: E731
+    out["lines"] = {"counts": found.counts, "labels": [p.label for p in found.pieces],
+                    "on_cable": alpha(600, 80 + 600 // 12), "pole": alpha(730, 100),
+                    "ground": alpha(150, 460)}
+    lined.close()
     out["find_unknown"] = capture(lambda: cleanup.find(doc, ["clouds"], engine=engine,
                                                        settings=settings))
     result = cleanup.clean(doc, mk.mask_selection(doc, "cleanup"), seed=3, engine=engine,

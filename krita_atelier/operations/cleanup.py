@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 
 from ..comfyui import workflows as wf
 from ..vision import clutter, detect, segment
+from ..workbench import cables as wires
 from ..workbench import nodes
 from ..workbench.compose import add_refine_layer
 from . import _krita, jobs, mark, mask_layers, masked, plan, preview, progress
@@ -24,6 +25,15 @@ LAYER = ("Cleaned", "Cleaned area")
 FIND_LIMIT = 40  # instances per concept: 8 found only part of the cables of a street
 FIND_STAGES = ("upload", "segment", "masks")
 CLEAN_STAGES = ("upload", "fill", "layers")
+LINES = "lines"  # the piece of the cables found as lines (clutter.lines)
+SKY = "sky"  # cables are looked for as lines only in the sky (a window frame, a curb are not)
+LINE_NEAR = 100  # ... closed over gaps up to about twice the working long side / this (SAM
+# leaves the cables out of the sky)
+LINE_SIDE = 1600  # cables are looked for as lines at this long side at most
+LINE_BLUR = 100  # the surroundings: the working long side / this (wide: a line darkens a small one)
+LINE_THICK = 400  # thicker than the working long side / this is not a cable (a pole, a roof)
+LINE_LENGTH = 20  # a cable is at least the working long side / this long
+LINE_GROW = 2  # px at the working size around a line found, so the fill takes its edge
 
 
 @dataclass
@@ -42,19 +52,71 @@ def find(doc, categories, engine=None, settings=None, on_progress=None):
     stages = progress.Stages(on_progress, FIND_STAGES)
     stages.start("upload")
     with _krita.scratch() as folder, preview.hidden(doc):
-        image, _ = segment.upload_canvas(engine, detect._canvas(doc), folder, OPERATION)
+        canvas = detect._canvas(doc)
+        image, _ = segment.upload_canvas(engine, canvas, folder, OPERATION)
     stages.start("segment")
-    found = detect.segment_concepts(engine, image, concepts, (doc.width(), doc.height()),
+    lines_wanted = "cables" in categories  # SAM finds part of a street's cables: the rest as lines
+    asked = concepts + ([SKY] if lines_wanted and SKY not in concepts else [])
+    found = detect.segment_concepts(engine, image, asked, (doc.width(), doc.height()),
                                     settings.timeout, limit=FIND_LIMIT)
+    skies = [obj.mask for obj in found.pop(SKY, [])] if SKY not in concepts else []
     stages.start("masks")
     masks = [obj.mask for objects in found.values() for obj in objects]
-    if masks:
-        mark.mark_from_masks(doc, OPERATION, masks)
     rect = (0, 0, doc.width(), doc.height())
     pieces = [mask_layers.piece_of(clutter.category_of(name), obj.mask, obj.bbox, rect)
               for name, objects in found.items() for obj in objects]
-    return Found({name: len(objects) for name, objects in found.items()},
-                 [piece for piece in pieces if piece is not None])
+    counts = {name: len(objects) for name, objects in found.items()}
+    if lines_wanted and skies:
+        lines, box, count = _krita.off_gui(engine, cable_lines, canvas, skies)
+        if count:
+            masks.append(lines)
+            pieces.append(mask_layers.piece_of(LINES, lines, box, rect))
+            counts[LINES] = count
+    if masks:
+        mark.mark_from_masks(doc, OPERATION, masks)
+    return Found(counts, [piece for piece in pieces if piece is not None])
+
+
+def cable_lines(canvas, skies):
+    """(mask at the canvas's size, its box, how many lines) of the dark thin long lines over a
+    light background (workbench.cables) in the sky (SAM's `skies`, document masks, or near it),
+    found at a working size and grown a little. Pure work (QImage and bytes): it runs off the
+    GUI thread. Measured on real streets: alone it took window frames and curbs for cables."""
+    width, height = canvas.width(), canvas.height()
+    w, h = plan.fit_long_side(width, height, min(LINE_SIDE, max(width, height)), multiple=1)
+    gray = _krita.scaled(canvas, w, h).convertToFormat(QImage.Format_Grayscale8)
+    side = max(w, h)
+    local = nodes.gray_bytes(nodes.blurred(gray, max(3, side // LINE_BLUR)))
+    found = wires.ridges(nodes.gray_bytes(gray), local)
+    blur = lambda data, by: nodes.gray_bytes(nodes.blurred(nodes.gray_image(data, w, h), by))  # noqa: E731
+    reach = max(2, side // LINE_THICK)
+    core = blur(found, reach).translate(bytes(0 if v < 200 else 255 for v in range(256)))
+    thick = blur(core, reach).translate(bytes([0] + [255] * 255))
+    sky = bytes(w * h)
+    for mask in skies:
+        small = _krita.scaled(mask, w, h).convertToFormat(QImage.Format_Grayscale8)
+        sky = bytes(map(max, sky, nodes.gray_bytes(small)))
+    # the sky closed (grown, then shrunk): a gap with sky on both sides (a cable) is in it, the
+    # edge of a roof or a facade against the sky (sky on one side) is not
+    reach_sky = max(2, side // LINE_NEAR)
+    grown_sky = blur(sky, reach_sky).translate(bytes([0] + [255] * 255))
+    closed = blur(grown_sky, reach_sky).translate(bytes(0 if v < 250 else 255 for v in range(256)))
+    thin = bytes(f if t < 128 and n >= 128 else 0 for f, t, n in zip(found, thick, closed))
+    kept, parts = wires.long_parts(thin, w, h, max(8, side // LINE_LENGTH))
+    if not parts:
+        return None, None, 0
+    grown = blur(kept, LINE_GROW + 1).translate(bytes([0] + [255] * 255))
+    mask = _krita.scaled(nodes.gray_image(grown, w, h), width, height).convertToFormat(
+        QImage.Format_Grayscale8)
+    sx, sy = width / w, height / h
+    x0 = min(x for x, _y, _w, _h in parts)
+    y0 = min(y for _x, y, _w, _h in parts)
+    x1 = max(x + pw for x, _y, pw, _h in parts)
+    y1 = max(y + ph for _x, y, _w, ph in parts)
+    grow = LINE_GROW + 1
+    box = (max(0, int((x0 - grow) * sx)), max(0, int((y0 - grow) * sy)),
+           min(width, int((x1 + grow) * sx) + 1), min(height, int((y1 + grow) * sy) + 1))
+    return mask, (box[0], box[1], box[2] - box[0], box[3] - box[1]), len(parts)
 
 
 def _covers(mask, box):

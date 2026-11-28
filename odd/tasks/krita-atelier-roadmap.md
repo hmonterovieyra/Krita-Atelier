@@ -1,0 +1,28 @@
+# Krita Atelier: the research roadmap, items that need no download
+
+Objective: the roadmap items of reports/Modelos ComfyUI para Krita Atelier.md that need no new model, one by one; items that need a download are listed for the user to approve.
+Branch: feat/roadmap (worktree .claude/worktrees/roadmap, so the user's checkout stays as tested). Delivery: ask-on-risk. Test runner: stdlib unittest; Krita IT with ATELIER_KRITA_IT=1.
+
+## Specs
+
+- S1. "mientras pruebo esto comienza a trabajar en el resto de las cosas que aun no se hacen" (2026-11-27).
+- S2. Clean up the scene finds the cables SAM misses: thin dark lines over a light background (the sky) join the cleanup mark, listed as pieces like the rest. Roadmap: "mejorar la máscara con un detector clásico de líneas o crestas (Frangi/Hough) dentro del cielo y dilatar 2–4 px". Assumption: no OpenCV or numpy in Krita's Python (checked: PyQt5 only), so pure Python and Qt at a working size.
+- S3. Remove: the object's cast shadow can be taken with it (roadmap: "dilatar la máscara en la dirección opuesta a la luz"). Assumption: pending design (Remove has no light setting today).
+- S4. Portrait: frequency separation for the healing brush and under the eyes (roadmap #8), so the skin's pores stay while spots and shading go.
+- S5. Integrate v2 without new models: a programmatic contact shadow from Light from (roadmap #13, step 3).
+- S6. Needs a download, to ask the user: LaMa for cables (Acly inpaint nodes), DA3-Small for depth of field, BiRefNet matting for mask edges, GeoCalib for horizon and verticals.
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+| --- | --- | --- | --- | --- |
+| T1 | S2 | inline | done (test_cables RED then GREEN; Krita ops IT RED then GREEN; real SAM on three photos) | feat(cleanup): cables as lines |
+| T2 | S3 | inline | pending | - |
+| T3 | S4 | inline | pending | - |
+| T4 | S5 | inline | pending | - |
+| T5 | S6 | ask | pending | - |
+
+## Log
+
+- L1 (2026-11-27) User: "mientras pruebo esto comienza a trabajar en el resto de las cosas que aun no se hacen". Today's work committed on feat/model-choice in five units (c33e9a1..2ac8539); new work in a worktree on feat/roadmap so the user's Krita (which loads the plugin from the main checkout) is not touched while testing. Order: cables first (the user's current pain), then the no-download items; downloads asked before.
+- L2 (2026-11-27) T1. No numpy or OpenCV in Krita's Python. Lines: darker than the surroundings (blurred at the working long side / 100) by 25 over surroundings of at least 90, thin (Qt shrink-and-grow thickness test), at least the long side / 20 long, grown 2 px, at 1600 px. First real probe without the sky: 4 drawn cables found but 54 false lines on prueba_111 (window frames, curbs, facade edges). Then only in the sky SAM finds ("sky" asked in the same graph) closed over thin gaps: a facade edge against the sky (sky on one side) still came in; with the sky closed (grown then shrunk) only gaps with sky on both sides: cables.jpg 4 lines (the four cables, end to end), prueba_111 and prueba_101 0. Find on 4310 px: 31 s, the lines off the GUI thread.

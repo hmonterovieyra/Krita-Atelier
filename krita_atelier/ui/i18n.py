@@ -487,6 +487,7 @@ STRINGS = {
         "points_added": "Added to the {part} mask: what the points touch.",
         "concept.picked": "picked with points",
         "clutter.picked": "Picked with points",
+        "clutter.lines": "Cables found as lines",
         "pieces_picking_mark": "Touch to remove on the {part} mark: touch each piece you do not "
                                "want with the eraser; they go out whole when you run it.",
         "piece_out": "{piece} left out of the {part} mask.",
@@ -1373,6 +1374,7 @@ STRINGS = {
         "points_added": "Agregado a la máscara de {part}: lo que tocan los puntos.",
         "concept.picked": "elegido con puntos",
         "clutter.picked": "Elegido con puntos",
+        "clutter.lines": "Cables encontrados como líneas",
         "pieces_picking_mark": "Tocar para quitar en la marca de {part}: toque con la goma cada "
                                "pieza que no quiera; sale entera al ejecutarla.",
         "piece_out": "{piece} quedó fuera de la máscara de {part}.",

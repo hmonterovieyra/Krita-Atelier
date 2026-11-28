@@ -118,14 +118,21 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         c = self.result["cleanup"]
         self.assertEqual(c["find_poles"], {"utility pole": 1})
         self.assertEqual(c["mark"], {"name": "Atelier mark: cleanup", "centre": 255, "corner": 0})
-        self.assertEqual(c["find_cables"], {"power line": 1, "cable": 1})
+        self.assertEqual(c["find_cables"], {"power line": 1, "cable": 1})  # a plain sky: no lines
+        ln = c["lines"]
+        self.assertEqual(ln["counts"].get("lines"), 2)  # the cable, cut in two by the pole
+        self.assertNotIn("sky", ln["counts"])  # the sky is only where cables are looked for
+        self.assertIn("lines", ln["labels"])
+        # thin in, thick out; a line on the ground (a curb, a window frame) is not a cable
+        self.assertEqual((ln["on_cable"], ln["pole"], ln["ground"]), (255, 0, 0))
         # each instance found is a piece, named by its kind, cut to its box
         [pole] = c["poles_pieces"]
         self.assertEqual((pole["label"], pole["included"]), ("poles", True))
         self.assertEqual(pole["size"], pole["box"][2:])
         self.assertTrue(0 < pole["box"][2] < 1200 and 0 < pole["box"][3] <= 500, pole)
         self.assertEqual(c["cables_pieces"], ["cables", "cables"])  # both concepts are cables
-        self.assertEqual(c["find_prompts"], ["power line:40", "cable:40"])  # 8 missed cables
+        # 8 missed cables; the sky is asked too: cables are also looked for as lines in it
+        self.assertEqual(c["find_prompts"], ["power line:40", "cable:40", "sky:40"])
         self.assertTrue(c["find_unknown"].startswith("ValueError: unknown clutter categories"))
         k = c["clean"]
         self.assertEqual((k["layer"], k["children"]), ("Cleaned", ["Cleaned area"]))

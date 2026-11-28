@@ -56,5 +56,22 @@ class CastTest(unittest.TestCase):
             shadow.cast(bytes(3), W, H, "left")
 
 
+
+class ZoneTest(unittest.TestCase):
+    """Where an object's shadow falls, whole (Remove takes it with the object)."""
+
+    def test_the_zone_is_where_the_shadow_falls_at_any_strength(self):
+        zone = shadow.zone(post(), W, H, "left")
+        cast = shadow.cast(post(), W, H, "left")
+        self.assertEqual(zone, bytes(255 if v else 0 for v in cast))
+        self.assertEqual(dark(zone, range(62, 85), range(38, 50)), 255)
+        self.assertEqual(dark(zone, range(0, 45), range(0, H)), 0)
+
+    def test_light_from_above_leaves_only_the_base(self):
+        zone = shadow.zone(post(), W, H, "top")
+        self.assertEqual(dark(zone, range(50, 60), range(48, 52)), 255)
+        self.assertEqual(dark(zone, range(64, W), range(0, H)), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

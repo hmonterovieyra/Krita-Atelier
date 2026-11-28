@@ -847,6 +847,18 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(i["auto_described"], {"args": ["the yellow square"],
                                                "text": "the yellow square"})
 
+    def test_remove_can_take_the_objects_shadow(self):
+        r = self.r["remove_shadow"]
+        self.assertEqual(r["default"], {"ticked": False, "light_enabled": False,
+                                        "box": [80, 20, 20, 60]})  # unchanged unless asked
+        self.assertTrue(r["light_enabled"])
+        self.assertEqual(r["calls"], ["left"])
+        x, y, w, h = r["grown"]
+        # lit from the left: it grows to the right (only a soft margin of a few px elsewhere)
+        self.assertTrue(abs(x - 80) <= 4 and abs(y - 20) <= 4, r["grown"])
+        self.assertGreater(x + w, 100 + 20)
+        self.assertGreaterEqual(h, 60)
+
     def test_straighten_measures_and_levels_in_one_click(self):
         st = self.r["straighten_tab"]
         self.assertEqual(st["none"], tr("error_straighten_nothing", "en"))

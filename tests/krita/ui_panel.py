@@ -1903,6 +1903,24 @@ def build(out_dir):
     clean["no_area"] = {"error": rp.error_label.text(),
                         "calls": len(roles_ops.cleanup.calls) - calls}
     res["cleanup_section"] = clean
+    # Remove with its shadow: off by default (the mark as it is); ticked, it grows to the shadow
+    from krita import Selection as _RS
+    post = _RS()
+    post.select(80, 20, 20, 60, 255)
+    roles_doc.setSelection(post)
+    plain = rp._mask(roles_doc, "error_no_selection_remove", "remove")
+    shadow_default = {"ticked": rp.remove_shadow_check.isChecked(),
+                      "light_enabled": rp.remove_light_combo.isEnabled(),
+                      "box": [plain.x(), plain.y(), plain.width(), plain.height()]}
+    rp.remove_shadow_check.setChecked(True)
+    rp.remove_light_combo.setCurrentIndex(rp.remove_light_combo.findData("left"))
+    grown = rp._mask(roles_doc, "error_no_selection_remove", "remove")
+    res["remove_shadow"] = {"default": shadow_default,
+                            "light_enabled": rp.remove_light_combo.isEnabled(),
+                            "grown": [grown.x(), grown.y(), grown.width(), grown.height()],
+                            "calls": roles_ops.remove_with_shadow.calls[-1].get("args", [None])[-1:]}
+    rp.remove_shadow_check.setChecked(False)
+    roles_doc.setSelection(_RS())
     # Straighten, first in Photo: GeoCalib (the fake says roll 10) measures, then a layer
     rp.show_tab("straighten")
     rp.straighten_level_check.setChecked(False)

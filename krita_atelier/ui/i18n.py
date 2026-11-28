@@ -857,6 +857,9 @@ STRINGS = {
         "save_all": "Save everything",
         "save_image": "Image",
         "save_image_tooltip": "The images of this document: your own layers, and the ones each change was made from (the name after « · »).",
+        "remove_shadow": "Its shadow too",
+        "remove_shadow_tooltip": "Also remove the shadow the object casts on the ground: the mark "
+                                 "grows by where it falls away from Light from.",
         "flat": "Flatten what is visible",
         "flat_tooltip": "Adds \"Flat image\" with what the screen shows (without the plugin's "
                         "marks, masks and points) as one layer; the layers that went into it are "
@@ -1795,6 +1798,9 @@ STRINGS = {
         "save_all": "Guardar todo",
         "save_image": "Imagen",
         "save_image_tooltip": "Las imágenes de este documento: sus propias capas, y de cuál salió cada cambio (el nombre después de « · »).",
+        "remove_shadow": "También su sombra",
+        "remove_shadow_tooltip": "Quita también la sombra que el objeto proyecta en el piso: la "
+                                 "marca crece hacia donde cae, opuesta a Luz desde.",
         "flat": "Aplanar lo visible",
         "flat_tooltip": "Agrega \"Flat image\" con lo que se ve en pantalla (sin las marcas, "
                         "máscaras ni puntos del plugin) como una sola capa; las capas que la "

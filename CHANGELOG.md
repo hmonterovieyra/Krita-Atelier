@@ -8,6 +8,11 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Remove: Its shadow too (off by default) with Light from: the mark grows by where the object's
+  shadow falls on the ground away from the light (the geometry of Integrate's contact shadow),
+  so the fill takes the shadow away with the object. Checked on a real photo: an alien removed
+  with most of its shadow.
+
 - Photo > Develop: HDR looks (Natural, Soft, Vivid, Dramatic, Gritty detail) as a starting point
   built on Automatic, every slider movable from there, and a new Detail control (small-scale
   local contrast).

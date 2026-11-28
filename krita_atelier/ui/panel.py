@@ -123,6 +123,7 @@ def default_operations():
     from ..operations import landscape
     from ..operations import mask_layers
     from ..operations import straighten
+    from ..operations import shadow_area
     from ..operations import mask_points
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
@@ -161,6 +162,7 @@ def default_operations():
                            activate_mark_tool=mark.activate_mark_tool,
                            mask_touched=mask_layers.touched,
                            straighten_measure=straighten.measure, straighten_apply=straighten.apply,
+                           remove_with_shadow=shadow_area.with_shadow,
                            points_activate=mask_points.activate, points_find=mask_points.find,
                            points_piece=mask_points.piece_in,
                            portrait_realistic_gains=portrait.realistic_gains,
@@ -711,6 +713,20 @@ class AtelierPanel(QWidget):
         layout.addLayout(fill_form)
         self._klein_only["remove"] = [self.remove_what_edit, self.describe_marked_button,
                                       self.remove_fill_check, self.remove_fill_with_edit]
+        # its shadow too: the mark grows by where the shadow falls away from the light
+        shadow_row = QHBoxLayout()
+        self.remove_shadow_check = QCheckBox(self._t("remove_shadow"), page)
+        self.remove_shadow_check.setToolTip(self._t("remove_shadow_tooltip"))
+        self.remove_light_combo = QComboBox(page)
+        for side in LIGHT_SIDES:
+            self.remove_light_combo.addItem(self._t("light." + side), side)
+        self.remove_light_combo.setToolTip(self._t("light_from_tooltip"))
+        self.remove_light_combo.setEnabled(False)
+        self.remove_shadow_check.toggled.connect(self.remove_light_combo.setEnabled)
+        shadow_row.addWidget(self.remove_shadow_check, 1)
+        shadow_row.addWidget(QLabel(self._t("light_from"), page))
+        shadow_row.addWidget(self.remove_light_combo)
+        layout.addLayout(shadow_row)
         layout.addLayout(self._mark_row("remove"))
         self.remove_button = self._primary(self._button("remove_object", self.on_remove))
         layout.addWidget(self.remove_button)
@@ -3077,6 +3093,9 @@ class AtelierPanel(QWidget):
         selection = self._ops.mask_selection(doc, operation)
         if selection is None:
             raise _InputError(missing_key)
+        if operation == "remove" and self.remove_shadow_check.isChecked():
+            return self._ops.remove_with_shadow(doc, selection,
+                                                self.remove_light_combo.currentData())
         return selection
 
     def _has_text(self, field, empty_key):

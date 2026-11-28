@@ -483,3 +483,13 @@ The real Ollama path (translation and analysis) is checked with:
 ```bash
 ATELIER_OLLAMA_IT=1 python3 -m unittest tests.test_integration_ollama -v
 ```
+
+## License
+
+Krita Atelier is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version. See `LICENSE`.
+
+The plugin ships no model weights. The models it uses are downloaded by you under their own
+licences, some of them non-commercial; `CREDITS.md` lists them with the software the plugin works
+with and the attribution the CC BY 4.0 models ask for.

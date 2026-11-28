@@ -8,6 +8,9 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- `LICENSE` (GPL-3.0-or-later) and `CREDITS.md`: the software the plugin works with, every
+  model it uses with its licence, and the attribution for the CC BY 4.0 models.
+
 - Photo > Reduce noise (before Sharpen): Krita's wavelet noise reducer on a live layer (no AI,
   instant), or the AI method with 1xDeNoise (RealPLKSR, CC BY 4.0) through ComfyUI, its
   strength the layer's opacity. Measured on a real crop with sensor-like noise.

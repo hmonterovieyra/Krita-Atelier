@@ -67,6 +67,11 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Landscape and Portrait: the sliders changed nothing on screen. Krita does not redraw a filter
+  layer whose filter changed, and the preview had stopped forcing the redraw (to keep Krita
+  responsive); it forces it again, after letting the window answer, still under the desktop's
+  "not responding" on large photos.
+
 - Landscape: cables kept showing through a new sky because Klein was told to keep them ("keep
   the buildings, trees, cables...") and drew them into the new sky. Klein is now asked to remove
   the cables crossing the sky, and where the analysis found a cable in the sky the new sky is

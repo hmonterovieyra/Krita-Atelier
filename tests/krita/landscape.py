@@ -93,6 +93,10 @@ def build():
     landscape.set_masks_visible(doc, False)
     out["shown"] = landscape.apply(doc, scene, {"vegetation": {"saturation": 80},
                                                 "water": {"hue": 60}})
+    from PyQt5.QtGui import QColor as _RC
+    doc.waitForDone()  # what the canvas shows: read without forcing a refresh (the sliders had
+    # no visible effect when apply left the redraw to Krita)
+    out["live_trees"] = list(_RC(doc.projection(100, 95, 1, 1).pixel(0, 0)).getRgb()[:3])
     out["after"] = {k: _rgb(doc, *p) for k, p in points.items()}
     out["masks_on_top"] = _top(doc)
     klein = FakeEngine()

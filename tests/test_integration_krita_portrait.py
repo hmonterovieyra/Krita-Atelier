@@ -62,6 +62,7 @@ class KritaPortraitTest(unittest.TestCase):
         self.assertGreater(after["skin"][0] - after["skin"][2],
                            before["skin"][0] - before["skin"][2])  # warmer
         self.assertEqual(after["outside"], before["outside"])
+        self.assertEqual(self.r["live_eyes"], after["eyes"])  # on the canvas without a refresh
         self.assertEqual(self.r["shown"], ["Skin warmth", "Lips saturation", "Eyes brightness"])
         self.assertEqual(self.r["live_ids"], self.r["group"]["ids"])  # moved live, not rebuilt
         self.assertEqual(self.r["live_shown"], ["Eyes sharpness"])

@@ -760,8 +760,11 @@ def apply(doc, parts, values, tone=None, realistic=None, lips=None, eyes=None):
             node.setVisible(layer.shown)
             if layer.shown:
                 shown.append(node.name())
-    # no forced refresh: Krita redraws the changed layers in its own threads, so a slider moved
-    # on a large photo never holds the window (a refresh took 3.6 s on a 4225 px photo)
+    # Krita does not redraw a filter layer whose filter changed: without this refresh the
+    # sliders showed nothing on screen (reported). It takes up to 3.6 s on a 4225 px photo, below
+    # the desktop's "not responding" (the preview is built hidden, so it is the only long step)
+    _krita.breathe()
+    doc.refreshProjection()
     return shown
 
 

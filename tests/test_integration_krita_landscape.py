@@ -56,6 +56,9 @@ class KritaLandscapeTest(unittest.TestCase):
         self.assertGreater(spread(after["trees"]), spread(before["trees"]))  # greener
         self.assertNotEqual(after["water"], before["water"])
         self.assertEqual((after["sky"], after["cable"]), (before["sky"], before["cable"]))
+        # the canvas shows it at once, without anyone forcing a refresh (reported: the
+        # vegetation's sliders changed nothing on screen)
+        self.assertEqual(self.r["live_trees"], after["trees"])
 
     def test_a_new_sky_covers_the_cable_and_leans_the_light(self):
         self.assertIn("Replace the sky in image 1 with a warm orange and pink sunset", self.r["prompt"])

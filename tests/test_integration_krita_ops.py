@@ -170,6 +170,11 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(lv["corners"], [255] * 4)  # zoomed: no empty corner
         self.assertGreater(lv["zoom"], 1.0)
         self.assertTrue(s["neither"].startswith("ValueError"), s["neither"])
+        f = s["fill"]  # no zoom: the empty corners are inpainted on a layer of their own
+        self.assertEqual(f["top"], ["Straightened", "Straightened corners"])
+        self.assertEqual((f["zoom"], f["fill"]), (1.0, True))
+        self.assertEqual((f["corner"], f["middle"]), (255, 0))  # only the corners change
+        self.assertIn("INPAINT_ApplyFooocusInpaint", f["graph"])
         self.assertTrue(s["missing"].startswith("GeoCalibMissing"), s["missing"])
 
     def test_points_ask_sam_what_they_touch_and_leave_out(self):

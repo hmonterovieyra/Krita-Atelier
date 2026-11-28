@@ -811,6 +811,14 @@ def _straighten(settings):
                     "corners": [pixel(layer, x, y)[3] for x, y in ((1, 1), (2046, 1), (1, 1022),
                                                                    (2046, 1022))],
                     "zoom": result.recipe.params["zoom"]}
+    # the corners filled by the AI instead of a zoom: the whole picture kept at its size
+    filled = straighten.apply(doc, camera, fill=True, engine=engine, settings=settings)
+    names = [n.name() for n in doc.rootNode().childNodes() if n.type() != "selectionmask"]
+    out["fill"] = {"top": names[-2:], "zoom": filled.recipe.params["zoom"],
+                   "fill": filled.recipe.params.get("fill"),
+                   "corner": bytes(filled.layer.childNodes()[0].pixelData(2, 2, 1, 1))[0],
+                   "middle": bytes(filled.layer.childNodes()[0].pixelData(1024, 512, 1, 1))[0],
+                   "graph": engine.graphs[-1]["types"]}
     out["neither"] = capture(lambda: straighten.apply(doc, camera, level=False, verticals=False))
     missing = FakeEngine()
     missing.text_error = "Cannot execute because node AtelierGeoCalib does not exist."

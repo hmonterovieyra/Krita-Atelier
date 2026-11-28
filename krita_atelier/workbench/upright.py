@@ -87,12 +87,13 @@ def fill_scale(m, w, h, most=4.0):
     return high
 
 
-def straightened(roll, pitch, f, w, h, level=True, verticals=True):
-    """(the full 3x3 to draw the source with, its zoom): the correction then the least zoom that
-    fills the frame. A roll or pitch past the limits is refused: not a tilted photo."""
+def straightened(roll, pitch, f, w, h, level=True, verticals=True, zoom_to_fill=True):
+    """(the full 3x3 to draw the source with, its zoom): the correction then, with
+    `zoom_to_fill`, the least zoom that fills the frame (without it the corners are left empty,
+    for the AI to fill). A roll or pitch past the limits is refused: not a tilted photo."""
     if abs(roll) > MAX_ROLL or abs(pitch) > MAX_PITCH:
         raise ValueError(f"the camera estimate (roll {roll:.1f}, pitch {pitch:.1f}) is not a "
                          "tilted photo")
     m = homography(roll, pitch, f, w, h, level, verticals)
-    scale = fill_scale(m, w, h)
+    scale = fill_scale(m, w, h) if zoom_to_fill else 1.0
     return _mul(zoom(scale, w, h), m), scale

@@ -13,6 +13,9 @@ All notable changes to Krita Atelier are documented here. The format follows
   weights) measures the camera through Krita Atelier's own ComfyUI node
   (comfyui_nodes/atelier_geocalib). On a real photo tilted on purpose, the result measured
   roll -0.08 and pitch -0.13 degrees (from 3.05 and -2.01).
+  Fill the corners with AI (ticked by default) keeps the whole picture at its size and lets
+  SDXL paint the corners the turn leaves empty, on a "Straightened corners" layer; untick it to
+  zoom in instead (no AI, the edges cropped).
 
 - Integrate: Contact shadow (ticked by default) adds a "Contact shadow" layer: the object's
   shadow on the ground away from Light from (long and flat for a side light, toward the viewer

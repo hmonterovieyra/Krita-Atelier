@@ -840,8 +840,14 @@ class KritaPanelTest(unittest.TestCase):
     def test_straighten_measures_and_levels_in_one_click(self):
         st = self.r["straighten_tab"]
         self.assertEqual(st["none"], tr("error_straighten_nothing", "en"))
-        self.assertEqual((st["error"], st["layers"]), ("", ["Straightened"]))
-        self.assertIn("+10.0", st["result"])  # what GeoCalib measured is said
+        f = st["filled"]  # by default the corners are painted, nothing is cropped
+        self.assertEqual((f["ticked"], f["error"]), (True, ""))
+        self.assertEqual(f["layers"], ["Straightened", "Straightened corners"])
+        self.assertIn(tr("straighten_done_filled", "en", roll="+10.0", pitch="+0.0"), f["result"])
+        self.assertEqual(st["error"], "")  # unticked: zoomed instead
+        self.assertIn("+10.0", st["result"])
+        self.assertNotIn(tr("straighten_done_filled", "en", roll="+10.0", pitch="+0.0"),
+                         st["result"])
 
     def test_flatten_what_is_visible_from_any_section(self):
         f = self.r["flat_button"]

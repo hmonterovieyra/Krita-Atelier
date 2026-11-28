@@ -1913,9 +1913,14 @@ def build(out_dir):
     rp.straighten_verticals_check.setChecked(True)
     rp.straighten_button.click()
     process_events_until(lambda: rp._job is None)
-    res["straighten_tab"] = {"none": none_error, "error": rp.error_label.text(),
-                             "result": rp.result_label.text(),
-                             "layers": [n for n in top_level(roles_doc) if n == "Straightened"]}
+    filled = {"ticked": rp.straighten_fill_check.isChecked(), "error": rp.error_label.text(),
+              "result": rp.result_label.text(),
+              "layers": [n for n in top_level(roles_doc) if n.startswith("Straightened")]}
+    rp.straighten_fill_check.setChecked(False)
+    rp.straighten_button.click()
+    process_events_until(lambda: rp._job is None)
+    res["straighten_tab"] = {"none": none_error, "filled": filled, "error": rp.error_label.text(),
+                             "result": rp.result_label.text()}
     # Flatten what is visible, below the tabs: one "Flat image" layer, from any section
     rp.show_tab("landscape")
     rp.flat_button.click()

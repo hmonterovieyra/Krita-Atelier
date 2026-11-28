@@ -310,13 +310,19 @@ STRINGS = {
         "tab_straighten": "Straighten",
         "straighten_intro": "Levels a tilted horizon and makes converging verticals (buildings "
                             "shot looking up) parallel. GeoCalib measures the camera; the result "
-                            "is a new layer, zoomed just enough to leave no empty corner.",
+                            "is a new layer, its empty corners painted by the AI or zoomed away.",
         "straighten_level": "Level the horizon",
         "straighten_level_tooltip": "Undo the camera's tilt (roll).",
         "straighten_verticals": "Straighten the verticals",
         "straighten_verticals_tooltip": "Undo the camera looking up or down (pitch): walls and "
                                         "poles become parallel.",
         "straighten": "Straighten",
+        "straighten_fill": "Fill the corners with AI (no crop)",
+        "straighten_fill_tooltip": "Keep the whole picture at its size and let SDXL paint the "
+                                   "corners the turn leaves empty, on a layer of their own. "
+                                   "Untick to zoom in instead: no AI, but the edges are cropped.",
+        "straighten_done_filled": "Tilt {roll}°, looking up or down {pitch}°: corrected, the empty "
+                                  "corners painted by the AI.",
         "straighten_done": "Tilt {roll}°, looking up or down {pitch}°: corrected, zoomed {zoom} %.",
         "error_straighten_nothing": "Tick the horizon, the verticals or both.",
         "error_geocalib_missing": "ComfyUI has no Camera calibration (GeoCalib) node: link "
@@ -1200,14 +1206,20 @@ STRINGS = {
         "tab_straighten": "Enderezar",
         "straighten_intro": "Nivela un horizonte torcido y vuelve paralelas las verticales que "
                             "convergen (edificios fotografiados hacia arriba). GeoCalib mide la "
-                            "cámara; el resultado es una capa nueva, ampliada lo justo para no "
-                            "dejar esquinas vacías.",
+                            "cámara; el resultado es una capa nueva, con las esquinas vacías "
+                            "pintadas por la IA o recortadas al ampliar.",
         "straighten_level": "Nivelar el horizonte",
         "straighten_level_tooltip": "Deshace la inclinación de la cámara (roll).",
         "straighten_verticals": "Enderezar las verticales",
         "straighten_verticals_tooltip": "Deshace la cámara mirando hacia arriba o abajo (pitch): "
                                         "paredes y postes quedan paralelos.",
         "straighten": "Enderezar",
+        "straighten_fill": "Rellenar las esquinas con IA (sin recortar)",
+        "straighten_fill_tooltip": "Conserva toda la foto a su tamaño y deja que SDXL pinte las "
+                                   "esquinas que el giro deja vacías, en una capa propia. Sin "
+                                   "marcar se amplía: sin IA, pero se recortan los bordes.",
+        "straighten_done_filled": "Inclinación {roll}°, mirando arriba o abajo {pitch}°: corregido, "
+                                  "las esquinas vacías pintadas por la IA.",
         "straighten_done": "Inclinación {roll}°, mirando arriba o abajo {pitch}°: corregido, "
                            "ampliado {zoom} %.",
         "error_straighten_nothing": "Marque el horizonte, las verticales o ambos.",

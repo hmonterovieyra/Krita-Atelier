@@ -2043,6 +2043,10 @@ class AtelierPanel(QWidget):
         self.straighten_verticals_check.setChecked(True)
         self.straighten_verticals_check.setToolTip(self._t("straighten_verticals_tooltip"))
         layout.addWidget(self.straighten_verticals_check)
+        self.straighten_fill_check = QCheckBox(self._t("straighten_fill"), page)
+        self.straighten_fill_check.setChecked(True)
+        self.straighten_fill_check.setToolTip(self._t("straighten_fill_tooltip"))
+        layout.addWidget(self.straighten_fill_check)
         self.straighten_button = self._primary(self._button("straighten", self.on_straighten))
         layout.addWidget(self.straighten_button)
 
@@ -2050,6 +2054,7 @@ class AtelierPanel(QWidget):
         """Measure the camera with GeoCalib, then straighten on a new layer, in one job."""
         level = self.straighten_level_check.isChecked()
         verticals = self.straighten_verticals_check.isChecked()
+        fill = self.straighten_fill_check.isChecked()
         if not (level or verticals):
             return self._show_error(self._t("error_straighten_nothing"))
 
@@ -2057,15 +2062,17 @@ class AtelierPanel(QWidget):
             camera = self._ops.straighten_measure(doc, engine=engine, settings=self._settings,
                                                   on_progress=progress)
             return self._ops.straighten_apply(doc, camera, level=level, verticals=verticals,
-                                              settings=self._settings)
+                                              fill=fill, seed=self._seed(), engine=engine,
+                                              settings=self._settings, on_progress=progress)
         self._run("straighten", job, done=self._straightened)
 
     def _straightened(self, result):
         p = result.recipe.params
         lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
                                      self.lang)
+        key = "straighten_done_filled" if p.get("fill") else "straighten_done"
         self.result_label.setText("\n".join(lines + [self._t(
-            "straighten_done", roll=f"{p['roll']:+.1f}", pitch=f"{p['pitch']:+.1f}",
+            key, roll=f"{p['roll']:+.1f}", pitch=f"{p['pitch']:+.1f}",
             zoom=round(100 * (p["zoom"] - 1)))]))
 
     def _build_upscale_tab(self, page, layout):

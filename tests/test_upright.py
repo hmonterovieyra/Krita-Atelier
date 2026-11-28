@@ -60,6 +60,11 @@ class FillTest(unittest.TestCase):
         _m, smaller = up.straightened(2, 0, F, W, H)
         self.assertLess(smaller, scale)  # less tilt, less crop
 
+    def test_without_the_zoom_the_corners_are_left_to_fill(self):
+        m, scale = up.straightened(5, 0, F, W, H, zoom_to_fill=False)
+        self.assertEqual(scale, 1.0)
+        close(self, up.apply(m, 30, 40), up.apply(up.homography(5, 0, F, W, H), 30, 40))
+
     def test_an_estimate_past_the_limits_is_refused(self):
         with self.assertRaises(ValueError):
             up.straightened(60, 0, F, W, H)

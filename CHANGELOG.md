@@ -67,6 +67,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Landscape: cables kept showing through a new sky because Klein was told to keep them ("keep
+  the buildings, trees, cables...") and drew them into the new sky. Klein is now asked to remove
+  the cables crossing the sky, and where the analysis found a cable in the sky the new sky is
+  filled from the new sky around it, without a model. Checked with the real Klein on a street
+  with four cables: gone over the sky and the clouds; left where they cross trees and roofs.
+
 - Landscape: a new sky no longer has lines through it where cables were. SAM and the sky's
   refinement both left every cable out of the sky's mask, so a cable, or what a clean up left of
   it, showed through the new sky; now every gap in the sky thinner than about the photo's long

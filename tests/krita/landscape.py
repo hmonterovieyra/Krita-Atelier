@@ -263,6 +263,21 @@ def build():
                               "sky": _rgb(doc, 100, 20), "top": _top(doc)}
     doc.close()
 
+    # Klein's new sky keeps the cables it was shown: where the analysis found a cable in the
+    # sky, the new sky is filled from the new sky around it (reported on a real photo)
+    gaps_scene = landscape._scene(_picture(), {"sky": [_band(0, 70)]}, {}, W, H)
+    gaps = gaps_scene.extra.get("sky_gaps")
+    kleined = _QImage(W, H, _QImage.Format_ARGB32)
+    kleined.fill(_QColor(240, 140, 60))
+    for x in range(W):
+        for y in (35, 36):
+            kleined.setPixelColor(x, y, _QColor(*CABLE))  # Klein drew the cable again
+    cut = landscape.area_image(gaps_scene, "sky", kleined)
+    out["klein_cable"] = {"gap": gaps.pixelColor(100, 35).red() if gaps else None,
+                          "no_gap": gaps.pixelColor(100, 20).red() if gaps else None,
+                          "cable": list(_QColor(cut.pixel(100, 35)).getRgb()[:3]),
+                          "sky": list(_QColor(cut.pixel(100, 20)).getRgb()[:3])}
+
     doc = _doc("landscape-discard")
     landscape.show_masks(doc, scene)
     landscape.apply(doc, scene, {"water": {"hue": 60}})

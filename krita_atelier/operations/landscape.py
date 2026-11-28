@@ -45,6 +45,9 @@ CLEAN_MEANS = 40  # the sky's colour near a pixel: its mean over the long side /
 THIN = 400  # a dark line in the sky thinner than about the long side / this is a cable (11 px
 # on a 4310 px photo): it joins the sky; a pole, a lamp or a roof edge is thicker and stays out
 THICK_CORE = 200  # once blurred, a thick part keeps at least this
+THICK_EDGE = 96  # the margin kept around a thick part: where its blur is this strong (a cable
+# reaching a pole or a roof is covered closer to it than with any trace of the blur)
+CABLE_MARGIN = 600  # Klein's cables are filled this wide around where they were: long side / this
 SKY_BAND = 80  # the sky's band of possible gaps: the long side / this (15 px on 1216)
 EDGE = 600  # areas' soft edge: the long side / this (2 px on 1216: cables stay crisp)
 NAMES = {"sky": "Sky", "vegetation": "Vegetation", "water": "Water"}
@@ -149,8 +152,9 @@ def _scene(canvas, found, pieces, w, h):
     """The Scene from SAM's masks: each area's union, the sky refined, the pieces cut to it.
     Pure work (QImage and bytes, no Krita call)."""
     masks = {area: _union(images, w, h) for area, images in found.items()}
+    extra = {}
     if "sky" in masks:
-        masks["sky"] = _refined_sky(canvas, masks["sky"])
+        masks["sky"], extra["sky_gaps"] = _sky_and_gaps(canvas, masks["sky"])
     rect = (0, 0, w, h)
     for area, objects in pieces.items():  # each detection on its own, within the area's mask
         kept = []
@@ -163,7 +167,7 @@ def _scene(canvas, found, pieces, w, h):
             if piece is not None:
                 kept.append(piece)
         pieces[area] = kept
-    return Scene(rect, masks, canvas.copy(0, 0, w, h), pieces=pieces)
+    return Scene(rect, masks, canvas.copy(0, 0, w, h), extra=extra, pieces=pieces)
 
 
 def canvas_signature(doc):
@@ -213,12 +217,19 @@ def _refined_sky(canvas, mask):
     """SAM's sky without the poles and lamps in it, with the sky-coloured gaps around it; thin
     gaps in it (cables, what a clean up left of them: SAM leaves them out too) join it, so a new
     sky has no line through it."""
+    return _sky_and_gaps(canvas, mask)[0]
+
+
+def _sky_and_gaps(canvas, mask):
+    """(the refined sky, the thin gaps it took in: where the cables were) as Grayscale8."""
     w, h = mask.width(), mask.height()
     reach = max(2, round(max(w, h) / SKY_BAND))
     band = nodes.gray_bytes(nodes.blurred(mask, reach)).translate(bytes([0] + [255] * 255))
     sam = nodes.gray_bytes(mask.convertToFormat(QImage.Format_Grayscale8))
     sky = ls.refine_sky(nodes.bgra_bytes(canvas), sam, band)
-    return nodes.gray_image(_thin_gaps_filled(sky, w, h), w, h)
+    filled = _thin_gaps_filled(sky, w, h)
+    gaps = bytes(255 if f >= 128 and s < 128 else 0 for f, s in zip(filled, sky))
+    return nodes.gray_image(filled, w, h), nodes.gray_image(gaps, w, h)
 
 
 def _thin_gaps_filled(sky, w, h):
@@ -229,7 +240,7 @@ def _thin_gaps_filled(sky, w, h):
     grown = lambda data: nodes.gray_bytes(nodes.blurred(nodes.gray_image(data, w, h), reach))  # noqa: E731
     rest = sky.translate(bytes([255] * 128 + [0] * 128))  # what is not sky
     core = grown(rest).translate(bytes(0 if v < THICK_CORE else 255 for v in range(256)))
-    thick = grown(core).translate(bytes([0] + [255] * 255))
+    thick = grown(core).translate(bytes(0 if v < THICK_EDGE else 255 for v in range(256)))
     near = grown(sky).translate(bytes([0] + [255] * 255))
     return ls.cover_thin(sky, near, thick)
 
@@ -450,11 +461,28 @@ def area_image(scene, area, painted):
     alpha the area's soft mask: what the New sky / New water layer holds (cut again when the
     mask changes)."""
     w, h = scene.rect[2], scene.rect[3]
+    if area == "sky" and scene.extra.get("sky_gaps") is not None:
+        painted = _without_cables(scene, painted)
     if area == "sky" and scene.original is not None:
         return _sky_layer(scene, painted)
     image = painted.convertToFormat(QImage.Format_ARGB32)
     image.setAlphaChannel(nodes.gray_image(_alpha(scene, area), w, h))
     return image.convertToFormat(QImage.Format_ARGB32)
+
+
+def _without_cables(scene, painted):
+    """`painted` (Klein's sky keeps the cables it was shown) filled from the new sky around it
+    where the analysis found a cable in the sky (smooth.fill, no model), a little wider: Klein
+    draws them a pixel or two off."""
+    from . import smooth
+    w, h = scene.rect[2], scene.rect[3]
+    gaps = scene.extra["sky_gaps"]
+    if not any(nodes.gray_bytes(gaps)):
+        return painted
+    wide = nodes.blurred(gaps, max(2, max(w, h) // CABLE_MARGIN)).convertToFormat(
+        QImage.Format_Grayscale8)
+    holes = nodes.gray_image(nodes.gray_bytes(wide).translate(bytes([0] + [255] * 255)), w, h)
+    return smooth.fill(painted.convertToFormat(QImage.Format_ARGB32), holes)
 
 
 def _sky_layer(scene, painted):

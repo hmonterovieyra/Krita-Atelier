@@ -135,5 +135,13 @@ class KritaLandscapeTest(unittest.TestCase):
         self.assertLess(top.index("Cleaned · Photo"), top.index("Atelier landscape"))
 
 
+    def test_a_cable_klein_drew_again_is_filled_with_the_new_sky(self):
+        k = self.r["klein_cable"]
+        self.assertEqual((k["gap"], k["no_gap"]), (255, 0))  # the analysis knows where it was
+        self.assertEqual(k["sky"], [240, 140, 60])
+        # no line through the new sky: the fill's averaging is a level or two off at most
+        self.assertTrue(all(abs(c - k) <= 3 for c, k in zip(k["cable"], k["sky"])), k)
+
+
 if __name__ == "__main__":
     unittest.main()

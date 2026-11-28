@@ -143,6 +143,15 @@ class ThreadedEngine:
     def run_nodes(self, graph, timeout=600):
         return self._call(self._engine.run_nodes, graph, timeout=timeout)
 
+    def upscalers(self):
+        """The engine's installed upscale models (an HTTP call, off the GUI thread). Without it
+        the operations saw none from the panel: Upscale never used RealPLKSR or 1xDeJPG."""
+        return self._call(self._engine.upscalers)
+
+    def loras(self):
+        """The engine's installed LoRAs (Klein's object-remove LoRA), off the GUI thread."""
+        return self._call(self._engine.loras)
+
     def run_text(self, graph, key, timeout=600):
         return self._call(self._engine.run_text, graph, key, timeout=timeout)
 

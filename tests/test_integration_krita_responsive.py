@@ -35,6 +35,12 @@ class KritaResponsiveTest(unittest.TestCase):
         self.assertTrue(self.r["off_gui_plain"])  # an engine without a worker: done in place
         self.assertEqual(self.r["offload_cancelled"], "job cancelled")
 
+    def test_the_panels_engine_lists_the_installed_models(self):
+        # without these the panel's operations saw no model: Upscale never used RealPLKSR or
+        # 1xDeJPG, Remove with Klein never used the object-remove LoRA
+        self.assertEqual(self.r["listings"]["upscalers"], ["4xNomosWebPhoto_RealPLKSR.safetensors"])
+        self.assertEqual(self.r["listings"]["loras"], ["flux-2-klein-4B-object-remove.safetensors"])
+
     def test_work_on_the_gui_thread_lets_krita_breathe_at_a_pace(self):
         self.assertEqual(self.r["breathe_handles"], 1)
         self.assertEqual(self.r["breathe_paced"], 1)

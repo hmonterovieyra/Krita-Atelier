@@ -8,6 +8,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Photo > Sharpen: three methods on an editable layer, live once applied: High pass (frequency
+  separation, an Overlay layer dosed by its opacity), Unsharp mask (amount, radius, threshold)
+  and Edges only (contours sharper, skies and skin left smooth). Separate frequencies adds the
+  retoucher's Low frequency and High frequency layers, which together rebuild the picture
+  exactly (checked on a real photo: no difference); paint on the low one to even the tones.
+
 - Remove: Its shadow too (off by default) with Light from: the mark grows by where the object's
   shadow falls on the ground away from the light (the geometry of Integrate's contact shadow),
   so the fill takes the shadow away with the object. Checked on a real photo: an alien removed

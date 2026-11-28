@@ -481,7 +481,7 @@ class KritaPanelTest(unittest.TestCase):
         groups = ("create", "photo", "people", "landscape", "objects", "output")
         self.assertEqual(self.r["tabs"], [tr("group_" + g, "en") for g in groups])
         sections = {"create": ("create", "references", "techniques", "expand"),
-                    "photo": ("straighten", "develop", "finish", "upscale"),
+                    "photo": ("straighten", "develop", "sharpen", "finish", "upscale"),
                     "people": ("portrait", "details", "faceswap"),
                     "landscape": ("landscape", "scene_cleanup"),
                     "objects": ("detect", "remove", "replace", "modify", "add", "integrate"),
@@ -858,6 +858,18 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(abs(x - 80) <= 4 and abs(y - 20) <= 4, r["grown"])
         self.assertGreater(x + w, 100 + 20)
         self.assertGreaterEqual(h, 60)
+
+    def test_sharpen_is_live_after_the_first_click(self):
+        sp = self.r["sharpen_tab"]
+        self.assertEqual(sp["methods"], ["high_pass", "unsharp", "edges"])
+        self.assertFalse(sp["threshold_enabled_high_pass"])  # the unsharp mask's control
+        self.assertEqual(sp["before_click"], 0)  # nothing drawn until Sharpen
+        self.assertEqual((sp["first"], sp["error"]), (1, ""))
+        self.assertEqual(sp["live"], 1)  # a slider then redraws by itself
+        self.assertEqual(sp["live_arg"], ["unsharp", 70, 3, 0])
+        self.assertEqual(sp["layers"], ["Atelier sharpen"])
+        self.assertEqual(sp["removed"], [tr("sharpen_removed", "en"), []])
+        self.assertEqual(sp["separate"], ["Frequency separation"])
 
     def test_straighten_measures_and_levels_in_one_click(self):
         st = self.r["straighten_tab"]

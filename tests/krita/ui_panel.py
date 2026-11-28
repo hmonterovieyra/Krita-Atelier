@@ -1903,6 +1903,37 @@ def build(out_dir):
     clean["no_area"] = {"error": rp.error_label.text(),
                         "calls": len(roles_ops.cleanup.calls) - calls}
     res["cleanup_section"] = clean
+    # Sharpen: nothing until the button; then the controls redraw live; Remove; separation
+    rp.show_tab("sharpen")
+    sp = {"methods": [rp.sharpen_method_combo.itemData(i)
+                      for i in range(rp.sharpen_method_combo.count())],
+          "threshold_enabled_high_pass": rp.sharpen_sliders["threshold"].isEnabled()}
+    sharpened, real_sharpen = [], roles_ops.sharpen_apply
+    roles_ops.sharpen_apply = lambda doc, s: (sharpened.append(s), real_sharpen(doc, s))[1]
+    calls = 0
+    rp.sharpen_sliders["amount"].setValue(60)
+    process_events_until(lambda: False, 400)
+    sp["before_click"] = len(sharpened) - calls
+    rp.sharpen_button.click()
+    sp["first"] = len(sharpened) - calls
+    sp["error"] = rp.error_label.text()
+    rp.sharpen_method_combo.setCurrentIndex(rp.sharpen_method_combo.findData("unsharp"))
+    rp.sharpen_sliders["amount"].setValue(70)
+    process_events_until(lambda: len(sharpened) > calls + 1, 2000)
+    process_events_until(lambda: False, 400)
+    sp["live"] = len(sharpened) - calls - 1
+    last = sharpened[-1]
+    sp["live_arg"] = [last.method, last.amount, last.radius, last.threshold]
+    sp["layers"] = [n for n in top_level(roles_doc) if n == "Atelier sharpen"]
+    rp.sharpen_remove_button.click()
+    sp["removed"] = (rp.result_label.text(),
+                     [n for n in top_level(roles_doc) if n == "Atelier sharpen"])
+    rp.separate_button.click()
+    sp["separate"] = [n for n in top_level(roles_doc) if n == "Frequency separation"]
+    for node in roles_doc.rootNode().childNodes():
+        if node.name() == "Frequency separation":
+            node.remove()
+    res["sharpen_tab"] = sp
     # Remove with its shadow: off by default (the mark as it is); ticked, it grows to the shadow
     from krita import Selection as _RS
     post = _RS()

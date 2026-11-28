@@ -307,6 +307,32 @@ STRINGS = {
         "tab_add": "Add object",
         "tab_expand": "Expand",
         "tab_upscale": "Upscale",
+        "tab_sharpen": "Sharpen",
+        "sharpen_method": "Method",
+        "sharpen_method_tooltip": "High pass: frequency separation, natural and fine. Unsharp mask: "
+                                  "the classic one. Edges only: contours sharper, skies and skin "
+                                  "left smooth.",
+        "sharpen.high_pass": "High pass (frequency separation)",
+        "sharpen.unsharp": "Unsharp mask",
+        "sharpen.edges": "Edges only",
+        "sharpen_amount": "Amount",
+        "sharpen_amount_tooltip": "How strong: the high pass layer's opacity, or the unsharp "
+                                  "mask's amount.",
+        "sharpen_radius": "Radius",
+        "sharpen_radius_tooltip": "How fine the detail sharpened: small for textures, larger for "
+                                  "outlines.",
+        "sharpen_threshold": "Threshold",
+        "sharpen_threshold_tooltip": "Leaves small differences (noise, grain) unsharpened.",
+        "sharpen": "Sharpen",
+        "sharpen_remove": "Remove",
+        "sharpen_done": "Sharpened: {layer}. Move the controls to adjust it.",
+        "sharpen_removed": "Sharpening removed.",
+        "sharpen_none": "There was no sharpening to remove.",
+        "separate_frequencies": "Separate frequencies (to retouch)",
+        "separate_frequencies_tooltip": "Adds Low frequency (the picture blurred at Radius) and "
+                                        "High frequency (its texture): paint on the low one to even "
+                                        "tones and spots, the texture stays.",
+        "separate_done": "\"{group}\" added: paint on Low frequency to even the tones.",
         "tab_straighten": "Straighten",
         "straighten_intro": "Levels a tilted horizon and makes converging verticals (buildings "
                             "shot looking up) parallel. GeoCalib measures the camera; the result "
@@ -1220,6 +1246,32 @@ STRINGS = {
         "tab_add": "Agregar objeto",
         "tab_expand": "Ampliar lienzo",
         "tab_upscale": "Escalar",
+        "tab_sharpen": "Enfoque",
+        "sharpen_method": "Método",
+        "sharpen_method_tooltip": "Paso alto: separación de frecuencias, natural y fino. Máscara de "
+                                  "enfoque: el clásico. Solo bordes: contornos más nítidos, cielos "
+                                  "y piel quedan suaves.",
+        "sharpen.high_pass": "Paso alto (separación de frecuencias)",
+        "sharpen.unsharp": "Máscara de enfoque",
+        "sharpen.edges": "Solo bordes",
+        "sharpen_amount": "Cantidad",
+        "sharpen_amount_tooltip": "Qué tan fuerte: la opacidad de la capa de paso alto o la "
+                                  "cantidad de la máscara de enfoque.",
+        "sharpen_radius": "Radio",
+        "sharpen_radius_tooltip": "Qué tan fino es el detalle que se enfoca: chico para texturas, "
+                                  "más grande para contornos.",
+        "sharpen_threshold": "Umbral",
+        "sharpen_threshold_tooltip": "No enfoca las diferencias chicas (ruido, grano).",
+        "sharpen": "Enfocar",
+        "sharpen_remove": "Quitar",
+        "sharpen_done": "Enfocado: {layer}. Mueva los controles para ajustarlo.",
+        "sharpen_removed": "Enfoque quitado.",
+        "sharpen_none": "No había enfoque para quitar.",
+        "separate_frequencies": "Separar frecuencias (para retocar)",
+        "separate_frequencies_tooltip": "Agrega Low frequency (la imagen difuminada al Radio) y "
+                                        "High frequency (su textura): pinte sobre la baja para "
+                                        "emparejar tonos y manchas, la textura se mantiene.",
+        "separate_done": "Se agregó \"{group}\": pinte sobre Low frequency para emparejar tonos.",
         "tab_straighten": "Enderezar",
         "straighten_intro": "Nivela un horizonte torcido y vuelve paralelas las verticales que "
                             "convergen (edificios fotografiados hacia arriba). GeoCalib mide la "

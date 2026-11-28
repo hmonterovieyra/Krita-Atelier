@@ -66,7 +66,7 @@ MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "ta
 # The tabs grouped by subject, each group's sections in the order of work (a group of one section
 # shows its page with no second row of tabs).
 GROUPS = (("create", ("create", "references", "techniques", "expand")),
-          ("photo", ("develop", "finish", "upscale")),
+          ("photo", ("straighten", "develop", "finish", "upscale")),
           ("people", ("portrait", "details", "faceswap")),
           ("landscape", ("landscape", "scene_cleanup")),
           ("objects", ("detect", "remove", "replace", "modify", "add", "integrate")),
@@ -122,6 +122,7 @@ def default_operations():
     from ..operations import portrait
     from ..operations import landscape
     from ..operations import mask_layers
+    from ..operations import straighten
     from ..operations import mask_points
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
@@ -159,6 +160,7 @@ def default_operations():
                            mask_set_piece=mask_layers.set_piece,
                            activate_mark_tool=mark.activate_mark_tool,
                            mask_touched=mask_layers.touched,
+                           straighten_measure=straighten.measure, straighten_apply=straighten.apply,
                            points_activate=mask_points.activate, points_find=mask_points.find,
                            points_piece=mask_points.piece_in,
                            portrait_realistic_gains=portrait.realistic_gains,
@@ -310,6 +312,7 @@ class AtelierPanel(QWidget):
                            ("integrate", self._build_integrate_tab),
                            ("expand", self._build_expand_tab),
                            ("upscale", self._build_upscale_tab),
+                           ("straighten", self._build_straighten_tab),
                            ("finish", self._build_finish_tab),
                            ("detect", self._build_detect_tab),
                            ("details", self._build_details_tab),
@@ -347,6 +350,7 @@ class AtelierPanel(QWidget):
                                *self.selection_mark_buttons.values(),
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.integrate_button,
+                               self.straighten_button,
                                self.add_integrate_button, self.integrate_layer_button,
                                self.integrate_describe_button, self.expand_button, self.upscale2_button,
                                self.upscale4_button, self.check_server_button,
@@ -831,6 +835,10 @@ class AtelierPanel(QWidget):
         self.integrate_strength.setToolTip(self._t("integrate_strength_tooltip"))
         form.addRow(self._t("modify_strength"), self.integrate_strength)
         self._sdxl_only["integrate"] = [self.integrate_strength]
+        self.integrate_shadow_check = QCheckBox(self._t("integrate_shadow"), page)
+        self.integrate_shadow_check.setChecked(True)
+        self.integrate_shadow_check.setToolTip(self._t("integrate_shadow_tooltip"))
+        form.addRow("", self.integrate_shadow_check)
         layout.addLayout(form)
         layout.addLayout(self._mark_row("integrate"))
         self.integrate_layer_button = self._button("integrate_layer", self.on_integrate_layer)
@@ -2020,6 +2028,52 @@ class AtelierPanel(QWidget):
             return self._show_error(payload.error_message(exc, self.lang))
         self._landscape_done()
         self.result_label.setText(self._t("landscape_discarded"))
+
+    def _build_straighten_tab(self, page, layout):
+        """GeoCalib measures the camera's tilt; the picture is turned back to level on a new
+        layer (operations.straighten)."""
+        intro = QLabel(self._t("straighten_intro"), page)
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        self.straighten_level_check = QCheckBox(self._t("straighten_level"), page)
+        self.straighten_level_check.setChecked(True)
+        self.straighten_level_check.setToolTip(self._t("straighten_level_tooltip"))
+        layout.addWidget(self.straighten_level_check)
+        self.straighten_verticals_check = QCheckBox(self._t("straighten_verticals"), page)
+        self.straighten_verticals_check.setChecked(True)
+        self.straighten_verticals_check.setToolTip(self._t("straighten_verticals_tooltip"))
+        layout.addWidget(self.straighten_verticals_check)
+        self.straighten_fill_check = QCheckBox(self._t("straighten_fill"), page)
+        self.straighten_fill_check.setChecked(True)
+        self.straighten_fill_check.setToolTip(self._t("straighten_fill_tooltip"))
+        layout.addWidget(self.straighten_fill_check)
+        self.straighten_button = self._primary(self._button("straighten", self.on_straighten))
+        layout.addWidget(self.straighten_button)
+
+    def on_straighten(self):
+        """Measure the camera with GeoCalib, then straighten on a new layer, in one job."""
+        level = self.straighten_level_check.isChecked()
+        verticals = self.straighten_verticals_check.isChecked()
+        fill = self.straighten_fill_check.isChecked()
+        if not (level or verticals):
+            return self._show_error(self._t("error_straighten_nothing"))
+
+        def job(doc, engine, progress):
+            camera = self._ops.straighten_measure(doc, engine=engine, settings=self._settings,
+                                                  on_progress=progress)
+            return self._ops.straighten_apply(doc, camera, level=level, verticals=verticals,
+                                              fill=fill, seed=self._seed(), engine=engine,
+                                              settings=self._settings, on_progress=progress)
+        self._run("straighten", job, done=self._straightened)
+
+    def _straightened(self, result):
+        p = result.recipe.params
+        lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                     self.lang)
+        key = "straighten_done_filled" if p.get("fill") else "straighten_done"
+        self.result_label.setText("\n".join(lines + [self._t(
+            key, roll=f"{p['roll']:+.1f}", pitch=f"{p['pitch']:+.1f}",
+            zoom=round(100 * (p["zoom"] - 1)))]))
 
     def _build_upscale_tab(self, page, layout):
         row = QHBoxLayout()
@@ -3509,6 +3563,7 @@ class AtelierPanel(QWidget):
             return self._ops.integrate(
                 doc, self._mask(doc, "error_no_mask_integrate", "integrate"), what,
                 light_from=self.integrate_light_combo.currentData(),
+                contact_shadow=self.integrate_shadow_check.isChecked(),
                 colour=round(self.integrate_colour.value(), 2),
                 strength=round(self.integrate_strength.value(), 2), seed=self._seed(),
                 engine=engine, settings=self._settings if klein else self._edit_settings(doc, what),

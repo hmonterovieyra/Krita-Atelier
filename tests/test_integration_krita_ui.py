@@ -481,7 +481,7 @@ class KritaPanelTest(unittest.TestCase):
         groups = ("create", "photo", "people", "landscape", "objects", "output")
         self.assertEqual(self.r["tabs"], [tr("group_" + g, "en") for g in groups])
         sections = {"create": ("create", "references", "techniques", "expand"),
-                    "photo": ("develop", "finish", "upscale"),
+                    "photo": ("straighten", "develop", "finish", "upscale"),
                     "people": ("portrait", "details", "faceswap"),
                     "landscape": ("landscape", "scene_cleanup"),
                     "objects": ("detect", "remove", "replace", "modify", "add", "integrate"),
@@ -829,12 +829,25 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual((s["light_from"], s["colour"], s["strength"], s["klein"]),
                          ("right", 0.5, 0.45, False))
         self.assertEqual(s["layers"], ["Integrated colour", "Integrated object"])
+        self.assertEqual((s["shadow_ticked"], s["contact_shadow"]), (True, True))  # on by default
         self.assertFalse(i["strength_with_klein"])  # Klein has no repaint strength
         self.assertEqual(i["klein"], {"klein": True, "error": ""})
         self.assertEqual(i["no_area"], tr("error_no_mask_integrate", "en"))
         self.assertEqual(i["describe_button"], {"text": "the yellow square", "error": "", "calls": 0})
         self.assertEqual(i["auto_described"], {"args": ["the yellow square"],
                                                "text": "the yellow square"})
+
+    def test_straighten_measures_and_levels_in_one_click(self):
+        st = self.r["straighten_tab"]
+        self.assertEqual(st["none"], tr("error_straighten_nothing", "en"))
+        f = st["filled"]  # by default the corners are painted, nothing is cropped
+        self.assertEqual((f["ticked"], f["error"]), (True, ""))
+        self.assertEqual(f["layers"], ["Straightened", "Straightened corners"])
+        self.assertIn(tr("straighten_done_filled", "en", roll="+10.0", pitch="+0.0"), f["result"])
+        self.assertEqual(st["error"], "")  # unticked: zoomed instead
+        self.assertIn("+10.0", st["result"])
+        self.assertNotIn(tr("straighten_done_filled", "en", roll="+10.0", pitch="+0.0"),
+                         st["result"])
 
     def test_flatten_what_is_visible_from_any_section(self):
         f = self.r["flat_button"]

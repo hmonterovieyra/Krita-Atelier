@@ -307,6 +307,27 @@ STRINGS = {
         "tab_add": "Add object",
         "tab_expand": "Expand",
         "tab_upscale": "Upscale",
+        "tab_straighten": "Straighten",
+        "straighten_intro": "Levels a tilted horizon and makes converging verticals (buildings "
+                            "shot looking up) parallel. GeoCalib measures the camera; the result "
+                            "is a new layer, its empty corners painted by the AI or zoomed away.",
+        "straighten_level": "Level the horizon",
+        "straighten_level_tooltip": "Undo the camera's tilt (roll).",
+        "straighten_verticals": "Straighten the verticals",
+        "straighten_verticals_tooltip": "Undo the camera looking up or down (pitch): walls and "
+                                        "poles become parallel.",
+        "straighten": "Straighten",
+        "straighten_fill": "Fill the corners with AI (no crop)",
+        "straighten_fill_tooltip": "Keep the whole picture at its size and let SDXL paint the "
+                                   "corners the turn leaves empty, on a layer of their own. "
+                                   "Untick to zoom in instead: no AI, but the edges are cropped.",
+        "straighten_done_filled": "Tilt {roll}°, looking up or down {pitch}°: corrected, the empty "
+                                  "corners painted by the AI.",
+        "straighten_done": "Tilt {roll}°, looking up or down {pitch}°: corrected, zoomed {zoom} %.",
+        "error_straighten_nothing": "Tick the horizon, the verticals or both.",
+        "error_geocalib_missing": "ComfyUI has no Camera calibration (GeoCalib) node: link "
+                                  "comfyui_nodes/atelier_geocalib into ComfyUI/custom_nodes, install "
+                                  "GeoCalib there and restart ComfyUI.",
         "upscale_clean": "Clean JPEG artifacts first",
         "upscale_clean_tooltip": "Removes the blocks and halos of JPEG compression before "
                                  "upscaling (1xDeJPG; about 10 s more on a 2.6 MP photo).",
@@ -487,6 +508,11 @@ STRINGS = {
         "points_added": "Added to the {part} mask: what the points touch.",
         "concept.picked": "picked with points",
         "clutter.picked": "Picked with points",
+        "clutter.lines": "Cables found as lines",
+        "integrate_shadow": "Contact shadow",
+        "integrate_shadow_tooltip": "Adds a \"Contact shadow\" layer: the object's shadow on the "
+                                    "ground, away from Light from, and a dark contact under its "
+                                    "base. Lower the layer's opacity to soften it.",
         "pieces_picking_mark": "Touch to remove on the {part} mark: touch each piece you do not "
                                "want with the eraser; they go out whole when you run it.",
         "piece_out": "{piece} left out of the {part} mask.",
@@ -1177,6 +1203,29 @@ STRINGS = {
         "tab_add": "Agregar objeto",
         "tab_expand": "Ampliar lienzo",
         "tab_upscale": "Escalar",
+        "tab_straighten": "Enderezar",
+        "straighten_intro": "Nivela un horizonte torcido y vuelve paralelas las verticales que "
+                            "convergen (edificios fotografiados hacia arriba). GeoCalib mide la "
+                            "cámara; el resultado es una capa nueva, con las esquinas vacías "
+                            "pintadas por la IA o recortadas al ampliar.",
+        "straighten_level": "Nivelar el horizonte",
+        "straighten_level_tooltip": "Deshace la inclinación de la cámara (roll).",
+        "straighten_verticals": "Enderezar las verticales",
+        "straighten_verticals_tooltip": "Deshace la cámara mirando hacia arriba o abajo (pitch): "
+                                        "paredes y postes quedan paralelos.",
+        "straighten": "Enderezar",
+        "straighten_fill": "Rellenar las esquinas con IA (sin recortar)",
+        "straighten_fill_tooltip": "Conserva toda la foto a su tamaño y deja que SDXL pinte las "
+                                   "esquinas que el giro deja vacías, en una capa propia. Sin "
+                                   "marcar se amplía: sin IA, pero se recortan los bordes.",
+        "straighten_done_filled": "Inclinación {roll}°, mirando arriba o abajo {pitch}°: corregido, "
+                                  "las esquinas vacías pintadas por la IA.",
+        "straighten_done": "Inclinación {roll}°, mirando arriba o abajo {pitch}°: corregido, "
+                           "ampliado {zoom} %.",
+        "error_straighten_nothing": "Marque el horizonte, las verticales o ambos.",
+        "error_geocalib_missing": "ComfyUI no tiene el nodo de calibración de cámara (GeoCalib): "
+                                  "enlace comfyui_nodes/atelier_geocalib en ComfyUI/custom_nodes, "
+                                  "instale GeoCalib ahí y reinicie ComfyUI.",
         "upscale_clean": "Limpiar artefactos JPEG antes",
         "upscale_clean_tooltip": "Quita los bloques y halos de la compresión JPEG antes de "
                                  "escalar (1xDeJPG; unos 10 s más en una foto de 2,6 MP).",
@@ -1373,6 +1422,11 @@ STRINGS = {
         "points_added": "Agregado a la máscara de {part}: lo que tocan los puntos.",
         "concept.picked": "elegido con puntos",
         "clutter.picked": "Elegido con puntos",
+        "clutter.lines": "Cables encontrados como líneas",
+        "integrate_shadow": "Sombra de contacto",
+        "integrate_shadow_tooltip": "Agrega una capa \"Contact shadow\": la sombra del objeto en "
+                                    "el piso, opuesta a Luz desde, y un contacto oscuro bajo su "
+                                    "base. Baje la opacidad de la capa para suavizarla.",
         "pieces_picking_mark": "Tocar para quitar en la marca de {part}: toque con la goma cada "
                                "pieza que no quiera; sale entera al ejecutarla.",
         "piece_out": "{piece} quedó fuera de la máscara de {part}.",

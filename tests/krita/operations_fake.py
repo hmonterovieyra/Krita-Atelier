@@ -18,6 +18,8 @@ class FakeEngine:
     def __init__(self):
         self.uploads, self.graphs, self._results, self._sizes = [], [], {}, {}
         self.sam_error = None  # e.g. SAM's no-match message: the detection graph fails with it
+        self.camera = {"roll": 10.0, "pitch": 0.0, "focal": 500.0, "vfov": 60.0}  # GeoCalib's
+        self.text_error = None  # e.g. ComfyUI without the AtelierGeoCalib node
 
     def loras(self):
         return []  # no LoRA installed
@@ -112,6 +114,19 @@ class FakeEngine:
 
     def download(self, image):
         return self._results[image["filename"]]
+
+    def run_text(self, graph, key, timeout=600):
+        """Like Krita Atelier's GeoCalib node: the camera as JSON under `key`."""
+        import json as _json
+        from krita_atelier.comfyui.client import ComfyError
+        types = {n["class_type"]: n["inputs"] for n in graph.values()}
+        self.graphs.append({"types": sorted(types), "prompts": [], "inputs": {},
+                            "denoises": [], "key": key,
+                            "image_size": list(self._sizes.get(types.get("LoadImage", {})
+                                                               .get("image"), ()))})
+        if self.text_error:
+            raise ComfyError(self.text_error)
+        return [_json.dumps(self.camera)]
 
     def run_nodes(self, graph, timeout=600):
         """Like ComfyUI: each SaveImage node gets the images of the graph (the fake SAM box)."""
@@ -575,6 +590,7 @@ def build(out_dir):
     res["integrate"] = _integrate(settings)
     res["cleanup"] = _cleanup(settings)
     res["points"] = _points(settings)
+    res["straighten"] = _straighten(settings)
     res["integrate_layer"] = _integrate_layer()
     return res
 
@@ -614,6 +630,20 @@ def _integrate(settings):
         "positive": graph["prompts"][0], "negative": graph["prompts"][1],
         "recipe": [result.recipe.operation, result.recipe.params.get("colour"),
                    result.recipe.params.get("light_from"), result.recipe.params.get("strength")]}
+    # a contact shadow: lit from the left, cast to the right on the ground, never on the object
+    shaded = new_document("integrate-shadow", 200, 100)
+    wb_nodes.add_paint_layer(shaded, shaded.rootNode(), "Object", square.copy(0, 0, 120, 100),
+                             above=shaded.rootNode().childNodes()[0])
+    cast = integrate(shaded, sel, "a yellow box", light_from="left", colour=0.0, seed=5,
+                     engine=FakeEngine(), settings=settings, contact_shadow=True)
+    layer = _named(shaded, "Contact shadow")
+    at = lambda x, y: bytes(layer.pixelData(x, y, 1, 1))[3] if layer else None  # noqa: E731
+    out["shadow"] = {
+        "top": [n.name() for n in shaded.rootNode().childNodes() if n.type() != "selectionmask"][-1],
+        "right_low": at(95, 66), "left": at(20, 66), "on_object": at(60, 50),
+        "high_right": at(95, 32), "base": at(60, 70),
+        "recipe": cast.recipe.params.get("contact_shadow")}
+    shaded.close()
     klein_engine = FakeEngine()
     plain = new_document("integrate-klein", 120, 100)
     wb_nodes.add_paint_layer(plain, plain.rootNode(), "Object", square, above=plain.rootNode().childNodes()[0])
@@ -656,6 +686,28 @@ def _cleanup(settings):
     out["find_cables"] = found.counts
     out["cables_pieces"] = [p.label for p in found.pieces]
     out["find_prompts"] = engine.graphs[-1]["prompts"]
+    # cables SAM misses: thin dark lines over the light sky, found without a model, only in the
+    # sky SAM finds (the fake SAM's middle box: x 300-900, y 125-375); a thick dark pole and a
+    # line outside the sky are not cables
+    lined = new_document("cleanup-lines", 1200, 500)
+    sky = QImage(1200, 500, QImage.Format_ARGB32)
+    sky.fill(QColor(150, 190, 240))
+    for x in range(1200):
+        for dy in (0, 1):
+            sky.setPixelColor(x, 80 + x // 12 + dy, QColor(30, 30, 35))  # a cable, 2 px
+    for y in range(0, 500):
+        for x in range(700, 760):
+            sky.setPixelColor(x, y, QColor(50, 45, 40))  # a pole, 60 px
+    for x in range(0, 1200):
+        sky.setPixelColor(x, 460, QColor(30, 30, 35))  # a dark line on the ground, not the sky
+    wb_nodes.add_paint_layer(lined, lined.rootNode(), "Photo", sky)
+    found = cleanup.find(lined, ["cables"], engine=FakeEngine(), settings=settings)
+    line_mark = mk.find_mark(lined, "cleanup")
+    alpha = lambda x, y: bytes(line_mark.pixelData(x, y, 1, 1))[3]  # noqa: E731
+    out["lines"] = {"counts": found.counts, "labels": [p.label for p in found.pieces],
+                    "on_cable": alpha(600, 80 + 600 // 12), "pole": alpha(730, 100),
+                    "ground": alpha(150, 460)}
+    lined.close()
     out["find_unknown"] = capture(lambda: cleanup.find(doc, ["clouds"], engine=engine,
                                                        settings=settings))
     result = cleanup.clean(doc, mk.mask_selection(doc, "cleanup"), seed=3, engine=engine,
@@ -726,6 +778,51 @@ def _integrate_layer():
                                                                          QImage.Format_ARGB32))
     empty.setPixelData(bytes(10 * 10 * 4), 0, 0, 10, 10)
     out["empty"] = capture(lambda: ig.mark_from_layer(doc, empty))
+    doc.close()
+    return out
+
+
+def _straighten(settings):
+    """Straighten: GeoCalib (the fake says roll 10) measures a smaller copy; the picture is turned
+    back to level on a "Straightened" layer with no empty corner."""
+    import math
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations import straighten
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    doc = new_document("straighten", 2048, 1024)
+    photo = QImage(2048, 1024, QImage.Format_ARGB32)
+    photo.fill(QColor(200, 210, 220))
+    cx, cy = 1024, 512
+    for d in range(-700, 701):  # a horizon tilted 10 degrees up to the right on screen
+        x, y = cx + d, cy - d * math.tan(math.radians(10))
+        for t in range(-3, 4):
+            photo.setPixelColor(int(round(x)), int(round(y)) + t, QColor(20, 20, 30))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    engine = FakeEngine()
+    camera = straighten.measure(doc, engine=engine, settings=settings)
+    out["measure"] = {"roll": camera.roll, "focal": camera.focal, "key": engine.graphs[-1]["key"],
+                      "types": engine.graphs[-1]["types"],
+                      "sent": engine.graphs[-1]["image_size"]}
+    result = straighten.apply(doc, camera, settings=settings)
+    layer = result.layer
+    dark = lambda x, y: sum(pixel(layer, x, y)[:3]) < 200  # noqa: E731
+    out["level"] = {"name": layer.name(), "on_line": [dark(cx + d, cy) for d in (-400, 0, 400)],
+                    "corners": [pixel(layer, x, y)[3] for x, y in ((1, 1), (2046, 1), (1, 1022),
+                                                                   (2046, 1022))],
+                    "zoom": result.recipe.params["zoom"]}
+    # the corners filled by the AI instead of a zoom: the whole picture kept at its size
+    filled = straighten.apply(doc, camera, fill=True, engine=engine, settings=settings)
+    names = [n.name() for n in doc.rootNode().childNodes() if n.type() != "selectionmask"]
+    out["fill"] = {"top": names[-2:], "zoom": filled.recipe.params["zoom"],
+                   "fill": filled.recipe.params.get("fill"),
+                   "corner": bytes(filled.layer.childNodes()[0].pixelData(2, 2, 1, 1))[0],
+                   "middle": bytes(filled.layer.childNodes()[0].pixelData(1024, 512, 1, 1))[0],
+                   "graph": engine.graphs[-1]["types"]}
+    out["neither"] = capture(lambda: straighten.apply(doc, camera, level=False, verticals=False))
+    missing = FakeEngine()
+    missing.text_error = "Cannot execute because node AtelierGeoCalib does not exist."
+    out["missing"] = capture(lambda: straighten.measure(doc, engine=missing, settings=settings))
     doc.close()
     return out
 

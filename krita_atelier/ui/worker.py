@@ -143,6 +143,9 @@ class ThreadedEngine:
     def run_nodes(self, graph, timeout=600):
         return self._call(self._engine.run_nodes, graph, timeout=timeout)
 
+    def run_text(self, graph, key, timeout=600):
+        return self._call(self._engine.run_text, graph, key, timeout=timeout)
+
     def offload(self, fn, *args):
         """Run pure work (no Krita calls: pixels, QImage, PNG files) off the GUI thread like an
         engine call, so a long stretch of it never holds the window (operations._krita.off_gui)."""

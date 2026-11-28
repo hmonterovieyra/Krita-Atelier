@@ -8,6 +8,26 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Photo > Straighten: levels a tilted horizon and makes converging verticals parallel on a new
+  "Straightened" layer, zoomed just enough to leave no empty corner. GeoCalib (local, CC BY 4.0
+  weights) measures the camera through Krita Atelier's own ComfyUI node
+  (comfyui_nodes/atelier_geocalib). On a real photo tilted on purpose, the result measured
+  roll -0.08 and pitch -0.13 degrees (from 3.05 and -2.01).
+  Fill the corners with AI (ticked by default) keeps the whole picture at its size and lets
+  SDXL paint the corners the turn leaves empty, on a "Straightened corners" layer; untick it to
+  zoom in instead (no AI, the edges cropped).
+
+- Integrate: Contact shadow (ticked by default) adds a "Contact shadow" layer: the object's
+  shadow on the ground away from Light from (long and flat for a side light, toward the viewer
+  for a back light, none from above) and a dark contact under its base, never over the object.
+  Drawn without a model; lower the layer's opacity to soften it.
+
+- Clean up the scene finds the cables SAM misses: with Cables ticked, the thin dark lines with
+  the sky on both sides join the mark as one more piece ("Cables found as lines"), without a
+  model. On a street with four cables SAM marked them in parts and the lines completed all four;
+  on two photos without cables no line was found (window frames, curbs and facade edges against
+  the sky are left out).
+
 - Landscape: 12 more daytime skies (morning, midday, afternoon, fair weather, mackerel sky,
   broken clouds, lenticular clouds, bright sun, hazy summer, tropical, mountain blue, bright
   overcast), with their thumbnails.

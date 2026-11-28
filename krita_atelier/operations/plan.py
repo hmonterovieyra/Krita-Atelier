@@ -109,7 +109,8 @@ def colour_match_tables(object_pixels, ring_pixels, amount):
     return tables
 
 
-TIGHT_BORDER_OPERATIONS =("replace", "modify", "add", "add_object", "details", "enhance_details")
+TIGHT_BORDER_OPERATIONS =("replace", "modify", "add", "add_object", "details", "enhance_details",
+                          "straighten")
 
 
 def mask_softening(bbox, operation="remove"):

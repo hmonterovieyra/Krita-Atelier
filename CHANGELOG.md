@@ -12,6 +12,9 @@ All notable changes to Krita Atelier are documented here. The format follows
   same search as Detect; click one or several and their union is the subject of Focus, Depth of
   field and per-object colour, coloured on the canvas. Find subject by name still works and
   replaces the picks.
+- Finish: a **strength** slider beside each effect (10–200 %, 100 % the effect as before), on
+  once its effect is chosen. It scales the filter itself: brighter shadows for Tone, more
+  sharpening for Focus, a wider blur for Depth of field, a darker Vignette, a stronger Grain.
 
 ### Fixed
 

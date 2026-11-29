@@ -130,6 +130,15 @@ def build(out_dir):
     res["grain"] = {"layers": describe(flat),
                     "samples": [[list(point), projection_pixel(flat, *point)] for point in points],
                     "before": [200, 180, 150]}
+    strong = finishing.Finishing(tone=True, vignette=True, grain=True,
+                                 strength={"tone": 200, "vignette": 200, "grain": 50})
+    finishing.apply_finishing(flat, strong)
+    res["strength"] = {"layers": describe(flat)}
+    finishing.apply_finishing(flat, finishing.Finishing(tone=True, strength={"tone": 200}))
+    res["strength"]["tone_after"] = projection_pixel(flat, 20, 40)  # tone alone: no vignette
+    finishing.apply_finishing(flat, finishing.Finishing(tone=True))
+    res["strength"]["tone_at_100"] = projection_pixel(flat, 20, 40)
+
     res["errors"] = {"focus_without_mask": _error(lambda: finishing.apply_finishing(
         flat, finishing.Finishing(focus=True))),
         "dof_without_mask": _error(lambda: finishing.apply_finishing(

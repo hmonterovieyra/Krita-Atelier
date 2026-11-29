@@ -358,7 +358,10 @@ The colour and finishing use cases add or remove only their own named layers:
 `selective_color.apply_color(doc, mode, masks, keep_in_colour=True)` adds "Atelier desaturate"
 (Saturation blend) and, for sepia, "Atelier sepia tint" (Color blend), with a transparency mask for
 per-object colour; `finishing.apply_finishing(doc, options, subject_mask)` adds "Atelier tone",
-"Atelier focus", "Atelier depth of field", "Atelier vignette" and "Atelier grain". Focus and depth of
+"Atelier focus", "Atelier depth of field", "Atelier vignette" and "Atelier grain";
+`options.strength` (effect → percent, 10–200, 100 when missing) scales each filter's own values
+through `plan.finishing_settings` (gamma, sharpening amount, blur radius; the vignette's and the
+grain's opacity), the panel's slider beside each effect. Focus and depth of
 field need the subject mask from `vision.segment`; `clear_colour`/`clear_finishing` remove them.
 With DA3-Small in ComfyUI (`models/geometry_estimation/depth_anything_3_small.safetensors`,
 Apache-2.0) `finishing.depth_area` measures the photo's depth and SAM's sky, and depth of field

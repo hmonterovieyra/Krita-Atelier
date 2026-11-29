@@ -637,3 +637,28 @@ def tile_boxes(width, height, tile=CLEANUP_TILE, overlap=CLEANUP_OVERLAP):
     tw, th = min(tile, width), min(tile, height)
     return [(x, y, tw, th) for y in _starts(height, tile, overlap)
             for x in _starts(width, tile, overlap)]
+
+
+FINISHING_STRENGTH_RANGE = (10, 200)  # percent; 100 is each finishing effect as first tuned
+
+
+def finishing_settings(effect, strength=100):
+    """The filter properties (tone, focus, depth of field) or layer opacity (vignette, grain) of a
+    finishing effect at `strength` percent: the filter's own values are scaled, so more is really
+    stronger (not only a more opaque layer)."""
+    lowest, highest = FINISHING_STRENGTH_RANGE
+    s = min(highest, max(lowest, strength)) / 100
+    if effect == "tone":  # lifted shadows (gamma above 1) and a lowered white point
+        return {"gammavalue": round(1 + 0.4 * s, 3), "outblackvalue": 0,
+                "outwhitevalue": round(255 - 5 * s)}
+    if effect == "focus":
+        return {"amount": round(1.0 * s, 3), "halfSize": 3, "threshold": 0,
+                "lightnessOnly": False}
+    if effect == "depth_of_field":
+        radius = max(1, round(16 * s))
+        return {"horizRadius": radius, "vertRadius": radius, "lockAspect": True}
+    if effect == "vignette":
+        return {"opacity": min(255, round(120 * s))}
+    if effect == "grain":
+        return {"opacity": min(255, round(90 * s))}
+    raise ValueError(f"unknown finishing effect {effect!r}")

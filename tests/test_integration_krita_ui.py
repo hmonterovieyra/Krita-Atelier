@@ -201,6 +201,10 @@ class KritaPanelTest(unittest.TestCase):
         self.assertIn("Atelier tone", f["layers"])
         self.assertIn("Atelier vignette", f["layers"])
         self.assertIn("Atelier focus", f["layers"])
+        # each effect's strength slider: off until its effect is chosen; 150 % of the vignette's
+        # usual opacity (120) reaches its layer
+        self.assertEqual((f["strength_off"], f["strength_on"]), (False, True))
+        self.assertEqual(f["vignette_opacity"], 180)
         plain, da3 = self.r["dof_plain"], self.r["dof_da3"]
         self.assertEqual((plain["error"], plain["depth_calls"]), ("", 0))
         self.assertEqual(plain["result"], tr("finishing_done", "en", count=1))

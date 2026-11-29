@@ -16,7 +16,7 @@ that moment; the masks stay editable.
 
 Requires Krita and PyQt5; import only from code running inside Krita.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PyQt5.QtGui import QImage
 
@@ -34,11 +34,8 @@ GRAIN = "Atelier grain"
 VIGNETTE = "Atelier vignette"
 NAMES = (FOCUS, DEPTH_OF_FIELD, TONE, GRAIN, VIGNETTE)
 
-FOCUS_FILTER = ("unsharp", {"amount": 1.0, "halfSize": 3, "threshold": 0, "lightnessOnly": False})
-DOF_FILTER = ("gaussian blur", {"horizRadius": 16, "vertRadius": 16, "lockAspect": True})
-TONE_FILTER = ("levels", {"gammavalue": 1.4, "outblackvalue": 0, "outwhitevalue": 250})
-VIGNETTE_OPACITY = 120
-GRAIN_OPACITY = 90
+FILTERS = {"focus": "unsharp", "depth_of_field": "gaussian blur", "tone": "levels"}
+# each effect's values at a strength: plan.finishing_settings (100 % is the effect as first tuned)
 GRAIN_AMOUNT = 28  # grey levels of noise around mid grey
 GRAIN_SEED = 7
 
@@ -50,6 +47,14 @@ class Finishing:
     tone: bool = False
     grain: bool = False
     vignette: bool = False
+    strength: dict = field(default_factory=dict)  # effect -> percent; a missing effect is 100
+
+
+def _settings(options, effect):
+    """plan.finishing_settings at the strength `options` gives `effect` (100 when it has none:
+    a caller that sets no strength gets the effect as before)."""
+    strength = getattr(options, "strength", None) or {}
+    return plan.finishing_settings(effect, strength.get(effect, 100))
 
 
 def clear_finishing(doc):
@@ -171,19 +176,21 @@ def apply_finishing(doc, options, subject_mask=None, depth_area=None, on_progres
 
     if options.tone:
         stage("tone")
-        keep(_filtered_copy(doc, TONE, above, *TONE_FILTER))
+        keep(_filtered_copy(doc, TONE, above, FILTERS["tone"], _settings(options, "tone")))
     if options.focus:
         stage("focus")
-        keep(_filtered_copy(doc, FOCUS, above, *FOCUS_FILTER, area=area))
+        keep(_filtered_copy(doc, FOCUS, above, FILTERS["focus"], _settings(options, "focus"),
+                             area=area))
     if options.depth_of_field:
         stage("depth_of_field")
         blur = depth_area if depth_area is not None else plan.invert_mask(area)
-        keep(_filtered_copy(doc, DEPTH_OF_FIELD, above, *DOF_FILTER, area=blur))
+        keep(_filtered_copy(doc, DEPTH_OF_FIELD, above, FILTERS["depth_of_field"],
+                             _settings(options, "depth_of_field"), area=blur))
     if options.vignette:
         stage("vignette")
         layer = nodes.add_paint_layer(doc, doc.rootNode(), VIGNETTE,
                                   nodes.solid(doc.width(), doc.height(), (0, 0, 0)), above=above)
-        nodes.style(layer, blend="multiply", opacity=VIGNETTE_OPACITY)
+        nodes.style(layer, blend="multiply", opacity=_settings(options, "vignette")["opacity"])
         nodes.add_transparency_mask(doc, layer, "Finishing area",
                                     nodes.mask_image(doc, _vignette_area(doc)))
         keep(layer)
@@ -191,7 +198,7 @@ def apply_finishing(doc, options, subject_mask=None, depth_area=None, on_progres
     if options.grain:
         stage("grain")
         layer = nodes.add_paint_layer(doc, doc.rootNode(), GRAIN, _noise(doc, engine), above=above)
-        nodes.style(layer, blend="overlay", opacity=GRAIN_OPACITY)
+        nodes.style(layer, blend="overlay", opacity=_settings(options, "grain")["opacity"])
         keep(layer)
         doc.refreshProjection()
     doc.refreshProjection()

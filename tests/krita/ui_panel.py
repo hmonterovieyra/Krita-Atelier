@@ -590,8 +590,10 @@ def build(out_dir):
                       "result": fp.result_label.text(), "error": fp.error_label.text()}
     fp.colour_button.click()
     res["colour_per_object"] = {"layers": top_level(finish_doc), "error": fp.error_label.text()}
+    strength_off = fp.finish_strengths["vignette"].isEnabled()  # no effect, no strength
     for key in ("tone", "vignette", "focus"):
         fp.finish_checks[key].setChecked(True)
+    fp.finish_strengths["vignette"].setValue(150)
     finish_jobs = []
     real_set_busy = fp._set_busy
     fp._set_busy = lambda engine, name=None: (
@@ -601,7 +603,12 @@ def build(out_dir):
     fp._set_busy = real_set_busy
     res["finishing"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
                         "result": fp.result_label.text(), "jobs": finish_jobs,
-                        "job_label": fp.job_label.text()}
+                        "job_label": fp.job_label.text(), "strength_off": strength_off,
+                        "strength_on": fp.finish_strengths["vignette"].isEnabled(),
+                        "vignette_opacity": next(
+                            node.opacity() for node in finish_doc.rootNode().childNodes()
+                            if node.name().startswith("Atelier vignette"))}
+    fp.finish_strengths["vignette"].setValue(100)
     # Depth of field: by the subject alone without DA3 on the server, by DA3's depth with it
     for key in ("tone", "vignette", "focus"):
         fp.finish_checks[key].setChecked(False)

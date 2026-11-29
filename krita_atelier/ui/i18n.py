@@ -218,6 +218,9 @@ STRINGS = {
         "finish_depth_of_field": "Depth of field",
         "finish_vignette": "Vignette",
         "finish_grain": "Grain",
+        "finish_strength_tooltip": "How strong this effect is: 100 % is the usual effect; more "
+                                   "makes the filter itself stronger (more sharpening, more blur, "
+                                   "brighter shadows), not only its layer more opaque.",
         "apply_finishing": "Apply finishing",
         "finishing_done": "Finishing layers: {count}",
         "finishing_depth": "Depth of field followed the photo's depth (Depth Anything 3).",
@@ -1197,6 +1200,9 @@ STRINGS = {
         "finish_depth_of_field": "Profundidad de campo",
         "finish_vignette": "Viñeta",
         "finish_grain": "Grano",
+        "finish_strength_tooltip": "Qué tan fuerte es este efecto: 100 % es el efecto habitual; "
+                                   "más hace más fuerte el filtro mismo (más nitidez, más "
+                                   "desenfoque, sombras más claras), no solo más opaca su capa.",
         "apply_finishing": "Aplicar acabado",
         "finishing_done": "Capas de acabado: {count}",
         "finishing_depth": "La profundidad de campo siguió la profundidad de la foto "

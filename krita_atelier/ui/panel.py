@@ -31,6 +31,7 @@ from ..comfyui.server import ensure_server as ensure_comfy_server
 from ..comfyui.server import is_startable as can_start_comfy_server
 from ..operations import models as model_choice
 from ..operations.plan import (DEFAULT_DETAIL_STRENGTH, DETAIL_KINDS, DETAIL_STRENGTH_RANGE,
+                               FINISHING_STRENGTH_RANGE,
                                DEFAULT_FIDELITY, DEFAULT_MODIFY_STRENGTH, DEFAULT_STYLE_REFERENCE,
                                DEFAULT_FACE_IDENTITY, DEFAULT_PEOPLE_STRENGTH, FACE_IDENTITY_RANGE, DEFAULT_TECHNIQUE_STRENGTH, FIDELITY_RANGE,
                                MODIFY_STRENGTH_RANGE, PEOPLE_STRENGTH_RANGE, STYLE_REFERENCE_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size,
@@ -2363,11 +2364,25 @@ class AtelierPanel(QWidget):
         colour_row.addWidget(self.colour_button)
         layout.addLayout(colour_row)
         checks = QGridLayout()
-        self.finish_checks = {}
+        self.finish_checks, self.finish_strengths = {}, {}
         for i, key in enumerate(("tone", "focus", "depth_of_field", "vignette", "grain")):
             check = QCheckBox(self._t("finish_" + key), page)
-            self.finish_checks[key] = check
-            checks.addWidget(check, i // 2, i % 2)
+            slider = QSlider(Qt.Horizontal, page)
+            slider.setRange(*FINISHING_STRENGTH_RANGE)
+            slider.setSingleStep(10)
+            slider.setPageStep(25)
+            slider.setValue(100)
+            slider.setEnabled(False)  # a strength for an effect that is not made would mislead
+            slider.setToolTip(self._t("finish_strength_tooltip"))
+            value = QLabel("100 %", page)
+            value.setMinimumWidth(48)
+            slider.valueChanged.connect(lambda v, label=value: label.setText(f"{v} %"))
+            check.toggled.connect(slider.setEnabled)
+            self.finish_checks[key], self.finish_strengths[key] = check, slider
+            checks.addWidget(check, i, 0)
+            checks.addWidget(slider, i, 1)
+            checks.addWidget(value, i, 2)
+        checks.setColumnStretch(1, 1)
         layout.addLayout(checks)
         self.finish_button = self._primary(self._button("apply_finishing", self.on_apply_finishing))
         layout.addWidget(self.finish_button)
@@ -4480,7 +4495,8 @@ class AtelierPanel(QWidget):
                 raise _InputError("error_no_finishing")
             if (flags["focus"] or flags["depth_of_field"]) and self._subject_mask is None:
                 raise _InputError("error_no_subject")
-            options = SimpleNamespace(**flags)
+            options = SimpleNamespace(**flags, strength={key: slider.value() for key, slider
+                                                         in self.finish_strengths.items()})
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         mask = self._subject_mask

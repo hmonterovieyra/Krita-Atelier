@@ -16,8 +16,8 @@ All notable changes to Krita Atelier are documented here. The format follows
   once its effect is chosen. It scales the filter itself: brighter shadows for Tone, more
   sharpening for Focus, a wider blur for Depth of field, a darker Vignette, a stronger Grain.
 - Develop: **Only in the selection** limits every control to the selected part of the photo
-  (Detect → Make it the selection, or drawn; edited with Krita's selection tools), and **Use the
-  selection again** follows an edited selection; unticked, the whole photo again.
+  (Detect → Make it the selection, or drawn; edited with Krita's selection tools); the next
+  slider move follows a new or edited selection; unticked, the whole photo again.
 - Painters and styles: **Per region** with one technique paints only the selection and keeps the
   rest of the picture; its label and help now say so.
 

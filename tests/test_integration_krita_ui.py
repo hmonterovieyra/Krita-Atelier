@@ -711,6 +711,9 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(z["button"])
         self.assertGreater(sum(z["left"]), sum(z["left_before"]), z)  # inside: developed
         self.assertEqual(z["right"], z["right_before"], z)  # outside: as it was
+        # a new selection is followed at the next slider move: the old zone is back as it was
+        self.assertEqual(z["moved_left"], z["left_before"], z)
+        self.assertGreater(sum(z["moved_right"]), sum(z["right_before"]), z)
         self.assertGreater(sum(z["whole_right"]), sum(z["right_before"]), z)  # unticked: all
         self.assertFalse(z["button_off"])
 

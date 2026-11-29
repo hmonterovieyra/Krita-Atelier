@@ -2179,6 +2179,13 @@ def build(out_dir):
     zone.update({"error": dp.error_label.text(), "button": dp.develop_zone_button.isEnabled(),
                  "left": row_at(20), "left_before": plain_left, "right": row_at(100),
                  "right_before": plain})
+    # another selection (Detect's next object): the next slider move follows it, no button
+    right = _Selection()
+    right.select(60, 0, 60, 80, 255)
+    dev_doc.setSelection(right)
+    dp.develop_sliders["brightness"].setValue(70)
+    process_events_until(lambda: False, 900)
+    zone.update({"moved_left": row_at(20), "moved_right": row_at(100)})
     dp.develop_zone_check.setChecked(False)
     process_events_until(lambda: False, 300)
     zone.update({"whole_right": row_at(100), "button_off": dp.develop_zone_button.isEnabled()})

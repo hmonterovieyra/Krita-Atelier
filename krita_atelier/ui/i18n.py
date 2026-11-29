@@ -718,8 +718,8 @@ STRINGS = {
                                 "Find → pick the object → Make it the selection, or draw it; "
                                 "Krita's selection tools add (Shift) or take away (Alt) parts.",
         "develop_zone_update": "Use the selection again",
-        "develop_zone_update_tooltip": "After editing the selection, read it again: the develop "
-                                       "follows the new outline.",
+        "develop_zone_update_tooltip": "Redraw now with the current selection (moving a slider "
+                                       "also follows a new or edited selection).",
         "develop_zone_done": "Develop limited to the selection.",
         "error_no_selection_zone": "Select a part of the photo first (Find → Make it the "
                                    "selection, or Krita's selection tools).",
@@ -1737,8 +1737,8 @@ STRINGS = {
                                 "dibújela; las herramientas de selección de Krita agregan "
                                 "(Mayús) o quitan (Alt) partes.",
         "develop_zone_update": "Volver a tomar la selección",
-        "develop_zone_update_tooltip": "Después de editar la selección, léala otra vez: el "
-                                       "revelado sigue el nuevo contorno.",
+        "develop_zone_update_tooltip": "Redibuja ahora con la selección actual (mover un "
+                                       "deslizador también sigue una selección nueva o editada).",
         "develop_zone_done": "Revelado limitado a la selección.",
         "error_no_selection_zone": "Primero seleccione una parte de la foto (Detectar → "
                                    "Convertir en selección, o las herramientas de selección de "

@@ -4447,6 +4447,13 @@ class AtelierPanel(QWidget):
                 self.develop_zone_check.blockSignals(False)
                 self.develop_zone_button.setEnabled(False)
                 rebuild = True
+            elif self.develop_zone_check.isChecked():
+                # the zone follows the selection: Detect's next object, or an edited outline;
+                # with no selection (deselected to see the photo) the last zone stays
+                current = self._selection_bytes(doc)
+                if current is not None and current != self._develop_zone:
+                    self._develop_zone = current
+                    rebuild = True
             names = self._ops.develop_apply(doc, develop, zone=self._develop_zone,
                                             rebuild=rebuild)
         except _InputError as exc:

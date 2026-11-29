@@ -303,8 +303,8 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    **Find subject** still finds one by name, and replaces the picks.
    Each effect has a **strength** slider (10–200 %). **Develop** works on the whole photo or,
    with **Only in the selection**, on the selected part only: select it with **Detect → Make it the
-   selection** or by hand, add (Shift) or take away (Alt) parts with Krita's selection tools, then
-   **Use the selection again** after editing it.
+   selection** or by hand, add (Shift) or take away (Alt) parts with Krita's selection tools. The
+   next slider move follows a new or edited selection (**Use the selection again** redraws at once).
 7. While a job runs, the progress bar shows its stage (Uploading, Generating 12/30, Refining 5/30,
    Adding layers) and the step of the operation (e.g. "step 2 of 3"); the sampler steps come from
    ComfyUI's websocket, and the bar stays busy when the websocket is not available. The status lines

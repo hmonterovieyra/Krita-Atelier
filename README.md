@@ -5,7 +5,7 @@ and generates, adds, removes or expands content on the local ComfyUI server of
 [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion), delivering every step as editable
 Krita layers.
 
-Status: **0.3.0**. Every operation is implemented and tested against the real Krita and, on demand,
+Status: **1.0.0**. Every operation is implemented and tested against the real Krita and, on demand,
 against a real ComfyUI and Ollama; see `CHANGELOG.md` and `odd/tasks/` for the specs and the known
 limits.
 
@@ -38,6 +38,18 @@ limits.
   (https://github.com/cvg/GeoCalib).
 
 ## Install
+
+### From a release
+
+1. Download `krita_atelier-<version>.zip` from the
+   [Releases](https://github.com/hmonterovieyra/Krita-Atelier/releases) page.
+2. In Krita: **Tools > Scripts > Import Python Plugin from File…** and choose the ZIP.
+3. Restart Krita, then open **Settings > Dockers > Krita Atelier**.
+
+Straighten and Follow the photo also need the plugin's ComfyUI nodes: unzip
+`krita_atelier_comfyui_nodes-<version>.zip` into `ComfyUI/custom_nodes` (see Requirements).
+
+### From the repository (development)
 
 ```bash
 scripts/install.sh
@@ -453,6 +465,17 @@ python3 -m unittest discover -s tests -t .
 
 CI runs the same command plus a byte-compile for Python 3.10 and 3.12 on every push and pull request
 (`.github/workflows/tests.yml`).
+
+Build the release archives into `dist/` (the same commit always gives the same bytes):
+
+```bash
+python3 scripts/build_release.py
+```
+
+To publish a release, set `__version__` in `krita_atelier/__init__.py`, give it a section in
+`CHANGELOG.md`, merge, then push a tag `v<version>` (for example `v1.0.0`):
+`.github/workflows/release.yml` checks that the tag matches the version, runs the tests, builds
+both archives and publishes them as a GitHub release with that version's changelog section.
 
 Run a module with Krita's scripting API headless (used by the Krita tests in `tests/krita/`):
 

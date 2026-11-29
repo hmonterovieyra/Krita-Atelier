@@ -1,0 +1,32 @@
+name: release
+
+# Pushing a tag v<version> publishes that version: the tag must match krita_atelier.__version__,
+# the unit tests must pass, and the release carries both archives and the version's changelog.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write  # create the release and upload its files; nothing else
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests
+        run: python -m unittest discover -s tests -t .
+      - name: Build the archives and the release notes
+        run: python scripts/build_release.py dist --tag "${{ github.ref_name }}"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: >
+          gh release create "$TAG" dist/*.zip
+          --title "Krita Atelier ${TAG#v}"
+          --notes-file dist/RELEASE_NOTES.md
+          --verify-tag

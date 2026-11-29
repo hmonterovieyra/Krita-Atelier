@@ -809,7 +809,9 @@ def build(out_dir):
     sel.select(60, 50, 40, 30, 255)
     doc.setSelection(sel)
     panel.remove_button.click()
-    res["remove"] = {"top_level": top_level(doc), "error": panel.error_label.text()}
+    res["remove"] = {"top_level": top_level(doc), "error": panel.error_label.text(),
+                     "selection_used_up": doc.selection() is None}
+    doc.setSelection(sel)  # Remove used the selection up: select again for Add object
     panel.light_combo.setCurrentIndex(panel.light_combo.findData("right"))
     res["add_scale_default"] = panel.add_scale_check.isChecked()
     panel.add_scale_check.setChecked(False)  # as tall as the mark
@@ -1088,6 +1090,7 @@ def build(out_dir):
     sp.settings_save_button.click()
     with open(settings_path) as saved_file:
         res["settings_recipes_file"] = json.load(saved_file).get("save_recipes")
+    settings_doc.setSelection(settings_selection)  # the first Remove used it up
     sp.remove_button.click()
     res["settings_recipes_job"] = getattr(set_ops.remove.calls[-1].get("settings"), "save_recipes",
                                           None)
@@ -1714,6 +1717,7 @@ def build(out_dir):
                                "png": bool(seen) and seen[0] == b"\x89PNG\r\n\x1a\n",
                                "calls": len(klein_ops.edit_marked.calls)}
     rp.remove_what_edit.clear()
+    roles_doc.setSelection(sel)  # the removal used the selection up: select again
     rp._marked_describer = lambda png, client=None: "the green bush"
     calls = len(klein_ops.edit_marked.calls)
     rp.describe_marked_button.click()  # the button only names it: nothing is removed
@@ -1734,6 +1738,7 @@ def build(out_dir):
     klein["remove_fill_with_enabled"] = rp.remove_fill_with_edit.isEnabled()
     rp.remove_fill_check.setChecked(True)
     rp.remove_what_edit.clear()
+    roles_doc.setSelection(sel)  # each removal uses the selection up
     calls = len(klein_ops.edit_marked.calls)
     cleaned = []
     real_cleanup = rp._ops.cleanup
@@ -1748,6 +1753,7 @@ def build(out_dir):
                             "cleaned": cleaned[-1] if cleaned else None,
                             "described": len(described)}
     rp.remove_fill_with_edit.setText("  la pared beige ")
+    roles_doc.setSelection(sel)
     calls = len(klein_ops.edit_marked.calls)
     rp.remove_button.click()
     process_events_until(lambda: len(klein_ops.edit_marked.calls) > calls)

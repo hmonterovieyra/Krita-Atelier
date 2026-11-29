@@ -342,6 +342,13 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assert_existing_layers_untouched("remove")
         self.assert_recipe("remove")
 
+    def test_a_job_consumes_only_the_area_it_used(self):
+        c = self.result["consume"]
+        # no visible mark: the selection was the area, it goes; the hidden mark stays
+        self.assertEqual(c["selection"], {"mark_left": True, "selection_left": False})
+        # the visible mark was the area, it goes; the selection it did not use stays
+        self.assertEqual(c["mark"], {"mark_left": False, "selection_left": True})
+
     def test_remove_requires_a_selection(self):
         self.assertIn("selection", self.result["remove_without_selection"])
 

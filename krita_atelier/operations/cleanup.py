@@ -170,7 +170,7 @@ def clean(doc, selection, seed=None, engine=None, settings=None, on_progress=Non
         result_layer = add_refine_layer(doc, filled,
                                         _krita.softened_mask(selection, full, grow, 1),
                                         name=layer[0], mask_name=layer[1])
-    mark.discard_mark(doc, operation)
+    mark.consume(doc, operation, selection)
     bbox = (selection.x(), selection.y(), selection.width(), selection.height())
     recipe = jobs.build_recipe(operation, "", None, settings, seed,
                                {"selection": list(bbox), "grow": grow, "working_size": list(size),

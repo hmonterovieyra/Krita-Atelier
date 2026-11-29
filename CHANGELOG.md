@@ -29,6 +29,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Masks: a job that used the active selection left it selected, and the next job (Per region,
+  Develop) silently took it; it is now deselected. A mark hidden by the user was deleted by a job
+  that used the selection instead; it is now kept. SAM's points and the Portrait/Landscape mask
+  groups could reach the engine; every read of the photo now leaves out all of the plugin's
+  helper layers.
+
 - Remove with Klein and "Cover and fill" left a grey band: the mark was covered by a flat grey
   patch and Klein kept it as an object (on a real photo). With nothing named in "Fill with" the
   mark is now filled by Clean up's MAT/LaMa fill, which continues the surroundings; Klein paints

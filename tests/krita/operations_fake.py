@@ -602,6 +602,7 @@ def build(out_dir):
     res["straighten"] = _straighten(settings)
     res["remove_shadow"] = _remove_shadow()
     res["integrate_layer"] = _integrate_layer()
+    res["consume"] = _consume()
     return res
 
 
@@ -925,6 +926,35 @@ def _bounds(node):
 
 def _named(doc, name):
     return next(n for n in doc.rootNode().childNodes() if n.name() == name)
+
+
+def _consume():
+    """A job consumes the area it used: its mark (deleted), or the selection when there was no
+    visible mark (deselected, the mark the user hid kept); the unused one stays."""
+    from krita import Selection
+    from krita_atelier.operations import mark as mk
+    from krita_atelier.operations.jobs import OperationSettings
+    from krita_atelier.operations.remove_object import remove
+    settings = OperationSettings(steps=3, save_recipes=False)
+    out = {}
+    for case in ("selection", "mark"):
+        doc = new_document(f"consume-{case}", 200, 160)
+        sel = Selection()
+        sel.select(20, 20, 40, 40, 255)
+        doc.setSelection(sel)
+        mk.mark_from_selection(doc, "remove")  # a painted mark (the selection is gone)
+        if case == "selection":
+            mk.find_mark(doc, "remove").setVisible(False)  # hidden: the selection is the area
+        other = Selection()
+        other.select(100, 60, 50, 50, 255)
+        doc.setSelection(other)
+        remove(doc, mk.mask_selection(doc, "remove"), seed=1, engine=FakeEngine(),
+               settings=settings)
+        left = mk.find_mark(doc, "remove")
+        out[case] = {"mark_left": left is not None,
+                     "selection_left": mk.mask_io.active_selection(doc) is not None}
+        doc.close()
+    return out
 
 
 def __main__(args):

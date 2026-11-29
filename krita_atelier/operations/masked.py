@@ -58,7 +58,7 @@ def inpaint_selection(doc, selection, enhanced, seed, denoise, engine, settings,
         stages.start("layers")
         layer = add_refine_layer(doc, patch, mask, x=cx, y=cy, name=layer_name, mask_name=mask_name)
     if mark_operation is not None:
-        mark.discard_mark(doc, mark_operation)  # the job succeeded: this mark did its job
+        mark.consume(doc, mark_operation, selection)  # the job succeeded: its area is used up
     params = {"selection": list(bbox), "crop": list(crop), "work_size": [work_w, work_h],
               "grow": grow, "feather": feather, "denoise": denoise, "sharpen": sharpen}
     return layer, params

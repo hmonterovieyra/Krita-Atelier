@@ -91,7 +91,7 @@ def enhance_marked(doc, selection, kind, strength=plan.DEFAULT_DETAIL_STRENGTH, 
         layers.append(layer)
         repainted.append({"kind": kind, "bbox": list(box), **params})
     if layers:
-        mark.discard_mark(doc, "details")  # the mark did its job (a Krita selection is kept)
+        mark.consume(doc, "details", selection)  # the area did its job
     recipe = jobs.build_recipe(OPERATION, kind, None, settings, seed,
                                {"mode": "marked", "kinds": [kind], "strength": strength,
                                 "details": repainted})

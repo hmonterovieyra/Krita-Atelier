@@ -149,6 +149,26 @@ def discard_mark(doc, operation="remove"):
     return clear_mark(doc, operation)
 
 
+def _same(a, b):
+    box = (a.x(), a.y(), a.width(), a.height())
+    if box != (b.x(), b.y(), b.width(), b.height()):
+        return False
+    return bytes(a.pixelData(*box)) == bytes(b.pixelData(*box))
+
+
+def consume(doc, operation, used):
+    """After a successful job, the area it used is used up: the active selection when that was
+    `used` (deselected; the mark, hidden by the user, was not used and stays), else this
+    operation's mark (deleted). A selection the job did not use stays."""
+    active = mask_io.active_selection(doc)
+    if used is not None and active is not None and _same(active, used):
+        doc.setSelection(None)
+        doc.refreshProjection()
+        return "selection"
+    clear_mark(doc, operation)
+    return "mark"
+
+
 def _painted(doc, operation="remove", graded=False):
     """(alpha bytes, x, y, width, height) of the visible mark's painted pixels, or None. The
     alpha is binary (any paint marks the pixel), or as painted with `graded` (a softened edge

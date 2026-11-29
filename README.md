@@ -284,7 +284,8 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    **Polygon** (Krita's polygonal selection tool: each closed polygon is painted into the mask,
    until another tool is chosen or the tab changes).
    Remove, Replace and Modify use the painted pixels of their own mark as their mask (without a
-   visible mark they use the active selection); Add object takes the feet (bottom centre) and height
+   visible mark they use the active selection). A job that succeeds uses its area up: the mark is
+   deleted, or the selection is deselected (a mark you hid is then kept); Add object takes the feet (bottom centre) and height
    of the object from the yellow mark. Every mark is hidden while a job reads the image; after a
    successful job only that operation's mark is discarded, and a failed or cancelled job keeps it to
    retry. A Phase 1 document with a single `Atelier mark` layer gets it renamed to the operation's

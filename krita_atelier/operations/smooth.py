@@ -164,7 +164,7 @@ def smooth(doc, selection, seed=None, settings=None, on_progress=None):
         filled, grain = with_grain(canvas, filled, seed)
         layer = add_refine_layer(doc, filled, _krita.softened_mask(selection, full, GROW, FEATHER),
                                  name=LAYER[0], mask_name=LAYER[1])
-    mark.discard_mark(doc, OPERATION)
+    mark.consume(doc, OPERATION, selection)
     bbox = (selection.x(), selection.y(), selection.width(), selection.height())
     recipe = jobs.build_recipe(OPERATION, "", None, settings, seed,
                                {"selection": list(bbox), "grow": GROW, "feather": FEATHER, "grain": grain},

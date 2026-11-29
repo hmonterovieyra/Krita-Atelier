@@ -1043,6 +1043,7 @@ class KritaPanelTest(unittest.TestCase):
     def test_remove_and_add_object_with_selection(self):
         self.assertEqual(self.r["remove"]["top_level"][-1], "Removed object")
         self.assertEqual(self.r["remove"]["error"], "")
+        self.assertTrue(self.r["remove"]["selection_used_up"])  # the selection it used is gone
         a = self.r["add_object"]
         self.assertEqual(a["error"], "")
         self.assertEqual(a["top_level"][-2:], ["Added object", "AI refine"])

@@ -214,6 +214,7 @@ STRINGS = {
         "finish_grain": "Grain",
         "apply_finishing": "Apply finishing",
         "finishing_done": "Finishing layers: {count}",
+        "finishing_depth": "Depth of field followed the photo's depth (Depth Anything 3).",
         "mix": "Mix techniques",
         "mix_regions": "Per region: first technique on the subject, second on the background",
         "show_examples": "Show technique examples",
@@ -579,6 +580,12 @@ STRINGS = {
         "refine_keep": "Keep this edge",
         "refine_keep_tooltip": "Fix the refined mask; the sliders start again from it.",
         "refine_done": "Refined the {part} mask. Hide the masks to see the result.",
+        "refine_follow": "Follow the photo",
+        "refine_follow_tooltip": "BiRefNet (in ComfyUI) traces the edge of the object in the photo, "
+                                 "hair included, and the mask's edge takes it. Works on the mask "
+                                 "of an object or of what surrounds it.",
+        "refine_followed": "The {part} mask follows the photo's edge. Hide the masks to see "
+                           "the result.",
         "mask_soften": "Soften edge",
         "mask_soften_tooltip": "A blur brush on this mask: pass it along the edge and the mask "
                                "fades there instead of stopping sharply.",
@@ -834,6 +841,11 @@ STRINGS = {
         "cleanup_find_tooltip": "SAM 3.1 looks for every ticked kind and paints what it finds into "
                                 "the cyan mark, added to what is painted.",
         "cleanup": "Clean up",
+        "cleanup_fill": "Fill with",
+        "cleanup_fill_tooltip": "MAT did better on thin cables, LaMa on large holes such as a pole. "
+                                "LaMa needs big-lama.pt in ComfyUI's models/inpaint.",
+        "fill.mat": "MAT",
+        "fill.lama": "LaMa",
         "cleanup_tooltip": "Fills the cyan mark (or the selection) from what surrounds it, with no "
                            "description, on a new Cleaned layer.",
         "cleanup_found": "Marked {count} pieces in cyan: retouch the mark, then Clean up.",
@@ -1170,6 +1182,8 @@ STRINGS = {
         "finish_grain": "Grano",
         "apply_finishing": "Aplicar acabado",
         "finishing_done": "Capas de acabado: {count}",
+        "finishing_depth": "La profundidad de campo siguió la profundidad de la foto "
+                           "(Depth Anything 3).",
         "mix": "Mezclar técnicas",
         "mix_regions": "Por región: la primera técnica en el sujeto, la segunda en el fondo",
         "show_examples": "Ver ejemplos de técnicas",
@@ -1556,6 +1570,12 @@ STRINGS = {
         "refine_keep_tooltip": "Fija la máscara refinada; los deslizadores vuelven a partir de "
                                "ella.",
         "refine_done": "Máscara de {part} refinada. Oculte las máscaras para ver el resultado.",
+        "refine_follow": "Seguir la foto",
+        "refine_follow_tooltip": "BiRefNet (en ComfyUI) traza el borde del objeto en la foto, "
+                                 "pelo incluido, y el borde de la máscara lo toma. Sirve para la "
+                                 "máscara de un objeto o de lo que lo rodea.",
+        "refine_followed": "La máscara de {part} sigue el borde de la foto. Oculte las máscaras "
+                           "para ver el resultado.",
         "mask_soften": "Suavizar borde",
         "mask_soften_tooltip": "Un pincel que difumina esta máscara: páselo por el borde y la "
                                "máscara se desvanece ahí en vez de cortar en seco.",
@@ -1816,6 +1836,11 @@ STRINGS = {
         "cleanup_find_tooltip": "SAM 3.1 busca cada tipo marcado y pinta lo que encuentra en la "
                                 "marca cian, sumado a lo ya pintado.",
         "cleanup": "Limpiar",
+        "cleanup_fill": "Rellenar con",
+        "cleanup_fill_tooltip": "MAT rindió mejor con cables finos y LaMa con huecos grandes, como "
+                                "un poste. LaMa necesita big-lama.pt en models/inpaint de ComfyUI.",
+        "fill.mat": "MAT",
+        "fill.lama": "LaMa",
         "cleanup_tooltip": "Rellena la marca cian (o la selección) con lo que la rodea, sin "
                            "descripción, en una capa nueva Cleaned.",
         "cleanup_found": "Se marcaron {count} elementos en cian: retoque la marca y luego Limpiar.",

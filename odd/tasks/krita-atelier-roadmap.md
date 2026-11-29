@@ -1,16 +1,18 @@
 # Krita Atelier: the research roadmap, items that need no download
 
 Objective: the roadmap items of reports/Modelos ComfyUI para Krita Atelier.md that need no new model, one by one; items that need a download are listed for the user to approve.
-Branch: feat/roadmap (worktree .claude/worktrees/roadmap, so the user's checkout stays as tested). Delivery: ask-on-risk. Test runner: stdlib unittest; Krita IT with ATELIER_KRITA_IT=1.
+Branch: feat/roadmap (worktree .claude/worktrees/roadmap), merged into feat/model-choice at 4bd2b61; later units committed on feat/model-choice. Delivery: ask-on-risk. Test runner: stdlib unittest; Krita IT with ATELIER_KRITA_IT=1.
 
 ## Specs
 
 - S1. "mientras pruebo esto comienza a trabajar en el resto de las cosas que aun no se hacen" (2026-11-27).
 - S2. Clean up the scene finds the cables SAM misses: thin dark lines over a light background (the sky) join the cleanup mark, listed as pieces like the rest. Roadmap: "mejorar la máscara con un detector clásico de líneas o crestas (Frangi/Hough) dentro del cielo y dilatar 2–4 px". Assumption: no OpenCV or numpy in Krita's Python (checked: PyQt5 only), so pure Python and Qt at a working size.
-- S3. Remove: the object's cast shadow can be taken with it (roadmap: "dilatar la máscara en la dirección opuesta a la luz"). Assumption: pending design (Remove has no light setting today).
+- S3. Remove: the object's cast shadow can be taken with it (roadmap: "dilatar la máscara en la dirección opuesta a la luz"). Design: an "Its shadow too" checkbox (off by default) with its own Light from.
 - S4. Portrait: frequency separation for the healing brush and under the eyes (roadmap #8), so the skin's pores stay while spots and shading go.
 - S5. Integrate v2 without new models: a programmatic contact shadow from Light from (roadmap #13, step 3).
 - S7. "y que podríamos agregar ahora ?" / "si dale" / "Yes, install": Photo > Straighten with GeoCalib (roadmap #15). The user also said: "recuerda que este proyecto hasta ahora desde el punto de vista del uso, no de la energía gastada, debe ser gratis".
+- S8. Photo > Sharpen: high pass, unsharp mask or edges only, and frequency separation (session of 2026-11-28; the user's words were not logged here).
+- S9. Photo > Reduce noise: Krita's wavelet reducer, or a 1x AI model after the user approved the download (session of 2026-11-28; the user's words were not logged here).
 - S6. Needs a download, to ask the user: LaMa for cables (Acly inpaint nodes), DA3-Small for depth of field, BiRefNet matting for mask edges, GeoCalib for horizon and verticals.
 
 ## Tasks
@@ -18,11 +20,13 @@ Branch: feat/roadmap (worktree .claude/worktrees/roadmap, so the user's checkout
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S2 | inline | done (test_cables RED then GREEN; Krita ops IT RED then GREEN; real SAM on three photos) | feat(cleanup): cables as lines |
-| T2 | S3 | inline | pending | - |
+| T2 | S3 | inline | done (real photo checked; see L8) | c19fc26 feat(remove): its shadow |
 | T3 | S4 | - | covered by existing work (face_parts.lift, smooth.with_grain); no change | - |
 | T4 | S5 | inline | done (test_shadow RED then GREEN; Krita ops IT RED then GREEN; UI IT after the code; real person checked) | feat(integrate): contact shadow |
-| T5 | S6 | ask | GeoCalib approved and done (T6); LaMa, DA3-Small, BiRefNet not asked | - |
+| T5 | S6 | ask | GeoCalib approved and done (T6); 1xDeNoise approved and done (T8); LaMa, DA3-Small, BiRefNet not asked | - |
 | T6 | S7 | inline | done (test_upright after the code; Krita ops IT and UI IT after the code: RED not observed; real photo checked end to end) | feat(photo): straighten |
+| T7 | S8 | inline | done (see L9) | 66c7b84 feat(photo): sharpen |
+| T8 | S9 | inline | done (see L10) | 5c579ed feat(photo): reduce noise; eaa1a8b fix(ui) |
 
 ## Log
 
@@ -33,3 +37,7 @@ Branch: feat/roadmap (worktree .claude/worktrees/roadmap, so the user's checkout
 - L5 (2026-11-27) T6. GeoCalib: code Apache-2.0, weights CC BY 4.0 (README of cvg/GeoCalib); free and local. Installed in the ai_diffusion ComfyUI venv with --no-deps (every dependency was there; snapshot pip-freeze-before-geocalib.txt; only geocalib added); weights pinhole.tar 116 MB from the official release. Own node comfyui_nodes/atelier_geocalib (not ComfyUI-PanoTools, a 7-star pack), linked into custom_nodes; ComfyUI must restart to load it. Signs found with GeoCalib itself: the tilted copy straightened measured roll -0.01, pitch 0.13; through straighten.apply in Krita: 3.05/-2.01 to -0.08/-0.13, zoom 1.21. Not run through ComfyUI yet (needs its restart).
 - L6 (2026-11-27) User: "creo mque lo que está faltando es agrandar la foto y que la IA haga un outpaint, o algo así". Straighten's Fill the corners with AI (ticked by default): no zoom, the empty corners (grown by long side / 100, carried past the document's border because Krita's feather counts the outside as unselected: the corner pixels came out 83/255) inpainted by SDXL Fooocus at denoise 1 with masked.inpaint_selection (tight border, no mark) on "Straightened corners". Fake engine and UI IT green (982 OK). Not checked with the real SDXL: ComfyUI was down (Krita closed at 21:24).
 - L7 (2026-11-27) ComfyUI restarted with Krita: the AtelierGeoCalib node loaded (0.0 s, no error). Real end to end through ComfyUI: prueba_101 measured roll -1.64, pitch -1.33 in 1.4 s; corners filled by SDXL in 29 s with no visible seam (wall, sky, door, pavement continued); the tilted test photo straightened likewise (its own black PIL corners stay: they are part of that picture).
+- L8 (2026-11-28, docs sync) T2 done in c19fc26: Remove has "Its shadow too" (off by default) and Light from; the remove mask is wrapped by operations/shadow_area.with_shadow (the cast zone, grown by object height / 40), for SDXL and both Klein paths. The user picked it as the next item ("vamos adelante"). Real check on prueba_100 (light from the right): the object went with most of its shadow; a small remnant stayed because the feet are below the frame (the geometry assumes the base is inside the picture). UI IT 93 OK. Recorded from the commit and the Engram note; the task row had stayed pending.
+- L9 (2026-11-28, docs sync) T7 done in 66c7b84: Photo > Sharpen after Develop, methods high_pass (copy + Krita gaussianhighpass, Overlay, opacity = amount), unsharp (live filter layer) and edges (unsharp inside a widened edge mask); amount, radius and threshold stay live after the first Sharpen; Remove; Separate frequencies.
+- L10 (2026-11-28, docs sync) T8 done in 5c579ed: Photo > Reduce noise with Krita's wavelet reducer or 1x AI (1xDeNoise_realplksr_otf, 29.5 MB, CC BY 4.0, downloaded with the user's approval). Real comparison on a noisy crop of prueba_101: wavelet 50 leaves fine natural grain. eaa1a8b: ThreadedEngine had no upscalers()/loras(), so from the panel Upscale fell back to OmniSR and Klein remove never used its LoRA; both now pass through.
+- L11 (2026-11-28) Open: S6 downloads LaMa, DA3-Small and BiRefNet still to be asked; the credits for GeoCalib and 1xDeNoise (CC BY 4.0) need a LICENSE/credits file, which the repository does not have yet.

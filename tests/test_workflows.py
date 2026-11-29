@@ -449,6 +449,53 @@ class Sam3Test(unittest.TestCase):
         with self.assertRaises(ValueError):
             wf.mat_fill([])
 
+    def test_fill_is_mat_unless_lama_is_chosen(self):
+        both = ["MAT_Places512_G_fp16.safetensors", "big-lama.pt"]
+        self.assertEqual(wf.FILLS, ("mat", "lama"))
+        self.assertEqual(wf.fill_model("mat", both), "MAT_Places512_G_fp16.safetensors")
+        self.assertEqual(wf.fill_model("lama", both), "big-lama.pt")
+        self.assertEqual(wf.fill_model("mat", []), "MAT_Places512_G_fp16.safetensors")
+
+    def test_lama_chosen_but_not_installed_says_where_it_goes(self):
+        with self.assertRaises(ValueError) as caught:
+            wf.fill_model("lama", ["MAT_Places512_G_fp16.safetensors"])
+        self.assertEqual(str(caught.exception),
+                         "LaMa is not installed: put big-lama.pt in ComfyUI's models/inpaint")
+        with self.assertRaises(ValueError):
+            wf.fill_model("sd", [])
+
+    def test_mat_fill_loads_the_model_it_is_given(self):
+        g, _ = wf.mat_fill([("t0.png", "m0.png")], model="big-lama.pt")
+        self.assertEqual(one(g, "INPAINT_LoadInpaintModel")[1]["inputs"]["model_name"],
+                         "big-lama.pt")
+
+    def test_depth_map_runs_da3_small_and_finds_the_sky(self):
+        g, saves = wf.depth_map("photo.png")
+        loader = one(g, "LoadDA3Model")[1]["inputs"]
+        self.assertEqual(loader, {"model_name": "depth_anything_3_small.safetensors",
+                                  "weight_dtype": "fp16"})
+        run = one(g, "DA3Inference")[1]["inputs"]
+        self.assertEqual((run["mode"], run["resolution"] % 14), ("mono", 0))
+        render = one(g, "DA3Render")[1]["inputs"]
+        self.assertEqual((render["output"], render["output.normalization"],
+                          render["output.apply_sky_clip"]), ("depth", "min_max", False))
+        detect = one(g, "SAM3_Detect")[1]["inputs"]
+        self.assertFalse(detect["individual_masks"])  # the whole sky in one mask
+        sky_text = one(g, "CLIPTextEncode")[1]["inputs"]["text"]
+        self.assertTrue(sky_text.startswith("sky:"), sky_text)
+        self.assertEqual(sorted(saves), ["depth", "sky"])
+        self.assertEqual({g[saves[k]]["class_type"] for k in saves}, {"SaveImage"})
+        self.assertEqual({n["inputs"]["image"] for _, n in by_type(g, "LoadImage")}, {"photo.png"})
+
+    def test_birefnet_mattes_the_image_into_one_mask(self):
+        g, save = wf.birefnet("crop.png")
+        node = one(g, "AtelierBiRefNet")[1]["inputs"]
+        self.assertEqual(node["resolution"], 1024)
+        self.assertEqual(node["resolution"] % 32, 0)
+        self.assertEqual(one(g, "LoadImage")[1]["inputs"]["image"], "crop.png")
+        self.assertEqual(g[save]["class_type"], "SaveImage")
+        self.assertEqual(g[g[save]["inputs"]["images"][0]]["class_type"], "MaskToImage")
+
     def test_many_prompts_need_at_least_one(self):
         with self.assertRaises(ValueError):
             wf.sam3_detect_many("img.png", [])

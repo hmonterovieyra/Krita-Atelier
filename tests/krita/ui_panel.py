@@ -568,7 +568,8 @@ def build(out_dir):
     finish_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
                                     for k, v in vars(real_ops).items()})
     finish_ops.mix = MixRecorder(real_ops.mix)
-    fp = make_panel(finish_doc, PanelEngine(), ops=finish_ops)
+    finish_engine = PanelEngine()
+    fp = make_panel(finish_doc, finish_engine, ops=finish_ops)
     res["estimate"] = fp.estimate_label.text()
     fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("bw"))
     fp.colour_button.click()
@@ -594,6 +595,24 @@ def build(out_dir):
     fp.finish_button.click()
     res["finishing"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
                         "result": fp.result_label.text()}
+    # Depth of field: by the subject alone without DA3 on the server, by DA3's depth with it
+    for key in ("tone", "vignette", "focus"):
+        fp.finish_checks[key].setChecked(False)
+    fp.finish_checks["depth_of_field"].setChecked(True)
+    depth_calls = []
+    finish_ops.depth_area = lambda doc, mask, engine=None, settings=None: (
+        depth_calls.append(mask.width()), bytes(doc.width() * doc.height()))[1]
+    fp.finish_button.click()
+    process_events_until(lambda: fp._job is None)
+    res["dof_plain"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
+                        "result": fp.result_label.text(), "depth_calls": len(depth_calls)}
+    finish_engine.depth3 = ["depth_anything_3_small.safetensors"]
+    fp.finish_button.click()
+    process_events_until(lambda: fp._job is None)
+    res["dof_da3"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
+                      "result": fp.result_label.text(), "depth_calls": depth_calls}
+    finish_engine.depth3 = []
+    fp.finish_checks["depth_of_field"].setChecked(False)
     fp.catalog_picker.choose("oil_impasto")
     fp.catalog_picker.choose("watercolor")
     fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("sepia"))
@@ -1884,9 +1903,12 @@ def build(out_dir):
     process_events_until(lambda: len(roles_ops.cleanup_find.calls) > calls + 1)
     process_events_until(lambda: rp._job is None)
     clean["model_off"] = {"args": roles_ops.cleanup_find.calls[-1].get("args"), "asked": len(asked)}
+    clean["fills"] = [rp.cleanup_fill_combo.itemData(i) for i in range(rp.cleanup_fill_combo.count())]
+    clean["fill_default"] = rp.cleanup_fill_combo.currentData()
     rp.cleanup_button.click()
     process_events_until(lambda: bool(roles_ops.cleanup.calls))
     process_events_until(lambda: rp._job is None)
+    clean["fill_sent"] = roles_ops.cleanup.calls[-1].get("fill")
     clean["clean"] = {"error": rp.error_label.text(),
                       "layers": [n for n in top_level(roles_doc) if n.startswith("Cleaned")],
                       "mark_left": mark_ops.find_mark(roles_doc, "cleanup") is not None}
@@ -2336,6 +2358,25 @@ def build(out_dir):
     mp.refine_reset_button.click()
     land["kept"] = {"bases": sorted(lp._refine_bases),
                     "sliders": [s.value() for s, _l in mp.refine_sliders.values()]}
+    # Follow the photo: the water's mask through BiRefNet (recorded here; the operation has its
+    # own Krita test), as a job; a refused one shows its message
+    followed = []
+    ls_ops.mask_follow = lambda doc, layer, rect, base, colour, engine=None, settings=None: (
+        followed.append((layer.name(), len(base) == rect[2] * rect[3], tuple(colour))), base)[1]
+    mp.refine_sliders["feather"][0].setValue(20)
+    mp.follow_button.click()
+    process_events_until(lambda: lp._job is None)
+    land["follow"] = {"calls": followed, "result": lp.result_label.text(),
+                      "error": lp.error_label.text(), "bases": sorted(lp._refine_bases),
+                      "sliders": [s.value() for s, _l in mp.refine_sliders.values()],
+                      "text": mp.follow_button.text()}
+
+    def refuse(*a, **k):
+        raise ValueError("BiRefNet is not installed in ComfyUI: see comfyui_nodes/atelier_birefnet")
+    ls_ops.mask_follow = refuse
+    mp.follow_button.click()
+    process_events_until(lambda: lp._job is None)
+    land["follow_missing"] = lp.error_label.text()
     lp.landscape_masks_button.setChecked(False)
     process_events_until(lambda: False, 300)
     land["hidden"] = {"version": lp._scene.version, "shown": land_shown()}

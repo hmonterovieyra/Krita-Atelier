@@ -47,6 +47,48 @@ def layer(doc, name):
     return next((node for node in doc.rootNode().childNodes() if node.name() == name), None)
 
 
+class DepthEngine:
+    """Answers the depth graph like ComfyUI with DA3: the left half (the subject) at depth 200,
+    the right half's top band at 100 (far) with the sky in its top-right corner (depth 220: DA3
+    puts a clear sky near), its bottom band at 190 (near the subject's depth)."""
+
+    def __init__(self):
+        self.graphs, self.uploads = [], []
+
+    def upload(self, path, name=None):
+        self.uploads.append(name or path)
+        return name or path
+
+    def run_nodes(self, graph, timeout=600):
+        from krita_atelier.comfyui.client import NodeResults
+        self.graphs.append(sorted({n["class_type"] for n in graph.values()}))
+        saves = {n["inputs"]["filename_prefix"]: nid for nid, n in graph.items()
+                 if n["class_type"] == "SaveImage"}
+        return NodeResults({nid: [{"filename": prefix}] for prefix, nid in saves.items()})
+
+    def download(self, image):
+        from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+        from PyQt5.QtGui import QColor, QImage
+        sky = image["filename"].endswith("_sky")
+        out = QImage(120, 80, QImage.Format_RGB32)
+        for y in range(80):
+            for x in range(120):
+                if sky:
+                    value = 255 if (x >= 110 and y < 10) else 0
+                elif x < 60:
+                    value = 200
+                elif x >= 110 and y < 10:
+                    value = 220
+                else:
+                    value = 100 if y < 40 else 190
+                out.setPixelColor(x, y, QColor(value, value, value))
+        data = QByteArray()
+        buffer = QBuffer(data)
+        buffer.open(QIODevice.WriteOnly)
+        out.save(buffer, "PNG")
+        return bytes(data)
+
+
 def describe(doc):
     from krita_atelier.operations import finishing
     out = {}
@@ -107,6 +149,21 @@ def build(out_dir):
                       "order": [n.name() for n in checker.rootNode().childNodes()]}
     checker.close()
 
+    depth_doc = checker_document()
+    engine = DepthEngine()
+    area = finishing.depth_area(depth_doc, subject, engine=engine)
+    at = lambda x, y: area[y * 120 + x]  # noqa: E731
+    finishing.apply_finishing(depth_doc, finishing.Finishing(depth_of_field=True),
+                              subject_mask=subject, depth_area=area)
+    dof = next(c for c in finishing_layer(depth_doc).childNodes() if c.type() == "transparencymask")
+    mask_at = lambda x, y: bytes(dof.pixelData(x, y, 1, 1))[0]  # noqa: E731
+    res["depth"] = {"subject": at(15, 15), "far": at(100, 15), "near": at(100, 60),
+                    "sky": at(115, 5), "mask": [mask_at(15, 15), mask_at(100, 15), mask_at(100, 60)],
+                    "graphs": engine.graphs, "uploads": len(engine.uploads),
+                    "bad_mask": _error(lambda: finishing.depth_area(depth_doc, half_mask(20, 20),
+                                                                    engine=engine))}
+    depth_doc.close()
+
     finishing.apply_finishing(flat, finishing.Finishing(focus=True, depth_of_field=True, tone=True,
                                                         grain=True, vignette=True),
                               subject_mask=half_mask(120, 80))
@@ -117,6 +174,11 @@ def build(out_dir):
     res["tree"] = tree(flat.rootNode())
     flat.close()
     return res
+
+
+def finishing_layer(doc):
+    from krita_atelier.operations import finishing
+    return layer(doc, finishing.DEPTH_OF_FIELD)
 
 
 def _error(fn):

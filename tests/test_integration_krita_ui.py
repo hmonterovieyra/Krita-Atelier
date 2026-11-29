@@ -179,6 +179,14 @@ class KritaPanelTest(unittest.TestCase):
         self.assertIn("Atelier tone", f["layers"])
         self.assertIn("Atelier vignette", f["layers"])
         self.assertIn("Atelier focus", f["layers"])
+        plain, da3 = self.r["dof_plain"], self.r["dof_da3"]
+        self.assertEqual((plain["error"], plain["depth_calls"]), ("", 0))
+        self.assertEqual(plain["result"], tr("finishing_done", "en", count=1))
+        self.assertIn("Atelier depth of field", plain["layers"])
+        self.assertEqual(da3["error"], "")
+        self.assertEqual(len(da3["depth_calls"]), 1)  # DA3 measured once, with the subject mask
+        self.assertEqual(da3["result"], tr("finishing_done", "en", count=1) + "\n" +
+                         tr("finishing_depth", "en"))
 
     def test_the_confirm_summary_shows_the_recipe_and_the_estimate(self):
         c = self.r["confirm"]
@@ -633,6 +641,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(f["area"], tr("area.mark", "en"))
         self.assertEqual(f["remove_area"], tr("area.none", "en"))  # Remove keeps its own mark
         self.assertEqual(c["clean"], {"error": "", "layers": ["Cleaned"], "mark_left": False})
+        self.assertEqual((c["fills"], c["fill_default"], c["fill_sent"]), (["mat", "lama"], "mat", "mat"))
         p = c["pieces"]  # the pole found is one piece in the mark's panel, named by its kind
         self.assertEqual(p["names"], [tr("clutter.poles", "en")])
         self.assertEqual((p["listed"], p["shown"]), (1, True))
@@ -822,6 +831,15 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(r["bases"], [["landscape", "water"]])
         self.assertEqual(l["refine_back"], {"feather": 30})
         self.assertEqual(l["kept"], {"bases": [], "sliders": [0, 0, 0]})
+        f = l["follow"]  # the refined edge is kept first, then BiRefNet follows the photo
+        self.assertEqual(len(f["calls"]), 1)
+        layer, whole, _colour = f["calls"][0]
+        self.assertTrue(whole)
+        self.assertIn("water", layer.lower())
+        self.assertEqual((f["error"], f["bases"], f["sliders"]), ("", [], [0, 0, 0]))
+        self.assertEqual(f["result"], tr("refine_followed", "en", part=tr("area.water", "en")))
+        self.assertEqual(f["text"], tr("refine_follow", "en"))
+        self.assertIn("BiRefNet is not installed", l["follow_missing"])
         self.assertEqual(l["hidden"]["version"], 2)  # read back each time hidden (Touch, then here)
         self.assertIn("New sky", l["hidden"]["shown"])
         ap = l["applied"]

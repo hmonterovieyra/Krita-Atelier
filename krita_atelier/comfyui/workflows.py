@@ -247,18 +247,36 @@ def _fooocus_inpaint(g, sampler, ckpt, pos, neg, pixels, mask, denoise, referenc
 
 
 MAT_MODEL = "MAT_Places512_G_fp16.safetensors"  # comfyui-inpaint-nodes, installed with Krita AI
+LAMA_MODEL = "big-lama.pt"  # advimman/lama (Apache-2.0), downloaded into models/inpaint
 
 
-def mat_fill(tiles, seed=0, prefix="atelier_cleanup"):
-    """Fill the masked part of each (image, mask) tile with MAT, which needs no prompt (Clean up:
-    it removed poles, lamps and cables where Klein drew grey beams). The model loads once; returns
-    (graph, the SaveImage node id of each tile, in order). MAT works on a 512 square: tiles of
-    that size keep the fill sharp."""
+FILLS = ("mat", "lama")  # Clean up's Fill with menu, MAT first: it did better on thin cables
+
+
+def fill_model(choice, installed):
+    """The file of Clean up's fill model `choice` ("mat" or "lama"). Measured on real crops
+    (2026-11-28) neither wins: MAT is closer on thin cables, LaMa on pole-sized holes, so the
+    user picks. LaMa chosen but not in `installed` (the server's list) is an error, never a
+    silent switch to MAT."""
+    if choice == "mat":
+        return MAT_MODEL
+    if choice != "lama":
+        raise ValueError(f"unknown fill model: {choice!r}")
+    if LAMA_MODEL not in (installed or ()):
+        raise ValueError(f"LaMa is not installed: put {LAMA_MODEL} in ComfyUI's models/inpaint")
+    return LAMA_MODEL
+
+
+def mat_fill(tiles, seed=0, prefix="atelier_cleanup", model=MAT_MODEL):
+    """Fill the masked part of each (image, mask) tile with an inpaint model (MAT or LaMa), which
+    needs no prompt (Clean up: it removed poles, lamps and cables where Klein drew grey beams).
+    The model loads once; returns (graph, the SaveImage node id of each tile, in order). MAT
+    works on a 512 square: tiles of that size keep the fill sharp."""
     tiles = list(tiles)
     if not tiles:
         raise ValueError("mat_fill needs at least one tile")
     g = Graph()
-    model = g.add("INPAINT_LoadInpaintModel", model_name=MAT_MODEL)
+    model = g.add("INPAINT_LoadInpaintModel", model_name=model)
     saves = []
     for index, (image, mask) in enumerate(tiles):
         img = g.add("LoadImage", image=image)
@@ -494,6 +512,46 @@ def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, re
     masks = g.add("MaskToImage", mask=g.out(detected, 0))
     g.add("SaveImage", images=g.out(masks), filename_prefix=prefix)
     return g.nodes
+
+
+DEPTH3_MODEL = "depth_anything_3_small.safetensors"  # Apache-2.0, ComfyUI core nodes
+DEPTH3_RESOLUTION = 504  # DA3's default (a multiple of 14): 2 s on a 4310 px photo, upsampled back
+
+
+def depth_map(image, prefix="atelier_depth", resolution=DEPTH3_RESOLUTION, checkpoint=SAM3_MODEL):
+    """One graph: DA3-Small's depth of `image` (min-max grey, near is bright) and SAM 3.1's sky
+    in one mask, which the depth map lacks (DA3-Small has no sky head). Returns (graph,
+    {"depth": SaveImage id, "sky": SaveImage id})."""
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    model = g.add("LoadDA3Model", model_name=DEPTH3_MODEL, weight_dtype="fp16")
+    geometry = g.add("DA3Inference", da3_model=g.out(model), image=g.out(img),
+                     resolution=int(resolution), resize_method="upper_bound_resize", mode="mono")
+    render = g.add("DA3Render", da3_geometry=g.out(geometry), output="depth",
+                   **{"output.normalization": "min_max", "output.apply_sky_clip": False})
+    saves = {"depth": g.add("SaveImage", images=g.out(render), filename_prefix=f"{prefix}_depth")}
+    ckpt = g.add("CheckpointLoaderSimple", ckpt_name=checkpoint)
+    encoded = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=sam3_prompt("sky"))
+    detected = g.add("SAM3_Detect", model=g.out(ckpt, 0), image=g.out(img),
+                     conditioning=g.out(encoded), threshold=SAM3_DEFAULT_THRESHOLD,
+                     refine_iterations=2, individual_masks=False)
+    sky = g.add("MaskToImage", mask=g.out(detected, 0))
+    saves["sky"] = g.add("SaveImage", images=g.out(sky), filename_prefix=f"{prefix}_sky")
+    return g.nodes, saves
+
+
+BIREFNET_NODE = "AtelierBiRefNet"  # comfyui_nodes/atelier_birefnet, BiRefNet_HR-matting (MIT)
+BIREFNET_RESOLUTION = 1024  # a multiple of 32; 2048 is the model's training size
+
+
+def birefnet(image, resolution=BIREFNET_RESOLUTION, prefix="atelier_matte"):
+    """BiRefNet's matte of `image` (the salient object's alpha) saved as one grey PNG. Returns
+    (graph, the SaveImage id)."""
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    matte = g.add(BIREFNET_NODE, image=g.out(img), resolution=int(resolution))
+    grey = g.add("MaskToImage", mask=g.out(matte))
+    return g.nodes, g.add("SaveImage", images=g.out(grey), filename_prefix=prefix)
 
 
 def sam3_detect_many(image, texts, threshold=SAM3_DEFAULT_THRESHOLD, refine_iterations=2,

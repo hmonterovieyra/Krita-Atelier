@@ -200,6 +200,30 @@ class ComfyClient:
         except ComfyError:
             return []
 
+    def inpaint_models(self):
+        """The fill models comfyui-inpaint-nodes can load (MAT, LaMa), or [] when it cannot list
+        them."""
+        try:
+            return self._choices("INPAINT_LoadInpaintModel", "model_name")
+        except ComfyError:
+            return []
+
+    def has_node(self, node):
+        """True when ComfyUI knows `node` (an unknown node is answered with {}); False when it
+        does not or cannot be reached."""
+        try:
+            return node in self._json("GET", f"/object_info/{node}")
+        except (ComfyError, ValueError):
+            return False
+
+    def depth3_models(self):
+        """The Depth Anything 3 files ComfyUI can load (models/geometry_estimation), or [] when
+        it cannot list them (an older ComfyUI without the DA3 nodes)."""
+        try:
+            return self._choices("LoadDA3Model", "model_name")
+        except ComfyError:
+            return []
+
     def loras(self):
         """The LoRA files the server can load, or [] when it cannot list them."""
         try:

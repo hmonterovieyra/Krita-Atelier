@@ -72,6 +72,18 @@ class KritaFinishingTest(unittest.TestCase):
         self.assertEqual((focus["mask"]["left"], focus["mask"]["right"]), (255, 0))
         self.assertEqual((dof["mask"]["left"], dof["mask"]["right"]), (0, 255))
 
+    def test_depth_of_field_blurs_by_the_depth_from_da3(self):
+        d = self.r["depth"]
+        # sharp on the subject, full blur far away and in the sky (DA3 put it near), a little
+        # blur near the subject's depth: (200 - 190) * 255 // 96
+        self.assertEqual((d["subject"], d["far"], d["near"], d["sky"]), (0, 255, 26, 255))
+        self.assertEqual(d["mask"], [0, 255, 26])  # the depth of field layer uses it
+        self.assertEqual(d["uploads"], 1)
+        self.assertEqual(d["graphs"], [["CLIPTextEncode", "CheckpointLoaderSimple", "DA3Inference",
+                                        "DA3Render", "LoadDA3Model", "LoadImage", "MaskToImage",
+                                        "SAM3_Detect", "SaveImage"]])
+        self.assertIn("120x80", d["bad_mask"])
+
     def test_layers_stack_in_a_fixed_order(self):
         self.assertEqual(self.r["checker"]["order"],
                          ["Background", "Atelier focus", "Atelier depth of field"])

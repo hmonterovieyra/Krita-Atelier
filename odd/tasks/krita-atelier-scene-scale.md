@@ -1,7 +1,7 @@
 # Krita Atelier: Size from the scene (Add object)
 
 Objective: an added object gets the height it would have where it stands, measured on things of known height in the photo, instead of the mark's height.
-Branch: feat/model-choice (uncommitted; no commits until the user asks). Delivery: ask-on-risk. Test runner: stdlib unittest; Krita IT with ATELIER_KRITA_IT=1.
+Branch: feat/model-choice (committed in 35edf06; the panel grouping in e815dd7). Delivery: ask-on-risk. Test runner: stdlib unittest; Krita IT with ATELIER_KRITA_IT=1.
 
 ## Specs
 
@@ -14,9 +14,9 @@ Branch: feat/model-choice (uncommitted; no commits until the user asks). Deliver
 
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S2, S3 | inline | done (test_scale RED then GREEN, incl. outlier and one-line cases) | uncommitted |
-| T2 | S2, S4 | inline | done (operations/scene_scale.measure; real street probe) | uncommitted |
-| T3 | S4 | inline | done (klein_text height_share RED then GREEN; UI IT written after the panel code, RED not observed) | uncommitted |
+| T1 | S2, S3 | inline | done (test_scale RED then GREEN, incl. outlier and one-line cases) | 35edf06 |
+| T2 | S2, S4 | inline | done (operations/scene_scale.measure; real street probe) | 35edf06 |
+| T3 | S4 | inline | done (klein_text height_share RED then GREEN; UI IT written after the panel code, RED not observed) | 35edf06 |
 
 ## Log
 
@@ -24,3 +24,4 @@ Branch: feat/model-choice (uncommitted; no commits until the user asks). Deliver
 - L2 (2026-11-22) Real street: SAM found 20 references, 11 usable (car doors and frame-cut boxes out); horizon y 646 of 832, camera 1.2 m; a person at feet 800 is 213 px, a 1.5 m car there is 210 px. Klein add with the scaled area (60 px mark → 197 px): a woman in scale with the cars at her depth. Measuring takes about 20 s.
 - L3 (2026-11-22) Checks: full suite with ATELIER_KRITA_IT=1: 818 OK (17 skipped). Not checked: the user's Valparaíso photo (doors and walls, few cars), SDXL add with the scale on a real photo.
 - Route: inline for all tasks.
+- L4 (2026-11-28, docs sync) Commit column filled from git: this document and its tasks landed in 35edf06; the panel grouping that holds the tab is e815dd7.

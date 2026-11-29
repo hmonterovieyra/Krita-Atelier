@@ -72,6 +72,9 @@ class FakeComfy(BaseHTTPRequestHandler):
         if self.path == "/object_info/LoraLoaderModelOnly":
             return self._send(200, {"LoraLoaderModelOnly": {"input": {"required": {
                 "lora_name": [["remove.safetensors"], {}]}}}})
+        if self.path == "/object_info/INPAINT_LoadInpaintModel":
+            return self._send(200, {"INPAINT_LoadInpaintModel": {"input": {"required": {
+                "model_name": [["MAT_Places512_G_fp16.safetensors", "big-lama.pt"], {}]}}}})
         if self.path == "/object_info/ReActorFaceSwap" and self.state.get("reactor"):
             return self._send(200, {"ReActorFaceSwap": {"input": {"required": {
                 "swap_model": [["inswapper_128.onnx"], {}]}}}})
@@ -206,6 +209,18 @@ class ComfyClientTest(unittest.TestCase):
 
     def test_loras_lists_the_installed_files(self):
         self.assertEqual(self.client.loras(), ["remove.safetensors"])
+
+    def test_inpaint_models_lists_the_installed_files(self):
+        self.assertEqual(self.client.inpaint_models(),
+                         ["MAT_Places512_G_fp16.safetensors", "big-lama.pt"])
+
+    def test_inpaint_models_of_an_unreachable_server_are_none(self):
+        self.assertEqual(ComfyClient("http://127.0.0.1:9").inpaint_models(), [])
+
+    def test_has_node_tells_an_installed_node_from_an_unknown_one(self):
+        self.assertTrue(self.client.has_node("LoraLoaderModelOnly"))
+        self.assertFalse(self.client.has_node("AtelierBiRefNet"))  # ComfyUI answers {}
+        self.assertFalse(ComfyClient("http://127.0.0.1:9").has_node("AtelierBiRefNet"))
 
     def test_checkpoints_of_an_unreachable_server_raise_comfy_error(self):
         with self.assertRaises(ComfyError):

@@ -1,7 +1,7 @@
 # Krita Atelier: Clean up the photo (find clutter, retouch the mark, fill it)
 
 Objective: a "Clean up the photo" section in the Remove tab finds what dirties a photo (cables, poles, lamps, signs, trash...) into its own mark, the user retouches it, and a prompt-free fill removes it.
-Branch: feat/model-choice (uncommitted session work pending the user's test; no commits until the user asks). Delivery: ask-on-risk. Test runner: stdlib unittest (`python3 -m unittest discover -s tests -t .`); Krita IT with ATELIER_KRITA_IT=1.
+Branch: feat/model-choice (committed in 606a0a9; the panel grouping in e815dd7). Delivery: ask-on-risk. Test runner: stdlib unittest (`python3 -m unittest discover -s tests -t .`); Krita IT with ATELIER_KRITA_IT=1.
 
 ## Specs
 
@@ -16,10 +16,10 @@ Branch: feat/model-choice (uncommitted session work pending the user's test; no 
 
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S2, S4 | inline | done (test_clutter RED then GREEN: catalog, tile_boxes, cleanup_size/grow) | uncommitted |
-| T2 | S3, S4 | inline | done (workflow tests RED then GREEN; Krita IT fake engine written after the module, RED not observed; Detect loop extracted to detect.segment_concepts and reused) | uncommitted |
-| T4 | S6 | inline | done (test_clutter RED then GREEN; UI IT RED then GREEN; real gemma3:4b: street all six kinds 3/3, couple only 'signs' (the Havana Club stirrer) 3/3) | uncommitted |
-| T3 | S1, S2, S3, S5 | inline | done (Krita UI IT RED then GREEN; mark tests updated to seven marks) | uncommitted |
+| T1 | S2, S4 | inline | done (test_clutter RED then GREEN: catalog, tile_boxes, cleanup_size/grow) | 606a0a9 |
+| T2 | S3, S4 | inline | done (workflow tests RED then GREEN; Krita IT fake engine written after the module, RED not observed; Detect loop extracted to detect.segment_concepts and reused) | 606a0a9 |
+| T4 | S6 | inline | done (test_clutter RED then GREEN; UI IT RED then GREEN; real gemma3:4b: street all six kinds 3/3, couple only 'signs' (the Havana Club stirrer) 3/3) | 606a0a9 |
+| T3 | S1, S2, S3, S5 | inline | done (Krita UI IT RED then GREEN; mark tests updated to seven marks) | 606a0a9 |
 
 ## Log
 
@@ -30,3 +30,4 @@ Branch: feat/model-choice (uncommitted session work pending the user's test; no 
 - L4 (2026-11-21) Checks: full suite with ATELIER_KRITA_IT=1: 733 OK (17 skipped: real ComfyUI). Real Krita + ComfyUI probe on the street image: find cables/poles/lamps marked 37 power lines, 40 cables, 19 poles, 9 lamps; clean filled 6 tiles; poles and lamps gone, most cables gone, leftover cable bits to retouch by hand. Not checked: a real photo of the user, and a photo larger than 2048 px (scaled path only tested with the fake engine).
 - Next: user tests in Krita; commits when the user asks.
 - L5 (2026-11-21) User: "no se ve la mascara creada en Quitar objeto al buscar" / "se marcaron 83 elementos pero no se ven las mascaras". Cause: the photo is a 16-bit NEF; plugin layers were created at the document depth and written as 8-bit (fixed in workbench/nodes.new_paint_layer, tests/test_integration_krita_depth.py). Also found: SAM marked 35 % of the couple photo (wall, glass, sunglasses); thresholds 0.5-0.7 lose every cable in the street before the false ones go. User accepted the local-model check: "Sí, agregalo" (S6, T4).
+- L6 (2026-11-28, docs sync) Commit column filled from git: this document and its tasks landed in 606a0a9; the panel grouping that holds the tab is e815dd7.

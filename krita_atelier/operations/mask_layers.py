@@ -12,9 +12,11 @@ from PyQt5.QtGui import QColor, QImage
 
 from dataclasses import dataclass
 
+from ..comfyui import workflows as wf
 from ..workbench import mask_edges as me
 from ..workbench import mask_pieces as mp
 from ..workbench import nodes
+from . import _krita, sources
 
 
 @dataclass
@@ -82,6 +84,59 @@ def refine(doc, layer, rect, base, values, colour):
             mask = alpha(layer, rect)
         else:
             mask = mask.translate(arg)
+    _write(layer, rect, mask, colour)
+    doc.refreshProjection()
+    return mask
+
+
+def _blurred_alpha(doc, layer, region, radius):
+    blur = nodes.configured_filter("gaussian blur", {"horizRadius": radius, "vertRadius": radius,
+                                                     "lockAspect": True})
+    blur.apply(layer, *region)
+    doc.waitForDone()
+    return alpha(layer, region)
+
+
+def _cut(mask, width, box):
+    x, y, w, h = box
+    return b"".join(mask[(y + row) * width + x:(y + row) * width + x + w] for row in range(h))
+
+
+def _paste(mask, width, box, part):
+    out = bytearray(mask)
+    x, y, w, h = box
+    for row in range(h):
+        out[(y + row) * width + x:(y + row) * width + x + w] = part[row * w:(row + 1) * w]
+    return bytes(out)
+
+
+def follow_photo(doc, layer, rect, base, colour, engine=None, settings=None):
+    """Follow the photo: BiRefNet (ComfyUI, comfyui_nodes/atelier_birefnet) mattes the photo
+    around the mask `base` (its box grown, mask_edges.crop_box) and its alpha takes over in the
+    band around the mask's edge (mask_edges.follow); the mask layer holds the result, in its
+    `colour`, which is returned."""
+    engine, settings = _krita.defaults(engine, settings)
+    has_node = getattr(engine, "has_node", None)
+    if has_node is None or not has_node(wf.BIREFNET_NODE):
+        raise ValueError("BiRefNet is not installed in ComfyUI: see comfyui_nodes/atelier_birefnet")
+    x, y, w, h = rect
+    box = _krita.off_gui(engine, me.crop_box, base, w, h)
+    if box is None:
+        raise ValueError("the mask is empty: nothing to follow")
+    region = (x + box[0], y + box[1], box[2], box[3])
+    with _krita.scratch() as folder:
+        photo = sources.photo_projection(doc, hide=[layer])  # never the mask shown over it
+        image = _krita.upload(engine, photo.copy(*region), folder, "refine", "photo")
+    graph, save = wf.birefnet(image)
+    result = engine.run_nodes(graph, timeout=settings.timeout)
+    if result.error is not None:
+        raise RuntimeError(f"ComfyUI job failed: {result.error[1]}")
+    matte = QImage.fromData(engine.download(result.outputs[save][0]), "PNG")
+    matte = nodes.gray_bytes(_krita.scaled(matte, box[2], box[3]))
+    _write(layer, rect, base, colour)  # the band is the blur of the mask as it was
+    near = _blurred_alpha(doc, layer, region, me.follow_band(max(box[2], box[3])))
+    part = _krita.off_gui(engine, me.follow, _cut(base, w, box), near, matte)
+    mask = _paste(base, w, box, part)
     _write(layer, rect, mask, colour)
     doc.refreshProjection()
     return mask

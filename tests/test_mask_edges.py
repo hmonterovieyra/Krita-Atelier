@@ -55,3 +55,49 @@ class TablesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FollowTest(unittest.TestCase):
+    """Follow the photo: BiRefNet's alpha takes over in the band around the mask's edge (where
+    the blurred mask is neither fully in nor fully out); the core and the far outside stay."""
+
+    def test_the_band_takes_the_alpha_and_the_rest_stays(self):
+        base = bytes([255, 255, 255, 0, 0, 0])
+        near = bytes([255, 200, 150, 100, 50, 0])  # the blurred mask: a band in the middle
+        alpha = bytes([250, 240, 30, 220, 10, 5])
+        self.assertEqual(list(me.follow(base, near, alpha)), [255, 240, 30, 220, 10, 0])
+
+    def test_a_mask_of_the_background_takes_the_alpha_inverted(self):
+        # BiRefNet finds the salient object; when the mask is what surrounds it (a sky), the
+        # inverted alpha agrees with the mask, so it is used
+        base = bytes([255, 255, 0, 0])
+        near = bytes([255, 180, 70, 0])
+        alpha = bytes([0, 20, 240, 255])
+        self.assertEqual(list(me.follow(base, near, alpha)), [255, 235, 15, 0])
+
+    def test_no_band_leaves_the_mask(self):
+        base = bytes([255, 0])
+        self.assertEqual(me.follow(base, base, bytes([0, 255])), base)
+
+    def test_sizes_must_match(self):
+        with self.assertRaises(ValueError):
+            me.follow(bytes([1, 2]), bytes([1]), bytes([1, 2]))
+
+    def test_the_band_grows_with_the_mask(self):
+        self.assertEqual(me.follow_band(1000), 20)
+        self.assertEqual(me.follow_band(50), me.MIN_BLUR)
+
+
+class CropBoxTest(unittest.TestCase):
+    """Follow the photo looks only around the mask: its box grown by a share of its size."""
+
+    def test_the_box_around_the_mask_grown_and_kept_inside(self):
+        mask = bytearray(10 * 10)
+        for y in range(3, 6):
+            for x in range(2, 5):
+                mask[y * 10 + x] = 255
+        self.assertEqual(me.crop_box(bytes(mask), 10, 10, grow=1.0), (0, 0, 8, 9))
+        self.assertEqual(me.crop_box(bytes(mask), 10, 10, grow=0), (2, 3, 3, 3))
+
+    def test_an_empty_mask_has_no_box(self):
+        self.assertIsNone(me.crop_box(bytes(100), 10, 10))

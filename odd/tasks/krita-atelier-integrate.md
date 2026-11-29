@@ -1,7 +1,7 @@
 # Krita Atelier: Integrate tab (make a marked object belong to the scene)
 
 Objective: a new Integrate tab takes a marked object and corrects its colour, light, shadows, quality and badly made parts so it blends into the picture it sits in.
-Branch: feat/model-choice (uncommitted work of the same session is pending the user's test; no commits until the user asks). Delivery: ask-on-risk. Test runner: stdlib unittest (`python3 -m unittest discover -s tests -t .`); Krita IT with ATELIER_KRITA_IT=1.
+Branch: feat/model-choice (committed in 3bc917c; the panel grouping in e815dd7). Delivery: ask-on-risk. Test runner: stdlib unittest (`python3 -m unittest discover -s tests -t .`); Krita IT with ATELIER_KRITA_IT=1.
 
 ## Specs
 
@@ -18,10 +18,10 @@ Branch: feat/model-choice (uncommitted work of the same session is pending the u
 
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S3 | inline | done (pure colour_match_tables RED then GREEN; Krita IT: colour layer took the surroundings) | uncommitted |
-| T2 | S2, S4, S5, S7 | inline | done (prompt/instruction/margin RED then GREEN; Krita IT fake engine: SDXL denoise 0.4, Klein instruction, colour 0 skips layer, errors) | uncommitted |
-| T4 | S8 | inline | done (Krita UI IT RED then GREEN: button names it without running; empty field names then integrates; full suite 715 OK) | uncommitted |
-| T3 | S1, S2, S5, S6 | inline | done (Krita UI IT: tab, area line, SDXL and Klein calls, no-area error; mark tests updated to six marks) | uncommitted |
+| T1 | S3 | inline | done (pure colour_match_tables RED then GREEN; Krita IT: colour layer took the surroundings) | 3bc917c |
+| T2 | S2, S4, S5, S7 | inline | done (prompt/instruction/margin RED then GREEN; Krita IT fake engine: SDXL denoise 0.4, Klein instruction, colour 0 skips layer, errors) | 3bc917c |
+| T4 | S8 | inline | done (Krita UI IT RED then GREEN: button names it without running; empty field names then integrates; full suite 715 OK) | 3bc917c |
+| T3 | S1, S2, S5, S6 | inline | done (Krita UI IT: tab, area line, SDXL and Klein calls, no-area error; mark tests updated to six marks) | 3bc917c |
 
 ## Log
 
@@ -31,3 +31,4 @@ Branch: feat/model-choice (uncommitted work of the same session is pending the u
 - L3 (2026-11-21) Checks: unit suite 715 OK; full suite with ATELIER_KRITA_IT=1: 715 OK (17 skipped: real ComfyUI). Not checked: a real ComfyUI run on a photo (quality of the integration). The integrate operation test was written before the module but its RED was not run separately (it would fail on the missing module).
 - Next: user tests in Krita with the real engine; commits when the user asks.
 - L4 (2026-11-21) "la descripción la debiera hacer el modelo igual que ya lo hicimos antes" — S8 added, T4 done.
+- L5 (2026-11-28, docs sync) Commit column filled from git: this document and its tasks landed in 3bc917c; the panel grouping that holds the tab is e815dd7.

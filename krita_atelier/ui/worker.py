@@ -152,6 +152,18 @@ class ThreadedEngine:
         """The engine's installed LoRAs (Klein's object-remove LoRA), off the GUI thread."""
         return self._call(self._engine.loras)
 
+    def inpaint_models(self):
+        """The engine's installed fill models (LaMa for Clean up), off the GUI thread."""
+        return self._call(self._engine.inpaint_models)
+
+    def has_node(self, node):
+        """Whether ComfyUI has `node` (BiRefNet's for Follow the photo), off the GUI thread."""
+        return self._call(self._engine.has_node, node)
+
+    def depth3_models(self):
+        """The engine's Depth Anything 3 files (Depth of field), off the GUI thread."""
+        return self._call(self._engine.depth3_models)
+
     def run_text(self, graph, key, timeout=600):
         return self._call(self._engine.run_text, graph, key, timeout=timeout)
 

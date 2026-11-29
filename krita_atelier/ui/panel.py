@@ -98,7 +98,7 @@ def default_operations():
     """The real use cases (imported here: they need Krita)."""
     from ..operations import mark, plan
     from ..operations.add_object import add_object
-    from ..operations.finishing import apply_finishing
+    from ..operations.finishing import apply_finishing, depth_area, depth_ready
     from ..operations.selective_color import apply_color
     from ..operations.technique_mix import canvas_png, mix
     from ..vision import segment
@@ -139,7 +139,8 @@ def default_operations():
                            find_mark=mark.find_mark, mark_color=mark.mark_color,
                            mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
                            activate_brush=mark.activate_brush, apply_color=apply_color,
-                           apply_finishing=apply_finishing, find_subject=segment.find, mix=mix,
+                           apply_finishing=apply_finishing, depth_area=depth_area,
+                           depth_ready=depth_ready, find_subject=segment.find, mix=mix,
                            canvas_png=canvas_png, export_all=export_all,
                            export_recipes=export_recipes, detect=detect.detect,
                            mark_from_masks=mark.mark_from_masks,
@@ -160,6 +161,7 @@ def default_operations():
                            portrait_edit_mask=portrait.edit_mask,
                            portrait_mask_layer=portrait.mask_layer,
                            mask_alpha=mask_layers.alpha, mask_refine=mask_layers.refine,
+                           mask_follow=mask_layers.follow_photo,
                            mask_set_piece=mask_layers.set_piece,
                            activate_mark_tool=mark.activate_mark_tool,
                            mask_touched=mask_layers.touched,
@@ -749,7 +751,7 @@ class AtelierPanel(QWidget):
 
     def _build_cleanup(self, page, layout):
         """Clean up the photo: tick what to look for, Find paints it into the cyan cleanup mark,
-        retouch it, Clean up fills it (no prompt, no model menu)."""
+        retouch it, Clean up fills it with the Fill with model (no prompt)."""
         box = QGroupBox(self._t("cleanup_title"), page)
         column = QVBoxLayout(box)
         hint = QLabel(self._t("hint_cleanup"), box)
@@ -767,6 +769,13 @@ class AtelierPanel(QWidget):
         self.cleanup_find_button.setToolTip(self._t("cleanup_find_tooltip"))
         column.addWidget(self.cleanup_find_button)
         column.addLayout(self._mark_row("cleanup"))
+        fill_row = QFormLayout()
+        self.cleanup_fill_combo = QComboBox(box)
+        for fill in wf.FILLS:
+            self.cleanup_fill_combo.addItem(self._t("fill." + fill), fill)
+        self.cleanup_fill_combo.setToolTip(self._t("cleanup_fill_tooltip"))
+        fill_row.addRow(self._t("cleanup_fill"), self.cleanup_fill_combo)
+        column.addLayout(fill_row)
         self.cleanup_button = self._primary(self._button("cleanup", self.on_cleanup))
         self.cleanup_button.setToolTip(self._t("cleanup_tooltip"))
         column.addWidget(self.cleanup_button)
@@ -1335,6 +1344,7 @@ class AtelierPanel(QWidget):
         panel.on_refine = lambda key, values: self._refine_mask(kind, key, values)
         panel.on_refine_done = lambda key: self._refine_bases.pop((kind, key), None)
         panel.on_piece = lambda key, index, included: self._mask_piece(kind, key, index, included)
+        panel.on_follow = lambda key: self._follow_photo(kind, key)
         return panel
 
     # -- what the mask panel does, the same in every tab ---------------------------------------
@@ -1407,6 +1417,24 @@ class AtelierPanel(QWidget):
             return self._show_error(payload.error_message(exc, self.lang))
         self._mask_panel_of(kind).set_shown(True)
         self.result_label.setText(self._t("refine_done", part=self._mask_name(kind, key)))
+
+    def _follow_photo(self, kind, key):
+        """Follow the photo: BiRefNet's matte on the mask's edge, a ComfyUI job; Refine edge
+        then starts again from the followed mask."""
+        if self._mask_owner(kind) is None:
+            return
+
+        def job(doc, engine, progress):
+            doc, layer, rect, colour = self._mask_target(kind, key)
+            return self._ops.mask_follow(doc, layer, rect, self._ops.mask_alpha(layer, rect),
+                                         colour, engine=engine, settings=self._settings)
+
+        def done(_mask):
+            self._refine_bases.pop((kind, key), None)
+            self._mask_panel_of(kind).set_shown(True)
+            self.result_label.setText(self._t("refine_followed", part=self._mask_name(kind, key)))
+
+        self._run("refine_follow", job, done=done)
 
     def _mask_piece(self, kind, key, index, included):
         """Leave one piece of what was found out of the mask, or put it back."""
@@ -3747,7 +3775,8 @@ class AtelierPanel(QWidget):
             return
         self._run("cleanup", lambda doc, engine, progress: self._ops.cleanup(
             doc, self._mask(doc, "error_no_mask_cleanup", "cleanup"), seed=self._seed(),
-            engine=engine, settings=self._settings, on_progress=progress))
+            engine=engine, settings=self._settings, on_progress=progress,
+            fill=self.cleanup_fill_combo.currentData()))
         doc = self._krita().activeDocument()
         if doc is not None and self._ops.find_mark(doc, "cleanup") is None:
             self._forget_mark_pieces("cleanup")
@@ -4389,13 +4418,30 @@ class AtelierPanel(QWidget):
             if (flags["focus"] or flags["depth_of_field"]) and self._subject_mask is None:
                 raise _InputError("error_no_subject")
             options = SimpleNamespace(**flags)
-            layers = self._ops.apply_finishing(self._document(), options,
-                                               subject_mask=self._subject_mask)
+            if not flags["depth_of_field"]:
+                layers = self._ops.apply_finishing(self._document(), options,
+                                                   subject_mask=self._subject_mask)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
-        self.result_label.setText(self._t("finishing_done", count=len(layers)))
+        if not flags["depth_of_field"]:
+            return self.result_label.setText(self._t("finishing_done", count=len(layers)))
+        mask = self._subject_mask
+
+        def job(doc, engine, progress):  # DA3's depth when the server has it (a ComfyUI job)
+            area = (self._ops.depth_area(doc, mask, engine=engine, settings=self._settings)
+                    if self._ops.depth_ready(engine) else None)
+            return self._ops.apply_finishing(doc, options, subject_mask=mask,
+                                             depth_area=area), area is not None
+
+        def done(result):
+            layers, by_depth = result
+            lines = [self._t("finishing_done", count=len(layers))]
+            self.result_label.setText("\n".join(lines + ([self._t("finishing_depth")]
+                                                         if by_depth else [])))
+
+        self._run("apply_finishing", job, done=done)
 
     def _update_estimate(self):
         try:

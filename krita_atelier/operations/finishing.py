@@ -22,8 +22,11 @@ from dataclasses import dataclass
 from PyQt5.QtGui import QColor, QImage
 
 from .. import export_names
+from ..comfyui import workflows as wf
 from ..workbench import nodes
 from . import _krita, plan
+
+DEPTH_WORKING_SIDE = 1024  # the blur mask is worked out at most this long, then scaled back
 
 FOCUS = "Atelier focus"
 DEPTH_OF_FIELD = "Atelier depth of field"
@@ -91,8 +94,46 @@ def _filtered_copy(doc, name, above, filter_name, properties, area=None):
     return layer
 
 
-def apply_finishing(doc, options, subject_mask=None):
-    """Add (or replace) the finishing layers for `options`; returns the created layers by name."""
+def depth_ready(engine):
+    """True when the server lists DA3-Small; False on any failure (no ComfyUI, an engine that
+    cannot list it): Depth of field then blurs everything outside the subject alike."""
+    listing = getattr(engine, "depth3_models", None)
+    try:
+        return listing is not None and wf.DEPTH3_MODEL in listing()
+    except Exception:  # noqa: BLE001 - a missing depth model is never an error
+        return False
+
+
+def depth_area(doc, subject_mask, engine=None, settings=None):
+    """Depth of field's blur mask (document-sized gray bytes) from DA3-Small's depth and SAM's
+    sky through ComfyUI: sharp at the subject's depth, more blur the further away
+    (plan.depth_blur_area), worked out at DEPTH_WORKING_SIDE and scaled back."""
+    subject_area(doc, subject_mask)  # the same size check as apply_finishing
+    engine, settings = _krita.defaults(engine, settings)
+    width, height = doc.width(), doc.height()
+    scale = min(1.0, DEPTH_WORKING_SIDE / max(width, height))
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    with _krita.scratch() as folder:
+        image = _krita.upload(engine, _krita.projection(doc), folder, "finishing", "depth")
+    graph, saves = wf.depth_map(image)
+    result = engine.run_nodes(graph, timeout=settings.timeout)
+    if result.error is not None:
+        raise RuntimeError(f"ComfyUI job failed: {result.error[1]}")
+
+    def gray(image):
+        return nodes.gray_bytes(_krita.scaled(image, *size))
+
+    maps = {key: gray(QImage.fromData(engine.download(result.outputs[save][0]), "PNG"))
+            for key, save in saves.items()}
+    small = _krita.off_gui(engine, plan.depth_blur_area, maps["depth"], gray(subject_mask),
+                           maps["sky"])
+    return nodes.gray_bytes(_krita.scaled(nodes.gray_image(small, *size), width, height))
+
+
+def apply_finishing(doc, options, subject_mask=None, depth_area=None):
+    """Add (or replace) the finishing layers for `options`; returns the created layers by name.
+    Depth of field blurs by `depth_area` (from depth_area()) when given, otherwise everything
+    outside the subject alike."""
     if (options.focus or options.depth_of_field) and subject_mask is None:
         raise ValueError("focus and depth of field need the subject mask from the segmentation")
     area = subject_area(doc, subject_mask) if subject_mask is not None else None
@@ -112,7 +153,8 @@ def apply_finishing(doc, options, subject_mask=None):
     if options.focus:
         keep(_filtered_copy(doc, FOCUS, above, *FOCUS_FILTER, area=area))
     if options.depth_of_field:
-        keep(_filtered_copy(doc, DEPTH_OF_FIELD, above, *DOF_FILTER, area=plan.invert_mask(area)))
+        blur = depth_area if depth_area is not None else plan.invert_mask(area)
+        keep(_filtered_copy(doc, DEPTH_OF_FIELD, above, *DOF_FILTER, area=blur))
     if options.vignette:
         layer = nodes.add_paint_layer(doc, doc.rootNode(), VIGNETTE,
                                   nodes.solid(doc.width(), doc.height(), (0, 0, 0)), above=above)

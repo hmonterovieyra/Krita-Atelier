@@ -1,7 +1,7 @@
 # Krita Atelier: Portrait tab (per-part face retouch, live, for faces big enough)
 
 Objective: a tab that finds the faces of the photo, says which are big enough to retouch, and for the chosen one finds its eyes, eyebrows, nose, lips and skin and gives each live controls (Krita filter layers limited to that part).
-Branch: feat/model-choice (uncommitted; no commits until the user asks). Delivery: ask-on-risk. Test runner: stdlib unittest; Krita IT with ATELIER_KRITA_IT=1.
+Branch: feat/model-choice (committed in 9332a25; the panel grouping in e815dd7). Delivery: ask-on-risk. Test runner: stdlib unittest; Krita IT with ATELIER_KRITA_IT=1.
 
 ## Specs
 
@@ -26,14 +26,14 @@ Branch: feat/model-choice (uncommitted; no commits until the user asks). Deliver
 
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S3, S4, S5 | inline | done (test_face_parts RED then GREEN) | uncommitted |
-| T2 | S3, S4, S5 | inline | done (Krita IT written after the module, RED not observed; real probe on the couple photo) | uncommitted |
-| T3 | S2, S3, S4, S5, S6 | inline | done (UI IT written after the tab, RED not observed) | uncommitted |
+| T1 | S3, S4, S5 | inline | done (test_face_parts RED then GREEN) | 9332a25 |
+| T2 | S3, S4, S5 | inline | done (Krita IT written after the module, RED not observed; real probe on the couple photo) | 9332a25 |
+| T3 | S2, S3, S4, S5, S6 | inline | done (UI IT written after the tab, RED not observed) | 9332a25 |
 
-| T4 | S7-S10 | inline | done (face_parts tests RED then GREEN; Krita and UI IT rewritten for the new flow, written after the code; real flow on the couple photo) | uncommitted |
-| T5 | S11-S14 | inline | done (face_parts tests RED then GREEN; Krita IT and UI IT extended after the code; real flow on the couple photo) | uncommitted |
-| T6 | S15 | inline | done (final_touch test RED then GREEN; UI IT written with the button; real faces checked) | uncommitted |
-| T7 | S16 | inline | done (face_parts tests RED then GREEN; Krita IT hairline test written after the fix, RED not observed; real photo) | uncommitted |
+| T4 | S7-S10 | inline | done (face_parts tests RED then GREEN; Krita and UI IT rewritten for the new flow, written after the code; real flow on the couple photo) | 9332a25 |
+| T5 | S11-S14 | inline | done (face_parts tests RED then GREEN; Krita IT and UI IT extended after the code; real flow on the couple photo) | 9332a25 |
+| T6 | S15 | inline | done (final_touch test RED then GREEN; UI IT written with the button; real faces checked) | 9332a25 |
+| T7 | S16 | inline | done (face_parts tests RED then GREEN; Krita IT hairline test written after the fix, RED not observed; real photo) | 9332a25 |
 
 ## Log
 
@@ -55,3 +55,4 @@ Branch: feat/model-choice (uncommitted; no commits until the user asks). Deliver
 - L15 (2026-11-22) User: "Yes, the final touch". Done: face_parts.FINAL_TOUCH / final_touch and a "Final touch" button that sets the sliders (other sliders kept, parts not found skipped) and shows the preview live. Real faces (couple photo): the preset sharpens eyes, lips and eyebrows visibly without looking retouched; twice the preset made the man's eyebrows crunchy. Full suite: 900 OK (17 skipped).
 - L16 (2026-11-22) S16 verbatim. Reproduced on the user's photo (~/Imágenes/prueba_102.jpg, face 1312 px): SAM's skin stopped short of the hairline and the fade from its edge left a band of the old tone and tinted strands; SAM "lips" was only the upper lip ("lower lip" found the other, "mouth" both); Neutralize made an orange oval and lighten did not touch the bags. Fixed: (1) the skin's edge by colour (face_parts.edge_matte: in a band of 3 edges past the mask each pixel is skin as much as its colour is the skin's mean around it rather than the surroundings'), worked at a 400 px face and grown back, also used by Apply; (2) lips asked as "lips" + "lower lip", edge face/60 (by colour the pale lower lip spilled onto the chin: not used for lips); (3) under the eyes one Reduce control: a painted layer where every pixel trades its blurred shading (from the under-eye area only) for the cheek's an oval's height below, only lighter (face_parts.lift), alpha widest in the middle and short at the eye (lifting only inside the eye mask's jagged edge drew a light line under the lashes); the oval taller (1.6 eye heights). Real photo: no band at the hairline, both lips coloured with a soft edge, dark circles and the crease lighter without a rim. Apply 9 s on this 1312 px face. Full suite: 903 OK (17 skipped).
 - L17 (2026-11-22) User (screenshot): "Las ojeras aun continuan muy marcada". Reproduced on prueba_102 at Reduce 100: almost no change. Causes: the alpha was strong only in the oval's middle (a wide fade) and the bag and crease sit near its edge; the oval was narrow (the SAM eye box); a crease thinner than the blur counted as skin detail and stayed whole. Fixed: oval 1.6 eye widths x 2.2 eye heights from 0.7 below the eye's top (face_parts.UNDER_EYE); full strength over the oval, fading over face/30 at its edge; inside, a detail darker than its surroundings keeps 35 % of its depth (face_parts.DARK_KEEP), lighter detail whole. Real face: the dark circle and the bag line gone; at 100 the area is a touch lighter than around it (60-80 looks more natural). face_parts tests RED then GREEN. Full suite: 932 OK (17 skipped).
+- L18 (2026-11-28, docs sync) Commit column filled from git: this document and its tasks landed in 9332a25; the panel grouping that holds the tab is e815dd7.

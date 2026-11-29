@@ -28,7 +28,10 @@ def _doc(name):
 def _spread(doc):
     """How far the middle row's greys spread from their mean: the noise."""
     doc.waitForDone()  # as the canvas shows it: no forced refresh
-    row = bytes(doc.projection(10, 40, 100, 1).constBits().asstring(400))[1::4]
+    # Keep the QImage alive while its bits are read: a temporary is freed as soon as
+    # constBits() returns, and asstring() then reads whatever reused that memory.
+    image = doc.projection(10, 40, 100, 1)
+    row = bytes(image.constBits().asstring(image.byteCount()))[1::4]
     mean = sum(row) / len(row)
     return round((sum((v - mean) ** 2 for v in row) / len(row)) ** 0.5, 1)
 

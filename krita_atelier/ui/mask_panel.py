@@ -31,7 +31,7 @@ class MaskPanel(QGroupBox):
         super().__init__(t("masks_title"), parent)
         self._t = t
         self.on_show = self.on_compare = self.on_edit = None
-        self.on_refine = self.on_refine_done = self.on_piece = None
+        self.on_refine = self.on_refine_done = self.on_piece = self.on_follow = None
         self._pieces = {}  # key -> [(name, included)]
         layout = QVBoxLayout(self)
         row = QHBoxLayout()
@@ -129,6 +129,10 @@ class MaskPanel(QGroupBox):
         self.refine_reset_button.setToolTip(t("refine_keep_tooltip"))
         self.refine_reset_button.clicked.connect(self.keep_refined)
         form.addRow(self.refine_reset_button)
+        self.follow_button = QPushButton(t("refine_follow"), refine)
+        self.follow_button.setToolTip(t("refine_follow_tooltip"))
+        self.follow_button.clicked.connect(self._follow)
+        form.addRow(self.follow_button)
         layout.addWidget(refine)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -191,6 +195,10 @@ class MaskPanel(QGroupBox):
     def _shown(self, shown):
         self.set_shown(shown)
         self._call(self.on_show, shown)
+
+    def _follow(self):
+        self.keep_refined()  # BiRefNet follows the photo from the edge as it is shown
+        self._call(self.on_follow, self._refining)
 
     def _edit(self, key, mode):
         self.keep_refined()  # a brush on a refined mask paints on what is shown

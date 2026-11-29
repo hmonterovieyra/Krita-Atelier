@@ -19,6 +19,17 @@ limits.
   `diffusion_models/flux-2-klein-4b-Q4_K_M.gguf` (unsloth/FLUX.2-klein-4B-GGUF),
   `text_encoders/qwen_3_4b_fp4_flux2.safetensors` and `vae/flux2-vae.safetensors`
   (Comfy-Org/Flux-2-Klein-4B), plus the ComfyUI-GGUF node. Apache 2.0.
+- Optional: LaMa for **Fill with** in Clean up the scene (MAT is the default and comes with Krita
+  AI Diffusion): `big-lama.pt` (206 MB, Apache-2.0) from the
+  [comfyui-inpaint-nodes README](https://github.com/Acly/comfyui-inpaint-nodes) into
+  `models/inpaint`.
+- Optional: **Follow the photo** (Refine edge, in every mask panel) needs BiRefNet in ComfyUI.
+  Link `comfyui_nodes/atelier_birefnet` into `ComfyUI/custom_nodes`, run
+  `pip install --no-deps timm` with ComfyUI's Python, put `birefnet.py`, `BiRefNet_config.py`,
+  `config.json` and `model.safetensors` (444 MB) from
+  [ZhengPeng7/BiRefNet_HR-matting](https://huggingface.co/ZhengPeng7/BiRefNet_HR-matting) (MIT)
+  into `ComfyUI/models/birefnet/BiRefNet_HR-matting` and restart ComfyUI. The node runs that
+  folder's own `birefnet.py`.
 - Optional: **Straighten** (Photo) needs GeoCalib in ComfyUI. Link
   `comfyui_nodes/atelier_geocalib` into `ComfyUI/custom_nodes`, run
   `pip install --no-deps git+https://github.com/cvg/GeoCalib` with ComfyUI's Python (torch,
@@ -346,6 +357,10 @@ The colour and finishing use cases add or remove only their own named layers:
 per-object colour; `finishing.apply_finishing(doc, options, subject_mask)` adds "Atelier tone",
 "Atelier focus", "Atelier depth of field", "Atelier vignette" and "Atelier grain". Focus and depth of
 field need the subject mask from `vision.segment`; `clear_colour`/`clear_finishing` remove them.
+With DA3-Small in ComfyUI (`models/geometry_estimation/depth_anything_3_small.safetensors`,
+Apache-2.0) `finishing.depth_area` measures the photo's depth and SAM's sky, and depth of field
+blurs more the further a place is from the subject's depth; without it, everything outside the
+subject is blurred alike.
 
 Every function also takes `engine` (anything with `upload`, `run`, `download`; default
 `ComfyClient()`; `run(graph, timeout, progress=callback)` is used only when progress is requested) and
@@ -483,3 +498,13 @@ The real Ollama path (translation and analysis) is checked with:
 ```bash
 ATELIER_OLLAMA_IT=1 python3 -m unittest tests.test_integration_ollama -v
 ```
+
+## License
+
+Krita Atelier is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version. See `LICENSE`.
+
+The plugin ships no model weights. The models it uses are downloaded by you under their own
+licences, some of them non-commercial; `CREDITS.md` lists them with the software the plugin works
+with and the attribution the CC BY 4.0 models ask for.

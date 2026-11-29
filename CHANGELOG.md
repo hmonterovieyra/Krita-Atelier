@@ -13,6 +13,14 @@ All notable changes to Krita Atelier are documented here. The format follows
   field and per-object colour, coloured on the canvas. Find subject by name still works and
   replaces the picks.
 
+### Fixed
+
+- Apply finishing gave no sign of life: Tone, Focus, Vignette and Grain ran outside the job
+  system, Krita froze (33 s on a 12-megapixel photo with all four) and only a last line said it
+  was done. Every finishing is now a job: the job line says it started and ended, and the bar
+  names each effect ("Grain, step 4 of 4"). Grain is built in one go (22 s → 0.2 s) and the
+  vignette's ramp at 512 px, scaled up (4 s → 0.3 s).
+
 ### Added
 
 - Refine edge: **Follow the photo** in every mask panel. BiRefNet HR-matting (MIT), through the

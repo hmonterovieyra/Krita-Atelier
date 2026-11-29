@@ -164,9 +164,12 @@ def build(out_dir):
                                                                     engine=engine))}
     depth_doc.close()
 
+    stages = []
     finishing.apply_finishing(flat, finishing.Finishing(focus=True, depth_of_field=True, tone=True,
                                                         grain=True, vignette=True),
-                              subject_mask=half_mask(120, 80))
+                              subject_mask=half_mask(120, 80),
+                              on_progress=lambda e: stages.append([e.stage, e.index, e.count]))
+    res["stages"] = stages
     res["all"] = {"order": [n.name() for n in flat.rootNode().childNodes()],
                   "count": len(describe(flat))}
     res["cleared"] = [finishing.clear_finishing(flat), finishing.clear_finishing(flat)]

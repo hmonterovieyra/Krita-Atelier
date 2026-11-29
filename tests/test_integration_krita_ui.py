@@ -181,7 +181,9 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(f["label"], tr("subjects_picked", "en", names="face, hand"))
         self.assertTrue(f["preview"])
         self.assertEqual(f["focus"]["error"], "")
-        self.assertIn("Atelier focus", f["focus"]["layers"])
+        # a job tags its layers with the image they came from ("Atelier focus · Background")
+        self.assertTrue(any(n.startswith("Atelier focus") for n in f["focus"]["layers"]),
+                        f["focus"]["layers"])
         self.assertEqual(f["cleared"], {"subject": True, "label": tr("subject_none", "en")})
         # a search by name replaces the picks: one subject at a time
         self.assertEqual(f["by_name"]["picked"], 0)
@@ -193,6 +195,9 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["finish_none"], tr("error_no_finishing", "en"))
         f = self.r["finishing"]
         self.assertEqual(f["error"], "")
+        # every finishing runs as a job: the job line says it started and finished
+        self.assertEqual(f["jobs"], [tr("apply_finishing", "en")])
+        self.assertEqual(f["job_label"], tr("job_done", "en", job=tr("apply_finishing", "en")))
         self.assertIn("Atelier tone", f["layers"])
         self.assertIn("Atelier vignette", f["layers"])
         self.assertIn("Atelier focus", f["layers"])

@@ -4481,22 +4481,19 @@ class AtelierPanel(QWidget):
             if (flags["focus"] or flags["depth_of_field"]) and self._subject_mask is None:
                 raise _InputError("error_no_subject")
             options = SimpleNamespace(**flags)
-            if not flags["depth_of_field"]:
-                layers = self._ops.apply_finishing(self._document(), options,
-                                                   subject_mask=self._subject_mask)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
-        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
-            return self._show_error(payload.error_message(exc, self.lang))
-        if not flags["depth_of_field"]:
-            return self.result_label.setText(self._t("finishing_done", count=len(layers)))
         mask = self._subject_mask
 
-        def job(doc, engine, progress):  # DA3's depth when the server has it (a ComfyUI job)
+        def job(doc, engine, progress):
+            # every finishing is a job: the job line says it started and ended, the bar names the
+            # effect being made (Grain took 22 s on a 12-megapixel photo with no sign of life);
+            # with Depth of field, DA3's depth when the server has it
+            depth = options.depth_of_field and self._ops.depth_ready(engine)
             area = (self._ops.depth_area(doc, mask, engine=engine, settings=self._settings)
-                    if self._ops.depth_ready(engine) else None)
-            return self._ops.apply_finishing(doc, options, subject_mask=mask,
-                                             depth_area=area), area is not None
+                    if depth else None)
+            return self._ops.apply_finishing(doc, options, subject_mask=mask, depth_area=area,
+                                             on_progress=progress, engine=engine), depth
 
         def done(result):
             layers, by_depth = result

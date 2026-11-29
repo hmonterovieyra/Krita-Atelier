@@ -84,6 +84,12 @@ class KritaFinishingTest(unittest.TestCase):
                                         "SAM3_Detect", "SaveImage"]])
         self.assertIn("120x80", d["bad_mask"])
 
+    def test_each_effect_is_a_stage_of_the_job(self):
+        # the progress bar and its label say which effect is being made, in the order applied
+        self.assertEqual(self.r["stages"], [["tone", 0, 5], ["focus", 1, 5],
+                                            ["depth_of_field", 2, 5], ["vignette", 3, 5],
+                                            ["grain", 4, 5]])
+
     def test_layers_stack_in_a_fixed_order(self):
         self.assertEqual(self.r["checker"]["order"],
                          ["Background", "Atelier focus", "Atelier depth of field"])

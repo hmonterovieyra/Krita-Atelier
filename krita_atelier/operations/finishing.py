@@ -16,15 +16,14 @@ that moment; the masks stay editable.
 
 Requires Krita and PyQt5; import only from code running inside Krita.
 """
-import random
 from dataclasses import dataclass
 
-from PyQt5.QtGui import QColor, QImage
+from PyQt5.QtGui import QImage
 
 from .. import export_names
 from ..comfyui import workflows as wf
 from ..workbench import nodes
-from . import _krita, plan
+from . import _krita, plan, progress
 
 DEPTH_WORKING_SIDE = 1024  # the blur mask is worked out at most this long, then scaled back
 
@@ -73,14 +72,25 @@ def subject_area(doc, mask):
     return nodes.gray_bytes(mask)
 
 
-def _noise(doc, seed=GRAIN_SEED, amount=GRAIN_AMOUNT):
-    rng = random.Random(seed)
-    image = QImage(doc.width(), doc.height(), QImage.Format_ARGB32)
-    for y in range(doc.height()):
-        for x in range(doc.width()):
-            value = 128 + rng.randint(-amount, amount)
-            image.setPixelColor(x, y, QColor(value, value, value))
-    return image
+VIGNETTE_WORKING_SIDE = 512  # the vignette's smooth ramp is worked out this small and scaled up
+
+
+def _noise(doc, engine=None, seed=GRAIN_SEED, amount=GRAIN_AMOUNT):
+    """Grey noise around mid grey at document size (it was set pixel by pixel: 22 s on a
+    12-megapixel photo; now built as bytes, off the GUI thread when the job has one)."""
+    width, height = doc.width(), doc.height()
+    grey = _krita.off_gui(engine, plan.noise_bytes, width * height, seed, amount)
+    return nodes.gray_image(grey, width, height).convertToFormat(QImage.Format_ARGB32)
+
+
+def _vignette_area(doc):
+    """The vignette mask (plan.radial_mask) worked out at most VIGNETTE_WORKING_SIDE long and
+    scaled up smoothly: a soft ramp loses nothing (4 s on a 12-megapixel photo at full size)."""
+    width, height = doc.width(), doc.height()
+    scale = min(1.0, VIGNETTE_WORKING_SIDE / max(width, height))
+    small = (max(1, round(width * scale)), max(1, round(height * scale)))
+    image = nodes.gray_image(plan.radial_mask(*small), *small)
+    return nodes.gray_bytes(_krita.scaled(image, width, height))
 
 
 def _filtered_copy(doc, name, above, filter_name, properties, area=None):
@@ -130,10 +140,15 @@ def depth_area(doc, subject_mask, engine=None, settings=None):
     return nodes.gray_bytes(_krita.scaled(nodes.gray_image(small, *size), width, height))
 
 
-def apply_finishing(doc, options, subject_mask=None, depth_area=None):
+EFFECTS = ("tone", "focus", "depth_of_field", "vignette", "grain")  # in the order they are made
+
+
+def apply_finishing(doc, options, subject_mask=None, depth_area=None, on_progress=None,
+                    engine=None):
     """Add (or replace) the finishing layers for `options`; returns the created layers by name.
     Depth of field blurs by `depth_area` (from depth_area()) when given, otherwise everything
-    outside the subject alike."""
+    outside the subject alike. Each chosen effect is a stage for `on_progress`; Krita repaints
+    between them."""
     if (options.focus or options.depth_of_field) and subject_mask is None:
         raise ValueError("focus and depth of field need the subject mask from the segmentation")
     area = subject_area(doc, subject_mask) if subject_mask is not None else None
@@ -148,23 +163,34 @@ def apply_finishing(doc, options, subject_mask=None, depth_area=None):
         layers[layer.name()] = layer
         return layer
 
+    stages = progress.Stages(on_progress, [key for key in EFFECTS if getattr(options, key)])
+
+    def stage(key):
+        stages.start(key)
+        _krita.breathe()  # the bar and its label are drawn before the effect is made
+
     if options.tone:
+        stage("tone")
         keep(_filtered_copy(doc, TONE, above, *TONE_FILTER))
     if options.focus:
+        stage("focus")
         keep(_filtered_copy(doc, FOCUS, above, *FOCUS_FILTER, area=area))
     if options.depth_of_field:
+        stage("depth_of_field")
         blur = depth_area if depth_area is not None else plan.invert_mask(area)
         keep(_filtered_copy(doc, DEPTH_OF_FIELD, above, *DOF_FILTER, area=blur))
     if options.vignette:
+        stage("vignette")
         layer = nodes.add_paint_layer(doc, doc.rootNode(), VIGNETTE,
                                   nodes.solid(doc.width(), doc.height(), (0, 0, 0)), above=above)
         nodes.style(layer, blend="multiply", opacity=VIGNETTE_OPACITY)
         nodes.add_transparency_mask(doc, layer, "Finishing area",
-                                    nodes.mask_image(doc, plan.radial_mask(doc.width(), doc.height())))
+                                    nodes.mask_image(doc, _vignette_area(doc)))
         keep(layer)
         doc.refreshProjection()
     if options.grain:
-        layer = nodes.add_paint_layer(doc, doc.rootNode(), GRAIN, _noise(doc), above=above)
+        stage("grain")
+        layer = nodes.add_paint_layer(doc, doc.rootNode(), GRAIN, _noise(doc, engine), above=above)
         nodes.style(layer, blend="overlay", opacity=GRAIN_OPACITY)
         keep(layer)
         doc.refreshProjection()

@@ -235,6 +235,14 @@ def depth_blur_area(depth, subject, sky=None, span=DEPTH_SPAN):
                  for d, s in zip(depth, subject))
 
 
+def noise_bytes(count, seed, amount):
+    """`count` grey values spread evenly within `amount` of mid grey (128), the same for the same
+    seed: the grain layer, built in one go."""
+    import random
+    table = bytes(128 - amount + (value * (2 * amount + 1)) // 256 for value in range(256))
+    return random.Random(seed).randbytes(count).translate(table)
+
+
 def radial_mask(width, height, inner=0.45, feather=0.25):
     """Vignette mask: 0 in the centre, 255 at the edges, ramping over `feather`.
 

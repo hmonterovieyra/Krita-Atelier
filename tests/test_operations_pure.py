@@ -148,6 +148,22 @@ class MaskCombineTest(unittest.TestCase):
             plan.union_masks(2, 2, [b"\x00" * 3])
 
 
+class NoiseTest(unittest.TestCase):
+    """Grain: grey noise around mid grey, built in one go (it was set pixel by pixel: 22 s on a
+    12-megapixel photo)."""
+
+    def test_noise_stays_within_its_amount_of_mid_grey(self):
+        noise = plan.noise_bytes(10000, seed=7, amount=28)
+        self.assertEqual(len(noise), 10000)
+        self.assertGreaterEqual(min(noise), 100)
+        self.assertLessEqual(max(noise), 156)
+        self.assertGreater(len(set(noise)), 40)  # it varies, it is not flat
+
+    def test_the_same_seed_gives_the_same_grain(self):
+        self.assertEqual(plan.noise_bytes(500, seed=7, amount=28), plan.noise_bytes(500, seed=7, amount=28))
+        self.assertNotEqual(plan.noise_bytes(500, seed=7, amount=28), plan.noise_bytes(500, seed=8, amount=28))
+
+
 class RadialMaskTest(unittest.TestCase):
     def test_center_is_black_and_edges_are_white(self):
         mask = plan.radial_mask(41, 41, inner=0.4, feather=0.2)

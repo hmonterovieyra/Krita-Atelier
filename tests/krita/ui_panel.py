@@ -592,9 +592,16 @@ def build(out_dir):
     res["colour_per_object"] = {"layers": top_level(finish_doc), "error": fp.error_label.text()}
     for key in ("tone", "vignette", "focus"):
         fp.finish_checks[key].setChecked(True)
+    finish_jobs = []
+    real_set_busy = fp._set_busy
+    fp._set_busy = lambda engine, name=None: (
+        finish_jobs.append(name) if engine is not None else None, real_set_busy(engine, name))[1]
     fp.finish_button.click()
+    process_events_until(lambda: fp._job is None)
+    fp._set_busy = real_set_busy
     res["finishing"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
-                        "result": fp.result_label.text()}
+                        "result": fp.result_label.text(), "jobs": finish_jobs,
+                        "job_label": fp.job_label.text()}
     # Depth of field: by the subject alone without DA3 on the server, by DA3's depth with it
     for key in ("tone", "vignette", "focus"):
         fp.finish_checks[key].setChecked(False)

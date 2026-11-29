@@ -48,7 +48,8 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         s = self.steps[step]
         self.assertEqual(s["recipe_operation"], step)
         self.assertTrue(s["recipe_path"].endswith(f"-{step}.json"), s["recipe_path"])
-        self.assertIn(os.sep + "ops.atelier" + os.sep, s["recipe_path"])
+        self.assertIn(os.sep + "Krita Atelier" + os.sep + "Recipes" + os.sep + "ops · ",
+                      s["recipe_path"])  # in the Pictures folder, never next to the photo
         self.assertEqual(s["warnings"], [])
 
     def test_generate_adds_layer_at_document_size_with_references(self):

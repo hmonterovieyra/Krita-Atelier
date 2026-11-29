@@ -196,7 +196,7 @@ The **Settings** tab holds the parameters every operation shares:
 | Scheduler | `karras` | `normal`, `karras`, `exponential`, … |
 | Timeout | 600 s | 30–3600; how long one ComfyUI job may take |
 | ComfyUI URL | `http://127.0.0.1:8188` | loopback lets the plugin start the server itself |
-| Save recipes | on | after each job, how it was made (prompt, model, seed, settings) goes to a `<document>.atelier` folder next to the document; off, no folder is created |
+| Save recipes | on | after each job, how it was made (prompt, model, seed, settings) goes to `<Pictures>/Krita Atelier/Recipes/<document> · <tag>` (never next to the photo); off, nothing is written |
 | Start the local model with Krita | on | when Krita opens and Ollama is not running, the plugin starts it once, so prompts are translated from the first job; if it cannot, the **Start** button stays |
 
 **Save settings** writes `~/.config/krita-atelier/settings.json` (or `$XDG_CONFIG_HOME/krita-atelier/`)
@@ -352,8 +352,11 @@ it works exactly when something is broken.
 
 `krita_atelier/operations/` holds the use cases that run inside Krita on the active document. Each one
 adds new, named layers made with Krita's tools, never changes existing layers, and returns an
-`OperationResult` (layer, recipe, recipe path, warnings). The recipe is saved to `<document>.atelier/`
-next to the `.kra`; an unsaved document gets the `document_not_saved` warning instead.
+`OperationResult` (layer, recipe, recipe path, warnings). The recipe is saved to
+`<Pictures>/Krita Atelier/Recipes/<document> · <tag>/` (`export_names.recipe_folder`; the tag
+keeps two photos named alike apart; `$ATELIER_PICTURES` overrides the Pictures folder, as the
+tests do); an unsaved document gets the `document_not_saved` warning instead. Save → recipes also
+copies the `<document>.atelier/` folders older versions wrote next to the photo.
 
 | Function | Module | Result |
 |----------|--------|--------|

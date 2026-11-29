@@ -619,7 +619,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(g["top_level"], ["Background", "Generated"])
         self.assertTrue(g["existing_unchanged"])
         self.assertIn(tr("result_layer", "en", layer="Generated"), g["result"])
-        self.assertIn("ui.atelier", g["result"])
+        self.assertIn(os.sep + "Recipes" + os.sep + "ui · ", g["result"])  # not next to the photo
         self.assertEqual(g["error"], "")
         self.assertEqual(g["job"], tr("job_done", "en", job=tr("generate", "en")))
 

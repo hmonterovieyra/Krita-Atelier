@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from .. import export_names
 from ..comfyui.client import ComfyError
 from ..comfyui.workflows import DepthGuide, Reference, Sampler
 from ..prompting import palette
@@ -174,10 +175,12 @@ def build_recipe(operation, user_prompt, enhanced, settings, seed, params, refer
 
 
 def save_recipe(recipe, document_path, settings=None):
-    """Save next to the document; without a file name return (None, [NO_FILE_WARNING]). With
-    `settings.save_recipes` off nothing is written and nothing is warned: (None, [])."""
+    """Save in the document's recipes folder (export_names.recipe_folder, in the Pictures
+    folder, never next to the photo); without a file name return (None, [NO_FILE_WARNING]).
+    With `settings.save_recipes` off nothing is written and nothing is warned: (None, [])."""
     if settings is not None and not getattr(settings, "save_recipes", True):
         return None, []
     if not document_path:
         return None, [NO_FILE_WARNING]
-    return recipe.save_next_to(Path(document_path)), []
+    return recipe.save_in(export_names.recipe_folder(document_path,
+                                                     export_names.pictures_dir())), []

@@ -898,7 +898,8 @@ def build(out_dir):
     dl = make_panel(doc, dl_engine)
     dl.prompt_edit.setPlainText("a red apple")
     before = top_level(doc)
-    recipe_dir = str(doc.fileName()) + ".atelier"
+    from krita_atelier import export_names as _rn
+    recipe_dir = str(_rn.recipe_folder(doc.fileName(), _rn.pictures_dir()))
     recipes_before = sorted(os.listdir(recipe_dir)) if os.path.isdir(recipe_dir) else []
     QTimer.singleShot(300, dl.cancel_button.click)
     dl.generate_button.click()

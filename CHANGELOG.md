@@ -32,6 +32,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Recipes cluttered the Pictures folder: every photo got a `<photo>.atelier` folder next to it.
+  They now go to `<Pictures>/Krita Atelier/Recipes/<document> · <tag>`; Save still exports the
+  old folders' recipes. The tests write to a temporary Pictures folder (`$ATELIER_PICTURES`).
+
 - Masks: a job that used the active selection left it selected, and the next job (Per region,
   Develop) silently took it; it is now deselected. A mark hidden by the user was deleted by a job
   that used the selection instead; it is now kept. SAM's points and the Portrait/Landscape mask

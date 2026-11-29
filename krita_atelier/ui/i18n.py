@@ -1024,8 +1024,9 @@ STRINGS = {
                                       "prompts are translated from the first job.",
         "settings_save_recipes": "Save recipes",
         "settings_save_recipes_tooltip": "After each job, write how it was made (prompt, model, seed, "
-                                         "settings) in a <document>.atelier folder next to the "
-                                         "document. Off: no folder is created.",
+                                         "settings) in Pictures/Krita Atelier/Recipes, one folder "
+                                         "per document (never next to the photo). Off: nothing is "
+                                         "written.",
         "settings_auto_model_tooltip": "Photos use a photographic model, painters and styles an artistic one and anime or manga an anime one, among the checkpoints ComfyUI lists. The model above is used when none fits.",
         "models_by_style": "Models in use - photo: {photo}; painting: {art}; anime: {anime}",
         "models_unknown": "Models in use: waiting for the server's list of checkpoints.",
@@ -2092,9 +2093,9 @@ STRINGS = {
                                       "que los prompts se traduzcan desde el primer trabajo.",
         "settings_save_recipes": "Guardar recetas",
         "settings_save_recipes_tooltip": "Después de cada trabajo, guarda cómo se hizo (prompt, "
-                                         "modelo, semilla, ajustes) en una carpeta "
-                                         "<documento>.atelier junto al documento. Desactivado: no se "
-                                         "crea ninguna carpeta.",
+                                         "modelo, semilla, ajustes) en Imágenes/Krita Atelier/Recipes, "
+                                         "una carpeta por documento (nunca junto a la foto). "
+                                         "Desactivado: no se escribe nada.",
         "settings_auto_model_tooltip": "Las fotos usan un modelo fotográfico, los pintores y estilos uno artístico y el anime o manga uno de anime, entre los checkpoints que lista ComfyUI. Si ninguno corresponde, se usa el modelo de arriba.",
         "models_by_style": "Modelos en uso - foto: {photo}; pintura: {art}; anime: {anime}",
         "models_unknown": "Modelos en uso: esperando la lista de checkpoints del servidor.",

@@ -201,7 +201,8 @@ def pixel(node, x, y):
 
 
 def recipes(kra):
-    folder = os.path.splitext(kra)[0] + ".atelier"
+    from krita_atelier import export_names
+    folder = str(export_names.recipe_folder(kra, export_names.pictures_dir()))
     if not os.path.isdir(folder):
         return []
     return [json.load(open(os.path.join(folder, f))) for f in sorted(os.listdir(folder))]

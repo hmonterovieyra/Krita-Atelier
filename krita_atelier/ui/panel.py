@@ -3043,10 +3043,8 @@ class AtelierPanel(QWidget):
 
     @staticmethod
     def _pictures_dir():
-        from pathlib import Path
-        from PyQt5.QtCore import QStandardPaths
-        pictures = QStandardPaths.writableLocation(QStandardPaths.PicturesLocation)
-        return str(pictures or Path.home() / "Pictures")
+        from ..export_names import pictures_dir
+        return str(pictures_dir())  # the one place that knows it (recipes, Save)
 
     def default_save_folder(self, doc):
         """One dated folder per save: "<Pictures>/Krita Atelier/<date time> · <document>"."""
@@ -3069,9 +3067,8 @@ class AtelierPanel(QWidget):
 
     @staticmethod
     def _has_recipes(doc):
-        from ..export_names import recipe_folder
-        folder = recipe_folder(doc.fileName())
-        return folder is not None and folder.is_dir() and any(folder.glob("*.json"))
+        from ..operations.export import _recipe_files
+        return bool(_recipe_files(doc.fileName()))
 
     def on_choose_save_folder(self):
         folder = QFileDialog.getExistingDirectory(self, self._t("choose_folder"),

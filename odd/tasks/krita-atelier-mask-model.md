@@ -17,7 +17,7 @@ Branch: feat/mask-model (from feat/region-edits). Delivery: ask-on-risk, work-un
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1 | inline | pending | - |
+| T1 | S1 | inline | done (RED: SAM points reached the read; GREEN; full suite 1064 OK) | 4658dee |
 | T2 | S2 | inline | pending | - |
 | T3 | S3 | inline | pending | - |
 | T4 | S4 | inline | pending | - |

@@ -78,10 +78,50 @@ def build(out_dir):
     }
 
 
+def lights():
+    """The cast shadow's extent, the rim's lit pixel and the exposure filter for each light."""
+    from krita import Krita
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtGui import QColor, QImage
+
+    from krita_atelier.workbench import compose, nodes
+    from krita_atelier.workbench.geometry import LIGHT_SIDES
+    from krita_atelier.workbench.options import ComposeOptions
+
+    out = {}
+    for side in LIGHT_SIDES:
+        doc = Krita.instance().createDocument(200, 160, f"light-{side}", "RGBA", "U8", "", 72.0)
+        for node in doc.rootNode().childNodes():
+            node.remove()
+        obj = QImage(40, 60, QImage.Format_ARGB32)
+        obj.fill(QColor(90, 60, 30, 255))
+        group = compose.compose_object(doc, obj, bbox=(0, 0, 40, 60), target_height=60,
+                                       feet_x=100, feet_y=110, name="Thing",
+                                       options=ComposeOptions(light_from=side, cast_blur=0))
+        layers = {child.name(): child for child in group.childNodes()}
+        cast = layers["Cast shadow"]
+        alpha = bytes(cast.pixelData(0, 0, 200, 160))[3::4]
+        rows = [y for y in range(160) if any(alpha[y * 200:(y + 1) * 200])]
+        rim = layers["Lamp rim light"]
+        rim_alpha = bytes(rim.pixelData(0, 0, 200, 160))[3::4]
+        thing = layers["Thing"]
+        exposure = next((m for m in thing.childNodes() if m.name() == "Match scene exposure"),
+                        None)
+        out[side] = {
+            "cast_rows": [rows[0], rows[-1]] if rows else None,
+            "rim": {"left": rim_alpha[80 * 200 + 81], "right": rim_alpha[80 * 200 + 118],
+                    "top": rim_alpha[51 * 200 + 100], "bottom": rim_alpha[108 * 200 + 100],
+                    "middle": rim_alpha[80 * 200 + 100]},
+            "exposure_v": exposure.filter().configuration().property("v") if exposure else None}
+        doc.close()
+    return out
+
+
 def __main__(args):
     out = os.environ.get("ATELIER_RESULT", "/tmp/atelier_result.json")
     try:
         result = build(os.environ["ATELIER_OUT_DIR"])
+        result["lights"] = lights()
     except Exception:
         result = {"ok": False, "error": traceback.format_exc()}
     with open(out, "w") as f:

@@ -29,10 +29,13 @@ def _silhouette(src, rgb):
 
 def _cast_shadow_image(doc, obj, placement, feet_y, opts):
     img = _canvas(doc)
+    matrix = geometry.cast_shadow_matrix(placement.x, feet_y, obj.height(), opts.shadow_shear,
+                                         opts.shadow_squash, opts.light_from)
+    if matrix is None:  # a light from below casts no shadow on the ground
+        return img
     p = QPainter(img)
     p.setRenderHint(QPainter.SmoothPixmapTransform)
-    p.setTransform(QTransform(*geometry.cast_shadow_matrix(
-        placement.x, feet_y, obj.height(), opts.shadow_shear, opts.shadow_squash, opts.light_from)))
+    p.setTransform(QTransform(*matrix))
     p.drawImage(0, 0, _silhouette(obj, opts.shadow_color))
     p.end()
     return img
@@ -57,11 +60,19 @@ def _contact_shadow_image(doc, feet_x, feet_y, width, opts):
 
 def _rim_light_image(doc, placement, opts):
     img = _canvas(doc)
-    start, end = geometry.rim_gradient(placement, opts.light_from)
-    grad = QLinearGradient(QPointF(start, 0), QPointF(end, 0))
+    points = geometry.rim_gradient(placement, opts.light_from)
     r, g, b, a = opts.rim_color
-    grad.setColorAt(0.0, QColor(r, g, b, a))
-    grad.setColorAt(1.0, QColor(r, g, b, 0))
+    if points is None:  # a backlight: a glow from the whole outline inwards
+        centre = QPointF(placement.x + placement.width / 2, placement.y + placement.height / 2)
+        grad = QRadialGradient(centre, max(placement.width, placement.height) / 2)
+        grad.setColorAt(0.0, QColor(r, g, b, 0))
+        grad.setColorAt(0.6, QColor(r, g, b, 0))
+        grad.setColorAt(1.0, QColor(r, g, b, a))
+    else:
+        (sx, sy), (ex, ey) = points
+        grad = QLinearGradient(QPointF(sx, sy), QPointF(ex, ey))
+        grad.setColorAt(0.0, QColor(r, g, b, a))
+        grad.setColorAt(1.0, QColor(r, g, b, 0))
     p = QPainter(img)
     p.fillRect(QRectF(placement.x, placement.y, placement.width, placement.height), QBrush(grad))
     p.end()
@@ -104,8 +115,9 @@ def compose_object(doc, image, bbox, target_height, feet_x, feet_y, name="Object
     if opts.color_balance:
         last_mask = nodes.add_filter_mask(doc, obj_node, "Match lamp color", "colorbalance",
                                           opts.color_balance)
-    if opts.hsv:
-        nodes.add_filter_mask(doc, obj_node, "Match scene exposure", "hsvadjustment", opts.hsv,
+    hsv = geometry.lit_hsv(opts.hsv, opts.light_from)
+    if hsv:
+        nodes.add_filter_mask(doc, obj_node, "Match scene exposure", "hsvadjustment", hsv,
                               above=last_mask)
 
     rim = nodes.add_paint_layer(doc, group, "Lamp rim light", _rim_light_image(doc, placement, opts),
@@ -114,7 +126,10 @@ def compose_object(doc, image, bbox, target_height, feet_x, feet_y, name="Object
     return group
 
 
-def add_refine_layer(doc, patch, mask, x=0, y=0, mask_x=None, mask_y=None, name="AI refine",
+REFINE_LAYER = "AI refine"
+
+
+def add_refine_layer(doc, patch, mask, x=0, y=0, mask_x=None, mask_y=None, name=REFINE_LAYER,
                      mask_name="Refine area", parent=None, above=None):
     """Add an AI-refined patch as a paint layer at (x, y), limited by a transparency mask
     painted from a grayscale mask image (placed at mask_x/mask_y, default x/y).

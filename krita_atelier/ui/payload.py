@@ -10,7 +10,7 @@ from .i18n import tr
 
 __all__ = ["DEFAULT_REFERENCE_WEIGHT", "parse_seed", "technique_rows", "selected_techniques",
            "reference_payload", "result_lines", "error_message", "estimate_seconds",
-           "estimate_text", "summary"]
+           "estimate_text", "summary", "area_source"]
 
 MAX_SEED = 2 ** 31 - 1
 TECHNIQUE_WEIGHT_RANGE = (0.1, 2.0)
@@ -138,3 +138,23 @@ def summary(style, techniques, reference_count, colour, finishing, language, ste
             tr("finish_" + key, language) for key in finishing)))
     images = max(1, len(techniques))
     return " · ".join(parts) + " · " + estimate_text(steps, images, language)
+
+
+def area_source(has_mark, has_selection, canvas_fallback=False):
+    """The i18n key of the line saying which area a marked tab's operation will use: its painted
+    mark wins over the active selection (operations.mark.mask_selection); with neither, nothing,
+    or the whole canvas where the operation falls back to it (Modify with Klein)."""
+    if has_mark:
+        return "area.mark_over_selection" if has_selection else "area.mark"
+    if has_selection:
+        return "area.selection"
+    return "area.canvas" if canvas_fallback else "area.none"
+
+
+def names_phrase(names):
+    """The names Detect picked as one phrase for Remove's "What to remove" ("the glass and the
+    straw"), in order and without repeats; "" when nothing is picked."""
+    named = [f"the {name}" for name in dict.fromkeys(names)]
+    if len(named) <= 1:
+        return "".join(named)
+    return ", ".join(named[:-1]) + " and " + named[-1]

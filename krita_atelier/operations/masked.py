@@ -15,12 +15,12 @@ def check_selection(selection, message):
         raise ValueError(message)
 
 
-def marked_region(doc, selection):
+def marked_region(doc, selection, operation="remove"):
     """(bbox, crop, grow, feather, mask) of a marked area: the selection's box, the crop around it
-    with context, and the grown, feathered mask of the crop."""
+    with context, and the softened mask of the crop (plan.mask_softening for `operation`)."""
     bbox = (selection.x(), selection.y(), selection.width(), selection.height())
     crop = plan.crop_box(bbox, doc.width(), doc.height())
-    grow, feather = plan.mask_softening(bbox)
+    grow, feather = plan.mask_softening(bbox, operation)
     return bbox, crop, grow, feather, _krita.softened_mask(selection, crop, grow, feather)
 
 
@@ -40,7 +40,7 @@ def inpaint_selection(doc, selection, enhanced, seed, denoise, engine, settings,
     if mark_operation is ...:
         mark_operation = operation
     stages = progress.Stages(on_progress, STAGES)
-    bbox, crop, grow, feather, mask = marked_region(doc, selection)
+    bbox, crop, grow, feather, mask = marked_region(doc, selection, operation)
     cx, cy, cw, ch = crop
     work_w, work_h = plan.fit_long_side(cw, ch, plan.CROP_SIDE)
 

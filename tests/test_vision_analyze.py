@@ -167,6 +167,20 @@ class MarkedObjectTest(FakeServer, unittest.TestCase):
         message = self.rec.last()["messages"][-1]
         self.assertEqual(message["images"], [base64.b64encode(PNG).decode()])
 
+    def test_asks_for_what_is_inside_the_green_outline(self):
+        vision.describe_marked(PNG, self.client())
+        system, user = self.rec.last()["messages"]
+        self.assertIn("green outline", system["content"])
+        self.assertIn("green outline", user["content"])
+
+    def test_asks_to_name_everything_marked_not_only_one_part(self):
+        # a glass with a straw was named "pink plastic drinking straw": Klein removed only that
+        vision.describe_marked(PNG, self.client())
+        system, user = self.rec.last()["messages"]
+        self.assertIn("everything inside the green outline", system["content"])
+        self.assertIn("the glass of juice with a pink straw", system["content"])
+        self.assertIn("everything", user["content"])
+
 
 class EmptyMarkedObjectTest(FakeServer, unittest.TestCase):
     reply = json.dumps({"object": ""})

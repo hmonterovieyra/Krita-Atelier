@@ -1,5 +1,5 @@
 """Pure size, crop, placement and mask math for the Krita operations (no Krita or PyQt5)."""
-from ..workbench.geometry import check_light_side
+from ..workbench.geometry import light_phrase
 
 MAX_SIDE = 1536  # SDXL long-side limit on 6 GB VRAM; larger documents are generated smaller
 CROP_SIDE = 1024  # crops are inpainted at this long side (small-region inpaint repaints surroundings)
@@ -52,9 +52,78 @@ def crop_box(bbox, canvas_width, canvas_height, margin_ratio=0.5, min_margin=32)
     return left, top, right - left, bottom - top
 
 
-def mask_softening(bbox):
-    """Grow and feather radii (px) for an inpaint mask made from a selection of this size."""
+def _dilate_rows(rows, width, height, radius):
+    """Each row's True cells spread `radius` cells left and right."""
+    out = []
+    for row in rows:
+        spread = [False] * width
+        for x, on in enumerate(row):
+            if on:
+                for nx in range(max(0, x - radius), min(width, x + radius + 1)):
+                    spread[nx] = True
+        out.append(spread)
+    return out
+
+
+def mask_outline(mask, width, height, thickness=2):
+    """A band `thickness` pixels wide just outside a Grayscale8 mask (width * height bytes,
+    >= 128 is marked), as 0/255 bytes: drawn around a mark so a vision model sees which thing
+    is marked without the line covering it."""
+    if len(mask) != width * height:
+        raise ValueError(f"mask has {len(mask)} bytes, expected {width}x{height}")
+    inside = [[mask[y * width + x] >= 128 for x in range(width)] for y in range(height)]
+    grown = _dilate_rows(inside, width, height, thickness)
+    columns = _dilate_rows([[grown[y][x] for y in range(height)] for x in range(width)],
+                           height, width, thickness)
+    return bytes(255 if columns[x][y] and not inside[y][x] else 0
+                 for y in range(height) for x in range(width))
+
+
+COLOUR_CONTRAST_LIMITS = (0.5, 2.0)  # how much colour matching may squeeze or stretch contrast
+
+
+def _mean_std(values):
+    mean = sum(values) / len(values)
+    return mean, (sum((v - mean) ** 2 for v in values) / len(values)) ** 0.5
+
+
+def colour_match_tables(object_pixels, ring_pixels, amount):
+    """Three 256-byte lookup tables (R, G, B) moving the object's colour to its surroundings:
+    each channel takes the ring's mean and spread (contrast change kept within
+    COLOUR_CONTRAST_LIMITS), mixed with the original by `amount` (0..1)."""
+    if not object_pixels or not ring_pixels:
+        raise ValueError("colour matching needs pixels of the object and of its surroundings")
+    if not 0 <= amount <= 1:
+        raise ValueError(f"colour match amount must be 0..1, got {amount}")
+    low, high = COLOUR_CONTRAST_LIMITS
+    tables = []
+    for channel in range(3):
+        obj_mean, obj_std = _mean_std([p[channel] for p in object_pixels])
+        ring_mean, ring_std = _mean_std([p[channel] for p in ring_pixels])
+        ratio = min(high, max(low, ring_std / obj_std)) if obj_std > 0 else 1.0
+        table = bytearray(256)
+        for value in range(256):
+            matched = ring_mean + (value - obj_mean) * ratio
+            table[value] = min(255, max(0, int(round(value + amount * (matched - value)))))
+        tables.append(bytes(table))
+    return tables
+
+
+TIGHT_BORDER_OPERATIONS =("replace", "modify", "add", "add_object", "details", "enhance_details")
+
+
+def mask_softening(bbox, operation="remove"):
+    """Grow and feather radii (px) for an inpaint mask made from a selection of this size.
+
+    Remove grows the mask and feathers it outward, so the object's edge pixels and shadow go too;
+    Integrate grows it twice as much, so the object can cast contact shadows on its surroundings.
+    The other operations change what was selected: no growth and a small feather centred on the
+    edge keep the change inside the selection without a hard seam."""
     side = max(bbox[2], bbox[3])
+    if operation == "integrate":  # room around the object for its contact shadows and edges
+        return max(8, int(round(0.08 * side))), max(4, int(round(0.04 * side)))
+    if operation in TIGHT_BORDER_OPERATIONS:
+        return 0, max(2, int(round(0.01 * side)))
     return max(4, int(round(0.04 * side))), max(3, int(round(0.03 * side)))
 
 
@@ -92,6 +161,37 @@ def paint_bbox(width, height, alpha):
         left = min(left, first)
         right = max(right, width - (len(row) - len(row.rstrip(b"\x00"))) - 1)
     return left, top, right - left + 1, bottom - top + 1
+
+
+# Klein's Add object keeps only what it added (operations.klein_edit._added).
+ADD_CHANGE_SCALE = 4  # the change is blurred at this scale: a re-render shifts edges by a pixel
+ADD_CHANGE_MIN = 30  # grey levels of blurred change: the object and its shadow (checked on a
+# real street: the re-render of the rest stays below it, the robot and its shadow above)
+ADD_CHANGE_LEVELS = bytes(255 if v > ADD_CHANGE_MIN else 0 for v in range(256))
+ADD_GRID_SIDE = 256  # what is connected to the mark is found on a grid this size
+ADD_EDGE_SCALE = 2  # room around the object, and its soft edge
+ADD_EDGE_LEVELS = bytes([0] + [255] * 255)
+
+
+def touching(mask, seeds, width, height):
+    """255 where `mask` (bytes, 255 = on) is connected (4 neighbours) to a pixel that is on in
+    both `mask` and `seeds`; meant for small grids (a few hundred pixels a side)."""
+    size = width * height
+    if len(mask) != size or len(seeds) != size:
+        raise ValueError(f"mask and seeds must be {width}x{height} bytes")
+    kept = bytearray(size)
+    stack = [i for i in range(size) if mask[i] == 255 and seeds[i] == 255]
+    for i in stack:
+        kept[i] = 255
+    while stack:
+        i = stack.pop()
+        x = i % width
+        for j in ((i - 1) if x > 0 else -1, (i + 1) if x < width - 1 else -1,
+                  i - width, i + width):
+            if 0 <= j < size and not kept[j] and mask[j] == 255:
+                kept[j] = 255
+                stack.append(j)
+    return bytes(kept)
 
 
 def union_masks(width, height, masks):
@@ -143,9 +243,8 @@ def radial_mask(width, height, inner=0.45, feather=0.25):
 def object_prompt(prompt, light_from):
     """Prompt to generate an object alone, lit like the scene, on a neutral background SAM 3 cuts
     it out of (a green screen keyed green objects away)."""
-    check_light_side(light_from)
     return (f"{prompt}, full body, isolated on a plain flat light grey background, studio photo, "
-            f"light coming from the {light_from}, soft shadows on the subject")
+            f"light coming from {light_phrase(light_from)}, soft shadows on the subject")
 
 
 MAX_SUBJECT_WORDS = 12  # SAM 3 reads a short phrase (its text encoder stops at 32 tokens)
@@ -441,3 +540,70 @@ def split_regions(width, height, alpha, cell=8, min_side=MIN_DETAIL_SIDE):
         if min(box[2], box[3]) >= min_side:
             regions.append(box)
     return regions
+
+
+INTEGRATE_COLOUR = 0.7  # Integrate: how far the object's colour moves to its surroundings
+INTEGRATE_STRENGTH = 0.4  # Integrate with SDXL: repaint denoise (keeps the object, fixes its look)
+INTEGRATE_NEGATIVE = ("pasted, cutout, sticker, halo, glowing edges, mismatched lighting, "
+                      "floating object, deformed, malformed, blurry, low quality")
+
+
+def integrate_prompt(description, light_from):
+    """(positive, negative) of Integrate's repaint: the object (`description`, optional) made to
+    belong to the scene with light from `light_from`."""
+    described = " ".join(str(description or "").split()).rstrip(".,")
+    positive = (f"seamlessly integrated into the scene, consistent lighting from "
+                f"{light_phrase(light_from)}, "
+                "matching colour grading, natural contact shadows, same sharpness and film grain, "
+                "well-formed, high quality, detailed")
+    return (f"{described}, {positive}" if described else positive), INTEGRATE_NEGATIVE
+
+
+PATCH_GREY = (128, 128, 128)  # the flat patch Klein fills in Remove without naming
+
+
+def patch_pixels(rgba, mask, colour=PATCH_GREY):
+    """RGBA bytes with every pixel whose `mask` value is >= 128 set to the opaque `colour`."""
+    if len(rgba) != 4 * len(mask):
+        raise ValueError(f"{len(rgba)} RGBA bytes do not match a mask of {len(mask)} pixels")
+    out = bytearray(rgba)
+    patch = bytes(colour) + b"\xff"
+    for index, value in enumerate(mask):
+        if value >= 128:
+            out[index * 4:index * 4 + 4] = patch
+    return bytes(out)
+
+
+CLEANUP_MAX_SIDE = 2048  # Clean up fills at most this long side (MAT works on 512 squares)
+CLEANUP_TILE, CLEANUP_OVERLAP = 512, 64
+CLEANUP_GROW_RATIO = 0.003  # cables are thin: a little room around what SAM found
+
+
+def cleanup_size(width, height, max_side=CLEANUP_MAX_SIDE):
+    """The working size of Clean up: the picture itself, or scaled to `max_side`."""
+    _check_size(width, height)
+    if max(width, height) > max_side:
+        return fit_long_side(width, height, max_side)
+    return width, height
+
+
+def cleanup_grow(width, height):
+    """Pixels the cleanup mask grows at this picture size."""
+    return max(2, int(round(CLEANUP_GROW_RATIO * max(width, height))))
+
+
+def _starts(length, tile, overlap):
+    if length <= tile:
+        return [0]
+    return sorted(set(list(range(0, length - tile, tile - overlap)) + [length - tile]))
+
+
+def tile_boxes(width, height, tile=CLEANUP_TILE, overlap=CLEANUP_OVERLAP):
+    """(x, y, w, h) tiles of at most `tile` px overlapping by `overlap`, covering the picture,
+    row by row."""
+    _check_size(width, height)
+    if not 0 <= overlap < tile:
+        raise ValueError(f"overlap must be 0..{tile - 1}, got {overlap}")
+    tw, th = min(tile, width), min(tile, height)
+    return [(x, y, tw, th) for y in _starts(height, tile, overlap)
+            for x in _starts(width, tile, overlap)]

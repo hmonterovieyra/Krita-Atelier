@@ -57,12 +57,20 @@ STRINGS = {
         "remove_what_tooltip": "FLUX.2 Klein needs the name of what to remove; SDXL fills the mark "
                                "from its surroundings without it",
         "error_empty_remove_klein": "With FLUX.2 Klein, write what to remove.",
+        "remove_fill": "Fill without naming",
+        "remove_fill_tooltip": "FLUX.2 Klein: the mark is covered by a grey patch and filled with "
+                               "the background around it, so nothing has to be named. For what is "
+                               "hard to describe, like an arm cut by the edge of the photo.",
+        "remove_fill_with": "Fill with",
+        "remove_fill_with_placeholder": "optional, e.g. the beige wall",
+        "remove_fill_with_tooltip": "Fill without naming: what should be there instead. Without "
+                                    "it Klein continues what surrounds the mark, people included.",
         "describe_marked": "Describe the mark",
         "describe_marked_tooltip": "The local vision model names what the mark covers; you can "
-                                   "correct it before removing",
+                                   "correct it before running.",
         "prepare.describe_marked": "Preparing: the local model names what is marked...",
         "error_describe_marked_failed": "The local model could not name what is marked: write it "
-                                        "in What to remove.",
+                                        "in the field yourself.",
         "marked_described": "Marked: {text}",
         "model_sdxl": "SDXL",
         "model_klein": "FLUX.2 Klein",
@@ -98,6 +106,26 @@ STRINGS = {
         "object_prompt": "Object to add",
         "light_from": "Light from",
         "left": "Left",
+        "light.left": "Left",
+        "add_scale": "Size from the scene",
+        "add_scale_tooltip": "The mark says where the object stands; its height comes from the "
+                             "people, cars and doors found in the photo and the object's real "
+                             "height (a person 1.7 m). Off: as tall as the mark.",
+        "size_from_scene": "Size from the scene: {metres} m tall is {px} px where it stands "
+                           "(the mark was {mark} px), measured on {count} people, cars or doors "
+                           "of the photo.",
+        "size_no_references": "Size from the scene: no people, cars or doors found to measure "
+                              "the photo; the mark's height was used.",
+        "size_unknown": "Size from the scene: the real height of that is unknown; the mark's "
+                        "height was used.",
+        "light.right": "Right",
+        "light.top": "Above (overhead)",
+        "light.bottom": "Below",
+        "light.behind": "Behind (backlight)",
+        "light_from_tooltip": "Where the light comes from, as you look at the photo: Left is the "
+                              "left of the image. Above casts a short shadow under the object, "
+                              "Below casts none on the ground, Behind darkens the object, gives "
+                              "it a bright outline and casts its shadow toward you.",
         "right": "Right",
         "top": "Top",
         "bottom": "Bottom",
@@ -204,6 +232,14 @@ STRINGS = {
         "error_no_finishing": "Tick at least one finishing effect.",
         "mark_brush": "Mark with brush",
         "clear_mark": "Clear mark",
+        "selection_to_mark": "Selection to mark",
+        "selection_to_mark_tooltip": "Paint the active selection (e.g. from Detect) into this "
+                                     "tab's mark, so you can add parts with the brush or take "
+                                     "them out with the eraser (E).",
+        "selection_marked": "The selection is now the mark: paint to add parts, use the eraser "
+                            "(E) on the mark to take them out.",
+        "error_no_selection_to_mark": "Nothing is selected: select an area (or use Detect → "
+                                      "Make it the selection) first.",
         "mark_tooltip": "Paints on this operation's own mark layer, in its own colour.",
         "mark_add_tooltip": "Paint where the object goes: its feet at the bottom of the paint and "
                             "its height equal to the painted height.",
@@ -223,6 +259,12 @@ STRINGS = {
         "mark_ready_add": "Paint where the object should stand on the yellow mark layer "
                           "(feet at the bottom of the paint): brush ready, {size} px.",
         "mark_cleared": "Mark removed.",
+        "area.mark": "Uses: the painted mark.",
+        "area.mark_over_selection": "Uses: the painted mark (it wins over the active selection; "
+                                    "clear the mark to use the selection).",
+        "area.selection": "Uses: the active selection.",
+        "area.none": "Nothing marked or selected yet.",
+        "area.canvas": "Nothing marked or selected: the whole image changes.",
         "mark_none": "There is no mark to clear.",
         "replace": "Replace",
         "replace_prompt": "New object",
@@ -252,11 +294,280 @@ STRINGS = {
         "tab_techniques": "Painters and styles",
         "tab_remove": "Remove",
         "tab_replace": "Replace",
-        "tab_modify": "Modify",
+        "tab_modify": "Change",
+        "group_create": "Create",
+        "group_photo": "Photo",
+        "group_people": "People",
+        "group_landscape": "Landscape",
+        "tab_scene_cleanup": "Clean up the scene",
+        "hint_scene_cleanup": "Cables, poles, lamps, signs and what a cleanup left behind: "
+                              "found, marked and filled from around them.",
+        "group_objects": "Objects",
+        "group_output": "Output",
         "tab_add": "Add object",
         "tab_expand": "Expand",
         "tab_upscale": "Upscale",
+        "upscale_clean": "Clean JPEG artifacts first",
+        "upscale_clean_tooltip": "Removes the blocks and halos of JPEG compression before "
+                                 "upscaling (1xDeJPG; about 10 s more on a 2.6 MP photo).",
         "tab_finish": "Finish",
+        "tab_portrait": "Portrait",
+        "tab_landscape": "Landscape",
+        "hint_landscape": "The sky, the vegetation and the water of the photo: their colour, and "
+                          "a new sky. Analyze first; every change is a preview until Apply.",
+        "landscape_analyze": "Analyze the landscape",
+        "landscape_analyze_tooltip": "Finds the sky, the vegetation and the water (the local "
+                                     "model first says which there are) and shows them as "
+                                     "masks.",
+        "landscape_masks_tooltip": "The areas found, one colour each. Hiding them reads back what "
+                                   "you painted or erased on them, and the preview follows.",
+        "prepare.landscape_check": "Preparing: the local model checks what the photo shows...",
+        "landscape_none_seen": "The local model sees no sky, vegetation or water in the photo: "
+                               "nothing was looked for.",
+        "landscape_found": "Found: {areas}. Move the sliders: the photo follows them.",
+        "landscape_nothing": "Nothing found: paint the masks with Edit mask.",
+        "landscape_done": "Landscape: {count} retouch layers (a preview: the photo is unchanged "
+                          "until Apply).",
+        "landscape_apply": "Apply to the photo",
+        "landscape_apply_tooltip": "Bakes every change into one Retouched landscape layer and "
+                                   "removes the masks and the preview.",
+        "landscape_applied": "Landscape retouched: one Retouched landscape layer.",
+        "landscape_nothing_to_apply": "Landscape: nothing to apply yet.",
+        "landscape_discarded": "The landscape is as it was.",
+        "area.sky": "Sky",
+        "area.vegetation": "Vegetation",
+        "area.water": "Water",
+        "scene_control.hue": "Hue",
+        "scene_control.saturation": "Saturation",
+        "scene_control.brightness": "Brightness",
+        "scene_control.contrast": "Contrast",
+        "new_sky": "New sky",
+        "sky_look.clear": "Clear",
+        "sky_look.clear_light": "Pale clear",
+        "sky_look.clouds": "Cumulus clouds",
+        "sky_look.scattered": "Scattered clouds",
+        "sky_look.cirrus": "Cirrus",
+        "sky_look.towering": "Towering clouds",
+        "sky_look.overcast": "Overcast",
+        "sky_look.golden_hour": "Golden hour",
+        "sky_look.sunrise": "Sunrise",
+        "sky_look.pastel": "Pastel",
+        "sky_look.sunset": "Sunset",
+        "sky_look.fiery": "Fiery sunset",
+        "sky_look.purple_sunset": "Purple sunset",
+        "sky_look.sunset_clear": "Clear sunset",
+        "sky_look.blue_hour": "Blue hour",
+        "sky_look.dusk": "Dusk",
+        "sky_look.moon": "Full moon",
+        "sky_look.stars": "Starry night",
+        "sky_look.milky_way": "Milky Way",
+        "sky_look.storm": "Storm",
+        "sky_look.lightning": "Lightning",
+        "sky_look.rain": "Rain",
+        "sky_look.fog": "Fog",
+        "sky_look.snow": "Snow",
+        "sky_look.rainbow": "Rainbow",
+        "sky_look.aurora": "Northern lights",
+        "sky_look.dramatic": "Sunbeams",
+        "water_look.calm_turquoise": "Calm turquoise",
+        "water_look.calm_deep": "Calm deep blue",
+        "water_look.glassy": "Glassy",
+        "water_look.tropical": "Tropical",
+        "water_look.waves": "Rolling waves",
+        "water_look.surf": "Surf",
+        "water_look.teal_waves": "Teal waves",
+        "water_look.whitecaps": "Whitecaps",
+        "water_look.stormy": "Stormy with foam",
+        "water_look.dark_storm": "Dark storm sea",
+        "new_water": "New water",
+        "own_photo": "Your own photo…",
+        "error_own_photo": "That file could not be read as an image.",
+        "sky_replace": "Use this sky",
+        "sky_replace_tooltip": "FLUX.2 Klein paints the chosen sky (about 25 s, once per sky), or "
+                               "your own photo is used as it is; only the sky's mask takes it.",
+        "water_replace": "Use this water",
+        "water_replace_tooltip": "FLUX.2 Klein paints the chosen water (about 25 s, once per "
+                                 "look), or your own photo is used; only the water's mask takes "
+                                 "it.",
+        "sky_strength_tooltip": "How much of the new sky shows.",
+        "water_strength_tooltip": "How much of the new water shows.",
+        "sky_job": "Painting the new sky with FLUX.2 Klein",
+        "water_job": "Painting the new water with FLUX.2 Klein",
+        "error_no_water": "There is no water mask: Analyze, or paint the water's mask with Edit "
+                          "mask.",
+        "sky_match": "Match the light",
+        "sky_match_tooltip": "The rest of the photo leans toward the new sky's light (warmer at "
+                             "sunset, cooler at dusk).",
+        "error_no_sky": "There is no sky mask: Analyze, or paint the sky's mask with Edit mask.",
+        "hint_portrait": "Retouch a face part by part, live: eyes, eyebrows, nose, lips and skin. "
+                         "Analyze faces first: only faces big enough can be retouched this way "
+                         "(for small ones, use Details).",
+        "portrait_analyze": "Analyze faces",
+        "portrait_analyze_tooltip": "Finds the faces of the photo and says which are big enough "
+                                    "to retouch part by part.",
+        "portrait_parts": "Finding the face's parts",
+        "portrait_face": "Face {number} · {width}×{height} px",
+        "portrait_too_small": "Face {number} · {width}×{height} px — too small (needs {min} px)",
+        "portrait_found": "Faces: {count}, {eligible} big enough. Pick one to find its parts.",
+        "portrait_none": "No faces found in the photo.",
+        "portrait_none_eligible": "No face is big enough to retouch part by part (it needs {min} "
+                                  "px). Use Details to repaint small faces.",
+        "portrait_parts_found": "Face {number}: {parts}. Move the sliders: the face follows them.",
+        "portrait_parts_none": "Face {number}: no part was found; it cannot be retouched here.",
+        "portrait_done": "Face {number}: {count} retouch layers (a preview: the photo is "
+                         "unchanged until Apply to the face).",
+        "portrait_parts_missing": "Not found: {parts}. Paint their masks with Add if you "
+                                  "want them.",
+        "portrait_masks_show": "Show masks",
+        "portrait_masks_hide": "Hide masks · see the result",
+        "portrait_masks_tooltip": "The parts found, one colour each. Hiding them reads back what "
+                                  "you painted or erased on them, and the preview follows.",
+        "portrait_masks_shown": "The masks show what each slider changes. Paint or erase them "
+                                "with Edit mask, then hide them to see the result.",
+        "portrait_compare": "Hold to compare",
+        "portrait_compare_tooltip": "While pressed, the photo without the retouch.",
+        "portrait_edit_mask": "Add",
+        "portrait_edit_mask_tooltip": "The brush in the mask's colour: what you paint is added "
+                                      "to the mask. Hide the masks to see the result.",
+        "portrait_editing": "Adding to the {part} mask: paint in {colour} over what should "
+                            "change. Erase takes parts out, Soften edge blurs the border. Hide the masks to "
+                            "see the result.",
+        "masks_title": "Masks",
+        "pieces_title": "Found in this mask",
+        "pieces_tooltip": "What the search found, piece by piece: untick one to take it out of "
+                          "the mask, tick it to put it back. What you painted or erased stays.",
+        "pieces_pick": "Touch to remove",
+        "pieces_pick_tooltip": "The eraser on this mask: touch each piece you do not want; when "
+                               "the masks are hidden, every touched piece goes out whole.",
+        "pieces_picking": "Touch to remove on the {part} mask: touch each piece you do not want "
+                          "with the eraser, then hide the masks.",
+        "pieces_removed": "Taken out whole: {pieces}.",
+        "piece_out": "{piece} left out of the {part} mask.",
+        "piece_in": "{piece} back in the {part} mask.",
+        "concept.sky": "sky",
+        "concept.tree": "tree",
+        "concept.forest": "forest",
+        "concept.grass": "grass",
+        "concept.water": "water",
+        "concept.sea": "sea",
+        "refine_title": "Refine edge",
+        "refine_tooltip": "Feather, harden or move the edge of the whole mask. The sliders always "
+                          "start from the mask as it was; Keep fixes the result.",
+        "refine_mask": "Mask",
+        "refine_feather": "Feather",
+        "refine_feather_tooltip": "A softer edge all around: the change fades out.",
+        "refine_hardness": "Hardness",
+        "refine_hardness_tooltip": "A harder edge: the soft part of the border goes in or out.",
+        "refine_shift": "Shift edge",
+        "refine_shift_tooltip": "Grow (right) or shrink (left) the mask.",
+        "refine_keep": "Keep this edge",
+        "refine_keep_tooltip": "Fix the refined mask; the sliders start again from it.",
+        "refine_done": "Refined the {part} mask. Hide the masks to see the result.",
+        "mask_soften": "Soften edge",
+        "mask_soften_tooltip": "A blur brush on this mask: pass it along the edge and the mask "
+                               "fades there instead of stopping sharply.",
+        "mask_softening": "Softening the {part} mask: pass the brush along its edge. Hide the "
+                          "masks to see the result.",
+        "mask_erase": "Erase",
+        "mask_erase_tooltip": "The eraser on this mask: what you paint over is taken out of it.",
+        "mask_erasing": "Erasing from the {part} mask: paint over what should not change. Add "
+                        "paints again. Hide the masks to see the result.",
+        "portrait_apply": "Apply to the face",
+        "portrait_apply_tooltip": "Bakes every change into one Retouched face layer and removes "
+                                  "the masks and the preview.",
+        "portrait_applied": "Face {number} retouched: one Retouched face layer.",
+        "portrait_nothing_to_apply": "Face {number}: nothing to apply yet.",
+        "portrait_discard": "Discard",
+        "portrait_discard_tooltip": "Removes the preview and the masks: the photo as it was.",
+        "portrait_discarded": "Face {number} is as it was.",
+        "lip_colour": "Colour",
+        "lip.nude": "Nude",
+        "lip.pink": "Pink",
+        "lip.coral": "Coral",
+        "lip.red": "Red",
+        "lip.berry": "Berry",
+        "lip.brown": "Brown",
+        "lip_strength_tooltip": "How much of the colour shows over the lips.",
+        "eye_colour": "Colour",
+        "eye.brown": "Brown",
+        "eye.hazel": "Hazel",
+        "eye.green": "Green",
+        "eye.blue": "Blue",
+        "eye.grey": "Grey",
+        "eye.amber": "Amber",
+        "eye_strength_tooltip": "How much of the colour shows over the iris (the whites keep "
+                                "theirs).",
+        "part.teeth": "Teeth",
+        "face_control.whiteness": "Whiteness",
+        "part.heal": "Spots and moles",
+        "part.under_eyes": "Under the eyes",
+        "face_control.reduce": "Reduce",
+        "portrait_final_touch": "Final touch",
+        "portrait_final_touch_tooltip": "Eyes a little brighter and in focus, lips and eyebrows "
+                                        "in focus. The sliders show the values: adjust them.",
+        "portrait_final_touch_done": "Final touch on: {parts}. Adjust the sliders if you like.",
+        "portrait_final_touch_none": "No eyes, lips or eyebrows found: paint their masks first.",
+        "portrait_heal_paint": "Paint spots",
+        "portrait_heal_tooltip": "Paint over moles, spots and blemishes with the brush; the "
+                                 "eraser (E) takes a stroke out.",
+        "portrait_heal_hint": "Paint over each spot, then hide the masks: the spots are filled "
+                              "from the skin around them.",
+        "colour.white": "white",
+        "part.eyes": "Eyes",
+        "part.eyebrows": "Eyebrows",
+        "part.nose": "Nose",
+        "part.lips": "Lips",
+        "part.skin": "Skin",
+        "face_control.brightness": "Brightness",
+        "face_control.sharpness": "Sharpness",
+        "face_control.saturation": "Saturation",
+        "face_control.darkness": "Darkness",
+        "face_control.colour": "Colour",
+        "face_control.warmth": "Warmth",
+        "face_control.smoothing": "Smoothing",
+        "tone": "Tone",
+        "tone_none": "None",
+        "tone_swatch": "Monk skin tone {number} of 10 (1 the lightest, 10 the darkest)",
+        "tone_tooltip": "Skin tone on the Monk scale: the colour of the face, neck and chest "
+                        "changes, their texture stays. Small steps look natural; a jump of many "
+                        "tones looks painted (lower the intensity).",
+        "undertone": "Undertone",
+        "undertone.warm": "Warm",
+        "undertone.neutral": "Neutral",
+        "undertone.cool": "Cool",
+        "tone_strength": "Intensity",
+        "tone_strength_tooltip": "How much of the tone shows over the skin.",
+        "tone_realistic": "Realistic (FLUX.2 Klein, about 25 s per tone)",
+        "tone_realistic_tooltip": "FLUX.2 Klein paints the tone with real skin shading; only its "
+                                  "colours are taken, so the face, its features and its texture "
+                                  "stay the photo's. Each tone is painted once; the intensity is "
+                                  "then live.",
+        "tone_realistic_job": "Painting the skin tone with FLUX.2 Klein",
+        "tab_develop": "Develop",
+        "hint_develop": "First treatment of a photo: light, contrast and colour as Krita filter "
+                        "layers in the \"Atelier develop\" group, editable and at the photo's "
+                        "own depth. No AI.",
+        "develop_auto": "Automatic",
+        "develop_auto_tooltip": "Reads the picture's light and sets every control, then applies "
+                                "them. Then move the sliders: the photo follows them.",
+        "develop_brightness": "Brightness",
+        "develop_brightness_tooltip": "Lighter or darker mid tones (Levels gamma).",
+        "develop_contrast": "Contrast",
+        "develop_contrast_tooltip": "Deeper blacks and brighter whites, or softer below zero.",
+        "develop_shadows": "Shadows",
+        "develop_shadows_tooltip": "Lifts only the dark areas (deep shade), not the rest.",
+        "develop_highlights": "Highlights",
+        "develop_highlights_tooltip": "Tones down only the bright areas (sun, artificial light).",
+        "develop_local_contrast": "Local contrast",
+        "develop_local_contrast_tooltip": "Detail and depth in every area: the HDR look.",
+        "develop_vibrance": "Vibrance",
+        "develop_vibrance_tooltip": "More or less colour saturation.",
+        "develop_reset": "Reset",
+        "develop_reset_tooltip": "Every control to zero and the develop layers removed. Use it "
+                                 "after retouching the photo: the next move reads its dark and "
+                                 "bright areas again.",
+        "develop_done": "Develop layers: {count}",
+        "develop_removed": "Develop removed: the photo is as it was.",
         "hint_create": "Describe the image, enhance the prompt if you want to edit it, and generate "
                        "it as a new layer.",
         "hint_references": "Reference photos guide generation and techniques. Analyze them to "
@@ -313,7 +624,7 @@ STRINGS = {
         "technique_share": "{share} % {name}: {phrase}",
         "describing_canvas": "Describing the canvas with the local model...",
         "canvas_described": "Canvas: {text}",
-        "tab_detect": "Detect",
+        "tab_detect": "Find",
         "hint_detect": "1. Detect. 2. Click items in the list: what you pick turns magenta on the "
                        "canvas (click again to drop it). 3. Choose what to do with it: Remove, "
                        "Replace, Modify, or make it the selection.",
@@ -346,6 +657,12 @@ STRINGS = {
         "error_no_faces_chosen": "Pick the faces to change in the list (press Find faces first).",
         "faceswap_selected": "Only the selection",
         "faceswap_selected_tooltip": "Only the faces inside the active selection change (draw it, or use Detect → Make it the selection).",
+        "faceswap_model": "Swap model",
+        "faceswap_model_tooltip": "ReActor's model that draws the new face. HyperSwap is sharper "
+                                  "(256 px) and keeps the expression; inswapper is the classic "
+                                  "one (128 px, needs the restoration).",
+        "swapper.hyperswap": "HyperSwap 256 (sharper)",
+        "swapper.inswapper": "inswapper 128 (classic)",
         "faceswap_restore": "Restore the face (sharper)",
         "faceswap_restore_tooltip": "CodeFormer sharpens the new face; turn it off to keep the swap as it comes.",
         "faceswap_detail": "Detail pass on the new faces",
@@ -369,6 +686,71 @@ STRINGS = {
         "detail_kind.foot": "Foot",
         "error_no_mask_details": "Paint the details mark (or select) over what to enhance first.",
         "colour.orange": "orange",
+        "colour.purple": "purple",
+        "cleanup_title": "Clean up the photo",
+        "hint_cleanup": "Tick what dirties the photo and press Find: it is painted in cyan. Add "
+                        "what was missed with the brush, take out what must stay with the eraser, "
+                        "then Clean up fills it from its surroundings.",
+        "clutter.cables": "Cables and power lines",
+        "clutter.poles": "Poles",
+        "clutter.lamps": "Street lamps",
+        "clutter.signs": "Signs",
+        "clutter.trash": "Trash",
+        "clutter.cones": "Cones and barriers",
+        "clutter.antennas": "Antennas and air conditioners",
+        "clutter.people": "People",
+        "clutter.cars": "Cars",
+        "cleanup_find": "Find",
+        "cleanup_find_tooltip": "SAM 3.1 looks for every ticked kind and paints what it finds into "
+                                "the cyan mark, added to what is painted.",
+        "cleanup": "Clean up",
+        "cleanup_tooltip": "Fills the cyan mark (or the selection) from what surrounds it, with no "
+                           "description, on a new Cleaned layer.",
+        "cleanup_found": "Marked {count} pieces in cyan: retouch the mark, then Clean up.",
+        "cleanup_nothing_found": "Nothing of that was found: paint the mark with the brush.",
+        "error_cleanup_no_category": "Tick at least one kind of thing to look for.",
+        "error_no_mask_cleanup": "Find, paint the cyan mark or select what to clean up first.",
+        "colour.cyan": "cyan",
+        "smooth_title": "Smooth artifacts",
+        "hint_smooth": "What is left on smooth surfaces after a clean-up (bits of cable in the "
+                       "sky, spots, seams). Find paints it in pink, in the selection or the whole "
+                       "photo; add what it missed with the brush and erase what must stay. Smooth "
+                       "fills it from around, with Krita alone (no AI). Textured areas look "
+                       "smeared: use Clean up there.",
+        "smooth_find": "Find artifacts",
+        "smooth_find_tooltip": "Spots and lines on smooth surfaces such as the sky, inside the "
+                               "selection or in the whole photo.",
+        "smooth": "Smooth",
+        "smooth_tooltip": "Fills the pink mark from its surroundings and puts the photo's grain "
+                          "back, on a new Smoothed layer.",
+        "smooth_found": "Marked {percent} % of the photo in pink: retouch the mark, then Smooth.",
+        "smooth_nothing_found": "No artifacts found on smooth surfaces: paint the mark with the "
+                                "brush.",
+        "error_no_mask_smooth": "Find artifacts, paint the pink mark or select what to smooth "
+                                "first.",
+        "colour.pink": "pink",
+        "cleanup_not_seen": "The local model did not see: {kinds} (not looked for).",
+        "cleanup_none_seen": "The local model sees none of the ticked kinds in the photo: nothing "
+                             "was looked for. Paint the mark with the brush if something is there.",
+        "cleanup_check_failed": "The local model could not check the photo: every ticked kind was "
+                                "looked for.",
+        "prepare.cleanup_check": "Preparing: the local model checks what the photo shows...",
+        "stage.fill": "Filling",
+        "tab_integrate": "Integrate",
+        "hint_integrate": "Mark a whole object to make it belong to the picture: its colour is "
+                          "matched to its surroundings, then it is repainted with the scene's "
+                          "light, contact shadows and quality. For faces and hands, use Details "
+                          "afterwards.",
+        "integrate": "Integrate",
+        "integrate_what": "What it is",
+        "integrate_what_placeholder": "Optional, e.g. a red armchair",
+        "integrate_colour": "Colour match",
+        "integrate_colour_tooltip": "How far the object's colour and contrast move to its "
+                                    "surroundings (0 = no colour layer).",
+        "integrate_strength_tooltip": "How much the object is repainted: low keeps it, high fixes "
+                                      "more but may change it.",
+        "error_no_mask_integrate": "Mark the object to integrate with the brush or select it first "
+                                   "(no mark and no active selection).",
         "details_face": "Faces",
         "details_hand": "Hands",
         "details_foot": "Feet",
@@ -483,12 +865,20 @@ STRINGS = {
         "remove_what_tooltip": "FLUX.2 Klein necesita el nombre de lo que hay que quitar; SDXL "
                                "rellena la marca con su entorno sin él",
         "error_empty_remove_klein": "Con FLUX.2 Klein, escriba qué quitar.",
+        "remove_fill": "Rellenar sin nombrar",
+        "remove_fill_tooltip": "FLUX.2 Klein: lo marcado se tapa con un parche gris y se rellena con "
+                               "el fondo que lo rodea, sin tener que nombrarlo. Para lo que es "
+                               "difícil de describir, como un brazo cortado por el borde de la foto.",
+        "remove_fill_with": "Rellenar con",
+        "remove_fill_with_placeholder": "opcional, p. ej. la pared beige",
+        "remove_fill_with_tooltip": "Rellenar sin nombrar: lo que debería verse en su lugar. Sin "
+                                    "esto Klein continúa lo que rodea la marca, personas incluidas.",
         "describe_marked": "Describir lo marcado",
         "describe_marked_tooltip": "El modelo de visión local nombra lo que cubre la marca; puede "
-                                   "corregirlo antes de quitar",
+                                   "corregirlo antes de ejecutar.",
         "prepare.describe_marked": "Preparando: el modelo local nombra lo marcado...",
-        "error_describe_marked_failed": "El modelo local no pudo nombrar lo marcado: escríbalo en "
-                                        "Qué quitar.",
+        "error_describe_marked_failed": "El modelo local no pudo nombrar lo marcado: escríbalo "
+                                        "usted en el campo.",
         "marked_described": "Marcado: {text}",
         "model_sdxl": "SDXL",
         "model_klein": "FLUX.2 Klein",
@@ -525,6 +915,26 @@ STRINGS = {
         "object_prompt": "Objeto a agregar",
         "light_from": "Luz desde",
         "left": "Izquierda",
+        "light.left": "Izquierda",
+        "add_scale": "Tamaño según la escena",
+        "add_scale_tooltip": "La marca dice dónde va el objeto; su altura sale de las personas, "
+                             "autos y puertas que hay en la foto y de su altura real (una persona "
+                             "mide 1,7 m). Desmarcado: tan alto como la marca.",
+        "size_from_scene": "Tamaño según la escena: {metres} m de alto son {px} px donde está "
+                           "parado (la marca medía {mark} px), medido sobre {count} personas, "
+                           "autos o puertas de la foto.",
+        "size_no_references": "Tamaño según la escena: no se encontraron personas, autos ni "
+                              "puertas para medir la foto; se usó la altura de la marca.",
+        "size_unknown": "Tamaño según la escena: no se conoce la altura real de eso; se usó la "
+                        "altura de la marca.",
+        "light.right": "Derecha",
+        "light.top": "Arriba (cenital)",
+        "light.bottom": "Abajo",
+        "light.behind": "Atrás (contraluz)",
+        "light_from_tooltip": "De dónde viene la luz, mirando la foto de frente: Izquierda es el "
+                              "lado izquierdo de la imagen. Arriba da una sombra corta bajo el "
+                              "objeto, Abajo no da sombra en el piso, Atrás oscurece el objeto, le "
+                              "da un contorno brillante y proyecta su sombra hacia usted.",
         "right": "Derecha",
         "top": "Arriba",
         "bottom": "Abajo",
@@ -631,6 +1041,14 @@ STRINGS = {
         "error_no_finishing": "Marque al menos un efecto de acabado.",
         "mark_brush": "Marcar con pincel",
         "clear_mark": "Borrar marca",
+        "selection_to_mark": "Selección a marca",
+        "selection_to_mark_tooltip": "Pinta la selección activa (por ejemplo, la de Detectar) en "
+                                     "la marca de esta pestaña, para agregar partes con el pincel "
+                                     "o quitarlas con la goma de borrar (E).",
+        "selection_marked": "La selección ahora es la marca: pinte para agregar partes y use la "
+                            "goma de borrar (E) sobre la marca para quitarlas.",
+        "error_no_selection_to_mark": "No hay nada seleccionado: seleccione un área (o use "
+                                      "Detectar → Convertir en selección) primero.",
         "mark_tooltip": "Pinta en la capa de marca propia de esta operación, con su propio color.",
         "mark_add_tooltip": "Pinte dónde va el objeto: sus pies en la parte inferior de la marca "
                             "y su altura igual a la altura pintada.",
@@ -650,6 +1068,12 @@ STRINGS = {
         "mark_ready_add": "Pinte dónde debe ubicarse el objeto en la capa de marca amarilla "
                           "(pies en la parte inferior de la marca): pincel listo, {size} px.",
         "mark_cleared": "Marca eliminada.",
+        "area.mark": "Usa: la marca pintada.",
+        "area.mark_over_selection": "Usa: la marca pintada (tiene prioridad sobre la selección "
+                                    "activa; borre la marca para usar la selección).",
+        "area.selection": "Usa: la selección activa.",
+        "area.none": "Todavía no hay nada marcado ni seleccionado.",
+        "area.canvas": "Nada marcado ni seleccionado: cambia toda la imagen.",
         "mark_none": "No hay ninguna marca para borrar.",
         "replace": "Reemplazar",
         "replace_prompt": "Objeto nuevo",
@@ -679,11 +1103,298 @@ STRINGS = {
         "tab_techniques": "Pintores y estilos",
         "tab_remove": "Quitar",
         "tab_replace": "Reemplazar",
-        "tab_modify": "Modificar",
+        "tab_modify": "Cambiar",
+        "group_create": "Crear",
+        "group_photo": "Foto",
+        "group_people": "Personas",
+        "group_landscape": "Paisaje",
+        "tab_scene_cleanup": "Limpiar escena",
+        "hint_scene_cleanup": "Cables, postes, luminarias, carteles y lo que dejó una limpieza: "
+                              "se encuentran, se marcan y se rellenan con lo que los rodea.",
+        "group_objects": "Objetos",
+        "group_output": "Salida",
         "tab_add": "Agregar objeto",
         "tab_expand": "Ampliar lienzo",
         "tab_upscale": "Escalar",
+        "upscale_clean": "Limpiar artefactos JPEG antes",
+        "upscale_clean_tooltip": "Quita los bloques y halos de la compresión JPEG antes de "
+                                 "escalar (1xDeJPG; unos 10 s más en una foto de 2,6 MP).",
         "tab_finish": "Acabado",
+        "tab_portrait": "Retrato",
+        "tab_landscape": "Paisaje",
+        "hint_landscape": "El cielo, la vegetación y el agua de la foto: su color y un cielo "
+                          "nuevo. Primero analice; cada cambio es una vista previa hasta "
+                          "Aplicar.",
+        "landscape_analyze": "Analizar el paisaje",
+        "landscape_analyze_tooltip": "Busca el cielo, la vegetación y el agua (antes el modelo "
+                                     "local dice cuáles hay) y los muestra como máscaras.",
+        "landscape_masks_tooltip": "Las zonas encontradas, un color cada una. Al ocultarlas se "
+                                   "lee lo que pintó o borró en ellas y la vista previa las "
+                                   "sigue.",
+        "prepare.landscape_check": "Preparando: el modelo local revisa qué muestra la foto...",
+        "landscape_none_seen": "El modelo local no ve cielo, vegetación ni agua en la foto: no se "
+                               "buscó nada.",
+        "landscape_found": "Encontrado: {areas}. Mueva los controles: la foto los sigue.",
+        "landscape_nothing": "No se encontró nada: pinte las máscaras con Editar máscara.",
+        "landscape_done": "Paisaje: {count} capas de retoque (una vista previa: la foto no "
+                          "cambia hasta Aplicar).",
+        "landscape_apply": "Aplicar a la foto",
+        "landscape_apply_tooltip": "Vuelca todos los cambios en una capa Retouched landscape y "
+                                   "quita las máscaras y la vista previa.",
+        "landscape_applied": "Paisaje retocado: una capa Retouched landscape.",
+        "landscape_nothing_to_apply": "Paisaje: todavía no hay nada para aplicar.",
+        "landscape_discarded": "El paisaje quedó como estaba.",
+        "area.sky": "Cielo",
+        "area.vegetation": "Vegetación",
+        "area.water": "Agua",
+        "scene_control.hue": "Matiz",
+        "scene_control.saturation": "Saturación",
+        "scene_control.brightness": "Brillo",
+        "scene_control.contrast": "Contraste",
+        "new_sky": "Cielo nuevo",
+        "sky_look.clear": "Despejado",
+        "sky_look.clear_light": "Despejado pálido",
+        "sky_look.clouds": "Cúmulos",
+        "sky_look.scattered": "Nubes dispersas",
+        "sky_look.cirrus": "Cirros",
+        "sky_look.towering": "Nubes de tormenta altas",
+        "sky_look.overcast": "Nublado",
+        "sky_look.golden_hour": "Hora dorada",
+        "sky_look.sunrise": "Amanecer",
+        "sky_look.pastel": "Pastel",
+        "sky_look.sunset": "Atardecer",
+        "sky_look.fiery": "Atardecer encendido",
+        "sky_look.purple_sunset": "Atardecer violeta",
+        "sky_look.sunset_clear": "Atardecer despejado",
+        "sky_look.blue_hour": "Hora azul",
+        "sky_look.dusk": "Anochecer",
+        "sky_look.moon": "Luna llena",
+        "sky_look.stars": "Noche estrellada",
+        "sky_look.milky_way": "Vía Láctea",
+        "sky_look.storm": "Tormenta",
+        "sky_look.lightning": "Relámpago",
+        "sky_look.rain": "Lluvia",
+        "sky_look.fog": "Niebla",
+        "sky_look.snow": "Nieve",
+        "sky_look.rainbow": "Arcoíris",
+        "sky_look.aurora": "Aurora boreal",
+        "sky_look.dramatic": "Rayos de sol",
+        "water_look.calm_turquoise": "Calmo turquesa",
+        "water_look.calm_deep": "Calmo azul profundo",
+        "water_look.glassy": "Espejo",
+        "water_look.tropical": "Tropical",
+        "water_look.waves": "Oleaje",
+        "water_look.surf": "Rompiente",
+        "water_look.teal_waves": "Olas verdiazules",
+        "water_look.whitecaps": "Picado con espuma",
+        "water_look.stormy": "Tormentoso con espuma",
+        "water_look.dark_storm": "Mar de tormenta oscuro",
+        "new_water": "Agua nueva",
+        "own_photo": "Su propia foto…",
+        "error_own_photo": "Ese archivo no se pudo leer como imagen.",
+        "sky_replace": "Usar este cielo",
+        "sky_replace_tooltip": "FLUX.2 Klein pinta el cielo elegido (unos 25 s, una vez por "
+                               "cielo), o se usa su propia foto tal cual; solo la máscara del "
+                               "cielo lo toma.",
+        "water_replace": "Usar esta agua",
+        "water_replace_tooltip": "FLUX.2 Klein pinta el agua elegida (unos 25 s, una vez por "
+                                 "aspecto), o se usa su propia foto; solo la máscara del agua la "
+                                 "toma.",
+        "sky_strength_tooltip": "Cuánto se ve del cielo nuevo.",
+        "water_strength_tooltip": "Cuánto se ve del agua nueva.",
+        "sky_job": "Pintando el cielo nuevo con FLUX.2 Klein",
+        "water_job": "Pintando el agua nueva con FLUX.2 Klein",
+        "error_no_water": "No hay máscara de agua: analice, o pinte la máscara del agua con "
+                          "Editar máscara.",
+        "sky_match": "Ajustar la luz",
+        "sky_match_tooltip": "El resto de la foto toma la luz del cielo nuevo (más cálida al "
+                             "atardecer, más fría al anochecer).",
+        "error_no_sky": "No hay máscara de cielo: analice, o pinte la máscara del cielo con "
+                        "Editar máscara.",
+        "hint_portrait": "Retoque un rostro parte por parte, en vivo: ojos, cejas, nariz, labios y "
+                         "piel. Primero analice los rostros: solo los suficientemente grandes se "
+                         "pueden retocar así (para los chicos, use Detalles).",
+        "portrait_analyze": "Analizar rostros",
+        "portrait_analyze_tooltip": "Busca los rostros de la foto y dice cuáles son "
+                                    "suficientemente grandes para retocarlos parte por parte.",
+        "portrait_parts": "Buscando las partes del rostro",
+        "portrait_face": "Rostro {number} · {width}×{height} px",
+        "portrait_too_small": "Rostro {number} · {width}×{height} px — muy chico (necesita {min} "
+                              "px)",
+        "portrait_found": "Rostros: {count}, {eligible} suficientemente grandes. Elija uno para "
+                          "buscar sus partes.",
+        "portrait_none": "No se encontraron rostros en la foto.",
+        "portrait_none_eligible": "Ningún rostro es suficientemente grande para retocarlo parte "
+                                  "por parte (necesita {min} px). Use Detalles para repintar "
+                                  "rostros chicos.",
+        "portrait_parts_found": "Rostro {number}: {parts}. Mueva los controles: el rostro los "
+                                "sigue.",
+        "portrait_parts_none": "Rostro {number}: no se encontró ninguna parte; no se puede "
+                               "retocar aquí.",
+        "portrait_done": "Rostro {number}: {count} capas de retoque (una vista previa: la foto "
+                         "no cambia hasta Aplicar al rostro).",
+        "portrait_parts_missing": "No encontrado: {parts}. Si las quiere, pinte su máscara con "
+                                  "Agregar.",
+        "portrait_masks_show": "Mostrar máscaras",
+        "portrait_masks_hide": "Ocultar máscaras · ver el resultado",
+        "portrait_masks_tooltip": "Las partes encontradas, un color cada una. Al ocultarlas se "
+                                  "lee lo que pintó o borró en ellas y la vista previa las sigue.",
+        "portrait_masks_shown": "Las máscaras muestran qué cambia cada control. Píntelas o "
+                                "bórrelas con Editar máscara y luego ocúltelas para ver el "
+                                "resultado.",
+        "portrait_compare": "Mantener para comparar",
+        "portrait_compare_tooltip": "Mientras lo mantiene apretado, la foto sin el retoque.",
+        "portrait_edit_mask": "Agregar",
+        "portrait_edit_mask_tooltip": "El pincel en el color de la máscara: lo que pinte se "
+                                      "agrega a la máscara. Oculte las máscaras para ver el "
+                                      "resultado.",
+        "portrait_editing": "Agregando a la máscara de {part}: pinte en {colour} sobre lo que "
+                            "debe cambiar. Borrar quita partes, Suavizar borde difumina el "
+                            "contorno. Oculte las máscaras para ver el resultado.",
+        "masks_title": "Máscaras",
+        "pieces_title": "Encontrado en esta máscara",
+        "pieces_tooltip": "Lo que encontró la búsqueda, pieza por pieza: destilde una para "
+                          "quitarla de la máscara, tíldela para devolverla. Lo que pintó o borró "
+                          "se mantiene.",
+        "pieces_pick": "Tocar para quitar",
+        "pieces_pick_tooltip": "La goma sobre esta máscara: toque cada pieza que no quiera; al "
+                               "ocultar las máscaras, cada pieza tocada se quita entera.",
+        "pieces_picking": "Tocar para quitar en la máscara de {part}: toque con la goma cada "
+                          "pieza que no quiera y luego oculte las máscaras.",
+        "pieces_removed": "Quitado entero: {pieces}.",
+        "piece_out": "{piece} quedó fuera de la máscara de {part}.",
+        "piece_in": "{piece} volvió a la máscara de {part}.",
+        "concept.sky": "cielo",
+        "concept.tree": "árbol",
+        "concept.forest": "bosque",
+        "concept.grass": "pasto",
+        "concept.water": "agua",
+        "concept.sea": "mar",
+        "refine_title": "Refinar borde",
+        "refine_tooltip": "Difumine, endurezca o mueva el borde de toda la máscara. Los "
+                          "deslizadores parten siempre de la máscara como estaba; Mantener fija "
+                          "el resultado.",
+        "refine_mask": "Máscara",
+        "refine_feather": "Difuminado",
+        "refine_feather_tooltip": "Un borde más suave en todo el contorno: el cambio se "
+                                  "desvanece.",
+        "refine_hardness": "Dureza",
+        "refine_hardness_tooltip": "Un borde más duro: la parte suave del contorno entra o sale.",
+        "refine_shift": "Desplazar borde",
+        "refine_shift_tooltip": "Agrandar (derecha) o achicar (izquierda) la máscara.",
+        "refine_keep": "Mantener este borde",
+        "refine_keep_tooltip": "Fija la máscara refinada; los deslizadores vuelven a partir de "
+                               "ella.",
+        "refine_done": "Máscara de {part} refinada. Oculte las máscaras para ver el resultado.",
+        "mask_soften": "Suavizar borde",
+        "mask_soften_tooltip": "Un pincel que difumina esta máscara: páselo por el borde y la "
+                               "máscara se desvanece ahí en vez de cortar en seco.",
+        "mask_softening": "Suavizando la máscara de {part}: pase el pincel por su borde. Oculte "
+                          "las máscaras para ver el resultado.",
+        "mask_erase": "Borrar",
+        "mask_erase_tooltip": "La goma sobre esta máscara: lo que pinte encima se quita de ella.",
+        "mask_erasing": "Borrando de la máscara de {part}: pinte sobre lo que no debe cambiar. "
+                        "Agregar vuelve a pintar. Oculte las máscaras para ver el "
+                        "resultado.",
+        "portrait_apply": "Aplicar al rostro",
+        "portrait_apply_tooltip": "Vuelca todos los cambios en una capa Retouched face y quita "
+                                  "las máscaras y la vista previa.",
+        "portrait_applied": "Rostro {number} retocado: una capa Retouched face.",
+        "portrait_nothing_to_apply": "Rostro {number}: todavía no hay nada para aplicar.",
+        "portrait_discard": "Descartar",
+        "portrait_discard_tooltip": "Quita la vista previa y las máscaras: la foto como estaba.",
+        "portrait_discarded": "El rostro {number} quedó como estaba.",
+        "lip_colour": "Color",
+        "lip.nude": "Nude",
+        "lip.pink": "Rosa",
+        "lip.coral": "Coral",
+        "lip.red": "Rojo",
+        "lip.berry": "Frambuesa",
+        "lip.brown": "Marrón",
+        "lip_strength_tooltip": "Cuánto del color se ve sobre los labios.",
+        "eye_colour": "Color",
+        "eye.brown": "Marrón",
+        "eye.hazel": "Avellana",
+        "eye.green": "Verde",
+        "eye.blue": "Azul",
+        "eye.grey": "Gris",
+        "eye.amber": "Ámbar",
+        "eye_strength_tooltip": "Cuánto del color se ve sobre el iris (el blanco del ojo conserva "
+                                "el suyo).",
+        "part.teeth": "Dientes",
+        "face_control.whiteness": "Blancura",
+        "part.heal": "Manchas y lunares",
+        "part.under_eyes": "Ojeras",
+        "face_control.reduce": "Reducir",
+        "portrait_final_touch": "Toque final",
+        "portrait_final_touch_tooltip": "Ojos un poco más brillantes y enfocados, labios y cejas "
+                                        "enfocados. Los deslizadores muestran los valores: "
+                                        "ajústelos.",
+        "portrait_final_touch_done": "Toque final en: {parts}. Ajuste los deslizadores si lo desea.",
+        "portrait_final_touch_none": "No se encontraron ojos, labios ni cejas: pinte sus máscaras "
+                                     "primero.",
+        "portrait_heal_paint": "Pintar manchas",
+        "portrait_heal_tooltip": "Pinte sobre lunares, manchas e imperfecciones con el pincel; "
+                                 "la goma (E) quita un trazo.",
+        "portrait_heal_hint": "Pinte sobre cada mancha y luego oculte las máscaras: las manchas "
+                              "se rellenan con la piel que las rodea.",
+        "colour.white": "blanca",
+        "part.eyes": "Ojos",
+        "part.eyebrows": "Cejas",
+        "part.nose": "Nariz",
+        "part.lips": "Labios",
+        "part.skin": "Piel",
+        "face_control.brightness": "Brillo",
+        "face_control.sharpness": "Nitidez",
+        "face_control.saturation": "Saturación",
+        "face_control.darkness": "Oscuridad",
+        "face_control.colour": "Color",
+        "face_control.warmth": "Calidez",
+        "face_control.smoothing": "Suavizado",
+        "tone": "Tono",
+        "tone_none": "Ninguno",
+        "tone_swatch": "Tono de piel Monk {number} de 10 (1 el más claro, 10 el más oscuro)",
+        "tone_tooltip": "Tono de piel de la escala Monk: cambia el color del rostro, el cuello y "
+                        "el pecho y se conserva su textura. Los pasos chicos se ven naturales; "
+                        "un salto de muchos tonos se ve pintado (baje la intensidad).",
+        "undertone": "Subtono",
+        "undertone.warm": "Cálido",
+        "undertone.neutral": "Neutro",
+        "undertone.cool": "Frío",
+        "tone_strength": "Intensidad",
+        "tone_strength_tooltip": "Cuánto del tono se ve sobre la piel.",
+        "tone_realistic": "Realista (FLUX.2 Klein, unos 25 s por tono)",
+        "tone_realistic_tooltip": "FLUX.2 Klein pinta el tono con el sombreado de una piel real; "
+                                  "solo se toman sus colores, así que el rostro, sus rasgos y su "
+                                  "textura siguen siendo los de la foto. Cada tono se pinta una "
+                                  "vez; luego la intensidad es en vivo.",
+        "tone_realistic_job": "Pintando el tono de piel con FLUX.2 Klein",
+        "tab_develop": "Revelar",
+        "hint_develop": "Primer tratamiento de una foto: luz, contraste y color como capas de "
+                        "filtro de Krita en el grupo \"Atelier develop\", editables y a la "
+                        "profundidad de la foto. Sin IA.",
+        "develop_auto": "Automático",
+        "develop_auto_tooltip": "Lee la luz de la imagen, ajusta cada control y los aplica. "
+                                "Después mueva los controles: la foto los sigue.",
+        "develop_brightness": "Brillo",
+        "develop_brightness_tooltip": "Tonos medios más claros u oscuros (gamma de Niveles).",
+        "develop_contrast": "Contraste",
+        "develop_contrast_tooltip": "Negros más profundos y blancos más claros, o más suave "
+                                    "por debajo de cero.",
+        "develop_shadows": "Sombras",
+        "develop_shadows_tooltip": "Aclara solo las zonas oscuras (mucha sombra), no el resto.",
+        "develop_highlights": "Luces",
+        "develop_highlights_tooltip": "Baja solo las zonas claras (sol, luz artificial).",
+        "develop_local_contrast": "Contraste local",
+        "develop_local_contrast_tooltip": "Detalle y profundidad en cada zona: el aspecto HDR.",
+        "develop_vibrance": "Viveza",
+        "develop_vibrance_tooltip": "Más o menos saturación del color.",
+        "develop_reset": "Restablecer",
+        "develop_reset_tooltip": "Todos los controles a cero y las capas de revelado quitadas. "
+                                 "Úselo después de retocar la foto: el próximo cambio vuelve a "
+                                 "leer sus zonas oscuras y claras.",
+        "develop_done": "Capas de revelado: {count}",
+        "develop_removed": "Revelado quitado: la foto quedó como estaba.",
         "hint_create": "Describa la imagen, mejore el prompt si quiere editarlo y genérela como "
                        "una capa nueva.",
         "hint_references": "Las fotos de referencia guían la generación y las técnicas. "
@@ -741,7 +1452,7 @@ STRINGS = {
         "technique_share": "{share} % {name}: {phrase}",
         "describing_canvas": "Describiendo el lienzo con el modelo local...",
         "canvas_described": "Lienzo: {text}",
-        "tab_detect": "Detectar",
+        "tab_detect": "Buscar",
         "hint_detect": "1. Detecte. 2. Haga clic en los elementos de la lista: lo elegido se pinta de "
                        "magenta en el lienzo (otro clic lo quita). 3. Elija qué hacer: Quitar, "
                        "Reemplazar, Modificar o convertirlo en selección.",
@@ -774,6 +1485,12 @@ STRINGS = {
         "error_no_faces_chosen": "Elija en la lista las caras a cambiar (primero pulse Buscar caras).",
         "faceswap_selected": "Solo la selección",
         "faceswap_selected_tooltip": "Solo cambian las caras dentro de la selección activa (dibújela, o use Detectar → Convertir en selección).",
+        "faceswap_model": "Modelo de intercambio",
+        "faceswap_model_tooltip": "El modelo de ReActor que dibuja la cara nueva. HyperSwap es "
+                                  "más nítido (256 px) y conserva la expresión; inswapper es el "
+                                  "clásico (128 px, necesita la restauración).",
+        "swapper.hyperswap": "HyperSwap 256 (más nítido)",
+        "swapper.inswapper": "inswapper 128 (clásico)",
         "faceswap_restore": "Restaurar la cara (más nítida)",
         "faceswap_restore_tooltip": "CodeFormer da nitidez a la cara nueva; desactívelo para dejar el cambio tal como sale.",
         "faceswap_detail": "Repasar las caras nuevas con detalle",
@@ -797,6 +1514,73 @@ STRINGS = {
         "detail_kind.foot": "Pie",
         "error_no_mask_details": "Primero pinte la marca de detalles (o seleccione) sobre lo que quiere mejorar.",
         "colour.orange": "naranja",
+        "colour.purple": "violeta",
+        "cleanup_title": "Limpiar la foto",
+        "hint_cleanup": "Marque lo que ensucia la foto y pulse Buscar: se pinta en cian. Agregue "
+                        "lo que falte con el pincel, quite con la goma lo que deba quedar y luego "
+                        "Limpiar lo rellena con lo que lo rodea.",
+        "clutter.cables": "Cables y tendido eléctrico",
+        "clutter.poles": "Postes",
+        "clutter.lamps": "Luminarias",
+        "clutter.signs": "Carteles",
+        "clutter.trash": "Basura",
+        "clutter.cones": "Conos y vallas",
+        "clutter.antennas": "Antenas y aires acondicionados",
+        "clutter.people": "Personas",
+        "clutter.cars": "Autos",
+        "cleanup_find": "Buscar",
+        "cleanup_find_tooltip": "SAM 3.1 busca cada tipo marcado y pinta lo que encuentra en la "
+                                "marca cian, sumado a lo ya pintado.",
+        "cleanup": "Limpiar",
+        "cleanup_tooltip": "Rellena la marca cian (o la selección) con lo que la rodea, sin "
+                           "descripción, en una capa nueva Cleaned.",
+        "cleanup_found": "Se marcaron {count} elementos en cian: retoque la marca y luego Limpiar.",
+        "cleanup_nothing_found": "No se encontró nada de eso: pinte la marca con el pincel.",
+        "error_cleanup_no_category": "Marque al menos un tipo de cosa para buscar.",
+        "error_no_mask_cleanup": "Primero Buscar, pinte la marca cian o seleccione lo que hay que "
+                                 "limpiar.",
+        "colour.cyan": "cian",
+        "smooth_title": "Suavizar artefactos",
+        "hint_smooth": "Lo que queda en superficies lisas después de una limpieza (restos de "
+                       "cables en el cielo, manchas, costuras). Buscar lo pinta en rosa, en la "
+                       "selección o en toda la foto; agregue con el pincel lo que falte y borre lo "
+                       "que deba quedar. Suavizar lo rellena con lo que lo rodea, solo con Krita "
+                       "(sin IA). En zonas con textura se nota: ahí use Limpiar.",
+        "smooth_find": "Buscar artefactos",
+        "smooth_find_tooltip": "Manchas y líneas sobre superficies lisas como el cielo, dentro de "
+                               "la selección o en toda la foto.",
+        "smooth": "Suavizar",
+        "smooth_tooltip": "Rellena la marca rosa con lo que la rodea y devuelve el grano de la "
+                          "foto, en una capa nueva Smoothed.",
+        "smooth_found": "Se marcó en rosa el {percent} % de la foto: retoque la marca y luego "
+                        "Suavizar.",
+        "smooth_nothing_found": "No se encontraron artefactos en superficies lisas: pinte la marca "
+                                "con el pincel.",
+        "error_no_mask_smooth": "Primero Buscar artefactos, pinte la marca rosa o seleccione lo que "
+                                "hay que suavizar.",
+        "colour.pink": "rosa",
+        "cleanup_not_seen": "El modelo local no vio: {kinds} (no se buscó).",
+        "cleanup_none_seen": "El modelo local no ve en la foto ninguno de los tipos marcados: no se "
+                             "buscó nada. Si hay algo, pinte la marca con el pincel.",
+        "cleanup_check_failed": "El modelo local no pudo revisar la foto: se buscaron todos los "
+                                "tipos marcados.",
+        "prepare.cleanup_check": "Preparando: el modelo local revisa qué muestra la foto...",
+        "stage.fill": "Rellenando",
+        "tab_integrate": "Integrar",
+        "hint_integrate": "Marque un objeto completo para que pertenezca a la imagen: su color se "
+                          "ajusta a lo que lo rodea y luego se repinta con la luz de la escena, "
+                          "sombras de contacto y mejor calidad. Para caras y manos, use Detalles "
+                          "después.",
+        "integrate": "Integrar",
+        "integrate_what": "Qué es",
+        "integrate_what_placeholder": "Opcional, p. ej. un sillón rojo",
+        "integrate_colour": "Ajuste de color",
+        "integrate_colour_tooltip": "Cuánto se acercan el color y el contraste del objeto a lo que "
+                                    "lo rodea (0 = sin capa de color).",
+        "integrate_strength_tooltip": "Cuánto se repinta el objeto: bajo lo conserva, alto corrige "
+                                      "más pero puede cambiarlo.",
+        "error_no_mask_integrate": "Marque con el pincel o seleccione primero el objeto a integrar "
+                                   "(sin marca y sin selección activa).",
         "details_face": "Caras",
         "details_hand": "Manos",
         "details_foot": "Pies",

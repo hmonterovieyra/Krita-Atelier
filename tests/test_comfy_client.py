@@ -66,6 +66,12 @@ class FakeComfy(BaseHTTPRequestHandler):
         if self.path == "/object_info/ControlNetLoader":
             return self._send(200, {"ControlNetLoader": {"input": {"required": {
                 "control_net_name": [["union.safetensors"], {}]}}}})
+        if self.path == "/object_info/UpscaleModelLoader":  # a node in ComfyUI's new schema
+            return self._send(200, {"UpscaleModelLoader": {"input": {"required": {
+                "model_name": ["COMBO", {"options": ["4x.safetensors", "1x.safetensors"]}]}}}})
+        if self.path == "/object_info/LoraLoaderModelOnly":
+            return self._send(200, {"LoraLoaderModelOnly": {"input": {"required": {
+                "lora_name": [["remove.safetensors"], {}]}}}})
         if self.path == "/object_info/ReActorFaceSwap" and self.state.get("reactor"):
             return self._send(200, {"ReActorFaceSwap": {"input": {"required": {
                 "swap_model": [["inswapper_128.onnx"], {}]}}}})
@@ -193,6 +199,13 @@ class ComfyClientTest(unittest.TestCase):
 
     def test_controlnets_lists_the_installed_files(self):
         self.assertEqual(self.client.controlnets(), ["union.safetensors"])
+
+    def test_a_new_schema_combo_lists_its_options(self):
+        # ["COMBO", {"options": [...]}]: read as a list it gave the letters C, O, M, B, O
+        self.assertEqual(self.client.upscalers(), ["4x.safetensors", "1x.safetensors"])
+
+    def test_loras_lists_the_installed_files(self):
+        self.assertEqual(self.client.loras(), ["remove.safetensors"])
 
     def test_checkpoints_of_an_unreachable_server_raise_comfy_error(self):
         with self.assertRaises(ComfyError):

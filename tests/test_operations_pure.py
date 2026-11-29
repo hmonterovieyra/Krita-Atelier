@@ -66,6 +66,36 @@ class CropBoxTest(unittest.TestCase):
             plan.crop_box((1, 1, 0, 5), 50, 50)
 
 
+class MaskOutlineTest(unittest.TestCase):
+    @staticmethod
+    def square(size, left, top, side):
+        return bytes(255 if left <= x < left + side and top <= y < top + side else 0
+                     for y in range(size) for x in range(size))
+
+    def test_outline_surrounds_the_mark_without_covering_it(self):
+        mask = self.square(10, 3, 3, 4)
+        outline = plan.mask_outline(mask, 10, 10, thickness=1)
+        drawn = {(i % 10, i // 10) for i, value in enumerate(outline) if value}
+        ring = {(x, y) for x in range(2, 8) for y in range(2, 8)} - \
+               {(x, y) for x in range(3, 7) for y in range(3, 7)}
+        self.assertEqual(drawn, ring)
+
+    def test_thickness_widens_the_band_outward(self):
+        mask = self.square(12, 5, 5, 2)
+        outline = plan.mask_outline(mask, 12, 12, thickness=2)
+        drawn = {(i % 12, i // 12) for i, value in enumerate(outline) if value}
+        self.assertEqual(len(drawn), 6 * 6 - 2 * 2)
+        self.assertIn((3, 3), drawn)
+        self.assertNotIn((2, 3), drawn)
+
+    def test_an_empty_mask_draws_nothing(self):
+        self.assertEqual(plan.mask_outline(bytes(16), 4, 4), bytes(16))
+
+    def test_wrong_size_is_rejected(self):
+        with self.assertRaises(ValueError):
+            plan.mask_outline(bytes(5), 2, 2)
+
+
 class SelectionPlacementTest(unittest.TestCase):
     def test_feet_at_bottom_center_and_height_of_selection(self):
         self.assertEqual(plan.placement_from_selection(10, 20, 40, 100), (30, 120, 100))
@@ -178,7 +208,12 @@ class ObjectPromptTest(unittest.TestCase):
 
     def test_rejects_unknown_light_side(self):
         with self.assertRaises(ValueError):
-            plan.object_prompt("a ferret", "top")
+            plan.object_prompt("a ferret", "front")
+
+    def test_light_from_above_below_and_behind(self):
+        self.assertIn("light coming from above", plan.object_prompt("a ferret", "top"))
+        self.assertIn("light coming from below", plan.object_prompt("a ferret", "bottom"))
+        self.assertIn("backlit", plan.object_prompt("a ferret", "behind"))
 
 
 class ExpansionTest(unittest.TestCase):
@@ -218,10 +253,29 @@ class ExpansionTest(unittest.TestCase):
         self.assertTrue(0 < mask[4 * width + 10] < 255)  # first old row is feathered
 
 
+class PatchPixelsTest(unittest.TestCase):
+    def test_the_marked_pixels_become_the_opaque_patch_colour(self):
+        rgba = bytes([10, 20, 30, 40] * 3)
+        out = plan.patch_pixels(rgba, bytes([0, 200, 127]))
+        self.assertEqual(out, bytes([10, 20, 30, 40, 128, 128, 128, 255, 10, 20, 30, 40]))
+
+    def test_sizes_must_match(self):
+        with self.assertRaises(ValueError):
+            plan.patch_pixels(bytes(8), bytes(3))
+
+
 class RemoveMaskTest(unittest.TestCase):
     def test_grow_and_feather_scale_with_selection(self):
         self.assertEqual(plan.mask_softening((0, 0, 50, 20)), (4, 3))
         self.assertEqual(plan.mask_softening((0, 0, 400, 100)), (16, 12))
+
+    def test_remove_keeps_the_grown_border(self):
+        self.assertEqual(plan.mask_softening((0, 0, 400, 100), "remove"), (16, 12))
+
+    def test_changes_stay_inside_the_selection_with_a_soft_edge(self):
+        for operation in ("replace", "modify", "add", "add_object", "details", "enhance_details"):
+            self.assertEqual(plan.mask_softening((0, 0, 400, 100), operation), (0, 4), operation)
+            self.assertEqual(plan.mask_softening((0, 0, 50, 20), operation), (0, 2), operation)
 
 
 class SettingsAndRecipesTest(unittest.TestCase):
@@ -472,6 +526,30 @@ class CanvasPlanTest(unittest.TestCase):
                 plan.check_technique_strength(value)
 
 
+class TouchingTest(unittest.TestCase):
+    """What Klein added: the parts of its change connected to the mark."""
+
+    def test_keeps_the_parts_connected_to_the_seeds(self):
+        mask = bytes([255, 255, 0, 0, 255,
+                      0, 255, 0, 0, 255,
+                      0, 255, 255, 0, 0])
+        seeds = bytes([0] * 5 + [0, 255, 0, 0, 0] + [0] * 5)
+        self.assertEqual(plan.touching(mask, seeds, 5, 3), bytes([255, 255, 0, 0, 0,
+                                                                   0, 255, 0, 0, 0,
+                                                                   0, 255, 255, 0, 0]))
+
+    def test_a_seed_outside_the_mask_keeps_nothing(self):
+        self.assertEqual(plan.touching(bytes([0, 255]), bytes([255, 0]), 2, 1), bytes([0, 0]))
+
+    def test_diagonals_do_not_connect(self):
+        self.assertEqual(plan.touching(bytes([255, 0, 0, 255]), bytes([255, 0, 0, 0]), 2, 2),
+                         bytes([255, 0, 0, 0]))
+
+    def test_sizes_must_match(self):
+        with self.assertRaises(ValueError):
+            plan.touching(bytes(4), bytes(3), 2, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -525,3 +603,61 @@ class SplitRegionsTest(unittest.TestCase):
         alpha = self.alpha(200, 100, [(10, 10, 40, 30), (150, 80, 3, 3)])
         self.assertEqual(plan.split_regions(200, 100, alpha), [(10, 10, 40, 30)])
         self.assertEqual(plan.split_regions(200, 100, bytes(200 * 100)), [])
+
+
+class ColourMatchTest(unittest.TestCase):
+    """Integrate, step 1: the object takes the mean and contrast of its surroundings."""
+
+    def test_full_amount_moves_the_object_to_the_surroundings(self):
+        tables = plan.colour_match_tables([(100, 100, 100), (140, 140, 140)],
+                                          [(160, 80, 40), (200, 120, 80)], amount=1.0)
+        self.assertEqual([tables[c][100] for c in range(3)], [160, 80, 40])
+        self.assertEqual([tables[c][140] for c in range(3)], [200, 120, 80])
+
+    def test_zero_amount_changes_nothing(self):
+        tables = plan.colour_match_tables([(10, 20, 30)], [(200, 200, 200)], amount=0.0)
+        self.assertEqual(tables, [bytes(range(256))] * 3)
+
+    def test_partial_amount_mixes_and_values_stay_in_range(self):
+        tables = plan.colour_match_tables([(100, 100, 100)], [(200, 200, 200)], amount=0.5)
+        self.assertEqual(tables[0][100], 150)
+        self.assertEqual(tables[0][255], 255)  # clamped
+        self.assertTrue(all(len(table) == 256 for table in tables))
+
+    def test_contrast_change_is_limited(self):
+        # a flat object would otherwise be stretched without bound
+        tables = plan.colour_match_tables([(100, 0, 0), (101, 0, 0)], [(0, 0, 0), (255, 0, 0)],
+                                          amount=1.0)
+        self.assertLessEqual(tables[0][101] - tables[0][100], 2)
+
+    def test_needs_pixels_on_both_sides(self):
+        with self.assertRaises(ValueError):
+            plan.colour_match_tables([], [(1, 2, 3)], amount=1.0)
+        with self.assertRaises(ValueError):
+            plan.colour_match_tables([(1, 2, 3)], [(1, 2, 3)], amount=1.5)
+
+
+class IntegratePromptTest(unittest.TestCase):
+    def test_asks_for_the_scene_light_shadows_and_quality(self):
+        positive, negative = plan.integrate_prompt("a red armchair", "left")
+        self.assertTrue(positive.startswith("a red armchair, "))
+        for phrase in ("lighting from the left", "contact shadows", "matching colour grading",
+                       "film grain", "well-formed"):
+            self.assertIn(phrase, positive)
+        for phrase in ("pasted", "halo", "mismatched lighting", "malformed"):
+            self.assertIn(phrase, negative)
+
+    def test_works_without_a_description(self):
+        positive, _ = plan.integrate_prompt("  ", "right")
+        self.assertTrue(positive.startswith("seamlessly integrated"))
+        self.assertIn("lighting from the right", positive)
+
+    def test_light_side_is_checked(self):
+        with self.assertRaises(ValueError):
+            plan.integrate_prompt("x", "above")
+        self.assertIn("lighting from above", plan.integrate_prompt("x", "top")[0])
+        self.assertIn("backlit", plan.integrate_prompt("x", "behind")[0])
+
+    def test_integrate_keeps_a_margin_for_contact_shadows(self):
+        self.assertEqual(plan.mask_softening((0, 0, 400, 100), "integrate"), (32, 16))
+        self.assertEqual(plan.mask_softening((0, 0, 50, 20), "integrate"), (8, 4))

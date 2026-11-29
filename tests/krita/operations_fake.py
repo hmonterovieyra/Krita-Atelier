@@ -6,7 +6,7 @@ import os
 import traceback
 
 FAKE_COLORS = {"generate": (30, 90, 200), "remove": (200, 40, 40), "expand": (40, 200, 90),
-               "upscale": (250, 220, 20), "refine": (150, 60, 160)}
+               "upscale": (250, 220, 20), "refine": (150, 60, 160), "cleanup": (90, 200, 120)}
 PAINTERS_COLOR = (10, 200, 200)  # anything painted by the people's painting model
 
 
@@ -19,10 +19,19 @@ class FakeEngine:
         self.uploads, self.graphs, self._results, self._sizes = [], [], {}, {}
         self.sam_error = None  # e.g. SAM's no-match message: the detection graph fails with it
 
+    def loras(self):
+        return []  # no LoRA installed
+
+    def upscalers(self):
+        return []  # only the default upscale models
+
     def upload(self, path, name=None):
         from PyQt5.QtGui import QImage
         img = QImage(str(path))
-        self.uploads.append({"name": name, "size": [img.width(), img.height()]})
+        centre = img.pixelColor(img.width() // 2, img.height() // 2) if not img.isNull() else None
+        self.uploads.append({"name": name, "size": [img.width(), img.height()],
+                             "centre": [centre.red(), centre.green(), centre.blue()]
+                             if centre is not None else None})
         self._sizes[name] = (img.width(), img.height())
         return name
 
@@ -110,8 +119,34 @@ class FakeEngine:
         if self.sam_error:
             detect = next(nid for nid, n in graph.items() if n["class_type"] == "SAM3_Detect")
             return NodeResults({}, (detect, self.sam_error))
+        if any(n["class_type"] == "INPAINT_InpaintWithModel" for n in graph.values()):
+            return NodeResults(self._mat(graph))  # Clean up: one filled image per tile
         images = self.run(graph, timeout)
         return NodeResults({nid: images for nid, n in graph.items() if n["class_type"] == "SaveImage"})
+
+    def _mat(self, graph):
+        from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+        from PyQt5.QtGui import QColor, QImage
+        self.graphs.append({"types": sorted({n["class_type"] for n in graph.values()}),
+                            "prompts": [], "inputs": {}, "denoises": [],
+                            "tiles": sum(n["class_type"] == "INPAINT_InpaintWithModel"
+                                         for n in graph.values())})
+        outputs = {}
+        for nid, node in graph.items():
+            if node["class_type"] != "SaveImage":
+                continue
+            fill = graph[node["inputs"]["images"][0]]
+            w, h = self._sizes[graph[fill["inputs"]["image"][0]]["inputs"]["image"]]
+            img = QImage(w, h, QImage.Format_ARGB32)
+            img.fill(QColor(*FAKE_COLORS["cleanup"]))
+            data = QByteArray()
+            buf = QBuffer(data)
+            buf.open(QIODevice.WriteOnly)
+            img.save(buf, "PNG")
+            key = f"fake-tile-{len(self._results)}.png"
+            self._results[key] = bytes(data)
+            outputs[nid] = [{"filename": key}]
+        return outputs
 
     def on_step(self, step, steps):
         """Hook for subclasses (e.g. pause mid-job so a test can sample the progress bar)."""
@@ -245,6 +280,27 @@ def build(out_dir):
          background_bounds=lambda r: _bounds(_named(doc, "Background")),
          pixel=lambda r: pixel(r.layer, 10, 10))
 
+    class PhotoUpscaler(FakeEngine):
+        def upscalers(self):
+            return ["OmniSR_X2_DIV2K.safetensors", "4xNomosWebPhoto_RealPLKSR.safetensors",
+                    "1xDeJPG_realplksr_otf.safetensors"]
+
+    photo_engine, photo_doc = PhotoUpscaler(), new_document("upscale-photo", 120, 80)
+    photo = upscale(photo_doc, 2, engine=photo_engine, settings=settings)
+    res["upscale_photo"] = {"model": photo.recipe.checkpoint,
+                            "graph": photo_engine.graphs[0]["inputs"].get("UpscaleModelLoader"),
+                            "scaled": photo_engine.graphs[0]["inputs"].get("ImageScale"),
+                            "canvas": [photo_doc.width(), photo_doc.height()]}
+    photo_doc.close()
+    clean_doc = new_document("upscale-clean", 120, 80)
+    cleaned = upscale(clean_doc, 4, clean=True, engine=photo_engine, settings=settings)
+    res["upscale_clean"] = {"params": cleaned.recipe.params.get("clean"),
+                            "graph": sorted(g["model_name"] for g in [
+                                n for n in photo_engine.graphs[-1]["inputs"].values()
+                                if isinstance(n, dict) and "model_name" in n]),
+                            "loaders": photo_engine.graphs[-1]["types"].count("UpscaleModelLoader")}
+    clean_doc.close()
+
     step("add_object", lambda: add_object(doc, "a small ferret", feet_x=260, feet_y=300, height=120,
                                           light_from="right", seed=9, engine=engine, settings=settings),
          children=lambda r: tree(r.layer), group=lambda r: tree(_named(doc, "Added object")))
@@ -366,6 +422,8 @@ def build(out_dir):
             "graphs": len(klein_engine.graphs) - n_graphs,
             "prompts": [g["prompts"][0] for g in klein_engine.graphs[n_graphs:]],
             "uploads": [u["size"] for u in klein_engine.uploads[n_uploads:]],
+            "centres": [u["centre"] for u in klein_engine.uploads[n_uploads:]],
+            "params": {k: result.recipe.params.get(k) for k in ("fill", "instruction")},
             "models": [g["inputs"].get("UnetLoaderGGUF", {}).get("unet_name")
                        for g in klein_engine.graphs[n_graphs:]],
             "recipe": [result.recipe.operation, result.recipe.checkpoint],
@@ -381,9 +439,101 @@ def build(out_dir):
         edit_doc, mark_sel, "remove", "", engine=klein_engine, settings=settings))
     klein_step("remove", lambda: kl.edit_marked(edit_doc, mark_sel, "remove", "the yellow square", seed=2,
                                                 engine=klein_engine, settings=settings))
+    # without naming: the mark is a flat grey patch Klein fills with the background
+    klein_step("remove_fill", lambda: kl.edit_marked(edit_doc, mark_sel, "remove", "", fill=True,
+                                                     seed=2, engine=klein_engine,
+                                                     settings=settings))
+    # with fal's object-remove LoRA installed: a red box around the mark, its fixed instruction
+    class LoraKlein(FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.images = []
+
+        def loras(self):
+            return ["other.safetensors", wf_mod.REMOVE_LORA]
+
+        def upload(self, path, name=None):
+            from PyQt5.QtGui import QImage
+            self.images.append(QImage(str(path)))
+            return super().upload(path, name)
+
+    from krita_atelier.comfyui import workflows as wf_mod
+    lora_engine = LoraKlein()
+    lora_result = kl.edit_marked(edit_doc, mark_sel, "remove", "", fill=True, seed=2,
+                                 engine=lora_engine, settings=settings)
+    sent = lora_engine.images[0]
+    reds = sum(1 for yy in range(sent.height()) for xx in range(sent.width())
+               if sent.pixelColor(xx, yy).getRgb()[:3] == (255, 0, 0))
+    res["klein"]["remove_fill_lora"] = {
+        "prompts": [g["prompts"][0] for g in lora_engine.graphs],
+        "lora": lora_engine.graphs[0]["inputs"].get("LoraLoaderModelOnly"),
+        "reds": reds, "centre": lora_engine.uploads[0]["centre"],
+        "params": {k: lora_result.recipe.params.get(k) for k in ("fill", "remover", "instruction")},
+        "layers": [lora_result.layer.name()]}
+    klein_step("remove_fill_with", lambda: kl.edit_marked(
+        edit_doc, mark_sel, "remove", "the green wall", fill=True, seed=2, engine=klein_engine,
+        settings=settings))
     klein_step("replace", lambda: kl.edit_marked(edit_doc, mark_sel, "replace", "a blue vase",
                                                  references=[red], seed=2, engine=klein_engine,
                                                  settings=settings))
+    # Add with Klein keeps only what it added: a figure taller than the mark, whole; a stray
+    # change far from the mark and the rest of the repaint are left out.
+    class AddingKlein(FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.images = {}
+
+        def upload(self, path, name=None):
+            from PyQt5.QtGui import QImage
+            self.images[name] = QImage(str(path))
+            return super().upload(path, name)
+
+        def run(self, graph, timeout=600, progress=None):
+            from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+            from PyQt5.QtGui import QColor, QPainter
+            types = {n["class_type"]: n["inputs"] for n in graph.values()}
+            if "EmptyFlux2LatentImage" not in types:
+                return super().run(graph, timeout, progress)
+            w, h = types["EmptyFlux2LatentImage"]["width"], types["EmptyFlux2LatentImage"]["height"]
+            source = next(n["inputs"]["image"] for n in graph.values()
+                          if n["class_type"] == "LoadImage")
+            img = self.images[source].scaled(w, h).convertToFormat(QImage.Format_ARGB32)
+            painter = QPainter(img)
+            painter.fillRect(w * 45 // 100, h * 10 // 100, w // 10, h * 80 // 100, QColor(20, 20, 160))
+            painter.fillRect(0, 0, w // 12, h // 12, QColor(250, 0, 0))  # a stray change
+            painter.end()
+            data = QByteArray()
+            buf = QBuffer(data)
+            buf.open(QIODevice.WriteOnly)
+            img.save(buf, "PNG")
+            key = f"fake-add-{len(self._results)}.png"
+            self._results[key] = bytes(data)
+            return [{"filename": key}]
+
+    add_engine = AddingKlein()
+    add_doc = new_document("klein-add", 300, 200)
+    add_sel = Selection()
+    add_sel.select(140, 90, 20, 30, 255)
+    added = kl.edit_marked(add_doc, add_sel, "add", "un robot plateado", seed=2,
+                           engine=add_engine, settings=settings)
+    cx, cy, cw, ch = added.recipe.params["crop"]
+    area = added.layer.childNodes()[0]
+
+    def area_at(x, y):
+        return bytes(area.pixelData(x, y, 1, 1))[0]
+
+    fig_x = cx + cw * 50 // 100
+    res["klein"]["add"] = {
+        "layer": added.layer.name(), "area": area.name(), "kept": added.recipe.params.get("kept"),
+        "figure_inside_mark": area_at(fig_x, 100),
+        "figure_above_mark": area_at(fig_x, cy + ch * 15 // 100),
+        "figure_below_mark": area_at(fig_x, cy + ch * 85 // 100),
+        "stray": area_at(cx + 2, cy + 2), "beside": area_at(cx + cw * 20 // 100, cy + ch // 2),
+        "sam_boxes": [g["types"].count("PrimitiveBoundingBox") for g in add_engine.graphs
+                      if "SAM3_Detect" in g["types"]],
+        "mark_inside_crop": [cx <= 140, cy <= 90, cx + cw >= 160, cy + ch >= 120]}
+    add_doc.close()
+
     for covering in ("Edited", "Generated"):  # the fake engine paints them in one flat colour
         _named(edit_doc, covering).setVisible(False)
     edit_doc.refreshProjection()
@@ -422,7 +572,111 @@ def build(out_dir):
                                                                   engine=klein_engine,
                                                                   settings=settings))
     edit_doc.close()
+    res["integrate"] = _integrate(settings)
+    res["cleanup"] = _cleanup(settings)
     return res
+
+
+def _integrate(settings):
+    """Integrate: a yellow square on the beige background, colour-matched then repainted."""
+    from krita import Selection
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations.integrate import integrate
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    doc = new_document("integrate", 120, 100)
+    square = QImage(120, 100, QImage.Format_ARGB32)
+    square.fill(QColor(0, 0, 0, 0))
+    for y in range(30, 70):
+        for x in range(40, 80):
+            square.setPixelColor(x, y, QColor(250, 220, 20))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Object", square, above=doc.rootNode().childNodes()[0])
+    sel = Selection()
+    sel.select(40, 30, 40, 40, 255)
+    engine = FakeEngine()
+    result = integrate(doc, sel, " a yellow box ", light_from="right", colour=1.0, strength=0.4,
+                       seed=5, engine=engine, settings=settings)
+    colour = _named(doc, "Integrated colour")
+    obj_mask = result.layer.childNodes()[0]
+    graph = engine.graphs[-1]
+    out["sdxl"] = {
+        "layer": result.layer.name(),
+        "top_level": [n.name() for n in doc.rootNode().childNodes() if n.type() != "selectionmask"],
+        "colour_children": [c.name() for c in colour.childNodes()] if colour else None,
+        "colour_inside": pixel(colour, 60, 40) if colour else None,
+        "colour_mask": [bytes(colour.childNodes()[0].pixelData(60, 40, 1, 1))[0],
+                        bytes(colour.childNodes()[0].pixelData(10, 10, 1, 1))[0]] if colour else None,
+        "object_mask": [obj_mask.name(), bytes(obj_mask.pixelData(35, 40, 1, 1))[0],
+                        bytes(obj_mask.pixelData(5, 5, 1, 1))[0]],
+        "denoise": graph["inputs"]["KSampler"]["denoise"],
+        "positive": graph["prompts"][0], "negative": graph["prompts"][1],
+        "recipe": [result.recipe.operation, result.recipe.params.get("colour"),
+                   result.recipe.params.get("light_from"), result.recipe.params.get("strength")]}
+    klein_engine = FakeEngine()
+    plain = new_document("integrate-klein", 120, 100)
+    wb_nodes.add_paint_layer(plain, plain.rootNode(), "Object", square, above=plain.rootNode().childNodes()[0])
+    klein = integrate(plain, sel, "", light_from="left", colour=0.0, seed=5, engine=klein_engine,
+                      settings=settings, klein=True)
+    out["klein"] = {
+        "layer": klein.layer.name(),
+        "top_level": [n.name() for n in plain.rootNode().childNodes() if n.type() != "selectionmask"],
+        "prompt": klein_engine.graphs[-1]["prompts"][0],
+        "recipe": [klein.recipe.operation, klein.recipe.checkpoint, klein.recipe.params.get("colour")]}
+    out["no_selection"] = capture(lambda: integrate(plain, None, engine=klein_engine, settings=settings))
+    out["bad_colour"] = capture(lambda: integrate(plain, sel, colour=2, engine=klein_engine,
+                                                  settings=settings))
+    doc.close()
+    plain.close()
+    return out
+
+
+def _cleanup(settings):
+    """Clean up the photo: find paints the cleanup mark, clean fills it with MAT in tiles."""
+    from krita import Selection
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations import cleanup, mark as mk
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    doc = new_document("cleanup", 1200, 500)
+    photo = QImage(1200, 500, QImage.Format_ARGB32)
+    photo.fill(QColor(120, 160, 220))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    engine = FakeEngine()
+    out["find_poles"] = cleanup.find(doc, ["poles"], engine=engine, settings=settings)
+    cleanup_mark = mk.find_mark(doc, "cleanup")
+    out["mark"] = {"name": cleanup_mark.name() if cleanup_mark else None,
+                   "centre": bytes(cleanup_mark.pixelData(600, 250, 1, 1))[3] if cleanup_mark else None,
+                   "corner": bytes(cleanup_mark.pixelData(10, 10, 1, 1))[3] if cleanup_mark else None}
+    out["find_cables"] = cleanup.find(doc, ["cables"], engine=engine, settings=settings)
+    out["find_prompts"] = engine.graphs[-1]["prompts"]
+    out["find_unknown"] = capture(lambda: cleanup.find(doc, ["clouds"], engine=engine,
+                                                       settings=settings))
+    result = cleanup.clean(doc, mk.mask_selection(doc, "cleanup"), seed=3, engine=engine,
+                           settings=settings)
+    area = result.layer.childNodes()[0]
+    out["clean"] = {
+        "layer": result.layer.name(), "children": [c.name() for c in result.layer.childNodes()],
+        "filled": pixel(result.layer, 600, 250)[:3],
+        "area": [bytes(area.pixelData(600, 250, 1, 1))[0], bytes(area.pixelData(10, 10, 1, 1))[0]],
+        "tiles": engine.graphs[-1]["tiles"], "model": result.recipe.checkpoint,
+        "recipe_tiles": len(result.recipe.params["tiles"]),
+        "mark_left": mk.find_mark(doc, "cleanup") is not None}
+    corner = Selection()
+    corner.select(10, 10, 50, 50, 255)
+    small = cleanup.clean(doc, corner, engine=engine, settings=settings)
+    out["corner_tiles"] = engine.graphs[-1]["tiles"]
+    out["corner_filled"] = pixel(small.layer, 30, 30)[:3]
+    out["no_selection"] = capture(lambda: cleanup.clean(doc, None, engine=engine, settings=settings))
+    doc.close()
+    wide = new_document("cleanup-wide", 2200, 300)
+    wb_nodes.add_paint_layer(wide, wide.rootNode(), "Photo", photo.scaled(2200, 300))
+    sel = Selection()
+    sel.select(2000, 100, 100, 100, 255)
+    big = cleanup.clean(wide, sel, engine=engine, settings=settings)
+    out["wide"] = {"working_size": big.recipe.params["working_size"],
+                   "filled": pixel(big.layer, 2050, 150)[:3], "bounds": _bounds(big.layer)}
+    wide.close()
+    return out
 
 
 def _bounds(node):

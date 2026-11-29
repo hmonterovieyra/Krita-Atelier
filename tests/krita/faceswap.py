@@ -66,6 +66,18 @@ def build(out_dir):
                   "mark_visible": marked.visible(),
                   "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items()),
                   "recipe": [r["operation"] for r in recipes(kra)]}
+    class HyperSwapper(CanvasWatch):
+        def face_swappers(self):
+            return ["inswapper_128.onnx", "hyperswap_1a_256.onnx"]
+
+    hyper_doc = new_document("faces-hyper", 200, 160)
+    hyper_engine = HyperSwapper()
+    hyper = face_swap.swap_faces(hyper_doc, reference, restore=False, detail=None, tone=False,
+                                 texture=False, engine=hyper_engine, settings=settings)
+    hyper_graph = next(g for g in hyper_engine.graphs if "ReActorFaceSwap" in g["types"])
+    res["hyperswap"] = {"model": hyper_graph["inputs"]["ReActorFaceSwap"]["swap_model"],
+                        "recipe": hyper.recipe.checkpoint}
+    hyper_doc.close()
     names = [n.name() for n in doc.rootNode().childNodes()]
     by_name = {n.name(): n for n in doc.rootNode().childNodes()}
     tone, texture = by_name.get("Original tone"), by_name.get("Original texture")

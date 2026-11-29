@@ -8,6 +8,140 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Remove with FLUX.2 Klein, Fill without naming: when fal's object-remove LoRA for Klein 4B is
+  installed (flux-2-klein-4B-object-remove.safetensors in models/loras), the mark is framed by a
+  red box instead of covered by a grey patch; on a real photo the patch made Klein draw a new
+  stick where the LoRA filled the background. Fill with (naming what goes there) works as before.
+- Upscale uses 4xNomosWebPhoto_RealPLKSR when installed (sharper hair and skin than OmniSR at the
+  same speed; x2 is its 4x scaled down), and "Clean JPEG artifacts first" runs 1xDeJPG before.
+- Change face: a Swap model menu with ReActor's installed models, HyperSwap 256 first (sharp new
+  face, the expression kept, in 3 s; the restoration is unticked for it) and inswapper 128.
+- Portrait: a healing brush and dark circles. Paint spots (white mask) over moles and blemishes,
+  then hide the masks: every painted spot is filled from the skin around it, with the skin's grain
+  put back, no AI, in the preview. Under the eyes: an automatic, editable mask below each eye
+  (blue) with Reduce: the area takes the shading of the cheek just below while keeping its own
+  detail, so dark circles, their bluish cast and the shadow of the bags fade (it only lightens).
+  Apply bakes both with the rest.
+- Portrait: Final touch. One button sets the eyes a little brighter and in focus and the lips and
+  eyebrows in focus (eyes brightness 20 and sharpness 50, lips sharpness 35, eyebrows sharpness
+  40) on the parts found, keeping every other slider; the sliders show the values to adjust.
+
+- Landscape > Clean up the scene: Clean up the photo (cables, poles, lamps, signs) and Smooth
+  artifacts moved here from Remove, next to the sky, the water and the vegetation; their marks
+  use the shared mask panel too.
+- Objects: the marks of Remove, Replace, Change, Add and Integrate use the shared mask panel:
+  Mark with brush, Erase, Soften edge, Refine edge (feather, hardness, shift) and Hold to compare.
+  A softened mark edge now stays soft in the area the operation uses (it was made binary).
+- The panel is organized by subject: six groups (Create, Photo, People, Landscape, Objects,
+  Output), each with its sections as a second row of tabs in the order of work; Objects holds
+  Find, Remove, Replace, Change (was Modify), Add and Integrate. Every function works as before.
+- One mask panel in Portrait and Landscape (the start of a reorganization by subject): Show or
+  hide the masks, Hold to compare, one row per mask (Add, Erase, Soften edge) and Refine edge for
+  the chosen mask: Feather, Hardness and Shift edge (grow or shrink), always from the mask as it
+  was, with Keep this edge to fix it.
+- Landscape: what the search found is listed piece by piece in the mask panel (each tree, patch of
+  grass, water, sea): untick a piece to take it out of the mask, tick it to put it back; Touch to
+  remove takes the eraser, and every piece it touched goes out whole when the masks are hidden.
+
+### Fixed
+
+- Landscape: after Clean up the scene, a new sky showed ghosts of the removed lamps, poles and
+  cables (the sky's mask, found before, had left them out); the sky's mask now follows what a
+  clean up removed over the sky. The new sky's edge no longer leaves a light fringe of the old
+  sky around tree tops and cables: only the old-sky part of each edge pixel is replaced.
+- Portrait, Under the eyes: Reduce hardly changed a real face (strong only in the middle of a
+  narrow oval, and the crease kept as skin detail). The oval now covers the bag and the tear
+  trough at full strength, fading at its edge, and dark creases keep a third of their depth.
+- The model lists of nodes in ComfyUI's new schema (e.g. the upscale models) were read as the
+  letters C, O, M, B, O: the plugin never saw the installed upscale models.
+- Landscape and Portrait: each mask has Add to mask (the brush in its colour), Erase (the
+  eraser) and Soften edge (Krita's Filter Blur brush: passed along the edge, the mask fades
+  there and so does the change) side by side; Edit mask only took the brush and erasing needed
+  Krita's E key.
+- Portrait: a new skin tone left a visible band where the face meets the hair. Its edge now
+  follows the photo: near the mask's edge each pixel takes the tone as much as its colour is the
+  skin's around it rather than the hair's, so skin past SAM's edge is toned and hair strands are
+  not. The lips: SAM's "lips" found only the upper lip on a closed mouth; "lower lip" is asked
+  too, and the lip colour's edge is softer.
+- Landscape tab: the sky, the vegetation and the water of a photo. Analyze asks the local model
+  which there are (SAM 3.1 found "water" on a street), then finds them with SAM and shows them as
+  masks, one colour each, editable like Portrait's; the sky's mask is refined by colour (cables and
+  poles stay out, the gaps by the poles join). Each area has live hue, saturation and brightness
+  (the sky contrast too) as a preview. New sky: a catalog of 27 skies (day, golden hour, sunsets,
+  night, weather, special) shown with thumbnails in the menu, or your own photo; FLUX.2 Klein
+  paints the chosen sky once and only the sky's mask takes it, so the cables and the trees stay;
+  Match the light leans the rest of the photo toward it. New water: ten sea states (calm turquoise
+  or deep blue, glassy, tropical, rolling waves, surf, whitecaps, stormy with foam...), the same
+  way. Hold to compare, Apply to the photo (one "Retouched landscape" layer) and Discard.
+- Portrait tab: retouch a face part by part, without AI unless asked. Analyze faces lists the
+  faces with their size; one smaller than 180 px on its short side is too small and cannot be
+  picked. Picking a face finds its eyes, eyebrows, nose, lips and the person's skin (neck and
+  chest too) with SAM 3.1 and shows them as masks, one colour each (eyes cyan, eyebrows green,
+  nose yellow, lips pink, skin orange). Edit mask paints or erases a part's mask with the brush
+  (a part SAM missed, like a lower lip, can be painted); Hide masks reads them back and shows the
+  result. Every slider is a live preview that leaves the photo as it is: eyes (brightness,
+  sharpness, saturation, and an eye colour palette over the iris only: brown, hazel, green, blue,
+  grey, amber), eyebrows (darkness, sharpness), nose (brightness), lips (colour, saturation,
+  brightness, sharpness, and a lip colour palette: nude, pink, coral, red, berry, brown), teeth
+  when they show (whiteness, brightness; their own purple mask), skin (smoothing, warmth,
+  brightness, and the skin tone below). Hold to compare shows the
+  photo without it; Apply to the face bakes it into one "Retouched face" layer and removes the
+  masks and the preview; Discard removes them. Skin tone: the ten tones of the Monk Skin Tone
+  scale (named by tone, from 1 the lightest to 10 the darkest, never by ethnicity), a warm,
+  neutral or cool undertone and an intensity; it keeps the skin's texture and leaves out the
+  whites of the eyes, the teeth and the pupils (told apart by colour), and fades in from the
+  skin's edge over a share of the face so no line shows at the hairline. Every part's edge is
+  softened in proportion to the face (lips the most), and the lip colour never reaches the teeth. Realistic: FLUX.2 Klein
+  paints the tone once (about 25 s) and only its skin's colours, darkest to lightest, are given to
+  the photo's skin, so the face and its features stay the photo's.
+- Add object: Size from the scene (on by default). The mark says where the object stands; its
+  height comes from the people, cars, doors, buses and bicycles SAM 3.1 finds in the photo (how
+  many pixels a metre measures grows the lower the feet are) and the object's real height (a
+  table in English and Spanish, else the local model). The result says the height used and how
+  many references it rests on; without references or a known height the mark's height is used.
+  With FLUX.2 Klein the instruction also says how tall the object is in the crop.
+- Light from (Add object and Integrate) has Above, Below and Behind (backlight) besides Left
+  and Right, all as the photo is seen. Above casts a short shadow under the object, Below none on
+  the ground, Behind darkens the object, rims its whole outline and casts its shadow toward the
+  viewer. Add object with FLUX.2 Klein now follows the chosen light (it ignored the menu).
+- Remove → Smooth artifacts, without AI: Find paints into a pink mark what is left on smooth
+  surfaces after a clean-up (bits of cable in the sky, spots, seams), in the selection or the
+  whole photo, and leaves textured areas (foliage, asphalt) alone. Retouch the mark; Smooth fills
+  it from around with Krita alone and puts the photo's grain back, on a "Smoothed" layer.
+- Develop tab: the first treatment of a photo, without AI. Brightness, Contrast, Shadows (lifts
+  only the dark areas), Highlights (tones down only the bright ones), Local contrast (the HDR
+  look) and Vibrance become live Krita filter layers in an "Atelier develop" group, editable and
+  at the photo's own depth (a 16-bit NEF keeps its gradation). It is live: the photo follows the
+  sliders as they move (the layers are built once, then only their filters change). Automatic
+  reads the picture's light and sets every control; Reset removes the group.
+- Integrate tab: mark a whole object and it is made to belong to the picture. Its colour and
+  contrast are matched to its surroundings ("Integrated colour" layer), then it is repainted with
+  room for contact shadows, the scene's light from the chosen side, matching grain and fixed
+  malformed parts ("Integrated object" layer), with SDXL at a strength or with FLUX.2 Klein.
+  "Describe the mark" names the object with the local vision model, also when the field is
+  left empty.
+- Remove → Clean up the photo: tick what dirties it (cables and power lines, poles, street lamps,
+  signs, trash, cones and barriers, antennas and air conditioners, people, cars) and Find paints
+  every instance SAM 3.1 finds (up to 40 of each) into a cyan mark. Retouch it with the brush and
+  the eraser, then Clean up fills it with MAT, which needs no description, in 512 px tiles on a
+  "Cleaned" layer. Leftover bits of cables SAM missed are painted into the mark by hand. With the
+  local model on, it first answers yes or no for each ticked kind and SAM looks only for what it
+  sees: SAM finds something for any prompt (in a photo of two people it marked the wall, the
+  glass and the sunglasses, still at a threshold of 0.7).
+- Detect → Mark for Remove and Make it the selection fill Remove's "What to remove" with the
+  names of the picked items ("the glass and the straw"), so Klein removes what was picked instead
+  of what the vision model guesses.
+- Remove with FLUX.2 Klein: Fill without naming. The mark is covered by a flat grey patch and
+  Klein fills it with the background, for what is hard to describe (an arm cut by the edge of the
+  photo) and that the vision model names wrongly. The optional Fill with names what goes there
+  instead (the beige wall): without it Klein continues what surrounds the mark, a person included.
+- Remove, Replace, Modify, Add and Details (marked) show which area they will use: the painted
+  mark, the active selection (for example from Detect → Make it the selection), or nothing yet.
+  When both exist the line says the mark wins over the selection.
+- Selection to mark, in the same tabs: the active selection (for example from Detect) becomes
+  the tab's mark and is deselected, so the user can add what the detection missed with the brush
+  and take out what it caught by mistake with the eraser. (It first left an empty live selection
+  behind, so the brush and the eraser painted nowhere; the selection is now removed.)
 - Modern graphic styles in the catalog: manga, horror manga, anime, American superhero comics,
   noir graphic novel, Franco-Belgian comics (ligne claire), science-fiction concept art,
   cyberpunk and the modern graphic poster, with 25 of their artists.
@@ -22,6 +156,32 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Add object with FLUX.2 Klein left a halo of changed colour around the object and cut it at
+  the mark: Klein repaints the whole crop with slightly shifted colours, and the plugin kept that
+  repaint wherever the mark was. It now keeps only what Klein added, like SDXL: the object whole
+  (past the mark when it is larger) and its shadow, found as the change connected to the mark and
+  completed by SAM 3.1 inside its box; the rest of the photo is left as it was.
+- SAM 3.1 by box (Detect's boxes, Add object with Klein) was refused by ComfyUI: the box must
+  come from a PrimitiveBoundingBox node, not be written into the detector.
+- Save everything left out the layers of Clean up (Cleaned), Smooth artifacts (Smoothed),
+  Integrate (Integrated colour, Integrated object), Klein's canvas edit (Edited), Add object's
+  AI refine and the Klein technique layers inside their group: only the final image was saved.
+  Every image layer is saved now, also inside groups; Develop and Portrait stay in the final
+  image only, like the finishing.
+- A filter layer made without saying where it goes was left out of the document (unused until
+  now; Portrait needed it).
+- In documents of 16 or 32 bits per channel (a camera NEF opens as 16-bit), the marks, the
+  preview and every result layer showed nothing: the plugin wrote 8-bit pixels into layers of
+  the document's depth. Its layers are now created in 8-bit sRGB and Krita converts them when it
+  composes the image.
+- Replace, Modify, Add and Details left a halo past the mark or selection: the mask was grown
+  4 % and feathered 3 % outward. They now keep the change inside it, with a small feather on the
+  edge; Remove still grows the mask so the object's edge and shadow go too.
+- Describe the mark (Remove tab) named whatever stood out in the crop instead of what was
+  marked: the vision model never saw the mark. The crop now carries a green outline around the
+  marked area and the model names what is inside it. It names everything inside together (a
+  glass with its straw was named only "pink plastic drinking straw", so Klein removed only the
+  straw).
 - Prompts were not translated after a restart: Ollama does not start with the system, and the
   plugin only offered a Start button. It now starts the local model when Krita opens
   (Settings: Start the local model with Krita, on by default).

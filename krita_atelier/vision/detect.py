@@ -39,29 +39,21 @@ def _canvas(doc):
             doc.refreshProjection()
 
 
-def detect(doc, listing, engine=None, settings=None, on_progress=None):
-    """Every instance of every object and part of `listing` ([(object, [parts])])."""
-    engine, settings = _krita.defaults(engine, settings)
-    stages = progress.Stages(on_progress, STAGES)
-    stages.start("upload")
-    with _krita.scratch() as folder, preview.hidden(doc):
-        image, _ = segment.upload_canvas(engine, _canvas(doc), folder, "detect")
-    stages.start("segment")
-    found, masks = {}, {}
-    pending = inventory.concepts(listing)
+def segment_concepts(engine, image, names, size, timeout, limit=wf.SAM3_MAX_DETECTIONS,
+                     individual=True):
+    """{concept: [SegmentedObject at `size`]} for every concept of `names` on the uploaded
+    `image`, up to `limit` instances each; a concept SAM cannot find gets []."""
+    found = {}
+    pending = list(dict.fromkeys(names))
     while pending:
         # one graph for every concept left: SAM 3.1 loads once (about 3x faster than one job each)
-        graph, outputs = wf.sam3_detect_many(image, pending)
-        result = engine.run_nodes(graph, timeout=settings.timeout)
+        graph, outputs = wf.sam3_detect_many(image, pending, limit=limit, individual=individual)
+        result = engine.run_nodes(graph, timeout=timeout)
         for name, node_ids in outputs.items():
             images = result.outputs.get(node_ids[-1])
-            if images is None:
-                continue
-            objects = segment._objects([engine.download(image) for image in images], name,
-                                       (doc.width(), doc.height()))
-            found[name] = [obj.bbox for obj in objects]
-            for index, obj in enumerate(objects):
-                masks[(name, index)] = obj.mask
+            if images is not None:
+                found[name] = segment._objects([engine.download(png) for png in images], name,
+                                               size)
         if result.error is not None:
             node, message = result.error
             owner = next((name for name, ids in outputs.items() if node in ids), None)
@@ -72,6 +64,22 @@ def detect(doc, listing, engine=None, settings=None, on_progress=None):
             for name in pending:
                 found.setdefault(name, [])
         pending = [name for name in pending if name not in found]
+    return found
+
+
+def detect(doc, listing, engine=None, settings=None, on_progress=None):
+    """Every instance of every object and part of `listing` ([(object, [parts])])."""
+    engine, settings = _krita.defaults(engine, settings)
+    stages = progress.Stages(on_progress, STAGES)
+    stages.start("upload")
+    with _krita.scratch() as folder, preview.hidden(doc):
+        image, _ = segment.upload_canvas(engine, _canvas(doc), folder, "detect")
+    stages.start("segment")
+    objects = segment_concepts(engine, image, inventory.concepts(listing),
+                               (doc.width(), doc.height()), settings.timeout)
+    found = {name: [obj.bbox for obj in objs] for name, objs in objects.items()}
+    masks = {(name, index): obj.mask for name, objs in objects.items()
+             for index, obj in enumerate(objs)}
     stages.start("masks")
     items = inventory.build_tree(listing, found)
     return Detection(items, {item.key: masks[(item.name, item.index)] for item in items})

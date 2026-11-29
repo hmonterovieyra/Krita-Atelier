@@ -67,6 +67,10 @@ class KritaFaceSwapTest(unittest.TestCase):
         self.assertEqual((s["mask"], s["type"]), ("Swapped face area", "transparencymask"))
         self.assertEqual((s["inside"], s["outside"]), (255, 0))
 
+    def test_hyperswap_is_used_when_installed(self):
+        self.assertEqual(self.result["hyperswap"], {"model": "hyperswap_1a_256.onnx",
+                                                    "recipe": "hyperswap_1a_256.onnx"})
+
     def test_a_missing_reference_is_a_readable_error(self):
         self.assertIn("reference", self.r["no_reference"])
         self.assertIn("reference", self.r["empty_reference"])

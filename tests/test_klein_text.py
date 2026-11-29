@@ -54,5 +54,108 @@ class OtherInstructionsTest(unittest.TestCase):
             kt.create_prompt(" ", ["watercolor"])
 
 
+class SkinToneInstructionTest(unittest.TestCase):
+    def test_the_tone_and_what_stays(self):
+        text = kt.skin_tone_instruction("deep dark brown (Monk skin tone 8) with warm undertones")
+        self.assertIn("Change the skin tone of the person in image 1 to deep dark brown", text)
+        self.assertIn("realistic skin shading", text)
+        for kept in ("features", "expression", "eyes", "teeth", "hair", "clothes"):
+            self.assertIn(kept, text)
+
+    def test_needs_words(self):
+        with self.assertRaises(ValueError):
+            kt.skin_tone_instruction("  ")
+
+
+class SkyInstructionTest(unittest.TestCase):
+    def test_the_sky_and_what_stays(self):
+        text = kt.sky_instruction("a warm orange and pink sunset sky")
+        self.assertIn("Replace the sky in image 1 with a warm orange and pink sunset sky", text)
+        for kept in ("cables", "poles", "trees", "buildings", "water"):
+            self.assertIn(kept, text)
+
+    def test_needs_words(self):
+        with self.assertRaises(ValueError):
+            kt.sky_instruction("")
+
+
+class WaterInstructionTest(unittest.TestCase):
+    def test_the_water_and_what_stays(self):
+        text = kt.water_instruction("a rough sea with whitecaps")
+        self.assertIn("Replace the water in image 1 with a rough sea with whitecaps", text)
+        for kept in ("coast", "rocks", "boats", "sky"):
+            self.assertIn(kept, text)
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class IntegrateInstructionTest(unittest.TestCase):
+    def test_names_the_object_the_light_and_what_to_fix(self):
+        text = kt.integrate_instruction("the red armchair", "right")
+        self.assertTrue(text.startswith("Make the red armchair belong to the scene"))
+        for phrase in ("coming from the right", "contact shadows", "malformed", "Keep its shape"):
+            self.assertIn(phrase, text)
+
+    def test_without_a_name_it_is_the_object_in_the_center(self):
+        self.assertTrue(kt.integrate_instruction("", "left").startswith(
+            "Make the object in the center of the image belong to the scene"))
+
+    def test_light_side_is_checked(self):
+        with self.assertRaises(ValueError):
+            kt.integrate_instruction("x", "below")
+
+    def test_light_from_above_below_and_behind(self):
+        self.assertIn("coming from above", kt.integrate_instruction("x", "top"))
+        self.assertIn("coming from below", kt.integrate_instruction("x", "bottom"))
+        self.assertIn("backlit", kt.integrate_instruction("x", "behind"))
+
+
+class AddLightTest(unittest.TestCase):
+    """Add object with Klein says where the light comes from (it used to ignore the menu)."""
+
+    def test_the_chosen_light_is_in_the_instruction(self):
+        text = kt.marked_instruction("add", "a robot", light_from="right")
+        self.assertIn("lit from the right of the image", text)
+        self.assertIn("its shadow", text)
+        self.assertIn("backlit", kt.marked_instruction("add", "a robot", light_from="behind"))
+        self.assertIn("from above", kt.marked_instruction("add", "a robot", light_from="top"))
+
+    def test_without_a_light_it_is_as_before(self):
+        self.assertEqual(kt.marked_instruction("add", "a robot"),
+                         "Add a robot in the center of the image, standing naturally in the scene "
+                         "with matching light and shadows. " + kt.KEEP)
+
+    def test_the_height_is_a_share_of_the_image(self):
+        text = kt.marked_instruction("add", "a robot", light_from="left", height_share=0.62)
+        self.assertIn("about 62% of the image height tall", text)
+        self.assertIn("its feet near the bottom of the middle", text)
+        self.assertIn("about 40%", kt.marked_instruction("add", "a robot", height_share=0.4))
+        with self.assertRaises(ValueError):
+            kt.marked_instruction("add", "a robot", height_share=1.5)
+        with self.assertRaises(ValueError):
+            kt.marked_instruction("remove", "a robot", height_share=0.5)
+
+    def test_only_add_takes_a_light(self):
+        with self.assertRaises(ValueError):
+            kt.marked_instruction("remove", "a robot", light_from="left")
+        with self.assertRaises(ValueError):
+            kt.marked_instruction("add", "a robot", light_from="front")
+
+
+class FillInstructionTest(unittest.TestCase):
+    """Remove without naming: the mark is covered by a flat grey patch and Klein fills it (checked
+    on a real photo: an arm cut by the frame, which the vision model could not name)."""
+
+    def test_fills_the_grey_patch_with_the_background_and_keeps_the_rest(self):
+        text = kt.fill_instruction()
+        self.assertTrue(text.startswith("Fill the flat grey patch in image 1 with a seamless "
+                                        "continuation of the surrounding background"))
+        self.assertTrue(text.endswith(kt.KEEP))
+
+    def test_fill_with_names_what_goes_there_and_keeps_people_out(self):
+        text = kt.fill_instruction("  la pared   beige. ")
+        self.assertTrue(text.startswith("Fill the flat grey patch in image 1 with la pared beige; "
+                                        "do not extend people, hair or clothes into the patch."))
+        self.assertTrue(text.endswith(kt.KEEP))

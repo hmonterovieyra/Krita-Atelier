@@ -37,7 +37,8 @@ class KritaSegmentTest(unittest.TestCase):
         for got, want in zip(big["box"], [400, 200, 600, 700]):
             self.assertLessEqual(abs(got - want), 3, big["box"])
         # a box drawn on the document is scaled like the image SAM gets
-        self.assertEqual(big["graph_box"], [{"x": 307, "y": 154, "width": 461, "height": 538}])
+        self.assertEqual(big["graph_box"], ["PrimitiveBoundingBox",
+                                            {"x": 307, "y": 154, "width": 461, "height": 538}])
         for got, want in zip(big["box_found"], [400, 200, 600, 700]):
             self.assertLessEqual(abs(got - want), 3, big["box_found"])
 
@@ -60,7 +61,8 @@ class KritaSegmentTest(unittest.TestCase):
     def test_box_mode_segments_inside_the_rectangle(self):
         b = self.r["box"]
         self.assertEqual(b["bbox"], [60, 40, 10, 10])
-        self.assertEqual(b["detect"]["bboxes"], [{"x": 55, "y": 35, "width": 20, "height": 20}])
+        self.assertEqual(b["box_node"], ["PrimitiveBoundingBox",
+                                         {"x": 55, "y": 35, "width": 20, "height": 20}])
         self.assertFalse(b["detect"]["individual_masks"])
 
     def test_analysis_boxes_become_pixels(self):

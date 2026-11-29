@@ -44,6 +44,9 @@ All notable changes to Krita Atelier are documented here. The format follows
   did not match their marks); it now shows the colour the mask is painted in, from one table.
   Enhance details has the same mask panel as every mark (Erase, Soften, Line, Polygon, points,
   Refine edge).
+- The area line ("Uses: …") kept saying "the painted mark" after a job used the mark up; it is
+  refreshed after every job. Remove, and Klein's Remove, Replace and Add, said a missing mark or
+  selection only once their job had started; they now say it at once, like Replace with SDXL.
 
 - Remove with Klein and "Cover and fill" left a grey band: the mark was covered by a flat grey
   patch and Klein kept it as an object (on a real photo). With nothing named in "Fill with" the

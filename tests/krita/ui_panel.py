@@ -2652,6 +2652,7 @@ def build(out_dir):
     lp2._apply_picks = lambda k: applied.append(k) or real_apply(k)
     lp2.remove_button.click()
     process_events_until(lambda: lp2._job is None)
+    res["mark_life_area"] = lp2.area_labels["remove"].text()  # after the job, not stale
     res["mark_life"] = {"calls": len(life_calls), "applied": applied,
                         "mark_left": _lm.find_mark(life_doc, "remove") is not None,
                         "refine_left": [k for k in lp2._refine_bases if k[0] == kind],
@@ -2662,6 +2663,20 @@ def build(out_dir):
     lp2._refine_bases[(kind, "remove")] = b"old"
     lp2.selection_mark_buttons["remove"].click()
     res["mark_life"]["refine_after_new_mark"] = [k for k in lp2._refine_bases if k[0] == kind]
+    # Klein Remove with no mark and no selection: said at once, no job started
+    lp2.on_clear_mark("remove")
+    life_doc.setSelection(None)
+    lp2.model_menus["remove"].setCurrentIndex(lp2.model_menus["remove"].findData("klein"))
+    lp2._klein_missing = False
+    lp2.remove_what_edit.setText("a lamp")
+    started = []
+    real_busy = lp2._set_busy
+    lp2._set_busy = lambda engine, name=None: (started.append(name) if engine is not None
+                                               else None, real_busy(engine, name))[1]
+    lp2.remove_button.click()
+    process_events_until(lambda: lp2._job is None)
+    lp2._set_busy = real_busy
+    res["mark_life"]["klein_no_area"] = {"error": lp2.error_label.text(), "jobs": started}
     life_doc.close()
 
     # The docker wraps the panel.

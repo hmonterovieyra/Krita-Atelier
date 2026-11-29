@@ -1190,6 +1190,9 @@ class KritaPanelTest(unittest.TestCase):
         self.assertFalse(m["mark_left"])
         self.assertEqual((m["refine_left"], m["picking_left"]), ([], []))
         self.assertEqual(m["refine_after_new_mark"], [])  # a new mark: Refine starts from it
+        self.assertEqual(self.r["mark_life_area"], tr("area.none", "en"))  # current after a job
+        self.assertEqual(m["klein_no_area"], {"error": tr("error_no_selection_remove", "en"),
+                                              "jobs": []})  # said before any job starts
 
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})

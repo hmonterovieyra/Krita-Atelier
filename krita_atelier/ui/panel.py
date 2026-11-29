@@ -1049,6 +1049,8 @@ class AtelierPanel(QWidget):
         text = field.text().strip() if field is not None else ""
         if field is not None and not text:
             return self._show_error(self._t(empty_key))
+        if kind != "modify" and not self._has_mask(missing_key, kind):
+            return  # Modify without an area edits the whole canvas
 
         def job(doc, engine, progress):
             common = dict(references=self._klein_refs(), seed=self._seed(), engine=engine,
@@ -3519,10 +3521,12 @@ class AtelierPanel(QWidget):
         return False
 
     def _has_mask(self, missing_key, operation):
-        """Say at once that a mark or selection is missing, before any slow translation."""
+        """Say at once that a mark or selection is missing, before any job or slow translation
+        (the same message whichever model runs it)."""
         self._clear_error()
         try:
-            self._mask(self._document(), missing_key, operation)
+            if self._ops.mask_selection(self._document(), operation) is None:
+                raise _InputError(missing_key)
         except _InputError as exc:
             self._show_error(self._t(exc.key))
             return False
@@ -3843,6 +3847,8 @@ class AtelierPanel(QWidget):
             pass
 
     def on_remove(self):
+        if not self._has_mask("error_no_selection_remove", "remove"):
+            return
         if (self._klein("remove") and self.remove_fill_check.isChecked()
                 and not self.remove_fill_with_edit.text().strip()):
             # nothing named: Clean up's MAT/LaMa fill continues the surroundings (Klein kept the
@@ -4969,6 +4975,7 @@ class AtelierPanel(QWidget):
                 QTimer.singleShot(0, self.on_landscape_live)
             self.job_label.setText(self._t(outcome, job=name))
             self._sync_marks()  # the marks the job used up forget their pieces and refine
+            self._update_area()  # the area line says what is left (a used-up mark is gone)
             self.check_server()  # the server state can change around a job: refresh both labels
         except RuntimeError:  # the panel was deleted while the job ran
             self._job = None

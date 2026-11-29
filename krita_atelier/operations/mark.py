@@ -220,12 +220,20 @@ def activate_colour(app, doc, color, mode="add"):
     closed polygon into the mask: fill_selection)."""
     if mode not in MASK_MODES:
         raise ValueError(f"mode must be one of {MASK_MODES}, got {mode!r}")
-    action = app.action({"line": LINE_TOOL, "polygon": POLYGON_TOOL}.get(mode, BRUSH_TOOL))
-    if action is not None:
+    shape = {"line": LINE_TOOL, "polygon": POLYGON_TOOL}.get(mode)
+    action = app.action(shape or BRUSH_TOOL)
+    if action is not None and shape is None:
         action.trigger()
     window = app.activeWindow()
     view = window.activeView() if window is not None else None
-    if view is not None:
+    if view is not None and mode == "polygon":
+        # the colour only: choosing a brush preset while a selection tool is active makes Krita
+        # take the brush again, and the polygonal selection never showed
+        view.setForeGroundColor(ManagedColor.fromQColor(QColor(*color), view.canvas()))
+        erase = app.action(ERASE_MODE)
+        if erase is not None and erase.isChecked():
+            erase.trigger()  # the eraser mode off, like the plain brush does
+    elif view is not None:
         _plain_brush(app, view)
         view.setForeGroundColor(ManagedColor.fromQColor(QColor(*color), view.canvas()))
         view.setBrushSize(float(plan.mark_brush_size(doc.width(), doc.height())))
@@ -237,6 +245,8 @@ def activate_colour(app, doc, color, mode="add"):
     eraser = app.action(ERASE_MODE)
     if mode == "erase" and eraser is not None and not eraser.isChecked():
         eraser.trigger()  # after the plain brush, which turns the eraser mode off
+    if action is not None and shape is not None:
+        action.trigger()  # last: nothing chosen after it takes the freehand brush back
     return {"tool": action is not None, "view": view is not None, "mode": mode}
 
 

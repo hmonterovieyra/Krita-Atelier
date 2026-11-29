@@ -154,7 +154,11 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         e = self.ops["eraser_fake_view"]
         self.assertEqual(e["line"]["tools"], ["KisToolPolyline"])
         self.assertEqual((e["line"]["eraser_mode"], e["line"]["presets"]), (False, ["BASIC"]))
-        self.assertEqual(e["polygon"]["tools"], ["KisToolSelectPolygonal"])
+        # no brush preset for the polygon: Krita takes the brush back when a preset is chosen
+        # while a selection tool is active (the polygonal selection never showed)
+        self.assertEqual((e["polygon"]["tools"], e["polygon"]["presets"]),
+                         (["KisToolSelectPolygonal"], []))
+        self.assertEqual(e["polygon"]["calls"][-1], "trigger:KisToolSelectPolygonal")
         self.assertFalse(e["polygon"]["eraser_mode"])
 
     def test_a_polygon_selection_is_painted_into_the_mask(self):

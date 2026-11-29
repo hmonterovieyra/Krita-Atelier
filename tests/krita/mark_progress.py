@@ -271,7 +271,7 @@ def _eraser_with_fake_view(doc, checked, mode):
     turns it off, then Erase turns it on; Soften takes the blur preset. Returns the eraser mode
     at the end, the presets the view got and the result."""
     from krita_atelier.operations import mark
-    state = {"checked": checked, "presets": [], "tools": []}
+    state = {"checked": checked, "presets": [], "tools": [], "calls": []}
 
     class Action:
         def __init__(self, name):
@@ -282,6 +282,7 @@ def _eraser_with_fake_view(doc, checked, mode):
                 state["checked"] = not state["checked"]
             else:
                 state["tools"].append(self.name)
+            state["calls"].append("trigger:" + self.name)
 
         def isChecked(self):
             return state["checked"] if self.name == mark.ERASE_MODE else False
@@ -292,9 +293,10 @@ def _eraser_with_fake_view(doc, checked, mode):
 
         def setCurrentBrushPreset(self, preset):
             state["presets"].append(preset)
+            state["calls"].append("preset")
 
         def __getattr__(self, name):
-            return lambda *args: None
+            return lambda *args: state["calls"].append(name)
 
     class Window:
         def activeView(self):
@@ -312,7 +314,7 @@ def _eraser_with_fake_view(doc, checked, mode):
 
     result = mark.activate_colour(App(), doc, (255, 255, 255), mode=mode)
     return {"eraser_mode": state["checked"], "presets": state["presets"], "result": result,
-            "tools": state["tools"]}
+            "tools": state["tools"], "calls": state["calls"]}
 
 
 def _fill_selection():

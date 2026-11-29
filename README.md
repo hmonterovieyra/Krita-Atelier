@@ -30,6 +30,11 @@ limits.
   [ZhengPeng7/BiRefNet_HR-matting](https://huggingface.co/ZhengPeng7/BiRefNet_HR-matting) (MIT)
   into `ComfyUI/models/birefnet/BiRefNet_HR-matting` and restart ComfyUI. The node runs that
   folder's own `birefnet.py`.
+- Optional: **Integrate** harmonizes the object's colour and light with PCT-Net when ComfyUI has
+  it (otherwise its colour match is used). Link `comfyui_nodes/atelier_pctnet` into
+  `ComfyUI/custom_nodes`, put `PCTNet_CNN.pth` (8.8 MB) from
+  [rakutentech/pct-net-image-harmonization](https://github.com/rakutentech/pct-net-image-harmonization/tree/main/pretrained_models)
+  (MPL-2.0) into `ComfyUI/models/harmonization` and restart ComfyUI. Nothing is pip-installed.
 - Optional: **Straighten** (Photo) needs GeoCalib in ComfyUI. Link
   `comfyui_nodes/atelier_geocalib` into `ComfyUI/custom_nodes`, run
   `pip install --no-deps git+https://github.com/cvg/GeoCalib` with ComfyUI's Python (torch,

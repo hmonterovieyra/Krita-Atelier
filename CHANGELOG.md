@@ -8,6 +8,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Integrate: with Krita Atelier's PCT-Net node in ComfyUI (`comfyui_nodes/atelier_pctnet`,
+  PCT-Net CNN, MPL-2.0, 8.8 MB) the colour step harmonizes the object to the photo's light and
+  colour, dosed by Colour match; without it the colour match is used. On 12 objects recoloured on
+  purpose in real photos the error to the original was 14.1 against 26.0 for the colour match,
+  which left halos and once made the object worse; the recipe says which method ran.
+
 - Back to photo: **Passes** (1–5) run it again on its own result, a layer each, and **Alternate
   SDXL and Klein** switches model every pass from the one chosen.
 

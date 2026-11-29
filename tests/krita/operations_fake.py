@@ -6,7 +6,8 @@ import os
 import traceback
 
 FAKE_COLORS = {"generate": (30, 90, 200), "remove": (200, 40, 40), "expand": (40, 200, 90),
-               "upscale": (250, 220, 20), "refine": (150, 60, 160), "cleanup": (90, 200, 120)}
+               "upscale": (250, 220, 20), "refine": (150, 60, 160), "cleanup": (90, 200, 120),
+               "harmonize": (20, 100, 240)}
 PAINTERS_COLOR = (10, 200, 200)  # anything painted by the people's painting model
 
 
@@ -18,6 +19,8 @@ class FakeEngine:
     def __init__(self):
         self.uploads, self.graphs, self._results, self._sizes = [], [], {}, {}
         self.sam_error = None  # e.g. SAM's no-match message: the detection graph fails with it
+        self.nodes = set()  # the optional nodes this server has (has_node), e.g. AtelierPCTNet
+        self.harmonize_error = None  # the AtelierPCTNet graph fails with it (weights missing)
         self.camera = {"roll": 10.0, "pitch": 0.0, "focal": 500.0, "vfov": 60.0}  # GeoCalib's
         self.text_error = None  # e.g. ComfyUI without the AtelierGeoCalib node
 
@@ -75,7 +78,13 @@ class FakeEngine:
             key = f"fake-mask-{len(self._results)}.png"
             self._results[key] = bytes(data)
             return [{"filename": key}]
-        if "ReActorFaceSwap" in types:  # the target image keeps its size, the faces change
+        if "AtelierPCTNet" in types and self.harmonize_error:
+            from krita_atelier.comfyui.client import ComfyError
+            raise ComfyError(self.harmonize_error)
+        if "AtelierPCTNet" in types:  # the crop keeps its size; a flat colour marks the result
+            w, h = self._sizes[types["LoadImage"]["image"]]
+            kind = "harmonize"
+        elif "ReActorFaceSwap" in types:  # the target image keeps its size, the faces change
             target = next(n for n in graph.values() if n["class_type"] == "ReActorFaceSwap")
             w, h = self._sizes[graph[target["inputs"]["input_image"][0]]["inputs"]["image"]]
             kind = "refine"
@@ -121,6 +130,9 @@ class FakeEngine:
 
     def download(self, image):
         return self._results[image["filename"]]
+
+    def has_node(self, node):
+        return node in self.nodes
 
     def run_text(self, graph, key, timeout=600):
         """Like Krita Atelier's GeoCalib node: the camera as JSON under `key`."""
@@ -643,6 +655,28 @@ def _integrate(settings):
         "positive": graph["prompts"][0], "negative": graph["prompts"][1],
         "recipe": [result.recipe.operation, result.recipe.params.get("colour"),
                    result.recipe.params.get("light_from"), result.recipe.params.get("strength")]}
+    out["sdxl"]["colour_method"] = result.recipe.params.get("colour_method")
+    # PCT-Net in ComfyUI: the colour step is its harmonization, dosed by the colour amount; when
+    # it fails (weights missing) the colour match does it, and the recipe says why
+    harmonized = {}
+    for case, amount, error in (("full", 1.0, None), ("half", 0.5, None),
+                                ("failed", 1.0, "ComfyUI job failed: PCT-Net weights not found")):
+        hdoc = new_document(f"integrate-pct-{case}", 120, 100)
+        wb_nodes.add_paint_layer(hdoc, hdoc.rootNode(), "Object", square,
+                                 above=hdoc.rootNode().childNodes()[0])
+        hengine = FakeEngine()
+        hengine.nodes = {"AtelierPCTNet"}
+        hengine.harmonize_error = error
+        hresult = integrate(hdoc, sel, "a yellow box", light_from="right", colour=amount,
+                            strength=0.4, seed=5, engine=hengine, settings=settings)
+        hcolour = _named(hdoc, "Integrated colour")
+        harmonized[case] = {"inside": pixel(hcolour, 60, 40)[:3],
+                            "graph": [g["types"] for g in hengine.graphs
+                                      if "AtelierPCTNet" in g["types"]] != [],
+                            "method": hresult.recipe.params.get("colour_method"),
+                            "fallback": hresult.recipe.params.get("colour_fallback")}
+        hdoc.close()
+    out["harmonize"] = harmonized
     # a contact shadow: lit from the left, cast to the right on the ground, never on the object
     shaded = new_document("integrate-shadow", 200, 100)
     wb_nodes.add_paint_layer(shaded, shaded.rootNode(), "Object", square.copy(0, 0, 120, 100),

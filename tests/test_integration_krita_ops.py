@@ -250,6 +250,19 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertIn("lighting from the right", s["positive"])
         self.assertIn("halo", s["negative"])
         self.assertEqual(s["recipe"], ["integrate", 1.0, "right", 0.4])
+        self.assertEqual(s["colour_method"], "match")  # no PCT-Net on this server
+
+    def test_integrate_harmonizes_with_pct_net_when_comfyui_has_it(self):
+        h = self.result["integrate"]["harmonize"]
+        self.assertEqual(h["full"]["inside"], [20, 100, 240])  # the harmonized crop
+        self.assertEqual((h["full"]["graph"], h["full"]["method"]), (True, "pct-net"))
+        # half the amount: halfway between the object (250, 220, 20) and the harmonized colour
+        for got, want in zip(h["half"]["inside"], (135, 160, 130)):
+            self.assertLessEqual(abs(got - want), 2, h["half"])
+        f = h["failed"]  # weights missing: the colour match, and the recipe says why
+        self.assertEqual(f["method"], "match")
+        self.assertIn("PCT-Net weights not found", f["fallback"])
+        self.assertGreater(f["inside"][2], 100)
         k = self.result["integrate"]["klein"]
         self.assertEqual(k["layer"], "Integrated object")
         self.assertNotIn("Integrated colour", k["top_level"])  # colour match 0: no colour layer

@@ -540,6 +540,20 @@ def depth_map(image, prefix="atelier_depth", resolution=DEPTH3_RESOLUTION, check
     return g.nodes, saves
 
 
+HARMONIZE_NODE = "AtelierPCTNet"  # comfyui_nodes/atelier_pctnet: PCT-Net CNN (MPL-2.0)
+
+
+def harmonize(image, mask, prefix="atelier_harmonize"):
+    """The pasted object (`mask`, white) of the uploaded `image` takes the light and colour of
+    the rest of the picture (PCT-Net, Krita Atelier's node); the result has the image's size."""
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    msk = g.add("LoadImageMask", image=mask, channel="red")
+    out = g.add(HARMONIZE_NODE, image=g.out(img), mask=g.out(msk))
+    g.add("SaveImage", images=g.out(out), filename_prefix=prefix)
+    return g.nodes
+
+
 BIREFNET_NODE = "AtelierBiRefNet"  # comfyui_nodes/atelier_birefnet, BiRefNet_HR-matting (MIT)
 BIREFNET_RESOLUTION = 1024  # a multiple of 32; 2048 is the model's training size
 

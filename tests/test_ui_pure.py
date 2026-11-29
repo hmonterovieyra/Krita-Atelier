@@ -105,5 +105,24 @@ class MessageTest(unittest.TestCase):
         self.assertNotIn("Traceback", message)
 
 
+class SummaryTest(unittest.TestCase):
+    def test_the_summary_names_the_recipe_and_the_estimate(self):
+        text = payload.summary("painting", [("oil_impasto", 0.7), ("watercolor", 0.3)], 2,
+                               "bw", ["focus", "grain"], "en")
+        self.assertIn("Style: Painting", text)
+        self.assertIn("Techniques: oil_impasto 0.7, watercolor 0.3", text)
+        self.assertIn("References: 2", text)
+        self.assertIn("Colour: Black and white", text)
+        self.assertIn("Finishing: Focus, Grain", text)
+        self.assertIn(payload.estimate_text(30, 2, "en"), text)
+
+    def test_a_plain_job_says_so_in_spanish(self):
+        text = payload.summary("photo", [], 0, "full", [], "es")
+        self.assertIn("Estilo: Foto", text)
+        self.assertNotIn("Técnicas", text)
+        self.assertIn("Referencias: 0", text)
+        self.assertIn("Color: Color completo", text)
+
+
 if __name__ == "__main__":
     unittest.main()

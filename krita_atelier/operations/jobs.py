@@ -43,31 +43,38 @@ def resolve_seed(seed):
     return random.randrange(2 ** 31) if seed is None else int(seed)
 
 
-def normalize_references(references):
+def normalize_references(references, default_weight=DEFAULT_REFERENCE_WEIGHT):
     """Reference photos as (path, weight): accepts plain paths or (path, weight) pairs."""
     out = []
     for ref in references or ():
         if isinstance(ref, (tuple, list)):
             out.append((str(ref[0]), float(ref[1])))
         else:
-            out.append((str(ref), DEFAULT_REFERENCE_WEIGHT))
+            out.append((str(ref), default_weight))
     return out
 
 
 def run_single(engine, graph, timeout, progress=None):
     """Run a graph and return the PNG bytes of its first image. `progress(value, maximum)` is
     passed to the engine only when given, so engines without progress support keep working."""
+    return run_all(engine, graph, timeout, progress)[0]
+
+
+def run_all(engine, graph, timeout, progress=None):
+    """Run a graph and return the PNG bytes of every image it saved, in order."""
     if progress is None:
         images = engine.run(graph, timeout=timeout)
     else:
         images = engine.run(graph, timeout=timeout, progress=progress)
     if not images:
         raise ComfyError("ComfyUI finished without returning an image")
-    return engine.download(images[0])
+    return [engine.download(image) for image in images]
 
 
-def build_recipe(operation, user_prompt, enhanced, settings, seed, params, references=None, model=None):
-    """Recipe for one job; `model` replaces the checkpoint for jobs without a sampler (upscale)."""
+def build_recipe(operation, user_prompt, enhanced, settings, seed, params, references=None, model=None,
+                 analysis=None, interview=None):
+    """Recipe for one job; `model` replaces the checkpoint for jobs without a sampler (upscale).
+    `analysis` is the reference analysis list and `interview` the answers section (Phase 2)."""
     all_params = dict(params)
     if model is None:
         all_params.update(steps=settings.steps, cfg=settings.cfg, sampler=settings.sampler_name,
@@ -76,7 +83,8 @@ def build_recipe(operation, user_prompt, enhanced, settings, seed, params, refer
         operation=operation, user_prompt=user_prompt,
         positive=enhanced.positive if enhanced else "", negative=enhanced.negative if enhanced else "",
         checkpoint=model or settings.checkpoint, seed=seed, params=all_params,
-        references=list(references or []),
+        references=list(references or []), analysis=list(analysis or []),
+        interview=dict(interview or {}),
     )
 
 

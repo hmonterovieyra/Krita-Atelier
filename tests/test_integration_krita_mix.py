@@ -1,0 +1,83 @@
+"""Technique mixing with weights and per-region masks inside the real Krita (fake engine).
+
+Skipped unless ATELIER_KRITA_IT=1 (needs a display, e.g. DISPLAY=:0).
+"""
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests.test_integration_krita import run_krita_module
+
+KRITA = os.environ.get("ATELIER_KRITA_IT") == "1"
+
+
+@unittest.skipUnless(KRITA, "set ATELIER_KRITA_IT=1 to run against the real Krita")
+class KritaTechniqueMixTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.out_dir = Path(tempfile.mkdtemp(prefix="atelier-krita-mix-"))
+        cls.result = run_krita_module("mix", cls.out_dir)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.out_dir, ignore_errors=True)
+
+    def setUp(self):
+        self.assertTrue(self.result["ok"], self.result.get("error"))
+        self.r = self.result
+
+    def test_one_named_layer_per_technique_mixed_by_opacity(self):
+        m = self.r["mix"]
+        self.assertEqual([layer[0] for layer in m["layers"]],
+                         ["Technique: Oil impasto", "Technique: Watercolor"])
+        self.assertEqual([layer[1] for layer in m["layers"]], [255, 77])  # 70 % / 30 %
+        self.assertEqual(m["top_level"],
+                         ["Background", "Technique: Oil impasto", "Technique: Watercolor"])
+        self.assertTrue(m["unchanged"])
+
+    def test_region_masks_limit_each_technique(self):
+        first, second = self.r["mix"]["layers"][0][2], self.r["mix"]["layers"][1][2]
+        self.assertEqual((first["left"], first["right"]), (0, 255))   # background
+        self.assertEqual((second["left"], second["right"]), (255, 0))  # subject
+        self.assertEqual(first["name"], "Region: background")
+        self.assertEqual(second["name"], "Region: subject")
+
+    def test_each_technique_prompt_reaches_the_engine(self):
+        m = self.r["mix"]
+        self.assertEqual(m["graphs"], 2)
+        texts = [" ".join(graph) for graph in m["prompts"]]
+        self.assertTrue(any("thick oil paint impasto" in text for text in texts), texts)
+        self.assertTrue(any("loose watercolor washes" in text for text in texts), texts)
+        self.assertTrue(all("a woman in a red dress" in text for text in texts), texts)
+
+    def test_progress_reports_each_generation_and_the_layer_stage(self):
+        self.assertEqual(self.r["mix"]["events"],
+                         [["generate", 0, 3], ["generate", 1, 3], ["layers", 2, 3]])
+
+    def test_recipe_records_techniques_weights_regions_and_seeds(self):
+        recipe = self.r["mix"]["recipe"]
+        self.assertEqual(recipe["operation"], "technique_mix")
+        self.assertEqual([(t["technique"], t["weight"], t["region"], t["seed"])
+                          for t in recipe["techniques"]],
+                         [("oil_impasto", 0.7, "background", 5),
+                          ("watercolor", 0.3, "subject", 5)])
+        self.assertEqual(self.r["recipes"], [{"operation": "technique_mix", "count": 2}])
+
+    def test_clear_removes_only_the_technique_layers(self):
+        self.assertEqual(self.r["clear"], [True, False])
+        self.assertEqual(self.r["after_clear"], ["Background"])
+
+    def test_bad_inputs_fail_before_any_engine_call(self):
+        errors = self.r["errors"]
+        self.assertIn("prompt", errors["no_prompt"])
+        self.assertIn("technique", errors["no_choices"])
+        self.assertIn("not_a_technique", errors["unknown_technique"])
+        self.assertIn("sky", errors["unknown_region"])
+        self.assertIn("200x160", errors["bad_mask"])
+        self.assertEqual(self.r["errors_graphs"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

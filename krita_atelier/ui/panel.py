@@ -10,6 +10,7 @@ Requires PyQt5; import only from code running inside Krita.
 from types import SimpleNamespace
 
 from PyQt5.QtCore import QLocale
+from PyQt5.QtGui import QImage
 from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
                              QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                              QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QSpinBox,
@@ -17,9 +18,12 @@ from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox,
 
 from ..comfyui.client import DEFAULT_URL, ComfyClient
 from ..operations.plan import DEFAULT_MODIFY_STRENGTH, MODIFY_STRENGTH_RANGE, mark_brush_size
-from ..prompting.enhancer import EnhancedPrompt, enhance
+from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
+from ..interview.questions import build_interview, interview_section
+from ..prompting.llm import OllamaClient, enhance_with_llm, ensure_server
 from . import payload
 from .catalog_picker import CatalogPicker
+from .thumbnail_grid import ThumbnailGrid
 from .i18n import pick_language, tr
 from .worker import ThreadedEngine, start_async
 
@@ -32,6 +36,10 @@ def default_operations():
     """The real use cases (imported here: they need Krita)."""
     from ..operations import mark, plan
     from ..operations.add_object import add_object
+    from ..operations.finishing import apply_finishing
+    from ..operations.selective_color import apply_color
+    from ..operations.technique_mix import mix
+    from ..vision import segment
     from ..operations.expand_canvas import expand
     from ..operations.generate import generate
     from ..operations.modify_area import modify
@@ -41,8 +49,11 @@ def default_operations():
     return SimpleNamespace(generate=generate, remove=remove, add_object=add_object, expand=expand,
                            upscale=upscale, replace=replace, modify=modify,
                            placement_from_selection=plan.placement_from_selection,
+                           placement_from_bbox=plan.placement_from_bbox,
                            ensure_mark=mark.ensure_mark, clear_mark=mark.clear_mark,
-                           mask_selection=mark.mask_selection, activate_brush=mark.activate_brush)
+                           mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
+                           activate_brush=mark.activate_brush, apply_color=apply_color,
+                           apply_finishing=apply_finishing, find_subject=segment.find, mix=mix)
 
 
 def _krita_instance():
@@ -60,12 +71,22 @@ class _InputError(Exception):
 
 class AtelierPanel(QWidget):
     def __init__(self, parent=None, engine_factory=ComfyClient, operations=None, enhancer=None,
-                 krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL):
+                 krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL,
+                 llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._engine = engine_factory()
         self._ops = operations or default_operations()
         self._enhance = enhancer or enhance
+        self._llm_client = llm_client or OllamaClient
+        self._llm_starter = llm_starter or ensure_server
+        self._analyzer = analyzer
+        self._thumbnail_renderer = thumbnail_renderer
+        self._llm_preference = None  # explicit user choice; a status probe never overrides it
+        self._llm_programmatic = False
+        self._subject_mask = None
+        self._interview_questions, self._interview_widgets, self._interview_section = [], {}, None
+        self._analyses = []
         self._krita = krita_instance
         self._server_url = server_url
         self._job = None  # ThreadedEngine of the running job
@@ -90,6 +111,18 @@ class AtelierPanel(QWidget):
         self.prompt_edit.setPlaceholderText(self._t("prompt_placeholder"))
         self.prompt_edit.setMaximumHeight(80)
         layout.addWidget(self.prompt_edit)
+        llm_row = QHBoxLayout()
+        self.llm_toggle = QCheckBox(self._t("llm_toggle"), self)
+        self.llm_toggle.setToolTip(self._t("llm_tooltip"))
+        self.llm_toggle.setChecked(False)
+        self.llm_toggle.toggled.connect(self._llm_choice)
+        self.llm_label = QLabel(self._t("llm_unknown"), self)
+        self.llm_start_button = self._button("start_llm", self.on_start_llm)
+        self.llm_start_button.hide()
+        llm_row.addWidget(self.llm_toggle)
+        llm_row.addWidget(self.llm_label)
+        llm_row.addWidget(self.llm_start_button)
+        layout.addLayout(llm_row)
         self.enhance_button = self._button("enhance", self.on_enhance)
         layout.addWidget(self.enhance_button)
         self.notice_label = QLabel(self._t("notice_not_english"), self)
@@ -113,7 +146,9 @@ class AtelierPanel(QWidget):
         seed_row.addWidget(self.seed_edit)
         layout.addLayout(seed_row)
 
+        layout.addWidget(self._build_interview())
         layout.addWidget(self._build_operations())
+        layout.addWidget(self._build_finish())
 
         self.cancel_button = self._button("cancel", self.on_cancel)
         self.cancel_button.setEnabled(False)
@@ -135,10 +170,14 @@ class AtelierPanel(QWidget):
         layout.addStretch(1)
 
         self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
-                               self.mark_button, self.clear_mark_button, self.remove_button,
-                               self.replace_button, self.modify_button, self.add_object_button,
-                               self.expand_button, self.upscale2_button, self.upscale4_button,
-                               self.check_server_button]
+                               self.replace_improve_button, self.modify_improve_button,
+                               self.object_improve_button, self.mix_button, self.find_subject_button,
+                               self.colour_button, self.finish_button, self.analyze_button,
+                               self.apply_interview_button, self.examples_button,
+                               *self.mark_buttons.values(), *self.clear_mark_buttons.values(),
+                               self.remove_button, self.replace_button, self.modify_button,
+                               self.add_object_button, self.expand_button, self.upscale2_button,
+                               self.upscale4_button, self.check_server_button]
 
     def _build_style(self):
         box = QGroupBox(self._t("style"), self)
@@ -168,8 +207,71 @@ class AtelierPanel(QWidget):
             self.technique_widgets[key] = (checkbox, spin)
         self.catalog_picker = CatalogPicker(self.lang, self.techniques_box)
         grid.addWidget(self.catalog_picker, len(self.technique_widgets), 0, 1, 2)
+        self.mix_regions_check = QCheckBox(self._t("mix_regions"), self.techniques_box)
+        grid.addWidget(self.mix_regions_check, len(self.technique_widgets) + 1, 0, 1, 2)
+        self.mix_button = self._button("mix", self.on_mix)
+        grid.addWidget(self.mix_button, len(self.technique_widgets) + 2, 0, 1, 2)
+        self.estimate_label = QLabel("", self.techniques_box)
+        grid.addWidget(self.estimate_label, len(self.technique_widgets) + 3, 0, 1, 2)
+        self.examples_button = self._button("show_examples", self.on_show_examples)
+        grid.addWidget(self.examples_button, len(self.technique_widgets) + 4, 0, 1, 2)
+        self.thumbnail_grid = ThumbnailGrid(self.lang, self._engine, self.techniques_box,
+                                            renderer=self._thumbnail_renderer)
+        grid.addWidget(self.thumbnail_grid, len(self.technique_widgets) + 5, 0, 1, 2)
         layout.addWidget(self.techniques_box)
         self.techniques_box.hide()
+        return box
+
+    def _build_interview(self):
+        box = QGroupBox(self._t("interview"), self)
+        layout = QVBoxLayout(box)
+        self.analyze_button = self._button("analyze_references", self.on_analyze_references)
+        layout.addWidget(self.analyze_button)
+        self.interview_layout = QVBoxLayout()
+        layout.addLayout(self.interview_layout)
+        self.interview_summary = QLabel("", box)
+        self.interview_summary.setWordWrap(True)
+        layout.addWidget(self.interview_summary)
+        self.apply_interview_button = self._button("apply_answers", self.on_apply_interview)
+        layout.addWidget(self.apply_interview_button)
+        return box
+
+    def _build_finish(self):
+        box = QGroupBox(self._t("finish"), self)
+        layout = QVBoxLayout(box)
+        row = QHBoxLayout()
+        self.subject_edit = QLineEdit(box)
+        self.subject_edit.setPlaceholderText(self._t("subject_placeholder"))
+        self.find_subject_button = self._button("find_subject", self.on_find_subject)
+        row.addWidget(self.subject_edit)
+        row.addWidget(self.find_subject_button)
+        layout.addLayout(row)
+        self.subject_label = QLabel(self._t("subject_none"), box)
+        layout.addWidget(self.subject_label)
+        colour_row = QHBoxLayout()
+        self.colour_combo = QComboBox(box)
+        for key in ("full", "bw", "sepia", "per_object"):
+            self.colour_combo.addItem(self._t("colour_" + key), key)
+        self.colour_button = self._button("apply_colour", self.on_apply_colour)
+        colour_row.addWidget(QLabel(self._t("colour"), box))
+        colour_row.addWidget(self.colour_combo)
+        colour_row.addWidget(self.colour_button)
+        layout.addLayout(colour_row)
+        checks = QHBoxLayout()
+        self.finish_checks = {}
+        for key in ("tone", "focus", "depth_of_field", "vignette", "grain"):
+            check = QCheckBox(self._t("finish_" + key), box)
+            self.finish_checks[key] = check
+            checks.addWidget(check)
+        layout.addLayout(checks)
+        self.finish_button = self._button("apply_finishing", self.on_apply_finishing)
+        layout.addWidget(self.finish_button)
+        self.confirm_label = QLabel("", box)
+        self.confirm_label.setWordWrap(True)
+        layout.addWidget(self.confirm_label)
+        self.colour_combo.currentIndexChanged.connect(self._update_confirm)
+        for check in self.finish_checks.values():
+            check.toggled.connect(self._update_confirm)
         return box
 
     def _build_references(self):
@@ -181,25 +283,44 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.add_reference_button)
         return box
 
+    @staticmethod
+    def _field_row(parent, field, button):
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(field)
+        row.addWidget(button)
+        return row
+
+    def _mark_row(self, operation):
+        """This operation's "Mark with brush" and "Clear mark" buttons, with its own layer/colour."""
+        row = QHBoxLayout()
+        mark = self._button("mark_brush", lambda: self.on_mark(operation))
+        mark.setToolTip(self._t("mark_add_tooltip" if operation == "add" else "mark_tooltip"))
+        clear = self._button("clear_mark", lambda: self.on_clear_mark(operation))
+        self.mark_buttons[operation] = mark
+        self.clear_mark_buttons[operation] = clear
+        row.addWidget(mark)
+        row.addWidget(clear)
+        return row
+
     def _build_operations(self):
         box = QWidget(self)
         layout = QVBoxLayout(box)
         layout.setContentsMargins(0, 0, 0, 0)
+        self.mark_buttons, self.clear_mark_buttons = {}, {}
         self.generate_button = self._button("generate", self.on_generate)
         layout.addWidget(self.generate_button)
-        mark_row = QHBoxLayout()
-        self.mark_button = self._button("mark_brush", self.on_mark)
-        self.clear_mark_button = self._button("clear_mark", self.on_clear_mark)
-        mark_row.addWidget(self.mark_button)
-        mark_row.addWidget(self.clear_mark_button)
-        layout.addLayout(mark_row)
         self.remove_button = self._button("remove_object", self.on_remove)
         layout.addWidget(self.remove_button)
+        layout.addLayout(self._mark_row("remove"))
 
         replace_box = QGroupBox(self._t("replace"), box)
         form = QFormLayout(replace_box)
         self.replace_edit = QLineEdit(replace_box)
-        form.addRow(self._t("replace_prompt"), self.replace_edit)
+        self.replace_improve_button = self._button("improve", lambda: self.on_improve("replace"))
+        form.addRow(self._t("replace_prompt"), self._field_row(replace_box, self.replace_edit,
+                                                               self.replace_improve_button))
+        form.addRow(self._mark_row("replace"))
         self.replace_button = self._button("replace", self.on_replace)
         form.addRow(self.replace_button)
         layout.addWidget(replace_box)
@@ -212,8 +333,11 @@ class AtelierPanel(QWidget):
         self.modify_strength.setSingleStep(0.05)
         self.modify_strength.setDecimals(2)
         self.modify_strength.setValue(DEFAULT_MODIFY_STRENGTH)
-        form.addRow(self._t("modify_prompt"), self.modify_edit)
+        self.modify_improve_button = self._button("improve", lambda: self.on_improve("modify"))
+        form.addRow(self._t("modify_prompt"), self._field_row(modify_box, self.modify_edit,
+                                                              self.modify_improve_button))
         form.addRow(self._t("modify_strength"), self.modify_strength)
+        form.addRow(self._mark_row("modify"))
         self.modify_button = self._button("modify", self.on_modify)
         form.addRow(self.modify_button)
         layout.addWidget(modify_box)
@@ -224,11 +348,17 @@ class AtelierPanel(QWidget):
         self.light_combo = QComboBox(add_box)
         for side in ("left", "right"):
             self.light_combo.addItem(self._t(side), side)
-        form.addRow(self._t("object_prompt"), self.object_edit)
+        self.object_improve_button = self._button("improve", lambda: self.on_improve("add"))
+        form.addRow(self._t("object_prompt"), self._field_row(add_box, self.object_edit,
+                                                              self.object_improve_button))
         form.addRow(self._t("light_from"), self.light_combo)
+        form.addRow(self._mark_row("add"))
         self.add_object_button = self._button("add_object", self.on_add_object)
         form.addRow(self.add_object_button)
         layout.addWidget(add_box)
+
+        # One mark per operation; the remove one keeps the old attribute names for callers/tests.
+        self.mark_button, self.clear_mark_button = self.mark_buttons["remove"], self.clear_mark_buttons["remove"]
 
         expand_box = QGroupBox(self._t("expand"), box)
         grid = QGridLayout(expand_box)
@@ -255,6 +385,7 @@ class AtelierPanel(QWidget):
 
     def _update_style(self):
         self.techniques_box.setVisible(self.painting_radio.isChecked())
+        self._update_estimate()
 
     # ----- references -----
     def add_reference(self, path, weight=payload.DEFAULT_REFERENCE_WEIGHT):
@@ -321,9 +452,9 @@ class AtelierPanel(QWidget):
             raise _InputError("error_no_document")
         return doc
 
-    def _mask(self, doc, missing_key):
-        """The painted "Atelier mark", else the active selection (operations.mark)."""
-        selection = self._ops.mask_selection(doc)
+    def _mask(self, doc, missing_key, operation):
+        """This operation's painted mark, else the active selection (operations.mark)."""
+        selection = self._ops.mask_selection(doc, operation)
         if selection is None:
             raise _InputError(missing_key)
         return selection
@@ -338,6 +469,8 @@ class AtelierPanel(QWidget):
     # ----- actions -----
     def on_enhance(self):
         self._clear_error()
+        if self.llm_toggle.isChecked():
+            return self._enhance_with_llm()
         try:
             enhanced = self._enhance(self._prompt(), self._style(), self._techniques())
         except _InputError as exc:
@@ -346,13 +479,134 @@ class AtelierPanel(QWidget):
             return self._show_error(payload.error_message(exc, self.lang))
         self._show_enhanced(enhanced)
 
+    def _enhance_with_llm(self):
+        """The local model is slow: enhance off the GUI thread and show the result when it returns."""
+        try:
+            prompt, style, techniques = self._prompt(), self._style(), self._techniques()
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self.enhance_button.setEnabled(False)
+        self.result_label.setText(self._t("enhancing"))
+        start_async(lambda: enhance_with_llm(prompt, style, techniques, client=client),
+                    self._llm_enhanced)
+
+    def _modifier(self, key):
+        return {
+            "replace": (self.replace_edit, self.replace_improve_button, "error_empty_replace",
+                        "_replace_enhanced"),
+            "modify": (self.modify_edit, self.modify_improve_button, "error_empty_modify",
+                       "_modify_enhanced"),
+            "add": (self.object_edit, self.object_improve_button, "error_empty_object",
+                    "_object_enhanced"),
+        }[key]
+
+    def on_improve(self, key):
+        """Translate and improve a modifier's text with the local model or the rules."""
+        field, button, empty_key, store = self._modifier(key)
+        self._clear_error()
+        text = field.text().strip()
+        if not text:
+            return self._show_error(self._t(empty_key))
+        if self.llm_toggle.isChecked():
+            client = self._llm_client() if callable(self._llm_client) else self._llm_client
+            button.setEnabled(False)
+            self.result_label.setText(self._t("improving"))
+            start_async(lambda: enhance_with_llm(text, "photo", client=client),
+                        lambda enhanced, error: self._improved(field, button, store, enhanced, error))
+            return
+        try:
+            enhanced = self._enhance(text, "photo", ())
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._improved(field, button, store, enhanced, None)
+
+    def _improved(self, field, button, store, enhanced, error):
+        try:
+            button.setEnabled(True)
+            if error is not None or enhanced is None:
+                return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
+            self._apply_improved(field, store, enhanced, field.text())
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
+
+    def _apply_improved(self, field, store, enhanced, original):
+        field.setText(enhanced.positive)
+        setattr(self, store, (enhanced.positive, enhanced, original))
+        fallback = self.llm_toggle.isChecked() and enhanced.source != "llm"
+        untranslated = detect_language(original) != "en"
+        self.notice_label.setText(self._t("notice_llm_fallback" if fallback else "notice_not_english"))
+        self.notice_label.setVisible(fallback or untranslated)
+        self.result_label.setText(self._t("enhanced_with",
+                                          engine="llm" if enhanced.source == "llm" else "rules"))
+
+    def _prepare_modifier(self, field, store, empty_key, then):
+        """Translate/improve a modifier text before its job when the user did not press Improve.
+
+        With the local model on this runs off the GUI thread; without it the rules improve the text
+        and the non-English notice stays visible. When the text is already improved, the job starts
+        at once."""
+        text = field.text().strip()
+        if not text:
+            return self._show_error(self._t(empty_key))
+        if self._improved_text(field, store) is not None:
+            return then()
+        if self.llm_toggle.isChecked():
+            client = self._llm_client() if callable(self._llm_client) else self._llm_client
+            self._set_preparing(True)
+            start_async(lambda: enhance_with_llm(text, "photo", client=client),
+                        lambda enhanced, error: self._after_prepare(field, store, then, text,
+                                                                    enhanced, error))
+            return
+        try:
+            enhanced = self._enhance(text, "photo", ())
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._after_prepare(field, store, then, text, enhanced, None)
+
+    def _after_prepare(self, field, store, then, original, enhanced, error):
+        try:
+            self._set_preparing(False)
+            if error is not None or enhanced is None:
+                return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
+            self._apply_improved(field, store, enhanced, original)
+            then()
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
+
+    def _set_preparing(self, flag):
+        for button in self.action_buttons:
+            button.setEnabled(not flag)
+        self.cancel_button.setEnabled(False)
+
+    def _improved_text(self, field, store):
+        entry = getattr(self, store, None)
+        return entry[1] if entry is not None and entry[0] == field.text().strip() else None
+
+    def _original_text(self, field, store):
+        entry = getattr(self, store, None)
+        return entry[2] if entry is not None and entry[0] == field.text().strip() else None
+
+    def _llm_enhanced(self, enhanced, error):
+        try:
+            self.enhance_button.setEnabled(True)
+            if error is not None or enhanced is None:
+                return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
+            self._show_enhanced(enhanced)
+            self.result_label.setText(self._t("enhanced_with",
+                                              engine="llm" if enhanced.source == "llm" else "rules"))
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
+
     def _enhance_key(self):
         return self._prompt(), self._style(), tuple(tuple(t) for t in self._techniques())
 
     def _show_enhanced(self, enhanced):
         self.positive_edit.setPlainText(enhanced.positive)
         self.negative_edit.setPlainText(enhanced.negative)
-        self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in enhanced.warnings)
+        fallback = self.llm_toggle.isChecked() and enhanced.source != "llm"
+        self.notice_label.setText(self._t("notice_llm_fallback" if fallback else "notice_not_english"))
+        self.notice_label.setVisible(bool(enhanced.warnings) or fallback)
         self._enhanced_for, self._last_enhanced = self._enhance_key(), enhanced
 
     def _enhanced_prompt(self):
@@ -363,66 +617,115 @@ class AtelierPanel(QWidget):
             last = self._last_enhanced
             return EnhancedPrompt(positive=self.positive_edit.toPlainText().strip(),
                                   negative=self.negative_edit.toPlainText().strip(),
-                                  language=last.language, warnings=list(last.warnings))
+                                  language=last.language, warnings=list(last.warnings),
+                                  source="user")
         enhanced = self._enhance(key[0], key[1], self._techniques())
         self._show_enhanced(enhanced)
         return enhanced
 
     def on_generate(self):
-        self._run("generate", lambda doc, engine, progress: self._ops.generate(
-            doc, self._prompt(), style=self._style(), techniques=self._techniques(),
-            references=payload.reference_payload(self.reference_rows()), seed=self._seed(),
-            enhanced=self._enhanced_prompt(), engine=engine, on_progress=progress))
+        def job(enhanced):
+            def run(doc, engine, progress):
+                return self._ops.generate(
+                    doc, self._prompt(), style=self._style(), techniques=self._techniques(),
+                    references=payload.reference_payload(self.reference_rows()), seed=self._seed(),
+                    enhanced=enhanced, engine=engine, on_progress=progress,
+                    analysis=self._analysis_payload(), interview=self._interview_section)
+            self._run("generate", run)
+        self._prepare_prompt(job)
+
+    def _prepare_prompt(self, then):
+        """Translate/improve the main prompt before a job when the fields are stale."""
+        try:
+            prompt, style, techniques = self._prompt(), self._style(), self._techniques()
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        key = self._enhance_key()
+        if key == getattr(self, "_enhanced_for", None) and self.positive_edit.toPlainText().strip():
+            last = self._last_enhanced
+            return then(EnhancedPrompt(positive=self.positive_edit.toPlainText().strip(),
+                                       negative=self.negative_edit.toPlainText().strip(),
+                                       language=last.language, warnings=list(last.warnings),
+                                       source="user"))
+        if self.llm_toggle.isChecked():
+            client = self._llm_client() if callable(self._llm_client) else self._llm_client
+            self._set_preparing(True)
+            start_async(lambda: enhance_with_llm(prompt, style, techniques, client=client),
+                        lambda enhanced, error: self._prompt_ready(enhanced, error, then))
+            return
+        try:
+            enhanced = self._enhance(prompt, style, techniques)
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._prompt_ready(enhanced, None, then)
+
+    def _prompt_ready(self, enhanced, error, then):
+        try:
+            self._set_preparing(False)
+            if error is not None or enhanced is None:
+                return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
+            self._show_enhanced(enhanced)
+            then(enhanced)
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
 
     def on_remove(self):
         self._run("remove_object", lambda doc, engine, progress: self._ops.remove(
-            doc, self._mask(doc, "error_no_selection_remove"), seed=self._seed(), engine=engine,
-            on_progress=progress))
+            doc, self._mask(doc, "error_no_selection_remove", "remove"), seed=self._seed(),
+            engine=engine, on_progress=progress))
 
     def on_replace(self):
         def job(doc, engine, progress):
             prompt = self.replace_edit.text().strip()
             if not prompt:
                 raise _InputError("error_empty_replace")
-            return self._ops.replace(doc, self._mask(doc, "error_no_mask_replace"), prompt,
-                                     seed=self._seed(), engine=engine, on_progress=progress)
-        self._run("replace", job)
+            return self._ops.replace(doc, self._mask(doc, "error_no_mask_replace", "replace"), prompt,
+                                     seed=self._seed(), engine=engine, on_progress=progress,
+                                     enhanced=self._improved_text(self.replace_edit, "_replace_enhanced"),
+                                     original_prompt=self._original_text(self.replace_edit,
+                                                                         "_replace_enhanced"))
+        self._prepare_modifier(self.replace_edit, "_replace_enhanced", "error_empty_replace",
+                               lambda: self._run("replace", job))
 
     def on_modify(self):
         def job(doc, engine, progress):
             prompt = self.modify_edit.text().strip()
             if not prompt:
                 raise _InputError("error_empty_modify")
-            return self._ops.modify(doc, self._mask(doc, "error_no_mask_modify"), prompt,
+            return self._ops.modify(doc, self._mask(doc, "error_no_mask_modify", "modify"), prompt,
                                     strength=round(self.modify_strength.value(), 2), seed=self._seed(),
-                                    engine=engine, on_progress=progress)
-        self._run("modify", job)
+                                    engine=engine, on_progress=progress,
+                                    enhanced=self._improved_text(self.modify_edit, "_modify_enhanced"),
+                                    original_prompt=self._original_text(self.modify_edit,
+                                                                        "_modify_enhanced"))
+        self._prepare_modifier(self.modify_edit, "_modify_enhanced", "error_empty_modify",
+                               lambda: self._run("modify", job))
 
-    def on_mark(self):
-        """Create or show the "Atelier mark" layer, make it active and switch to the brush."""
+    def on_mark(self, operation="remove"):
+        """Create or show this operation's mark, make it active and switch to its brush colour."""
         if self._job is not None:
             return
         self._clear_error()
         try:
             doc = self._document()
-            self._ops.ensure_mark(doc)
-            info = self._ops.activate_brush(self._krita(), doc) or {}
+            self._ops.ensure_mark(doc, operation)
+            info = self._ops.activate_brush(self._krita(), doc, operation) or {}
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
         if info.get("tool") and info.get("view"):  # a real window: the brush is active with its color
-            self.result_label.setText(self._t("mark_ready_brush",
-                                              size=mark_brush_size(doc.width(), doc.height())))
+            key = "mark_ready_add" if operation == "add" else "mark_ready_brush"
+            self.result_label.setText(self._t(key, size=mark_brush_size(doc.width(), doc.height())))
         else:  # no view (headless) or no brush action: say what to paint and leave the brush alone
-            self.result_label.setText(self._t("mark_ready"))
+            self.result_label.setText(self._t("mark_ready_add" if operation == "add" else "mark_ready"))
 
-    def on_clear_mark(self):
+    def on_clear_mark(self, operation="remove"):
         if self._job is not None:
             return
         self._clear_error()
         try:
-            removed = self._ops.clear_mark(self._document())
+            removed = self._ops.clear_mark(self._document(), operation)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         self.result_label.setText(self._t("mark_cleared" if removed else "mark_none"))
@@ -432,13 +735,249 @@ class AtelierPanel(QWidget):
             prompt = self.object_edit.text().strip()
             if not prompt:
                 raise _InputError("error_empty_object")
-            sel = self._selection(doc, "error_no_selection_add")
-            feet_x, feet_y, height = self._ops.placement_from_selection(sel.x(), sel.y(), sel.width(),
-                                                                        sel.height())
+            box = self._ops.mark_bbox(doc, "add")
+            if box is not None:  # the "add" mark says where it stands and how tall it is
+                feet_x, feet_y, height = self._ops.placement_from_bbox(*box)
+            else:
+                sel = self._selection(doc, "error_no_selection_add")
+                feet_x, feet_y, height = self._ops.placement_from_selection(
+                    sel.x(), sel.y(), sel.width(), sel.height())
             return self._ops.add_object(doc, prompt, feet_x=feet_x, feet_y=feet_y, height=height,
                                         light_from=self.light_combo.currentData(), seed=self._seed(),
-                                        engine=engine, on_progress=progress)
-        self._run("add_object", job)
+                                        engine=engine, on_progress=progress,
+                                        enhanced=self._improved_text(self.object_edit, "_object_enhanced"),
+                                        original_prompt=self._original_text(self.object_edit,
+                                                                            "_object_enhanced"))
+        self._prepare_modifier(self.object_edit, "_object_enhanced", "error_empty_object",
+                               lambda: self._run("add_object", job))
+
+    def _inverted_subject(self):
+        from ..operations.plan import invert_mask
+        from ..workbench import nodes
+        data = invert_mask(nodes.gray_bytes(self._subject_mask))
+        return QImage(bytes(data), self._subject_mask.width(), self._subject_mask.height(),
+                      self._subject_mask.width(), QImage.Format_Grayscale8).copy()
+
+    def _analysis_payload(self):
+        return [{"path": analysis.path, "kind": analysis.kind, "data": analysis.data}
+                for analysis in self._analyses]
+
+    def on_analyze_references(self):
+        paths = [path for path, _ in self.reference_rows()]
+        if not paths:
+            return self._show_error(self._t("error_no_references"))
+        analyzer = self._analyzer
+        if analyzer is None:
+            from ..vision.analyze import analyze_references as analyzer
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self.analyze_button.setEnabled(False)
+        self.interview_summary.setText(self._t("analyzing"))
+        start_async(lambda: analyzer(paths, client=client), self._analyzed)
+
+    def _analyzed(self, analyses, error):
+        try:
+            self.analyze_button.setEnabled(True)
+            if error is not None or analyses is None:
+                return self._show_error(payload.error_message(error or RuntimeError("no analysis"), self.lang))
+            self._analyses = list(analyses)
+            self._interview_questions = build_interview(analyses, self._prompt(required=False) or "",
+                                                        self._style())
+            self._render_interview()
+            self.interview_summary.setText(self._t("interview_analyzed", count=len(analyses)))
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
+
+    def _render_interview(self):
+        while self.interview_layout.count():
+            item = self.interview_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+        self._interview_widgets = {}
+        for question in self._interview_questions:
+            if question.kind == "checklist":
+                box = QGroupBox(self._t(question.label, **question.params))
+                form = QVBoxLayout(box)
+                widgets = {}
+                for option in question.options:
+                    check = QCheckBox(self._t("aspect_" + option), box)
+                    check.setChecked(bool(question.default.get(option, False)))
+                    form.addWidget(check)
+                    widgets[option] = check
+                self._interview_widgets[question.key] = widgets
+            elif question.kind == "choice":
+                row = QHBoxLayout()
+                row.addWidget(QLabel(self._t(question.label)))
+                combo = QComboBox()
+                for option in question.options:
+                    combo.addItem(self._t("colour_" + option), option)
+                combo.setCurrentIndex(max(0, combo.findData(question.default)))
+                row.addWidget(combo)
+                box = QWidget()
+                box.setLayout(row)
+                self._interview_widgets[question.key] = combo
+            else:
+                box = QGroupBox(self._t(question.label))
+                form = QVBoxLayout(box)
+                widgets = {}
+                for option in question.options:
+                    check = QCheckBox(self._t("finish_" + option), box)
+                    check.setChecked(option in (question.default or ()))
+                    form.addWidget(check)
+                    widgets[option] = check
+                self._interview_widgets[question.key] = widgets
+            self.interview_layout.addWidget(box)
+
+    def on_apply_interview(self):
+        self._clear_error()
+        if not self._interview_questions:
+            return self._show_error(self._t("interview_none"))
+        answers = {}
+        for question in self._interview_questions:
+            widgets = self._interview_widgets[question.key]
+            if question.kind == "checklist":
+                answers[question.key] = {option: check.isChecked() for option, check in widgets.items()}
+            elif question.kind == "choice":
+                answers[question.key] = widgets.currentData()
+            else:
+                answers[question.key] = [option for option, check in widgets.items() if check.isChecked()]
+        try:
+            section = interview_section(self._interview_questions, answers)
+        except ValueError as exc:
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._interview_section = section
+        self.colour_combo.setCurrentIndex(max(0, self.colour_combo.findData(section["color"])))
+        for key, check in self.finish_checks.items():
+            check.setChecked(key in section["finishing"])
+        take = "; ".join(f"{item['reference']}: {', '.join(item['take'])}"
+                         for item in section["references"]) or "-"
+        self.interview_summary.setText(self._t("interview_ready", take=take))
+
+    def on_show_examples(self):
+        if self._job is not None:
+            return
+        self._clear_error()
+        techniques = [key for key, _ in self._techniques()]
+        if not techniques:
+            return self._show_error(self._t("error_no_techniques"))
+        prompt = self._prompt(required=False)
+        if not prompt:
+            return self._show_error(self._t("error_empty_prompt"))
+        self._set_preparing(True)
+        self.result_label.setText(self._t("rendering_examples"))
+        self.thumbnail_grid.render(prompt, techniques, on_done=self._examples_done)
+
+    def _examples_done(self, results):
+        try:
+            self._set_preparing(False)
+            self.result_label.setText(self._t("examples_done", count=len(results)))
+        except RuntimeError:  # the panel was deleted while the engine worked
+            pass
+
+    def on_mix(self):
+        def job(doc, engine, progress):
+            prompt = self._prompt()
+            techniques = self._techniques()
+            if not techniques:
+                raise _InputError("error_no_techniques")
+            region = self.mix_regions_check.isChecked()
+            if region and self._subject_mask is None:
+                raise _InputError("error_no_subject")
+            choices, masks = [], {}
+            for index, (key, weight) in enumerate(techniques):
+                name = ""
+                if region and index == 0:
+                    name = "subject"
+                elif region and index == 1:
+                    name = "background"
+                choices.append(SimpleNamespace(technique=key, weight=weight, region=name))
+            if region:
+                masks = {"subject": self._subject_mask, "background": self._inverted_subject()}
+            return self._ops.mix(doc, prompt, choices, masks=masks, seed=self._seed(), engine=engine,
+                                 on_progress=progress, analysis=self._analysis_payload(),
+                                 interview=self._interview_section)
+        self._run("mix", job, done=self._mix_done)
+
+    def _mix_done(self, result):
+        names = ", ".join(layer.name() for layer in result.layers)
+        self.result_label.setText(self._t("mix_done", layers=names))
+        if result.recipe_path:
+            self.result_label.setText(self.result_label.text() + "\n" +
+                                      self._t("result_recipe", path=str(result.recipe_path)))
+
+    def on_find_subject(self):
+        def job(doc, engine, progress):
+            text = self.subject_edit.text().strip() or self._prompt(required=False)
+            if not text:
+                raise _InputError("error_empty_subject")
+            return self._ops.find_subject(doc, text, engine=engine, on_progress=progress)
+        self._run("find_subject", job, done=self._subject_found)
+
+    def _subject_found(self, objects):
+        if not objects:
+            self._subject_mask = None
+            self.subject_label.setText(self._t("subject_none"))
+            self.result_label.setText(self._t("subject_none"))
+            return
+        best = max(objects, key=lambda obj: obj.bbox[2] * obj.bbox[3])
+        self._subject_mask = best.mask
+        text = self._t("subject_found", name=best.name, count=len(objects))
+        self.subject_label.setText(text)
+        self.result_label.setText(text)
+
+    def on_apply_colour(self):
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            mode = self.colour_combo.currentData()
+            if mode == "per_object" and self._subject_mask is None:
+                raise _InputError("error_no_subject")
+            masks = [self._subject_mask] if mode == "per_object" else []
+            layers = self._ops.apply_color(self._document(), mode, masks=masks)
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self.result_label.setText(self._t("colour_done", count=len(layers)))
+
+    def on_apply_finishing(self):
+        if self._job is not None:
+            return
+        self._clear_error()
+        flags = {key: check.isChecked() for key, check in self.finish_checks.items()}
+        try:
+            if not any(flags.values()):
+                raise _InputError("error_no_finishing")
+            if (flags["focus"] or flags["depth_of_field"]) and self._subject_mask is None:
+                raise _InputError("error_no_subject")
+            options = SimpleNamespace(**flags)
+            layers = self._ops.apply_finishing(self._document(), options,
+                                               subject_mask=self._subject_mask)
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self.result_label.setText(self._t("finishing_done", count=len(layers)))
+
+    def _update_estimate(self):
+        try:
+            techniques = len(self._techniques()) or 1
+            self.estimate_label.setText(payload.estimate_text(30, techniques, self.lang))
+            self._update_confirm()
+        except Exception:  # noqa: BLE001 - a half-built panel in tests
+            pass
+
+    def _update_confirm(self, *args):
+        """The recipe summary and estimate shown before running (S11)."""
+        try:
+            finishing = [key for key, check in self.finish_checks.items() if check.isChecked()]
+            self.confirm_label.setText(payload.summary(
+                self._style(), self._techniques(), len(self.reference_rows()),
+                self.colour_combo.currentData() or "full", finishing, self.lang))
+        except Exception:  # noqa: BLE001 - a half-built panel in tests
+            pass
 
     def on_expand(self):
         sides = {side: spin.value() for side, spin in self.expand_spins.items()}
@@ -458,6 +997,46 @@ class AtelierPanel(QWidget):
     def check_server(self):
         self.server_label.setText(self._t("server_unknown"))
         start_async(self._engine.is_reachable, self._server_checked)
+        start_async(self._llm_state, self._llm_checked)
+
+    def _llm_state(self):
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        return client.status(), getattr(client, "model", "")
+
+    def _llm_choice(self, checked):
+        if not self._llm_programmatic:
+            self._llm_preference = checked
+
+    def _llm_checked(self, state, error=None):
+        try:
+            if error is not None or state is None:
+                state = ("down", "")
+            status, model = state
+            self.llm_toggle.setEnabled(True)  # the user can always force the model attempt
+            if status == "ready" and self._llm_preference is not False:
+                self._llm_programmatic = True
+                self.llm_toggle.setChecked(True)
+                self._llm_programmatic = False
+            self.llm_label.setText(self._t("llm_" + status, model=model))
+            self.llm_start_button.setVisible(status == "down")
+        except RuntimeError:  # the panel was deleted while the check ran
+            pass
+
+    def on_start_llm(self):
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self.llm_start_button.setEnabled(False)
+        self.llm_label.setText(self._t("llm_starting"))
+        start_async(lambda: self._llm_starter(client=client), self._llm_started)
+
+    def _llm_started(self, started, error):
+        try:
+            self.llm_start_button.setEnabled(True)
+            if started and error is None:
+                self.check_server()
+            else:
+                self.llm_label.setText(self._t("llm_start_failed"))
+        except RuntimeError:
+            pass
 
     def _server_checked(self, reachable, error):
         try:
@@ -467,7 +1046,7 @@ class AtelierPanel(QWidget):
             pass
 
     # ----- job plumbing -----
-    def _run(self, job_key, job):
+    def _run(self, job_key, job, done=None):
         """Run one operation: inputs are read inside `job`, so a missing input shows its message
         before any engine call; the engine calls run off the GUI thread. `job(doc, engine,
         progress)` passes `progress` to the operation as `on_progress`; the progress bar and its
@@ -497,6 +1076,8 @@ class AtelierPanel(QWidget):
         try:
             if error is not None:
                 self._show_error(error)
+            elif result is not None and done is not None:
+                done(result)
             elif result is not None:
                 self.result_label.setText("\n".join(payload.result_lines(
                     result.layer.name(), result.recipe_path, result.warnings, self.lang)))

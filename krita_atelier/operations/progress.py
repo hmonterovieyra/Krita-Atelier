@@ -7,7 +7,7 @@ starts; the engine stage also reports sampler steps. The callback receives `Prog
 from dataclasses import dataclass
 from typing import Optional
 
-STAGES = ("upload", "generate", "refine", "upscale", "layers")  # each has a "stage.<key>" UI string
+STAGES = ("upload", "generate", "refine", "upscale", "segment", "masks", "layers")  # each has a "stage.<key>" UI string
 
 
 @dataclass(frozen=True)

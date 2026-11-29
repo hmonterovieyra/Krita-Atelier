@@ -54,6 +54,151 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(s["positive"].startswith("un gato jugando con un perro"))
         self.assertEqual(self.r["spanish_empty"], tr("error_empty_prompt", "es"))
 
+    def test_llm_enhance_uses_the_local_model(self):
+        self.assertTrue(self.r["llm_ready"])
+        llm = self.r["llm"]
+        self.assertEqual(llm["positive"], "LLM POSITIVE a red apple")
+        self.assertEqual(llm["negative"], "LLM NEGATIVE")
+        self.assertTrue(llm["notice_hidden"])
+        self.assertTrue(llm["button"])
+        self.assertEqual(llm["result"], tr("enhanced_with", "en", engine="llm"))
+        self.assertEqual(llm["calls"], 1)
+
+    def test_llm_failure_falls_back_with_a_notice(self):
+        self.assertTrue(self.r["llm_fallback_ready"])
+        f = self.r["llm_fallback"]
+        self.assertTrue(f["positive"].startswith("un gato naranja"))
+        self.assertEqual(f["notice"], tr("notice_llm_fallback", "en"))
+        self.assertTrue(f["visible"])
+        self.assertEqual(f["result"], tr("enhanced_with", "en", engine="rules"))
+
+    def test_modifier_text_can_be_improved_with_the_local_model(self):
+        self.assertTrue(self.r["improve_ready"])
+        r = self.r["replace_improved"]
+        self.assertEqual(r["field"], "LLM POSITIVE a red apple")
+        self.assertEqual(r["enhanced"], "LLM POSITIVE a red apple")  # used as is, no second pass
+        self.assertEqual(r["error"], "")
+
+    def test_modifier_text_improves_with_the_rules_when_the_llm_is_off(self):
+        r = self.r["improve_rules"]
+        self.assertTrue(r["field"].startswith("un jarrón azul, photorealistic"), r)
+        self.assertEqual(r["result"], tr("enhanced_with", "en", engine="rules"))
+
+    def test_the_estimate_is_shown(self):
+        self.assertIn("Estimate", self.r["estimate"])
+
+    def test_colour_from_the_docker(self):
+        bw = self.r["colour_bw"]
+        self.assertEqual(bw["error"], "")
+        self.assertEqual(bw["layers"], ["Background", "Atelier desaturate"])
+        self.assertEqual(self.r["colour_no_subject"], tr("error_no_subject", "en"))
+        self.assertEqual(self.r["colour_per_object"]["error"], "")
+        self.assertIn("Atelier desaturate", self.r["colour_per_object"]["layers"])
+
+    def test_finishing_from_the_docker_needs_effects_and_the_subject(self):
+        self.assertEqual(self.r["finish_no_subject"], tr("error_no_subject", "en"))
+        self.assertEqual(self.r["finish_none"], tr("error_no_finishing", "en"))
+        f = self.r["finishing"]
+        self.assertEqual(f["error"], "")
+        self.assertIn("Atelier tone", f["layers"])
+        self.assertIn("Atelier vignette", f["layers"])
+        self.assertIn("Atelier focus", f["layers"])
+
+    def test_the_confirm_summary_shows_the_recipe_and_the_estimate(self):
+        c = self.r["confirm"]
+        self.assertIn(tr("summary_style", "en", style=tr("painting", "en")), c)
+        self.assertIn(tr("summary_techniques", "en", techniques="oil_impasto 1, watercolor 1"), c)
+        self.assertIn(tr("summary_colour", "en", colour=tr("colour_sepia", "en")), c)
+        self.assertIn(tr("finish_grain", "en"), c)
+        self.assertIn("Estimate", c)
+
+    def test_find_subject_and_mix_techniques_from_the_docker(self):
+        s = self.r["subject"]
+        self.assertEqual(s["error"], "")
+        self.assertEqual(s["label"], tr("subject_found", "en", name="cat", count=1))
+        self.assertTrue(s["mask"])
+        m = self.r["mix"]
+        self.assertEqual(m["error"], "")
+        self.assertEqual([n for n in m["layers"] if n.startswith("Technique: ")],
+                         ["Technique: Oil impasto", "Technique: Watercolor"])
+        self.assertTrue(m["result"].startswith(tr("mix_done", "en", layers="").strip()), m["result"])
+        self.assertEqual(m["regions"], ["subject", "background"])
+        self.assertEqual(m["masks"], ["background", "subject"])
+        self.assertTrue(all(m["buttons"].values()))
+
+    def test_a_modifier_text_is_translated_automatically_before_the_job(self):
+        self.assertTrue(self.r["auto_ready"])
+        a = self.r["auto_replace"]
+        self.assertEqual(a["field"], "LLM POSITIVE a red apple")
+        self.assertEqual(a["enhanced"], "LLM POSITIVE a red apple")
+        self.assertEqual(a["error"], "")
+
+    def test_modify_and_add_object_texts_are_translated_too(self):
+        self.assertTrue(self.r["auto_modify_ready"])
+        self.assertTrue(self.r["auto_add_ready"])
+        for key, field in (("auto_modify", "modify_edit"), ("auto_add", "object_edit")):
+            a = self.r[key]
+            self.assertEqual(a["field"], "LLM POSITIVE a red apple", key)
+            self.assertEqual(a["enhanced"], "LLM POSITIVE a red apple", key)
+            self.assertEqual(a["error"], "", key)
+
+    def test_without_the_llm_the_text_is_improved_by_rules_and_flagged(self):
+        a = self.r["auto_rules"]
+        self.assertTrue(a["enhanced"].startswith("un jarrón azul"), a)
+        self.assertEqual(a["notice"], tr("notice_not_english", "en"))
+        self.assertTrue(a["visible"])
+
+    def test_local_model_status_and_start_button(self):
+        self.assertTrue(self.r["llm_state_ready"])
+        ready = self.r["llm_ready"]
+        self.assertTrue(ready["checked"])
+        self.assertTrue(self.r["llm_uncheck_kept"])  # a status probe does not override the user
+        self.assertEqual(ready["label"], tr("llm_ready", "en", model="gemma3:4b"))
+        self.assertFalse(ready["start_visible"])
+        self.assertTrue(self.r["llm_down_ready"])
+        down = self.r["llm_down"]
+        self.assertFalse(down["checked"])
+        self.assertTrue(down["enabled"])  # the user can still force the model attempt
+        self.assertEqual(down["label"], tr("llm_down", "en"))
+        self.assertTrue(down["start_visible"])
+        self.assertTrue(self.r["llm_started_ready"])
+        self.assertEqual(self.r["llm_started"]["label"], tr("llm_ready", "en", model="gemma3:4b"))
+        self.assertTrue(self.r["llm_started"]["checked"])
+
+    def test_generate_translates_the_prompt_before_the_job(self):
+        self.assertTrue(self.r["gen_llm_ready"])
+        self.assertTrue(self.r["gen_ready"])
+        g = self.r["generate_translated"]
+        self.assertEqual(g["field"], "LLM POSITIVE a red apple")
+        self.assertEqual(g["enhanced"], "LLM POSITIVE a red apple")
+        self.assertEqual(g["error"], "")
+
+    def test_the_interview_analyzes_references_and_applies_the_answers(self):
+        self.assertEqual(self.r["interview_no_refs"], tr("error_no_references", "en"))
+        self.assertTrue(self.r["interview_ready"])
+        kinds = [kind for _, kind in self.r["interview_questions"]]
+        self.assertEqual(kinds.count("checklist"), 2)
+        self.assertIn("interview.color", [key for key, _ in self.r["interview_questions"]])
+        i = self.r["interview"]
+        self.assertEqual([(ref["reference"], "faces" in ref["take"])
+                          for ref in i["section"]["references"]], [(1, False), (2, False)])
+        self.assertEqual(i["colour"], "full")
+        self.assertEqual(i["finishing"], [])
+        self.assertTrue(i["summary"].startswith(tr("interview_ready", "en", take="")), i["summary"])
+        self.assertEqual([item["data"]["subjects"] for item in i["generate_analysis"]],
+                         [["woman"], ["cafe"]])
+        self.assertEqual(i["generate_interview"]["color"], "full")
+        self.assertEqual(i["generate_interview"]["references"][0]["reference"], 1)
+
+    def test_technique_examples_render_in_the_grid(self):
+        self.assertTrue(self.r["examples_ready"])
+        e = self.r["examples"]
+        self.assertEqual(e["labels"], [True, True])
+        self.assertEqual(e["pixmaps"], [True, True])
+        self.assertEqual(e["results"], ["oil_impasto", "watercolor"])
+        self.assertEqual(e["result"], tr("examples_done", "en", count=2))
+        self.assertTrue(all(e["buttons"].values()))
+
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
         self.assertTrue(self.r["techniques_shown"])
         self.assertTrue(self.r["techniques_hidden_for_photo"])
@@ -100,7 +245,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(a["error"], "")
         self.assertEqual(a["top_level"][-2:], ["Added object", "AI refine"])
         self.assertEqual(a["call"], {"feet_x": 80, "feet_y": 80, "height": 30, "light_from": "right"})
-        self.assertEqual(a["prompt"], ["a small ferret"])
+        self.assertTrue(a["prompt"][0].startswith("a small ferret, photorealistic"), a["prompt"])
 
     def test_expand_and_upscale(self):
         self.assertEqual(self.r["expand"], {"canvas": [240, 160], "top": "Expanded area", "error": ""})
@@ -181,7 +326,7 @@ class KritaPanelTest(unittest.TestCase):
     def test_mark_with_brush_reports_the_brush_color_and_size(self):
         b = self.r["brush_status"]
         self.assertEqual(b["text"], tr("mark_ready_brush", "en", size=mark_brush_size(480, 320)))
-        self.assertEqual(b["top"], "Atelier mark")
+        self.assertEqual(b["top"], "Atelier mark: remove")
 
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})

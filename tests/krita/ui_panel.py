@@ -103,11 +103,36 @@ def buttons_enabled(panel):
     return {b.objectName(): b.isEnabled() for b in panel.action_buttons}
 
 
-def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None):
+def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
+               llm_starter=None, analyzer=None, thumbnail_renderer=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
-                        language=language)
+                        language=language, llm_client=llm_client or (lambda: FakeLlm()),
+                        llm_starter=llm_starter, analyzer=analyzer,
+                        thumbnail_renderer=thumbnail_renderer)
+
+
+class FakeLlm:
+    """Local-model stand-in: answers the prompt JSON the enhancer expects, or fails like Ollama."""
+
+    def __init__(self, reply=None, fail=False, status="down", model="gemma3:4b"):
+        self.reply, self.fail, self.calls = reply, fail, []
+        self.status_value, self.model = status, model
+
+    def status(self):
+        return self.status_value
+
+    def available(self):
+        return self.status_value == "ready"
+
+    def chat(self, messages, json_mode=False, temperature=0.4):
+        from krita_atelier.prompting.llm import LlmError
+        self.calls.append(messages)
+        if self.fail:
+            raise LlmError("fake llm down")
+        return self.reply or ('{"positive": "LLM POSITIVE a red apple", '
+                              '"negative": "LLM NEGATIVE"}')
 
 
 def build(out_dir):
@@ -142,6 +167,273 @@ def build(out_dir):
                          "negative": panel.negative_edit.toPlainText(),
                          "notice_hidden": panel.notice_label.isHidden(),
                          "editable": not panel.positive_edit.isReadOnly() and not panel.negative_edit.isReadOnly()}
+
+    # Local LLM: enhanced off the GUI thread; the model answer wins, a failure falls back.
+    llm = FakeLlm()
+    lp = make_panel(doc, PanelEngine(), llm_client=lambda: llm)
+    lp.prompt_edit.setPlainText("un gato naranja")
+    lp.llm_toggle.setChecked(True)
+    lp.enhance_button.click()
+    res["llm_ready"] = process_events_until(lambda: "LLM POSITIVE" in lp.positive_edit.toPlainText())
+    res["llm"] = {"positive": lp.positive_edit.toPlainText(),
+                  "negative": lp.negative_edit.toPlainText(),
+                  "notice_hidden": lp.notice_label.isHidden(),
+                  "button": lp.enhance_button.isEnabled(), "result": lp.result_label.text(),
+                  "calls": len(llm.calls)}
+    down = FakeLlm(fail=True)
+    dp = make_panel(doc, PanelEngine(), llm_client=lambda: down)
+    dp.prompt_edit.setPlainText("un gato naranja")
+    dp.llm_toggle.setChecked(True)
+    dp.enhance_button.click()
+    res["llm_fallback_ready"] = process_events_until(lambda: dp.positive_edit.toPlainText() != "")
+    res["llm_fallback"] = {"positive": dp.positive_edit.toPlainText(),
+                           "notice": dp.notice_label.text(),
+                           "visible": not dp.notice_label.isHidden(),
+                           "result": dp.result_label.text()}
+
+    # Modifier texts: improved with the same engine and passed without double enhancement.
+    mod_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                 for k, v in vars(real_ops).items()})
+    improve_doc = new_document("improve-ui", 120, 80)
+    ip = make_panel(improve_doc, PanelEngine(), ops=mod_ops, llm_client=lambda: llm)
+    ip.replace_edit.setText("un jarrón azul")
+    ip.llm_toggle.setChecked(True)
+    ip.replace_improve_button.click()
+    res["improve_ready"] = process_events_until(lambda: ip.replace_edit.text() == "LLM POSITIVE a red apple")
+    sel = Selection()
+    sel.select(20, 20, 30, 30, 255)
+    improve_doc.setSelection(sel)
+    ip.replace_button.click()
+    call = mod_ops.replace.calls[-1]
+    res["replace_improved"] = {"field": ip.replace_edit.text(),
+                               "enhanced": getattr(call.get("enhanced"), "positive", None),
+                               "error": ip.error_label.text()}
+    improve_doc.setSelection(Selection())
+    rp = make_panel(improve_doc, PanelEngine(), ops=mod_ops)
+    rp.replace_edit.setText("un jarrón azul")
+    rp.replace_improve_button.click()
+    res["improve_rules"] = {"field": rp.replace_edit.text(), "result": rp.result_label.text()}
+
+    # Typing Spanish and running the operation must translate/improve it without pressing Improve.
+    auto_llm = FakeLlm(status="ready")
+    auto = make_panel(improve_doc, PanelEngine(), ops=mod_ops, llm_client=lambda: auto_llm)
+    process_events_until(lambda: auto.llm_toggle.isChecked())
+    auto.llm_toggle.setChecked(True)
+    auto.replace_edit.setText("un jarrón azul")
+    improve_doc.setSelection(sel)
+    calls = len(mod_ops.replace.calls)
+    auto.replace_button.click()
+    res["auto_ready"] = process_events_until(lambda: len(mod_ops.replace.calls) > calls)
+    call = mod_ops.replace.calls[-1]
+    res["auto_replace"] = {"field": auto.replace_edit.text(),
+                           "enhanced": getattr(call.get("enhanced"), "positive", None),
+                           "error": auto.error_label.text(), "job": auto.job_label.text()}
+    improve_doc.setSelection(sel)
+    auto.modify_edit.setText("hacerlo dorado")
+    calls = len(mod_ops.modify.calls)
+    auto.modify_button.click()
+    res["auto_modify_ready"] = process_events_until(lambda: len(mod_ops.modify.calls) > calls)
+    call = mod_ops.modify.calls[-1]
+    res["auto_modify"] = {"field": auto.modify_edit.text(),
+                          "enhanced": getattr(call.get("enhanced"), "positive", None),
+                          "error": auto.error_label.text()}
+    improve_doc.setSelection(sel)
+    auto.object_edit.setText("un hurón pequeño")
+    calls = len(mod_ops.add_object.calls)
+    auto.add_object_button.click()
+    res["auto_add_ready"] = process_events_until(lambda: len(mod_ops.add_object.calls) > calls)
+    call = mod_ops.add_object.calls[-1]
+    res["auto_add"] = {"field": auto.object_edit.text(),
+                       "enhanced": getattr(call.get("enhanced"), "positive", None),
+                       "error": auto.error_label.text()}
+    improve_doc.setSelection(Selection())
+
+    rules_auto = make_panel(improve_doc, PanelEngine(), ops=mod_ops)
+    rules_auto.replace_edit.setText("un jarrón azul")
+    improve_doc.setSelection(sel)
+    calls = len(mod_ops.replace.calls)
+    rules_auto.replace_button.click()
+    call = mod_ops.replace.calls[-1]
+    res["auto_rules"] = {"field": rules_auto.replace_edit.text(),
+                         "enhanced": getattr(call.get("enhanced"), "positive", None),
+                         "notice": rules_auto.notice_label.text(),
+                         "visible": not rules_auto.notice_label.isHidden()}
+    improve_doc.setSelection(Selection())
+    improve_doc.close()
+
+    # Local model status, the start button, and automatic translation before Generate.
+    llm_doc = new_document("llm-ui", 160, 120)
+    ready = FakeLlm(status="ready")
+    state_panel = make_panel(llm_doc, PanelEngine(), llm_client=lambda: ready)
+    res["llm_state_ready"] = process_events_until(lambda: state_panel.llm_toggle.isChecked())
+    res["llm_ready"] = {"checked": state_panel.llm_toggle.isChecked(),
+                        "label": state_panel.llm_label.text(),
+                        "start_visible": not state_panel.llm_start_button.isHidden()}
+    state_panel.llm_toggle.setChecked(False)  # the user turns it off
+    state_panel.check_server()
+    process_events_until(lambda: False, timeout_ms=300)
+    res["llm_uncheck_kept"] = not state_panel.llm_toggle.isChecked()
+    down = FakeLlm(status="down")
+
+    def starter(client=None):
+        client.status_value = "ready"
+        return True
+
+    down_panel = make_panel(llm_doc, PanelEngine(), llm_client=lambda: down, llm_starter=starter)
+    res["llm_down_ready"] = process_events_until(lambda: not down_panel.llm_start_button.isHidden())
+    res["llm_down"] = {"checked": down_panel.llm_toggle.isChecked(),
+                       "enabled": down_panel.llm_toggle.isEnabled(),
+                       "label": down_panel.llm_label.text(),
+                       "start_visible": not down_panel.llm_start_button.isHidden()}
+    down_panel.llm_start_button.click()
+    res["llm_started_ready"] = process_events_until(lambda: down_panel.llm_toggle.isChecked())
+    res["llm_started"] = {"label": down_panel.llm_label.text(),
+                          "checked": down_panel.llm_toggle.isChecked()}
+
+    gen_llm = FakeLlm(status="ready")
+    gen_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                 for k, v in vars(real_ops).items()})
+    gp = make_panel(llm_doc, PanelEngine(), ops=gen_ops, llm_client=lambda: gen_llm)
+    res["gen_llm_ready"] = process_events_until(lambda: gp.llm_toggle.isChecked())
+    gp.prompt_edit.setPlainText("un gato naranja")
+    calls = len(gen_ops.generate.calls)
+    gp.generate_button.click()
+    res["gen_ready"] = process_events_until(lambda: len(gen_ops.generate.calls) > calls)
+    call = gen_ops.generate.calls[-1]
+    res["generate_translated"] = {"field": gp.positive_edit.toPlainText(),
+                                  "enhanced": getattr(call.get("enhanced"), "positive", None),
+                                  "error": gp.error_label.text(), "job": gp.job_label.text()}
+    llm_doc.close()
+
+    # Creative interview: analyze two references, answer the questions, apply the answers.
+    from krita_atelier.vision.analyze import ReferenceAnalysis, normalize
+    interview_calls = []
+
+    def fake_analyzer(paths, client=None):
+        interview_calls.append(list(paths))
+        return [ReferenceAnalysis(normalize({"subjects": ["woman"],
+                                             "faces": [{"description": "front-facing woman"}],
+                                             "palette": ["#aa1122"]}), paths[0]),
+                ReferenceAnalysis(normalize({"subjects": ["cafe"],
+                                             "objects": [{"name": "cup"}],
+                                             "background": "cafe interior"}), paths[1])]
+
+    interview_doc = new_document("interview-ui", 120, 80)
+    interview_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                       for k, v in vars(real_ops).items()})
+    iv = make_panel(interview_doc, PanelEngine(), ops=interview_ops, analyzer=fake_analyzer)
+    iv.analyze_button.click()
+    res["interview_no_refs"] = iv.error_label.text()
+    for name in ("face.png", "cafe.png"):
+        iv.add_reference(os.path.join(out_dir, name))
+    iv.analyze_button.click()
+    res["interview_ready"] = process_events_until(lambda: bool(iv._interview_questions))
+    res["interview_questions"] = [[q.key, q.kind] for q in iv._interview_questions]
+    checklist = next(q for q in iv._interview_questions if q.kind == "checklist")
+    iv._interview_widgets[checklist.key]["faces"].setChecked(False)
+    iv.apply_interview_button.click()
+    iv.prompt_edit.setPlainText("a woman in a red dress")
+    iv.generate_button.click()
+    call = interview_ops.generate.calls[-1]
+    res["interview"] = {"section": iv._interview_section,
+                        "colour": iv.colour_combo.currentData(),
+                        "finishing": [k for k, c in iv.finish_checks.items() if c.isChecked()],
+                        "summary": iv.interview_summary.text(),
+                        "calls": interview_calls,
+                        "generate_analysis": call.get("analysis"),
+                        "generate_interview": call.get("interview")}
+    interview_doc.close()
+
+    # Technique examples: the grid fills from the injected renderer.
+    def fake_renderer(subject, technique_ids, engine, cache_dir=None, steps=12, size=384,
+                      references=()):
+        made = {}
+        for key in technique_ids:
+            path = os.path.join(out_dir, f"thumb-{key}.png")
+            image = QImage(32, 24, QImage.Format_ARGB32)
+            image.fill(QColor(120, 40, 40))
+            image.save(path)
+            made[key] = path
+        return made
+
+    examples_doc = new_document("examples-ui", 120, 80)
+    ex = make_panel(examples_doc, PanelEngine(), thumbnail_renderer=fake_renderer)
+    ex.painting_radio.click()
+    ex.technique_widgets["oil_impasto"][0].setChecked(True)
+    ex.technique_widgets["watercolor"][0].setChecked(True)
+    ex.prompt_edit.setPlainText("a woman in a red dress")
+    ex.examples_button.click()
+    res["examples_ready"] = process_events_until(lambda: ex.examples_button.isEnabled())
+    pixmaps, labels = [], []
+    for key in ("oil_impasto", "watercolor"):
+        label = ex.thumbnail_grid.label_for(key)
+        labels.append(label is not None)
+        pixmap = label.pixmap() if label is not None else None
+        pixmaps.append(bool(pixmap) and not pixmap.isNull())
+    res["examples"] = {"labels": labels, "pixmaps": pixmaps,
+                       "results": sorted(ex.thumbnail_grid.results()),
+                       "result": ex.result_label.text(), "buttons": buttons_enabled(ex)}
+    examples_doc.close()
+
+    # Colour, finishing, subject and technique mixing from the docker.
+    finish_doc = new_document("finish-ui", 200, 160)
+    finish_doc.saveAs(os.path.join(out_dir, "finish.kra"))
+    finish_doc.waitForDone()
+    class MixRecorder:
+        def __init__(self, fn):
+            self.fn, self.calls = fn, []
+
+        def __call__(self, *args, **kwargs):
+            self.calls.append({"regions": [choice.region for choice in args[2]],
+                               "masks": sorted(kwargs.get("masks", {}))})
+            return self.fn(*args, **kwargs)
+
+    finish_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                    for k, v in vars(real_ops).items()})
+    finish_ops.mix = MixRecorder(real_ops.mix)
+    fp = make_panel(finish_doc, PanelEngine(), ops=finish_ops)
+    fp.painting_radio.click()  # updates the estimate
+    res["estimate"] = fp.estimate_label.text()
+    fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("bw"))
+    fp.colour_button.click()
+    res["colour_bw"] = {"layers": top_level(finish_doc), "result": fp.result_label.text(),
+                        "error": fp.error_label.text()}
+    fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("per_object"))
+    fp.colour_button.click()
+    res["colour_no_subject"] = fp.error_label.text()
+    fp.finish_checks["focus"].setChecked(True)
+    fp.finish_button.click()
+    res["finish_no_subject"] = fp.error_label.text()
+    fp.finish_checks["focus"].setChecked(False)
+    fp.finish_button.click()
+    res["finish_none"] = fp.error_label.text()
+    fp.subject_edit.setText("cat")
+    fp.find_subject_button.click()
+    res["subject"] = {"label": fp.subject_label.text(), "mask": fp._subject_mask is not None,
+                      "result": fp.result_label.text(), "error": fp.error_label.text()}
+    fp.colour_button.click()
+    res["colour_per_object"] = {"layers": top_level(finish_doc), "error": fp.error_label.text()}
+    for key in ("tone", "vignette", "focus"):
+        fp.finish_checks[key].setChecked(True)
+    fp.finish_button.click()
+    res["finishing"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
+                        "result": fp.result_label.text()}
+    fp.technique_widgets["oil_impasto"][0].setChecked(True)
+    fp.technique_widgets["watercolor"][0].setChecked(True)
+    fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("sepia"))
+    fp.finish_checks["grain"].setChecked(True)
+    res["confirm"] = fp.confirm_label.text()
+    fp.prompt_edit.setPlainText("a woman in a red dress")
+    fp.technique_widgets["oil_impasto"][0].setChecked(True)
+    fp.technique_widgets["watercolor"][0].setChecked(True)
+    fp.mix_regions_check.setChecked(True)
+    fp.mix_button.click()
+    mix_call = finish_ops.mix.calls[-1]
+    res["mix"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
+                  "result": fp.result_label.text(), "job": fp.job_label.text(),
+                  "buttons": buttons_enabled(fp), "regions": mix_call["regions"],
+                  "masks": mix_call["masks"]}
+    finish_doc.close()
 
     # Painting techniques with weights reach the enhancer.
     panel.painting_radio.click()

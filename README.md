@@ -21,11 +21,11 @@ The script symlinks the plugin into `~/.local/share/krita/pykrita/` and enables 
 
 Open **Settings > Dockers > Krita Atelier** with a document open. The panel follows Krita's language (English or Spanish).
 
-1. Write a prompt and press **Enhance**: the positive and negative prompts appear and can be edited. A prompt that is not in English is kept as written and a notice says it works best in English.
+1. Write a prompt and press **Enhance**: the positive and negative prompts appear and can be edited. With **Use the local LLM (Ollama)** ticked the local model translates and rewrites it (off the GUI thread) and a notice says which engine wrote the prompts; without it, a prompt that is not in English is kept as written. The modifier texts (**Replace**, **Modify**, **Add object**) are also translated and improved automatically before their job, or on demand with **Improve text**; the recipe keeps the original typed text.
 2. Pick **Photo** or **Painting**. For Painting, tick the quick techniques or use **Painters and styles**: browse **By style** (movements and techniques with their painters) or **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia), or type in the search box (accent- and typo-tolerant, English or Spanish names). Add items with double-click or **Add selected** and set each weight (0.1–2.0). The catalog has 295 painters, 48 periods and 107 styles (`krita_atelier/catalog/catalog.json`).
 3. Add **References** (images, weight 0.6 by default) to guide **Generate** through IP-Adapter.
-4. Mark a target with **Mark with brush**: it creates (or shows again) a semi-transparent "Atelier mark" layer on top, makes it active and switches to Krita's freehand brush with a red color; paint over the object. **Remove object**, **Replace** and **Modify** use the painted area as their mask; without a visible mark they use the active selection. After a successful job the mark is hidden (kept for reuse: press **Mark with brush** to show it again); **Clear mark** deletes it.
-5. Run an operation: **Generate**; **Remove object** (mark or select it first); **Replace** (describe the new object: the marked object is replaced by it); **Modify** (describe the change and set **Strength** 0.2–0.9, default 0.55: low keeps the marked content close, high changes more); **Add object** (describe it, choose the light side, select where it should stand: its feet go at the bottom center of the selection); **Expand** (pixels per side); **Upscale ×2/×4**. Leave **Seed** empty for a random seed.
+4. Mark a target with **Mark with brush**: each operation has its own mark layer and colour — remove red (`Atelier mark: remove`), replace blue (`Atelier mark: replace`), modify green (`Atelier mark: modify`) and add-object yellow (`Atelier mark: add`). The button creates (or shows again) that semi-transparent layer, makes it active and switches to Krita's freehand brush with the operation's colour; paint over the target. **Remove object**, **Replace** and **Modify** use the painted pixels of their own mark as their mask (without a visible mark they use the active selection); **Add object** takes the feet (bottom centre) and height of the object from the yellow mark, so no selection is needed. Every mark is hidden while a job reads the image, so none of them reaches the result; after a successful job only that operation's mark is discarded, and a failed or cancelled job keeps it to retry. **Clear mark** deletes only that operation's mark. A Phase 1 document with a single `Atelier mark` layer gets it renamed to the operation's mark with its paint intact.
+5. Run an operation: **Generate**; **Remove object** (mark or select it first); **Replace** (describe the new object: the marked object is replaced by it); **Modify** (describe the change and set **Strength** 0.2–0.9, default 0.55: low keeps the marked content close, high changes more); **Add object** (describe it, choose the light side, mark where it should stand with the yellow mark: its feet go at the bottom centre of the paint and its height equals the painted height, or select that area instead); **Expand** (pixels per side); **Upscale ×2/×4**. Leave **Seed** empty for a random seed.
 6. While a job runs, the progress bar shows its stage (Uploading, Generating 12/30, Refining 5/30, Adding layers) and the step of the operation (e.g. "step 2 of 3"); the sampler steps come from ComfyUI's websocket, and the bar stays busy when the websocket is not available. The bar hides when the job ends.
 7. The status area shows whether ComfyUI is reachable at `http://127.0.0.1:8188`, the running job, the last result (new layer, recipe path or the unsaved-document warning) and errors. **Cancel** interrupts the running ComfyUI job.
 
@@ -45,7 +45,9 @@ Note: **Generate** uses your edited positive/negative prompts as long as the pro
 | `replace(doc, selection, prompt)` | `replace_object` | "Replaced object" layer (inpaint at denoise 1.0 with the prompt) with a "Replaced area" transparency mask |
 | `modify(doc, selection, prompt, strength=0.55)` | `modify_area` | "Modified area" layer (inpaint at denoise = strength, 0.2–0.9, guided by the existing content) with a "Modified area mask" |
 
-`mark.mask_selection(doc)` gives the selection for remove / replace / modify: the painted pixels of a visible "Atelier mark" layer (`mark.ensure_mark`, `mark.clear_mark`), else the active selection. Each operation also takes `on_progress`, called with `progress.ProgressEvent` (stage, index, count, sampler value/maximum) for every stage and step.
+`mark.mask_selection(doc, operation)` gives the selection for remove / replace / modify: the painted pixels of that operation's visible mark (`mark.ensure_mark(doc, operation)`, `mark.clear_mark(doc, operation)`), else the active selection; `mark.mark_bbox(doc, "add")` gives the yellow placement box. Each operation also takes `on_progress`, called with `progress.ProgressEvent` (stage, index, count, sampler value/maximum) for every stage and step.
+
+The colour and finishing use cases add or remove only their own named layers: `selective_color.apply_color(doc, mode, masks, keep_in_colour=True)` adds "Atelier desaturate" (Saturation blend) and, for sepia, "Atelier sepia tint" (Color blend), with a transparency mask for per-object colour; `finishing.apply_finishing(doc, options, subject_mask)` adds "Atelier tone", "Atelier focus", "Atelier depth of field", "Atelier vignette" and "Atelier grain". Focus and depth of field need the subject mask from `vision.segment`; `clear_colour`/`clear_finishing` remove them.
 
 Every function also takes `engine` (anything with `upload`, `run`, `download`; default `ComfyClient()`; `run(graph, timeout, progress=callback)` is used only when progress is requested) and `settings` (`jobs.OperationSettings`: checkpoint, steps, CFG, sampler, timeout). With a selection, `plan.placement_from_selection(x, y, w, h)` gives the feet and height for `add_object`. Operations are synchronous and call Krita, so they run on the GUI thread; the docker moves their engine calls to a worker thread (`krita_atelier/ui/worker.py`).
 
@@ -56,6 +58,17 @@ Every function also takes `engine` (anything with `upload`, `run`, `download`; d
 - Closing or switching the document while a job runs ends that job and shows an error; layers the job already added stay in the document it started on.
 - Sampler-step progress comes from ComfyUI's websocket. When `/ws` is not reachable the job still finishes by polling, but the bar stays busy with no step count until it ends.
 - "Mark with brush" switches Krita to the freehand brush, its color and size only when a real window with a view exists; headless Krita can only create the mark layer.
+
+## Local LLM (optional)
+
+The local model powers prompt translation and enhancement, reference analysis, the vision check and the interview. It is optional: without it the rule-based enhancer runs and nothing is translated (the docker says so).
+
+This machine has a **user-space** install, no sudo and no systemd service:
+
+- Ollama v0.40.15 at `~/.local/opt/ollama`, server at `http://127.0.0.1:11434`.
+- `scripts/ollama.sh start|stop|status` starts it after a reboot (it does not start by itself).
+- `gemma3:4b` (3.4 GB, text + image) is the model; `qwen3-vl:4b` is installed but unused. `~/.local/opt/ollama/bin/ollama pull gemma3:4b` if it is missing.
+- The client sends `keep_alive: 0`, so the model leaves the 6 GB of VRAM after each answer and never shares it with SDXL.
 
 ## Development
 

@@ -1,0 +1,250 @@
+"""The local LLM adapter (Ollama) and the LLM-backed prompt enhancer, against a fake server.
+
+No Ollama needed: the fake answers `/api/chat`, `/api/tags` and `/api/generate` and records the
+request bodies. The real server is checked only by the `ATELIER_OLLAMA_IT=1` integration test.
+"""
+import json
+import sys
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from krita_atelier.prompting import enhancer, llm
+from krita_atelier.prompting.llm import (DEFAULT_MODEL, LlmError, OllamaClient, enhance_with_llm,
+                                         parse_json_object)
+
+
+class Recorder:
+    def __init__(self):
+        self.requests = []  # (path, body dict)
+
+    def last(self, path=None):
+        for request_path, body in reversed(self.requests):
+            if path is None or request_path == path:
+                return body
+        raise AssertionError(f"no request to {path}: {self.requests}")
+
+
+class FakeOllama(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    rec = None
+    reply = "{}"
+    status = 200
+    tags = []
+
+    def log_message(self, *args):
+        pass
+
+    def _send(self, body):
+        data = body.encode()
+        self.send_response(self.status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self.rec.requests.append((self.path, None))
+        if self.path == "/api/tags":
+            return self._send(json.dumps({"models": [{"name": name} for name in self.tags]}))
+        self._send(json.dumps({"version": "0.0-test"}))
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", 0))
+        body = json.loads(self.rfile.read(length) or b"{}")
+        self.rec.requests.append((self.path, body))
+        if self.status != 200:
+            return self._send(json.dumps({"error": "boom"}))
+        self._send(json.dumps({"message": {"role": "assistant", "content": self.reply},
+                               "done": True}))
+
+
+class ServerMixin:
+    reply = "{}"
+    status = 200
+    tags = []
+
+    def setUp(self):
+        self.rec = Recorder()
+        handler = type("Handler", (FakeOllama,), {"rec": self.rec, "reply": self.reply,
+                                                  "status": self.status, "tags": self.tags})
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+
+
+class ChatTest(ServerMixin, unittest.TestCase):
+    reply = json.dumps({"positive": "a detailed photo of a red apple", "negative": "blurry"})
+
+    def client(self, **kwargs):
+        return OllamaClient(self.url, timeout=5, **kwargs)
+
+    def test_chat_sends_the_messages_in_json_mode_and_releases_the_model(self):
+        content = self.client().chat([{"role": "user", "content": "hola"}], json_mode=True)
+        self.assertEqual(json.loads(content)["negative"], "blurry")
+        body = self.rec.last("/api/chat")
+        self.assertEqual(body["model"], DEFAULT_MODEL)
+        self.assertFalse(body["stream"])
+        self.assertEqual(body["keep_alive"], 0)
+        self.assertEqual(body["format"], "json")
+        self.assertEqual(body["messages"], [{"role": "user", "content": "hola"}])
+        self.assertIn("temperature", body["options"])
+
+    def test_chat_without_json_mode_has_no_format(self):
+        self.client().chat([{"role": "user", "content": "hola"}])
+        self.assertNotIn("format", self.rec.last("/api/chat"))
+
+    def test_server_error_raises_llm_error(self):
+        self.server.RequestHandlerClass.status = 500
+        with self.assertRaises(LlmError):
+            self.client().chat([{"role": "user", "content": "hola"}])
+        self.server.RequestHandlerClass.status = 200
+
+    def test_unreachable_server_raises_llm_error(self):
+        with self.assertRaises(LlmError):
+            OllamaClient("http://127.0.0.1:9", timeout=1).chat([{"role": "user", "content": "x"}])
+
+    def test_unload_asks_for_an_immediate_release(self):
+        self.client().unload()
+        body = self.rec.last("/api/generate")
+        self.assertEqual((body["model"], body["keep_alive"], body["prompt"]), (DEFAULT_MODEL, 0, ""))
+
+
+class AvailableTest(ServerMixin, unittest.TestCase):
+    tags = [DEFAULT_MODEL]
+
+    def test_model_listed_is_available(self):
+        self.assertTrue(OllamaClient(self.url, timeout=2).available())
+
+    def test_other_models_only_is_not_available(self):
+        client = OllamaClient(self.url, timeout=2, model="qwen3-vl:8b")
+        self.assertFalse(client.available())
+
+    def test_server_down_is_not_available(self):
+        self.assertFalse(OllamaClient("http://127.0.0.1:9", timeout=1).available())
+
+
+class StatusTest(ServerMixin, unittest.TestCase):
+    tags = [DEFAULT_MODEL]
+
+    def test_ready_missing_and_down(self):
+        self.assertEqual(OllamaClient(self.url, timeout=2).status(), "ready")
+        self.assertEqual(OllamaClient(self.url, timeout=2, model="other:1b").status(), "missing")
+        self.assertEqual(OllamaClient("http://127.0.0.1:9", timeout=1).status(), "down")
+
+
+class FakeStatusClient:
+    def __init__(self, statuses):
+        self.statuses, self.calls = list(statuses), 0
+
+    def status(self):
+        self.calls += 1
+        return self.statuses[min(self.calls - 1, len(self.statuses) - 1)]
+
+
+class EnsureServerTest(unittest.TestCase):
+    def test_ready_never_spawns(self):
+        spawned = []
+        self.assertTrue(llm.ensure_server(client=FakeStatusClient(["ready"]), binary=sys.executable,
+                                          spawn=spawned.append, wait=0))
+        self.assertEqual(spawned, [])
+
+    def test_down_starts_the_server_and_waits_until_it_answers(self):
+        spawned = []
+        ok = llm.ensure_server(client=FakeStatusClient(["down", "down", "ready"]),
+                               binary=sys.executable, spawn=lambda args, **kw: spawned.append(args),
+                               wait=1, sleep=lambda seconds: None)
+        self.assertTrue(ok)
+        self.assertEqual(spawned, [[sys.executable, "serve"]])
+
+    def test_an_up_server_without_the_model_is_not_spawned_again(self):
+        spawned = []
+        self.assertTrue(llm.ensure_server(client=FakeStatusClient(["missing"]),
+                                          binary=sys.executable, spawn=spawned.append, wait=0))
+        self.assertEqual(spawned, [])
+
+    def test_missing_binary_or_never_up(self):
+        self.assertFalse(llm.ensure_server(client=FakeStatusClient(["down"]),
+                                           binary="/nope/ollama", wait=0))
+        self.assertFalse(llm.ensure_server(client=FakeStatusClient(["down"]), binary=sys.executable,
+                                           spawn=lambda *a, **k: None, wait=0, sleep=lambda s: None))
+
+
+class JsonParsingTest(unittest.TestCase):
+    def test_plain_object(self):
+        self.assertEqual(parse_json_object('{"a": 1}'), {"a": 1})
+
+    def test_fenced_block(self):
+        self.assertEqual(parse_json_object('Here:\n```json\n{"a": [1, 2]}\n```\nDone'), {"a": [1, 2]})
+
+    def test_prose_around_an_object(self):
+        self.assertEqual(parse_json_object('Sure {"a": {"b": "c"}} bye'), {"a": {"b": "c"}})
+
+    def test_no_object_raises(self):
+        with self.assertRaises(LlmError):
+            parse_json_object("no json here")
+
+    def test_a_list_is_not_an_object(self):
+        with self.assertRaises(LlmError):
+            parse_json_object("[1, 2]")
+
+
+class EnhanceWithLlmTest(ServerMixin, unittest.TestCase):
+    reply = json.dumps({"positive": "a red apple on a wooden table, photorealistic, sharp focus",
+                        "negative": "blurry, text"})
+    tags = [DEFAULT_MODEL]
+
+    def enhance(self, **kwargs):
+        return enhance_with_llm("una manzana roja sobre una mesa",
+                                kwargs.pop("style", "photo"), kwargs.pop("techniques", ()),
+                                client=kwargs.pop("client", OllamaClient(self.url, timeout=5)), **kwargs)
+
+    def test_translates_and_returns_the_model_prompts(self):
+        result = self.enhance()
+        self.assertTrue(result.positive.startswith("a red apple on a wooden table"))
+        self.assertEqual(result.negative, "blurry, text")
+        self.assertEqual((result.language, result.warnings, result.source), ("es", [], "llm"))
+        body = self.rec.last("/api/chat")
+        self.assertEqual(body["format"], "json")
+        self.assertIn("una manzana roja", body["messages"][-1]["content"])
+
+    def test_technique_phrases_and_style_reach_the_model(self):
+        self.enhance(style="painting", techniques=[("oil_impasto", 0.7)])
+        prompt_text = self.rec.last("/api/chat")["messages"][-1]["content"]
+        self.assertIn("thick oil paint impasto", prompt_text)
+        self.assertIn("in the style of Vincent van Gogh", prompt_text)
+        self.assertIn("painting", prompt_text)
+
+    def test_server_down_falls_back_to_the_rule_based_enhancer(self):
+        result = enhance_with_llm("una manzana roja", "photo",
+                                  client=OllamaClient("http://127.0.0.1:9", timeout=1))
+        rules = enhancer.enhance("una manzana roja", "photo")
+        self.assertEqual((result.positive, result.negative), (rules.positive, rules.negative))
+        self.assertEqual((result.language, result.warnings, result.source), ("es", ["prompt_not_english"], "rules"))
+
+    def test_unusable_answer_falls_back(self):
+        self.server.RequestHandlerClass.reply = "I cannot do that"
+        result = self.enhance()
+        self.assertEqual(result.source, "rules")
+        self.server.RequestHandlerClass.reply = json.dumps({"positive": "", "negative": "x"})
+        self.assertEqual(self.enhance().source, "rules")
+
+    def test_photo_negative_never_asks_to_avoid_photorealism(self):
+        self.server.RequestHandlerClass.reply = json.dumps({
+            "positive": "a red apple, photorealistic, sharp focus",
+            "negative": "photorealistic, blurry, photo, blurry, 3d render"})
+        self.assertEqual(self.enhance().negative, "blurry")
+        painting = self.enhance(style="painting")
+        self.assertEqual(painting.negative, "photorealistic, blurry, photo, 3d render")
+
+    def test_empty_prompt_is_rejected_before_any_call(self):
+        with self.assertRaises(ValueError):
+            enhance_with_llm("   ", "photo", client=OllamaClient(self.url, timeout=5))
+        self.assertEqual(self.rec.requests, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

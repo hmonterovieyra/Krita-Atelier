@@ -54,6 +54,81 @@ def placement_from_selection(x, y, width, height):
     return x + width // 2, y + height, height
 
 
+def placement_from_bbox(x, y, width, height):
+    """Feet at the bottom center of a painted mark box, object as tall as the box."""
+    if width <= 0 or height <= 0:
+        raise ValueError(f"mark box must have a positive size, got {width}x{height}")
+    return x + width // 2, y + height, height
+
+
+def paint_bbox(width, height, alpha):
+    """(x, y, width, height) of the non-zero pixels of an alpha buffer (one byte per pixel),
+    or None when nothing is painted. Unlike a layer's bounds this ignores transparent padding."""
+    if width <= 0 or height <= 0 or len(alpha) < width * height:
+        return None
+    empty = b"\x00" * width
+    top = next((y for y in range(height) if alpha[y * width:(y + 1) * width] != empty), None)
+    if top is None:
+        return None
+    bottom = next(y for y in range(height - 1, top - 1, -1)
+                  if alpha[y * width:(y + 1) * width] != empty)
+    left, right = width, -1
+    for y in range(top, bottom + 1):
+        row = alpha[y * width:(y + 1) * width]
+        first = len(row) - len(row.lstrip(b"\x00"))
+        if first == width:
+            continue
+        left = min(left, first)
+        right = max(right, width - (len(row) - len(row.rstrip(b"\x00"))) - 1)
+    return left, top, right - left + 1, bottom - top + 1
+
+
+def union_masks(width, height, masks):
+    """Per-pixel maximum of document-sized 0/255 masks (empty list: an all-black mask)."""
+    size = width * height
+    for mask in masks:
+        if len(mask) != size:
+            raise ValueError(f"mask must be {width}x{height} bytes, got {len(mask)}")
+    if not masks:
+        return b"\x00" * size
+    combined = bytes(masks[0])
+    for mask in masks[1:]:
+        combined = bytes(map(max, combined, mask))
+    return combined
+
+
+def invert_mask(mask):
+    """255 - value, so a white region becomes black (used to keep objects in colour)."""
+    return bytes(255 - value for value in mask)
+
+
+def radial_mask(width, height, inner=0.45, feather=0.25):
+    """Vignette mask: 0 in the centre, 255 at the edges, ramping over `feather`.
+
+    `inner` is the fraction of the half-diagonal that stays untouched and `feather` the width of
+    the ramp; both are fractions of the half-diagonal, clamped to 0..1."""
+    if width <= 0 or height <= 0:
+        raise ValueError(f"mask must have a positive size, got {width}x{height}")
+    if not 0.0 <= inner <= 1.0 or not 0.0 <= feather <= 1.0:
+        raise ValueError(f"inner and feather must be 0..1, got {inner} and {feather}")
+    cx, cy = (width - 1) / 2.0, (height - 1) / 2.0
+    longest = (cx ** 2 + cy ** 2) ** 0.5 or 1.0
+    start, end = inner, min(1.0, inner + feather)
+    rows = []
+    for y in range(height):
+        row = bytearray(width)
+        for x in range(width):
+            d = (((x - cx) ** 2 + (y - cy) ** 2) ** 0.5) / longest
+            if d <= start:
+                row[x] = 0
+            elif d >= end or end <= start:
+                row[x] = 255
+            else:
+                row[x] = int(round(255 * (d - start) / (end - start)))
+        rows.append(bytes(row))
+    return b"".join(rows)
+
+
 def object_prompt(prompt, light_from):
     """Prompt to generate an object alone, lit like the scene, ready for the green key."""
     check_light_side(light_from)
@@ -129,3 +204,23 @@ def check_strength(strength):
 def mark_brush_size(width, height):
     """Brush size (px) for marking an object: about 4 % of the short side, at least 8 px."""
     return max(8, int(round(0.04 * min(width, height))))
+
+
+def layer_opacities(weights):
+    """Per-layer opacity (0..1, bottom to top) so the stack mixes the images at `weights`.
+
+    The bottom layer is fully opaque and every layer above is what is left of its own weight over
+    the remaining one, which reproduces the requested proportions with normal blending."""
+    if not weights:
+        raise ValueError("at least one technique weight is needed")
+    values = [float(weight) for weight in weights]
+    if any(weight < 0 for weight in values) or sum(values) <= 0:
+        raise ValueError(f"technique weights must be positive, got {weights}")
+    total = sum(values)
+    remaining = 1.0
+    opacities = []
+    for weight in reversed(values):
+        share = weight / total
+        opacities.append(round(share / remaining, 4) if remaining > 0 else 1.0)
+        remaining -= share
+    return list(reversed(opacities))

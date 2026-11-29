@@ -59,6 +59,89 @@ class SelectionPlacementTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan.placement_from_selection(10, 20, 40, 0)
 
+    def test_placement_from_a_mark_box(self):
+        self.assertEqual(plan.placement_from_bbox(40, 60, 80, 100), (80, 160, 100))
+
+    def test_placement_from_an_empty_box_raises(self):
+        with self.assertRaises(ValueError):
+            plan.placement_from_bbox(10, 10, 0, 20)
+
+
+class PaintBBoxTest(unittest.TestCase):
+    """The painted pixels of a mark (one alpha byte per pixel), not its bounding rectangle."""
+
+    def test_ignores_the_transparent_corners_of_a_painted_shape(self):
+        width, height = 8, 6
+        alpha = bytearray(width * height)
+        for x, y, w, h in ((2, 1, 4, 1), (2, 1, 1, 4)):  # an L: bbox 2..5 x 1..4
+            for yy in range(y, y + h):
+                alpha[yy * width + x:yy * width + x + w] = b"\xff" * w
+        self.assertEqual(plan.paint_bbox(width, height, bytes(alpha)), (2, 1, 4, 4))
+
+    def test_an_empty_mark_has_no_box(self):
+        self.assertIsNone(plan.paint_bbox(8, 6, b"\x00" * 48))
+
+    def test_single_pixel(self):
+        alpha = bytearray(20)
+        alpha[7] = 200  # x=2, y=1 on a 5-wide image
+        self.assertEqual(plan.paint_bbox(5, 4, bytes(alpha)), (2, 1, 1, 1))
+
+
+class MaskCombineTest(unittest.TestCase):
+    def test_union_takes_the_painted_pixel_of_either_mask(self):
+        a = bytes([255, 0, 0, 255])
+        b = bytes([0, 255, 0, 255])
+        self.assertEqual(plan.union_masks(2, 2, [a, b]), bytes([255, 255, 0, 255]))
+        self.assertEqual(plan.union_masks(2, 2, [a]), a)
+        self.assertEqual(plan.union_masks(2, 2, []), b"\x00" * 4)
+
+    def test_invert(self):
+        self.assertEqual(plan.invert_mask(bytes([0, 10, 128, 255])), bytes([255, 245, 127, 0]))
+
+    def test_wrong_mask_size_raises(self):
+        with self.assertRaises(ValueError):
+            plan.union_masks(2, 2, [b"\x00" * 3])
+
+
+class RadialMaskTest(unittest.TestCase):
+    def test_center_is_black_and_edges_are_white(self):
+        mask = plan.radial_mask(41, 41, inner=0.4, feather=0.2)
+        self.assertEqual(mask[20 * 41 + 20], 0)  # center: no vignette
+        self.assertEqual(mask[0], 255)           # corner: full vignette
+        self.assertEqual(mask[41 * 41 - 1], 255)
+
+    def test_ramp_is_symmetric_and_darker_in_the_centre(self):
+        mask = plan.radial_mask(21, 21, inner=0.2, feather=0.6)
+        row = mask[10 * 21:(10 + 1) * 21]
+        self.assertEqual(row, row[::-1])  # symmetric around the centre
+        self.assertEqual(row[0], row[-1])
+        self.assertLess(min(row), row[0])
+        self.assertEqual(row[10], 0)
+
+    def test_bad_size_raises(self):
+        with self.assertRaises(ValueError):
+            plan.radial_mask(0, 10)
+
+
+class LayerOpacitiesTest(unittest.TestCase):
+    def test_two_techniques_mix_at_their_weights(self):
+        self.assertEqual(plan.layer_opacities([0.7, 0.3]), [1.0, 0.3])
+        self.assertEqual(plan.layer_opacities([0.5, 0.5]), [1.0, 0.5])
+
+    def test_three_equal_techniques_each_show_one_third(self):
+        opacity = plan.layer_opacities([1, 1, 1])
+        self.assertEqual(opacity[0], 1.0)
+        self.assertEqual(opacity[1], 0.5)
+        self.assertAlmostEqual(opacity[2], 1 / 3, places=4)
+
+    def test_weights_are_normalised(self):
+        self.assertEqual(plan.layer_opacities([7, 3]), plan.layer_opacities([0.7, 0.3]))
+
+    def test_bad_weights_raise(self):
+        for weights in ([], [0, 0], [-1, 2]):
+            with self.assertRaises(ValueError, msg=weights):
+                plan.layer_opacities(weights)
+
 
 class ObjectPromptTest(unittest.TestCase):
     def test_says_where_the_light_comes_from_and_asks_for_green_background(self):

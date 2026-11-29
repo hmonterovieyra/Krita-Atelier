@@ -8,8 +8,11 @@ from dataclasses import dataclass
 FOOOCUS_HEAD = "fooocus_inpaint_head.pth"
 FOOOCUS_PATCH = "inpaint_v26.fooocus.patch"
 IPADAPTER_SDXL = "ip-adapter_sdxl_vit-h.safetensors"
+IPADAPTER_FACE_SDXL = "ip-adapter-plus-face_sdxl_vit-h.safetensors"
 CLIP_VISION = "clip-vision_vit-h.safetensors"
 UPSCALE_MODELS = {2: "OmniSR_X2_DIV2K.safetensors", 4: "OmniSR_X4_DIV2K.safetensors"}
+SAM3_MODEL = "sam3.1_multiplex_fp16.safetensors"
+SAM3_DEFAULT_THRESHOLD = 0.35
 
 
 @dataclass
@@ -26,6 +29,7 @@ class Sampler:
 class Reference:
     image: str  # name of an image already uploaded to ComfyUI
     weight: float = 0.6
+    face: bool = False  # a cropped face: use the plus-face adapter instead of the generic one
 
 
 class Graph:
@@ -52,12 +56,15 @@ def _base(g, sampler, positive, negative):
 def _with_references(g, model, references):
     if not references:
         return model
-    ipadapter = g.add("IPAdapterModelLoader", ipadapter_file=IPADAPTER_SDXL)
     vision = g.add("CLIPVisionLoader", clip_name=CLIP_VISION)
+    loaders = {}
     for ref in references:
+        file = IPADAPTER_FACE_SDXL if ref.face else IPADAPTER_SDXL
+        if file not in loaders:
+            loaders[file] = g.add("IPAdapterModelLoader", ipadapter_file=file)
         image = g.add("LoadImage", image=ref.image)
         adapted = g.add(
-            "IPAdapterAdvanced", model=model, ipadapter=g.out(ipadapter), image=g.out(image),
+            "IPAdapterAdvanced", model=model, ipadapter=g.out(loaders[file]), image=g.out(image),
             clip_vision=g.out(vision), weight=ref.weight, weight_type="linear",
             combine_embeds="concat", start_at=0.0, end_at=1.0, embeds_scaling="V only",
         )
@@ -136,4 +143,28 @@ def upscale(image, factor, prefix="atelier"):
     model = g.add("UpscaleModelLoader", model_name=UPSCALE_MODELS[factor])
     up = g.add("ImageUpscaleWithModel", upscale_model=g.out(model), image=g.out(img))
     g.add("SaveImage", images=g.out(up), filename_prefix=prefix)
+    return g.nodes
+
+
+def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, refine_iterations=2,
+                individual_masks=True, prefix="atelier_segment", checkpoint=SAM3_MODEL):
+    """Segment what `text` describes (open vocabulary) or what is inside `boxes`, with SAM 3.1.
+
+    `boxes` are (x, y, width, height) rectangles in the image's pixels; the graph saves one image
+    per mask, so each detected object comes back as a grayscale PNG."""
+    if not text and not boxes:
+        raise ValueError("sam3_detect needs a text prompt or at least one box")
+    g = Graph()
+    ckpt = g.add("CheckpointLoaderSimple", ckpt_name=checkpoint)
+    img = g.add("LoadImage", image=image)
+    inputs = {"model": g.out(ckpt, 0), "image": g.out(img), "threshold": threshold,
+              "refine_iterations": refine_iterations, "individual_masks": individual_masks}
+    if text:
+        inputs["conditioning"] = g.out(g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=text))
+    if boxes:
+        inputs["bboxes"] = [{"x": int(x), "y": int(y), "width": int(width), "height": int(height)}
+                            for x, y, width, height in boxes]
+    detected = g.add("SAM3_Detect", **inputs)
+    masks = g.add("MaskToImage", mask=g.out(detected, 0))
+    g.add("SaveImage", images=g.out(masks), filename_prefix=prefix)
     return g.nodes

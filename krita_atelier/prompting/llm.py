@@ -1,0 +1,182 @@
+"""Local LLM adapter (Ollama) and the LLM-backed prompt enhancer (stdlib only, no PyQt/Krita).
+
+The model translates any language into English and rewrites the prompt for SDXL, answering with a
+small JSON object. It runs with `keep_alive: 0`, so the model leaves the VRAM as soon as the reply
+arrives and an image job can use the GPU afterwards. When Ollama is missing, slow or answers
+garbage, `enhance_with_llm` falls back to the rule-based enhancer unchanged.
+"""
+import json
+import os
+import shutil
+import subprocess
+import time
+import urllib.error
+import urllib.request
+
+from . import enhancer
+
+OLLAMA_URL = "http://127.0.0.1:11434"
+DEFAULT_MODEL = "gemma3:4b"
+DEFAULT_TIMEOUT = 90
+DEFAULT_OLLAMA_BIN = os.path.join(os.path.expanduser("~"), ".local", "opt", "ollama", "bin", "ollama")
+
+
+class LlmError(RuntimeError):
+    pass
+
+
+def parse_json_object(text):
+    """The JSON object inside `text` (around prose or a ```json fence); LlmError otherwise."""
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        raise LlmError(f"no JSON object in the model answer: {text[:120]!r}")
+    try:
+        data = json.loads(text[start:end + 1])
+    except ValueError as exc:
+        raise LlmError(f"invalid JSON in the model answer: {exc}") from exc
+    if not isinstance(data, dict):
+        raise LlmError("the model answer is not a JSON object")
+    return data
+
+
+class OllamaClient:
+    def __init__(self, base_url=OLLAMA_URL, model=DEFAULT_MODEL, timeout=DEFAULT_TIMEOUT):
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.timeout = timeout
+
+    def _request(self, method, path, payload=None):
+        body = json.dumps(payload).encode() if payload is not None else None
+        request = urllib.request.Request(self.base_url + path, data=body, method=method,
+                                         headers={"Content-Type": "application/json"} if body else {})
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                return json.loads(response.read() or b"{}")
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace")
+            try:
+                detail = json.loads(detail)["error"]
+            except (ValueError, KeyError, TypeError):
+                pass
+            raise LlmError(f"Ollama rejected {path}: {detail}") from exc
+        except (urllib.error.URLError, OSError) as exc:
+            raise LlmError(f"Ollama not reachable at {self.base_url}: {exc}") from exc
+
+    def chat(self, messages, json_mode=False, temperature=0.4):
+        """The assistant's text for `messages`; the model is released right after the reply."""
+        payload = {"model": self.model, "messages": messages, "stream": False, "keep_alive": 0,
+                   "options": {"temperature": temperature}}
+        if json_mode:
+            payload["format"] = "json"
+        data = self._request("POST", "/api/chat", payload)
+        try:
+            content = data["message"]["content"]
+        except (KeyError, TypeError) as exc:
+            raise LlmError(f"unexpected Ollama answer: {data!r}") from exc
+        if not isinstance(content, str):
+            raise LlmError("the model answer has no text")
+        return content
+
+    def status(self):
+        """'ready' (server and model), 'missing' (server without this model) or 'down'."""
+        try:
+            data = self._request("GET", "/api/tags")
+        except LlmError:
+            return "down"
+        names = [entry.get("name") or entry.get("model") for entry in data.get("models", [])]
+        return "ready" if self.model in names else "missing"
+
+    def available(self):
+        """True when the server answers and has this model pulled."""
+        return self.status() == "ready"
+
+    def unload(self):
+        """Release the model from VRAM now (also covered by chat's keep_alive: 0)."""
+        try:
+            self._request("POST", "/api/generate", {"model": self.model, "prompt": "", "keep_alive": 0})
+        except LlmError:
+            pass
+
+
+_SYSTEM = (
+    "You are the prompt engineer of Krita Atelier, a Krita plugin that renders with Stable "
+    "Diffusion XL. Rewrite the user's prompt as one English positive prompt and one negative "
+    "prompt.\n"
+    "- Translate to English. Keep every subject, action, number, colour and place the user wrote; "
+    "never invent subjects, people or objects.\n"
+    "- The positive prompt is a comma-separated list of visual phrases (under 75 words), never "
+    "sentences or explanations.\n"
+    "- Apply the style and technique constraints exactly as given, with their weights.\n"
+    "- The negative prompt lists defects to avoid (blur, bad anatomy, extra limbs, low quality, "
+    "text, watermark, signature), plus 'photo, photorealistic, 3d render' for painting.\n"
+    "Answer only with a JSON object: {\"positive\": \"...\", \"negative\": \"...\"}."
+)
+
+
+def _user_message(text, style, techniques):
+    lines = [f"User prompt ({enhancer.detect_language(text)}): {text}", f"Rendering style: {style}"]
+    constraints = enhancer.describe_style(style, techniques)
+    if constraints:
+        lines.append("Technique constraints: " + "; ".join(constraints))
+    return "\n".join(lines)
+
+
+def _clean_negative(negative, style):
+    """Comma list without repeats; for a photo, never ask to avoid photorealism (the model mixes
+    the painting negative into a photo prompt)."""
+    parts = []
+    for part in negative.split(","):
+        part = part.strip()
+        if not part or part in parts:
+            continue
+        if style == "photo" and part.lower() in ("photorealistic", "photo", "3d render"):
+            continue
+        parts.append(part)
+    return ", ".join(parts)
+
+
+def enhance_with_llm(user_prompt, style="photo", techniques=(), client=None):
+    """LLM translation + enhancement; the rule-based enhancer when the model is unavailable.
+
+    `techniques` is what `enhancer.enhance` accepts: (catalog id, weight) pairs."""
+    text = " ".join(user_prompt.split())
+    if not text:
+        raise ValueError("prompt is empty")
+    if style not in enhancer.STYLES:
+        raise ValueError(f"unknown style {style!r}; expected one of {enhancer.STYLES}")
+    client = client or OllamaClient()
+    try:
+        content = client.chat([{"role": "system", "content": _SYSTEM},
+                               {"role": "user", "content": _user_message(text, style, techniques)}],
+                              json_mode=True)
+        data = parse_json_object(content)
+        positive = str(data.get("positive") or "").strip()
+        negative = _clean_negative(str(data.get("negative") or ""), style)
+        if len(positive) < 8 or not negative:
+            raise LlmError("the model returned an empty prompt")
+    except (LlmError, TypeError, ValueError):
+        return enhancer.enhance(text, style, techniques)
+    return enhancer.EnhancedPrompt(positive=positive, negative=negative,
+                                   language=enhancer.detect_language(text), warnings=[], source="llm")
+
+
+def ensure_server(client=None, binary=None, wait=20, spawn=None, sleep=time.sleep):
+    """Start the local Ollama server when it is down; True once it answers.
+
+    Uses the `ollama` on PATH or the user-space install; returns False when there is no binary or
+    the server never comes up. The caller decides when to call it (the docker does it from a
+    button, never silently)."""
+    client = client or OllamaClient()
+    if client.status() in ("ready", "missing"):  # the server is up; missing is a pull, not a start
+        return True
+    path = binary or shutil.which("ollama") or DEFAULT_OLLAMA_BIN
+    if not os.path.isfile(path):
+        return False
+    (spawn or subprocess.Popen)([path, "serve"], stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        if client.status() in ("ready", "missing"):
+            return True
+        sleep(0.5)
+    return client.status() in ("ready", "missing")

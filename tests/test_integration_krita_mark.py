@@ -1,5 +1,5 @@
-"""Progress bar, "Mark with brush", and remove / replace / modify from the mark, inside the real
-Krita with fake engines (operations directly and through the docker panel).
+"""Progress bar and the per-operation "Atelier mark" layers (remove, replace, modify, add) inside
+the real Krita with fake engines, directly and through the docker panel.
 
 Skipped unless ATELIER_KRITA_IT=1 (needs a display, e.g. DISPLAY=:0).
 """
@@ -14,6 +14,8 @@ from tests.test_integration_krita import run_krita_module
 
 KRITA = os.environ.get("ATELIER_KRITA_IT") == "1"
 MARK_SHAPE = {"inside": 255, "bbox_only": 0}  # the painted L, not its bounding rectangle
+L_BOX = [40, 40, 80, 80]
+SMALL_BOX = [20, 20, 20, 20]
 
 
 @unittest.skipUnless(KRITA, "set ATELIER_KRITA_IT=1 to run against the real Krita")
@@ -69,23 +71,65 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(cancel.pop("error"), tr("cancelled", "en"))
         self.assertEqual(cancel, idle)
 
-    # ----- S12 mark -----
-    def test_mark_layer_is_created_on_top_active_and_semi_transparent(self):
-        m = self.ops["mark_created"]
+    # ----- S15 one mark per operation -----
+    def test_each_operation_has_its_own_mark_layer_and_colour(self):
+        m = dict(self.ops["mark_created"])
         active = m.pop("active")
-        self.assertIn(active, ("Atelier mark", None))  # None: headless Krita has no view to activate in
-        self.assertEqual(m, {"top": "Atelier mark", "opacity": 128, "visible": True, "empty_mask": True})
-        self.assertEqual(self.ops["mark_selection"], [40, 40, 80, 80])
-        r = self.ops["mark_reused"]
-        self.assertEqual(r, {"count": 1, "top": "Atelier mark", "visible": True})
+        self.assertIn(active, ("Atelier mark: remove", None))  # None: headless Krita has no view
+        self.assertEqual(m, {"name": "Atelier mark: remove", "top": "Atelier mark: remove",
+                             "opacity": 128, "visible": True, "empty_mask": True,
+                             "colors": {"remove": [230, 30, 30], "replace": [40, 110, 230],
+                                        "modify": [40, 170, 90], "add": [235, 190, 30]},
+                             "names": {"remove": "Atelier mark: remove",
+                                       "replace": "Atelier mark: replace",
+                                       "modify": "Atelier mark: modify",
+                                       "add": "Atelier mark: add"}})
+        self.assertEqual(self.ops["mark_selection"], L_BOX)
+        self.assertEqual(self.ops["remove_bbox"], L_BOX)
 
-    def test_mark_button_creates_and_activates_the_mark(self):
-        b = self.ui["mark_button"]
-        self.assertEqual((b["top"], b["opacity"], b["error"]), ("Atelier mark", 128, ""))
-        self.assertIn(b["active"], ("Atelier mark", None))  # None: headless Krita has no view
-        self.assertEqual(b["result"], tr("mark_ready", "en"))
+    def test_two_marks_coexist_without_interfering(self):
+        c = self.ops["coexist"]
+        self.assertEqual(c["layers"], ["Atelier mark: remove", "Atelier mark: replace"])
+        self.assertEqual(c["remove"], {"exists": True, "visible": True, "painted": True, "bbox": L_BOX})
+        self.assertEqual(c["replace"], {"exists": True, "visible": True, "painted": True,
+                                        "bbox": SMALL_BOX})
+        self.assertFalse(c["add"]["exists"])
+        after = self.ops["coexist_after_reshow"]
+        self.assertEqual(after["layers"], ["Atelier mark: replace", "Atelier mark: remove"])
+        self.assertEqual(after["remove"]["bbox"], L_BOX)
+        self.assertEqual(after["replace"]["bbox"], SMALL_BOX)
 
-    def test_brush_tool_switch_reports_what_headless_krita_allows(self):
+    def test_remove_uses_only_its_mark_and_discards_it(self):
+        r = self.ops["remove"]
+        self.assertEqual(r["layer"], "Removed object")
+        self.assert_mask(r["mask"], "Removed area")
+        self.assertTrue(r["marks_at_upload"], r["marks_at_upload"])
+        for frame in r["marks_at_upload"]:  # no mark may reach the engine's image
+            self.assertEqual(set(frame.values()), {False}, frame)
+        self.assertFalse(r["remove_after"]["exists"])
+        self.assertTrue(r["replace_after"]["exists"])  # the other operation's mark survives
+        self.assertTrue(r["replace_after"]["visible"])
+        self.assertEqual(self.ops["selection_fallback"], [10, 10, 30, 20])
+
+    def test_clear_mark_removes_only_that_operation(self):
+        self.assertEqual(self.ops["clear_replace"], [True, True, True])
+        self.assertEqual(self.ops["clear"], [True, False, True, True])
+        self.assertEqual(self.ops["clear_again"], [False, False, False, False])
+        self.assertEqual(self.ops["marks_left"], [])
+
+    def test_failed_job_keeps_the_mark_and_adds_nothing(self):
+        f = self.ops["failure"]
+        self.assertEqual(f["error"], "RuntimeError: engine failed")
+        self.assertEqual(f["remove_after"], {"exists": True, "visible": True, "painted": True, "bbox": L_BOX})
+        self.assertTrue(f["modify_after"]["exists"])
+        self.assertTrue(f["layers_unchanged"])
+
+    def test_add_mark_defines_placement_instead_of_the_selection(self):
+        a = self.ops["add_mark"]
+        self.assertEqual(a["bbox"], [60, 90, 40, 50])
+        self.assertEqual(a["placement"], [80, 140, 50])  # feet at the bottom centre, height of the paint
+
+    def test_brush_uses_the_operation_colour(self):
         brush = self.ops["brush"]
         self.assertEqual(set(brush), {"tool", "view"})
         if brush["tool"]:
@@ -95,30 +139,48 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         fake = dict(self.ops["brush_fake_view"])
         model, (blue, green, red, alpha) = fake.pop("color")  # BGRA; values depend on the profile
         self.assertEqual((model, alpha), ("RGBA", 255))
-        self.assertTrue(red > 150 and green < 60 and blue < 60, (blue, green, red))
+        self.assertTrue(green > red and green > blue and green > 80, (blue, green, red))  # "modify" green
         self.assertEqual(fake, {"result": {"tool": True, "view": True}, "action": "KritaShape/KisToolBrush",
-                                "triggered": True, "size": 8.0})  # 4 % of the 160 px short side, at least 8
+                                "triggered": True, "size": 8.0})  # 4 % of the 160 px short side
 
-    def test_remove_uses_the_painted_mark_and_hides_it(self):
-        r = self.ops["remove"]
-        self.assertEqual(r["layer"], "Removed object")
-        self.assert_mask(r["mask"], "Removed area")
-        self.assertEqual(r["mark_visible_at_upload"], [False, False])  # never in the engine's image
-        self.assertFalse(r["mark_visible_after"])
-        self.assertTrue(r["unchanged"])
-        self.assertTrue(self.ops["hidden_mark_not_used"])
-        self.assertEqual(self.ops["selection_fallback"], [10, 10, 30, 20])
+    def test_the_phase_1_single_mark_becomes_the_operation_mark(self):
+        legacy = self.ops["legacy"]
+        self.assertEqual(legacy["name"], "Atelier mark: add")
+        self.assertTrue(legacy["painted"])  # the painted content is kept
+        self.assertNotIn("Atelier mark", legacy["layers"])
 
-    def test_failed_job_shows_the_mark_again_and_adds_nothing(self):
-        f = self.ops["failure"]
-        self.assertEqual(f["error"], "RuntimeError: engine failed")
-        self.assertTrue(f["mark_visible"])
-        self.assertTrue(f["layers_unchanged"])
+    def test_panel_has_mark_and_clear_buttons_in_every_section(self):
+        b = self.ui["mark_buttons"]
+        self.assertEqual(b["remove"], ["Mark with brush"] * 4)
+        self.assertEqual(b["clear"], ["Clear mark"] * 4)
+        self.assertEqual(b["aliases"], [True, True])  # the old attributes point at the remove mark
 
-    def test_clear_mark_removes_the_layer(self):
-        self.assertEqual(self.ops["clear"], [True, True, False])
-        self.assertEqual(self.ui["clear"], {"gone": True, "result": tr("mark_cleared", "en")})
-        self.assertEqual(self.ui["clear_again"], tr("mark_none", "en"))
+    def test_mark_button_creates_and_activates_the_mark(self):
+        b = self.ui["mark_button"]
+        self.assertEqual((b["top"], b["error"]), ("Atelier mark: remove", ""))
+        self.assertIn(b["active"], ("Atelier mark: remove", None))  # None: headless Krita has no view
+        self.assertEqual(b["result"], tr("mark_ready", "en"))
+        self.assertEqual(b["names"], ["Atelier mark: remove"])
+
+    def test_panel_jobs_use_their_own_mark_shape(self):
+        for key, name in (("remove_with_mark", "Removed area"), ("replace_with_mark", "Replaced area"),
+                          ("modify_with_mark", "Modified area mask")):
+            self.assertEqual(self.ui[key]["error"], "", key)
+            self.assert_mask(self.ui[key]["mask"], name)
+        self.assertEqual(self.ui["two_marks"]["remove_bbox"], L_BOX)
+        self.assertEqual(self.ui["two_marks"]["replace_bbox"], SMALL_BOX)
+        self.assertFalse(self.ui["remove_with_mark"]["remove_after"]["exists"])
+        self.assertTrue(self.ui["remove_with_mark"]["replace_after"]["exists"])
+        self.assertFalse(self.ui["replace_with_mark"]["replace_after"]["exists"])
+        self.assertFalse(self.ui["modify_with_mark"]["modify_after"]["exists"])
+        self.assertEqual(self.ui["ui_mark_kept"], SMALL_BOX)  # the other mark keeps its paint
+        self.assertEqual(self.ui["replace_with_mark"]["job"], tr("job_done", "en", job=tr("replace", "en")))
+
+    def test_add_object_uses_the_yellow_mark(self):
+        a = self.ui["add_with_mark"]
+        self.assertEqual(a["error"], "")
+        self.assertEqual(a["call"], {"feet_x": 80, "feet_y": 140, "height": 50, "light_from": "right"})
+        self.assertFalse(a["add_after"]["exists"])  # discarded after the successful job
 
     def test_no_mark_and_no_selection_shows_message_without_engine_call(self):
         n = self.ui["no_mask"]
@@ -126,15 +188,6 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(n["graphs"], 0)
         self.assertTrue(n["unchanged"])
         self.assertTrue(n["bar_hidden"])
-
-    def test_panel_jobs_use_the_mark_shape(self):
-        for key, name in (("remove_with_mark", "Removed area"), ("replace_with_mark", "Replaced area"),
-                          ("modify_with_mark", "Modified area mask")):
-            self.assertEqual(self.ui[key]["error"], "", key)
-            self.assert_mask(self.ui[key]["mask"], name)
-            self.assertFalse(self.ui[key]["mark_visible"], key)
-        self.assertTrue(self.ui["remove_with_mark"]["unchanged"])
-        self.assertEqual(self.ui["replace_with_mark"]["job"], tr("job_done", "en", job=tr("replace", "en")))
 
     # ----- S13 replace / S14 modify -----
     def test_replace_fills_the_mark_with_the_new_object(self):
@@ -144,8 +197,7 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(r["denoise"], 1.0)
         self.assertTrue(r["masked_fill"])
         self.assertTrue(r["prompt"].startswith("a blue ceramic vase"))
-        self.assertFalse(r["mark_visible_after"])
-        self.assertTrue(r["unchanged"])
+        self.assertFalse(r["replace_after"]["exists"])
         self.assertIn("prompt", self.ops["replace_empty_prompt"])
 
     def test_modify_keeps_content_with_strength_as_denoise(self):
@@ -155,11 +207,18 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(m["denoise"], 0.4)
         self.assertFalse(m["masked_fill"])
         self.assertTrue(m["prompt"].startswith("make it golden"))
-        self.assertTrue(m["unchanged"])
+        self.assertFalse(m["modify_after"]["exists"])
         self.assertIn("strength", self.ops["modify_bad_strength"])
 
+    def test_an_improved_modifier_text_is_used_verbatim(self):
+        for key, positive in (("replace_enhanced", "CUSTOM POSITIVE vase"),
+                              ("modify_enhanced", "CUSTOM POSITIVE golden")):
+            self.assertTrue(self.ops[key]["prompt"].startswith(positive), key)
+            self.assertEqual(self.ops[key]["positive"], positive, key)
+
     def test_recipes_record_replace_and_modify(self):
-        self.assertEqual(self.ops["recipe_prompts"], {"replace": "a blue ceramic vase", "modify": "make it golden"})
+        self.assertEqual(self.ops["recipe_prompts"], {"replace": "a blue ceramic vase",
+                                                      "modify": "make it golden"})
         self.assertEqual(self.ops["recipes"]["modify"]["strength"], 0.4)
         self.assertEqual(self.ops["recipes"]["replace"]["denoise"], 1.0)
         self.assertEqual(self.ui["recipes"], {

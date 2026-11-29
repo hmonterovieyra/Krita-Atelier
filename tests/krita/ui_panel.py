@@ -1748,7 +1748,35 @@ def build(out_dir):
     klein["sdxl_only_disabled"] = {"techniques": rp.technique_fidelity.isEnabled(),
                                    "modify": rp.modify_strength.isEnabled(),
                                    "faceswap": rp.faceswap_restore_check.isEnabled()}
+    # Klein paints a public-domain painter from a detail of their real painting (on by default)
+    klein["paintings_klein"] = {"enabled": rp.technique_paintings.isEnabled(),
+                                "checked": rp.technique_paintings.isChecked(),
+                                "text": rp.technique_paintings.text()}
+    rp.show_tab("techniques")
+    for key, _weight in list(rp.catalog_picker.chosen()):
+        rp.catalog_picker.unchoose(key)
+    rp.catalog_picker.choose("vincent_van_gogh")
+    from PyQt5.QtGui import QColor as _QColor, QImage as _QImage
+    from krita_atelier.workbench import nodes as _nodes
+    photo = _QImage(roles_doc.width(), roles_doc.height(), _QImage.Format_ARGB32)
+    photo.fill(_QColor(120, 140, 160))
+    for y in range(photo.height() // 3):  # one flat colour counts as an empty canvas
+        for x in range(photo.width()):
+            photo.setPixelColor(x, y, _QColor(200, 90, 40))
+    canvas_layer = _nodes.add_paint_layer(roles_doc, roles_doc.rootNode(), "Painter photo", photo)
+    roles_doc.refreshProjection()
+    painted_calls = len(klein_ops.mix.calls)
+    rp.mix_button.click()
+    process_events_until(lambda: rp._job is None)
+    for node in roles_doc.rootNode().childNodes():
+        if node.name().startswith("Technique: ") or node is canvas_layer:
+            node.remove()
+    roles_doc.refreshProjection()
+    call = klein_ops.mix.calls[-1] if len(klein_ops.mix.calls) > painted_calls else {}
+    klein["painting_mix"] = {"use_paintings": call.get("use_paintings"), "error": rp.error_label.text(),
+                             "result": rp.result_label.text()}
     rp.model_menus["techniques"].setCurrentIndex(0)
+    klein["paintings_sdxl"] = rp.technique_paintings.isEnabled()
     klein["sdxl_again_enabled"] = rp.technique_fidelity.isEnabled()
     klein["strength_max_sdxl"] = rp.technique_strength.maximum()
     klein["people_model_after_toggle"] = rp.technique_people_model.isEnabled()

@@ -7,6 +7,7 @@ and PyQt5; import only from code running inside Krita.
 """
 from PyQt5.QtGui import QImage, QPainter
 
+from ..catalog import paintings
 from ..comfyui import workflows as wf
 from ..prompting import klein_text
 from ..workbench import nodes
@@ -264,13 +265,15 @@ GROUP_NAME = "Klein techniques"
 
 
 def mix(doc, choices, description="", masks=None, references=(), seed=None, engine=None,
-        settings=None, on_progress=None, lang="en", steps=4, strength=1.0):
+        settings=None, on_progress=None, lang="en", steps=4, strength=1.0, use_paintings=True):
     """Repaint the visible canvas once per technique (its catalog phrase as a Klein instruction),
     one "Technique: …" layer each, mixed at their weights and limited to their region like the
     SDXL mix; returns a MixResult. Klein's distilled model cannot repaint part way (a partial
     denoise gives back the photo), so `strength` (0 < s <= 1) is how much of the repaint shows
     over the canvas: below 1 the layers go in a "Klein techniques" group at that opacity, which
-    the user can still change in Krita."""
+    the user can still change in Krita. With `use_paintings`, a public-domain painter shipped in
+    catalog.paintings is painted from a detail of their real painting, read as image 2; the
+    references follow it."""
     if not 0 < strength <= 1:
         raise ValueError(f"strength must be 0 < s <= 1, got {strength}")
     choices = list(choices)
@@ -306,10 +309,21 @@ def mix(doc, choices, description="", masks=None, references=(), seed=None, engi
         nodes.style(group, opacity=_opacity(strength))
     for index, choice in enumerate(choices):
         report(index)
-        instruction = klein_text.style_instruction(style_prompt(choice.technique), description)
+        work = paintings.for_technique(choice.technique) if use_paintings else None
+        images = [canvas_name] + uploaded
+        if work is None:
+            instruction = klein_text.style_instruction(style_prompt(choice.technique), description)
+        else:
+            detail = engine.upload(paintings.patch_path(work),
+                                   _krita.unique_name("mix", "painting", work.patch))
+            images = [canvas_name, detail] + uploaded[:MAX_REFERENCES - 1]
+            if len(uploaded) > MAX_REFERENCES - 1 and REFERENCES_LIMITED not in warnings:
+                warnings.append(REFERENCES_LIMITED)  # the painting took one reference's place
+            instruction = klein_text.painting_instruction(style_prompt(choice.technique),
+                                                          description)
         steps_cb = (lambda value, maximum, i=index: report(i, value, maximum)
                     ) if on_progress is not None else None
-        image = _run(engine, settings, seed, steps, instruction, size, [canvas_name] + uploaded,
+        image = _run(engine, settings, seed, steps, instruction, size, images,
                      (width, height), steps_cb)
         if group is None:
             layer = _krita.add_top_layer(doc, names[index], image)
@@ -323,7 +337,10 @@ def mix(doc, choices, description="", masks=None, references=(), seed=None, engi
         layers.append(layer)
         per_choice.append({"technique": choice.technique, "weight": choice.weight,
                            "region": choice.region, "opacity": opacities[index],
-                           "instruction": instruction})
+                           "instruction": instruction,
+                           "painting": None if work is None else {
+                               "artist": work.artist, "title": work.title, "year": work.year,
+                               "source": work.source}})
     if on_progress is not None:
         on_progress(progress.ProgressEvent("layers", len(choices), count))
     doc.refreshProjection()

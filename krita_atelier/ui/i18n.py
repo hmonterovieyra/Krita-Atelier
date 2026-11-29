@@ -221,6 +221,12 @@ STRINGS = {
         "rendering_examples": "Rendering technique examples...",
         "examples_done": "Technique examples ready: {count}",
         "mix_done": "Technique layers: {layers}",
+        "technique_paintings": "Paint from a real painting",
+        "technique_paintings_tooltip": "With FLUX.2 Klein, a painter in the public domain is painted "
+                                       "from a detail of one of their real paintings, shipped with "
+                                       "the plugin: closer brushwork and palette. Off: the painter "
+                                       "is described in words.",
+        "painting_used": "{painter}: painted from a detail of {title} ({year}).",
         "summary_style": "Style: {style}",
         "summary_techniques": "Techniques: {techniques}",
         "summary_references": "References: {count}",
@@ -1190,6 +1196,12 @@ STRINGS = {
         "rendering_examples": "Renderizando ejemplos de técnicas...",
         "examples_done": "Ejemplos de técnicas listos: {count}",
         "mix_done": "Capas de técnicas: {layers}",
+        "technique_paintings": "Pintar desde una obra real",
+        "technique_paintings_tooltip": "Con FLUX.2 Klein, un pintor de dominio público se pinta "
+                                       "desde un detalle de una de sus obras reales, incluido en el "
+                                       "plugin: pincelada y paleta más fieles. Apagado: el pintor se "
+                                       "describe con palabras.",
+        "painting_used": "{painter}: pintado desde un detalle de {title} ({year}).",
         "summary_style": "Estilo: {style}",
         "summary_techniques": "Técnicas: {techniques}",
         "summary_references": "Referencias: {count}",

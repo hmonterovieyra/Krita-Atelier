@@ -976,6 +976,13 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(k["sdxl_again_enabled"], True)
         # Intensity stays usable with Klein (the opacity of its repaint) and reaches 1 there only
         self.assertEqual(k["strength_with_klein"], {"enabled": True, "max": 1.0})
+        self.assertEqual(k["paintings_klein"], {"enabled": True, "checked": True,
+                                                "text": tr("technique_paintings", "en")})
+        self.assertFalse(k["paintings_sdxl"])  # SDXL has no image 2
+        p = k["painting_mix"]
+        self.assertEqual((p["use_paintings"], p["error"]), (True, ""))
+        self.assertIn(tr("painting_used", "en", painter="Vincent van Gogh",
+                         title="The Starry Night", year="1889"), p["result"])
         self.assertEqual(k["strength_max_sdxl"], 0.95)
         # back on SDXL the people model option follows its install state again (not installed here)
         self.assertEqual(k["people_model_after_toggle"], False)

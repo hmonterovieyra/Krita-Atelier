@@ -79,6 +79,18 @@ def style_instruction(phrase, description=""):
             "their poses and the faces of the people; change only the painting technique.")
 
 
+def painting_instruction(phrase, description=""):
+    """Repaint image 1 with the paint of image 2, a detail of a real painting (catalog.paintings):
+    its brushwork and palette, nothing of what it shows. The whole painting leaked its content and
+    the painter's face into the picture; a detail with only paint did not (measured 2026-11-29)."""
+    described = _clean(description)
+    about = f" Description of the picture: {described}." if described else ""
+    return ("Image 2 is a detail of a painting. Repaint image 1 with the brushwork, colour palette, "
+            f"texture and paint handling of image 2 ({_clean(phrase)}).{about} Keep the "
+            "composition, the subjects, their poses and the faces of the people of image 1; take "
+            "nothing else from image 2.")
+
+
 def face_instruction():
     """Put the face of image 2 on the person of image 1."""
     return ("Replace the face of the person in image 1 with the face of the person in image 2. "

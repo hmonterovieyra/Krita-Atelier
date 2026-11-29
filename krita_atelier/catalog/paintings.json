@@ -1,0 +1,65 @@
+{
+ "note": "One public-domain work per painter and a box holding only paint (no figure, face or signature); the box's crop ships in assets/paintings. Built by scripts/fetch_paintings.py.",
+ "paintings": [
+  {
+   "artist": "vincent_van_gogh",
+   "title": "The Starry Night",
+   "year": "1889",
+   "file": "File:Van Gogh - Starry Night - Google Art Project.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.3,
+    0.02,
+    0.95,
+    0.45
+   ],
+   "patch": "vincent_van_gogh.jpg"
+  },
+  {
+   "artist": "claude_monet",
+   "title": "Impression, Sunrise",
+   "year": "1872",
+   "file": "File:Monet - Impression, Sunrise.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Monet_-_Impression,_Sunrise.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.62,
+    0.55,
+    1.0,
+    0.92
+   ],
+   "patch": "claude_monet.jpg"
+  },
+  {
+   "artist": "gustav_klimt",
+   "title": "The Kiss (Der Kuß)",
+   "year": "1907–1908",
+   "file": "File:Gustav Klimt 016.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Gustav_Klimt_016.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.5,
+    0.4,
+    0.66,
+    0.78
+   ],
+   "patch": "gustav_klimt.jpg"
+  },
+  {
+   "artist": "rembrandt",
+   "title": "Self-portrait",
+   "year": "1659",
+   "file": "File:Rembrandt van Rijn - Self-Portrait - Google Art Project.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Rembrandt_van_Rijn_-_Self-Portrait_-_Google_Art_Project.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.03,
+    0.05,
+    0.3,
+    0.4
+   ],
+   "patch": "rembrandt.jpg"
+  }
+ ]
+}

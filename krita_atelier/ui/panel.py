@@ -635,6 +635,11 @@ class AtelierPanel(QWidget):
         self.mix_regions_check = QCheckBox(self._t("mix_regions"), page)
         self.mix_regions_check.setToolTip(self._t("mix_regions_tooltip"))
         layout.addWidget(self.mix_regions_check)
+        self.technique_paintings = QCheckBox(self._t("technique_paintings"), page)
+        self.technique_paintings.setChecked(True)
+        self.technique_paintings.setToolTip(self._t("technique_paintings_tooltip"))
+        layout.addWidget(self.technique_paintings)
+        self._klein_only["techniques"] = [self.technique_paintings]
         self.estimate_label = QLabel("", page)
         layout.addWidget(self.estimate_label)
         self._sdxl_only["techniques"] = [self.technique_fidelity,
@@ -4277,13 +4282,28 @@ class AtelierPanel(QWidget):
                                        masks=masks, references=self._klein_refs(),
                                        seed=self._seed(), engine=engine, settings=self._settings,
                                        on_progress=progress, lang=self.lang,
-                                       strength=round(self.technique_strength.value(), 2))
+                                       strength=round(self.technique_strength.value(), 2),
+                                       use_paintings=self.technique_paintings.isChecked())
         self._klein_run("mix", job, done=self._mix_done)
 
     def _mix_done(self, result):
         names = ", ".join(layer.name() for layer in result.layers)
         self.result_label.setText("\n".join([self._t("mix_done", layers=names)]
+                                             + self._painting_lines(result)
                                              + self._model_line(result)))
+
+    def _painting_lines(self, result):
+        """Which real painting each Klein painter was painted from (none for SDXL or a style)."""
+        recipe = getattr(result, "recipe", None)
+        techniques = recipe.params.get("techniques", []) if recipe is not None else []
+        out = []
+        for entry in techniques:
+            work = entry.get("painting")
+            if work:
+                painter = catalog.load().get(work["artist"]).display_name(self.lang)
+                out.append(self._t("painting_used", painter=painter, title=work["title"],
+                                   year=work["year"]))
+        return out
 
     def _model_line(self, result):
         """The checkpoint a sampled job used, as one result line (none for upscale)."""

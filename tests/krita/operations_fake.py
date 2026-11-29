@@ -54,6 +54,8 @@ class FakeEngine:
                 self.on_step(step, steps)
         prompts = [n["inputs"]["text"] for n in graph.values() if n["class_type"] == "CLIPTextEncode"]
         self.graphs.append({"types": sorted(types), "prompts": prompts,
+                            "loads": [n["inputs"]["image"] for n in graph.values()
+                                      if n["class_type"] == "LoadImage"],
                             "inputs": {k: _plain(v) for k, v in types.items()},
                             "denoises": sorted(n["inputs"]["denoise"] for n in graph.values()
                                                if n["class_type"] == "KSampler")})
@@ -580,6 +582,26 @@ def build(out_dir):
         "layer_opacity": soft.layers[0].opacity(),
         "recipe_strength": soft.recipe.params.get("strength")}
     group.setVisible(False)
+    # a public-domain painter: a detail of their real painting goes in as image 2
+    from PyQt5.QtGui import QImage
+    from krita_atelier.catalog import paintings
+    detail = QImage(paintings.patch_path(paintings.for_technique("vincent_van_gogh")))
+
+    def painter_mix(**kwargs):
+        n_uploads = len(klein_engine.uploads)
+        result = kl.mix(edit_doc, [SimpleNamespace(technique="vincent_van_gogh", weight=1.0,
+                                                   region="")],
+                        seed=3, engine=klein_engine, settings=settings, **kwargs)
+        for layer in result.layers:
+            layer.setVisible(False)
+        edit_doc.refreshProjection()
+        return {"uploads": [u["size"] for u in klein_engine.uploads[n_uploads:]],
+                "loads": len(klein_engine.graphs[-1]["loads"]),
+                "prompt": klein_engine.graphs[-1]["prompts"][0],
+                "painting": result.recipe.params["techniques"][0].get("painting")}
+    res["klein"]["mix_painting"] = painter_mix()
+    res["klein"]["mix_painting"]["detail_size"] = [detail.width(), detail.height()]
+    res["klein"]["mix_no_painting"] = painter_mix(use_paintings=False)
     res["klein"]["bad_strength"] = capture(lambda: kl.mix(
         edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0, region="")],
         engine=klein_engine, settings=settings, strength=0))

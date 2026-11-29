@@ -41,6 +41,17 @@ class OtherInstructionsTest(unittest.TestCase):
         self.assertIn("Keep the composition", text)
         self.assertNotIn("Description", kt.style_instruction("pop art", ""))
 
+    def test_painting_instruction_takes_only_the_paint_of_image_2(self):
+        text = kt.painting_instruction("painting in the style of Claude Monet, broken brushstrokes",
+                                       "a woman in a garden")
+        self.assertTrue(text.startswith("Image 2 is a detail of a painting."), text)
+        self.assertIn("brushwork, colour palette, texture and paint handling of image 2", text)
+        self.assertIn("painting in the style of Claude Monet, broken brushstrokes", text)
+        self.assertIn("Description of the picture: a woman in a garden.", text)
+        self.assertIn("Keep the composition", text)
+        self.assertIn("take nothing else from image 2", text)
+        self.assertNotIn("Description", kt.painting_instruction("x", ""))
+
     def test_face_instruction_takes_the_face_of_image_2(self):
         text = kt.face_instruction()
         self.assertIn("image 2", text)

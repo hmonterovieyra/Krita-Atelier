@@ -311,6 +311,19 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
                                              "opacity": 153, "children": ["Technique: Watercolor"],
                                              "layer_opacity": 255, "recipe_strength": 0.6})
         self.assertTrue(k["bad_strength"].startswith("ValueError: "), k["bad_strength"])
+        # Van Gogh: the canvas and a detail of The Starry Night, read as image 2
+        p = k["mix_painting"]
+        self.assertEqual(p["uploads"], [[1248, 832], p["detail_size"]])
+        self.assertEqual(p["loads"], 2)
+        self.assertTrue(p["prompt"].startswith("Image 2 is a detail of a painting."), p["prompt"])
+        self.assertEqual(p["painting"], {
+            "artist": "vincent_van_gogh", "title": "The Starry Night", "year": "1889",
+            "source": "https://commons.wikimedia.org/wiki/File:Van_Gogh_-_Starry_Night_-_"
+                      "Google_Art_Project.jpg"})
+        # off: the words alone, as before
+        n = k["mix_no_painting"]
+        self.assertEqual((n["uploads"], n["loads"], n["painting"]), ([[1248, 832]], 1, None))
+        self.assertTrue(n["prompt"].startswith("Repaint image 1 as "), n["prompt"])
         self.assertNotIn("Klein techniques", [n for n in k["mix"]["layers"]])
         f = k["face"]
         self.assertEqual((f["layers"], f["children"]), (["Swapped face"], [["Swapped face area"]]))

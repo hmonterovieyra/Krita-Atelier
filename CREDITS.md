@@ -19,6 +19,15 @@ before any commercial use.
 - [GeoCalib](https://github.com/cvg/GeoCalib) by Veicht et al., ETH Zurich, through the plugin's
   own node in `comfyui_nodes/atelier_geocalib`.
 
+## Paintings
+
+With FLUX.2 Klein, Painters and styles paints a public-domain painter from a detail of one of
+their real paintings, shipped in `krita_atelier/assets/paintings/`. Each detail is a crop of a work
+on Wikimedia Commons whose file page states it is in the public domain;
+`krita_atelier/catalog/paintings.json` lists every work with its title, year, Commons page and
+licence, and `tests/test_paintings.py` refuses any work that is not public domain or whose
+painter died in 1956 or later.
+
 ## Models
 
 The licence column says where it was checked. "Model card" means it was not checked for this file:

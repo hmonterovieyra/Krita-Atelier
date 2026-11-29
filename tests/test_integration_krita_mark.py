@@ -161,6 +161,18 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(e["polygon"]["calls"][-1], "trigger:KisToolSelectPolygonal")
         self.assertFalse(e["polygon"]["eraser_mode"])
 
+    def test_every_read_of_the_photo_leaves_out_every_helper(self):
+        h = self.ops["helpers_hidden"]
+        for name, value in h["reads"].items():
+            self.assertEqual(value, [200, 30, 30], name)  # the photo only
+        shown = h["shown_after"]
+        # shown again after the job, its own consumed mark excepted
+        self.assertEqual({k: shown[k] for k in ("Atelier face 1 masks", "Atelier preview",
+                                                "Atelier points")},
+                         {"Atelier face 1 masks": True, "Atelier preview": True,
+                          "Atelier points": True})
+        self.assertFalse(shown["Atelier mark: remove"])
+
     def test_a_polygon_selection_is_painted_into_the_mask(self):
         f = self.ops["fill_selection"]
         self.assertEqual((f["empty"], f["painted"]), (False, True))

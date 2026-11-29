@@ -11,8 +11,7 @@ from ..workbench import mask_points as mpt
 from ..workbench import nodes
 from . import _krita, mark
 
-LAYER = "Atelier points"  # sources.POINTS_LAYER: never one of the document's images
-OWN_LAYERS = "Atelier"  # the plugin's marks, masks and previews: never shown to SAM
+LAYER = mark.POINTS_LAYER  # never one of the document's images
 LABEL = "picked"  # the piece's label (concept.picked, clutter.picked)
 
 
@@ -66,20 +65,8 @@ def discard(doc):
 
 
 def _canvas(doc):
-    """The photo without the plugin's own layers (marks, masks, previews, the points)."""
-    shown = [n for n in doc.rootNode().childNodes()
-             if n.visible() and n.name().startswith(OWN_LAYERS)]
-    for node in shown:
-        node.setVisible(False)
-    try:
-        if shown:
-            doc.refreshProjection()
-        return _krita.projection(doc)
-    finally:
-        for node in shown:
-            node.setVisible(True)
-        if shown:
-            doc.refreshProjection()
+    """The photo without the plugin's helpers (mark.photo)."""
+    return mark.photo(doc)
 
 
 def find(doc, engine=None, settings=None, on_progress=None):

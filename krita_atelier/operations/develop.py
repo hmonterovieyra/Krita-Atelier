@@ -32,17 +32,10 @@ def find_group(doc):
 
 @contextmanager
 def _undeveloped(doc):
-    """The picture as it is without the develop group and the marks."""
-    hidden = [node for node in mark.marks(doc) + [find_group(doc)] if node and node.visible()]
-    for node in hidden:
-        node.setVisible(False)
-    try:
+    """The picture as it is without the develop group and the plugin's helpers."""
+    group = find_group(doc)
+    with mark.helpers_hidden(doc, hide=[group] if group is not None else []):
         yield _krita.projection(doc)
-    finally:
-        for node in hidden:
-            node.setVisible(True)
-        if hidden:
-            doc.refreshProjection()
 
 
 def analyze(doc):

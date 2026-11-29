@@ -241,6 +241,7 @@ def operations(out_dir):
     res["eraser_fake_view"] = {mode: _eraser_with_fake_view(doc, True, mode)
                                for mode in ("add", "erase", "soften", "line", "polygon")}
     res["fill_selection"] = _fill_selection()
+    res["helpers_hidden"] = _helpers_hidden()
     from krita import ManagedColor, View
     res["brush_api"] = {"setBrushSize": hasattr(View, "setBrushSize"),
                         "setForeGroundColor": hasattr(View, "setForeGroundColor"),
@@ -588,3 +589,50 @@ def __main__(args):
         result = {"ok": False, "error": traceback.format_exc()}
     with open(out, "w") as f:
         json.dump(result, f, default=str)
+
+
+def _helpers_hidden():
+    """Every way a job reads the photo leaves out every plugin helper: the marks, SAM's points,
+    the Detect preview and a Portrait or Landscape masks group (the points used to reach the
+    engine); each helper is shown again afterwards, the job's own mark excepted on success."""
+    from krita import Krita
+    from krita_atelier.operations import export, mark, mask_points, sources, technique_mix
+    from krita_atelier.vision import detect
+    from krita_atelier.workbench import nodes
+    from PyQt5.QtGui import QColor, QImage
+    doc = Krita.instance().createDocument(20, 10, "helpers", "RGBA", "U8", "", 72.0)
+    try:
+        for node in doc.rootNode().childNodes():
+            node.remove()
+
+        def solid(colour):
+            image = QImage(20, 10, QImage.Format_ARGB32)
+            image.fill(QColor(*colour))
+            return image
+
+        nodes.add_paint_layer(doc, doc.rootNode(), "Photo", solid((200, 30, 30)))
+        group = nodes.add_group(doc, doc.rootNode(), "Atelier face 1 masks")
+        nodes.add_paint_layer(doc, group, "Mask: skin", solid((0, 0, 255)))
+        nodes.add_paint_layer(doc, doc.rootNode(), "Atelier preview", solid((230, 0, 230)))
+        nodes.add_paint_layer(doc, doc.rootNode(), "Atelier points", solid((0, 255, 0)))
+        mark.ensure_mark(doc, "remove")
+        mark.find_mark(doc, "remove").setPixelData(
+            bytes(nodes.bgra_bytes(solid((255, 255, 0)))), 0, 0, 20, 10)
+        doc.refreshProjection()
+
+        def colour(image):
+            return list(QColor(image.pixel(5, 5)).getRgb()[:3])
+
+        reads = {"photo_projection": colour(sources.photo_projection(doc)),
+                 "visible_canvas": colour(technique_mix._visible_canvas(doc)),
+                 "detect_canvas": colour(detect._canvas(doc)),
+                 "points_canvas": colour(mask_points._canvas(doc)),
+                 "export_final": colour(export._final_image(doc, 20, 10))}
+        with mark.hidden_marks(doc, "remove"):
+            doc.refreshProjection()
+            doc.waitForDone()
+            reads["during_job"] = list(doc.projection(5, 5, 1, 1).pixelColor(0, 0).getRgb()[:3])
+        shown = {n.name(): n.visible() for n in doc.rootNode().childNodes()}
+        return {"reads": reads, "shown_after": shown}
+    finally:
+        doc.close()

@@ -45,18 +45,10 @@ def _layer_image(node, width, height):
 
 
 def _final_image(doc, width, height):
-    shown = [node for node in mark.marks(doc) if node.visible()]
-    for node in shown:
-        node.setVisible(False)
-    try:
-        doc.refreshProjection()
+    """The final image without the plugin's helpers (mark.helpers_hidden)."""
+    with mark.helpers_hidden(doc):
         doc.waitForDone()
         return doc.projection(0, 0, width, height)
-    finally:
-        for node in shown:
-            node.setVisible(True)
-        if shown:
-            doc.refreshProjection()
 
 
 def export_all(doc, folder, include_final=True):

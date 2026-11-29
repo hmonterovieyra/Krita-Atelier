@@ -16,7 +16,7 @@ from PyQt5.QtCore import QByteArray
 from PyQt5.QtGui import QColor, QImage
 
 from ..workbench import nodes
-from . import plan
+from . import _krita, plan
 
 OPERATIONS = ("remove", "replace", "modify", "add", "details", "integrate", "cleanup",
               "smooth")
@@ -66,6 +66,47 @@ def find_mark(doc, operation=None):
 
 def marks(doc):
     return [node for node in doc.rootNode().childNodes() if _is_mark(node)]
+
+
+PREVIEW_LAYER = "Atelier preview"  # Detect's coloured preview (operations.preview)
+POINTS_LAYER = "Atelier points"  # SAM's + / - points (operations.mask_points)
+MASKS_GROUP_SUFFIX = " masks"  # "Atelier face N masks", "Atelier landscape masks"
+
+
+def is_helper(node):
+    """A layer the plugin shows over the photo while working, never part of the photo: a mark,
+    the Detect preview, SAM's points or a group of masks (Portrait, Landscape)."""
+    name = node.name()
+    return (_is_mark(node) or name in (PREVIEW_LAYER, POINTS_LAYER)
+            or (name.startswith("Atelier") and name.endswith(MASKS_GROUP_SUFFIX)))
+
+
+def helpers(doc):
+    return [node for node in doc.rootNode().childNodes() if is_helper(node)]
+
+
+@contextmanager
+def helpers_hidden(doc, hide=()):
+    """Every helper (and the layers in `hide`) hidden while the photo is read, shown again
+    afterwards: the one way the plugin reads what the photo is."""
+    hidden = [node for node in helpers(doc) if node.visible()]
+    hidden += [node for node in hide if node.visible() and node not in hidden]
+    for node in hidden:
+        node.setVisible(False)
+    try:
+        doc.refreshProjection()
+        yield
+    finally:
+        for node in hidden:
+            node.setVisible(True)
+        if hidden:
+            doc.refreshProjection()
+
+
+def photo(doc, hide=()):
+    """The photo as the screen shows it without the helpers (or `hide`), an ARGB32 QImage."""
+    with helpers_hidden(doc, hide):
+        return _krita.projection(doc)
 
 
 def ensure_mark(doc, operation="remove"):
@@ -163,12 +204,13 @@ def mask_selection(doc, operation="remove"):
 
 @contextmanager
 def hidden_marks(doc, operation="remove"):
-    """Hide every mark while the operation reads the image (no mark may reach the engine).
+    """Hide every helper (is_helper) while the operation reads the image (none may reach the
+    engine).
 
     On failure all of them are shown again; on success the other operations' marks are shown and
     this operation's mark stays hidden (the caller discards it with `discard_mark`). With
     `operation=None` (a job without a mark of its own) every mark is shown again."""
-    current = [node for node in marks(doc) if node.visible()]
+    current = [node for node in helpers(doc) if node.visible()]  # points and masks too
     for node in current:
         node.setVisible(False)
     if current:

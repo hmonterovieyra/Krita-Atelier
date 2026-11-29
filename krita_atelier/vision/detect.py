@@ -25,18 +25,8 @@ class Detection:
 
 
 def _canvas(doc):
-    shown = [node for node in mark.marks(doc) if node.visible()]
-    for node in shown:
-        node.setVisible(False)
-    try:
-        if shown:
-            doc.refreshProjection()
-        return _krita.projection(doc)
-    finally:
-        for node in shown:
-            node.setVisible(True)
-        if shown:
-            doc.refreshProjection()
+    """The photo without the plugin's helpers (mark.photo)."""
+    return mark.photo(doc)
 
 
 def segment_concepts(engine, image, names, size, timeout, limit=wf.SAM3_MAX_DETECTIONS,

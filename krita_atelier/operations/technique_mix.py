@@ -168,19 +168,8 @@ def _opacity(share):
 
 
 def _visible_canvas(doc):
-    """The projection with every brush mark hidden (marks are inputs, never part of the image)."""
-    shown = [node for node in mark.marks(doc) if node.visible()]
-    for node in shown:
-        node.setVisible(False)
-    if shown:
-        doc.refreshProjection()
-    try:
-        return _krita.projection(doc)
-    finally:
-        for node in shown:
-            node.setVisible(True)
-        if shown:
-            doc.refreshProjection()
+    """The photo without the plugin's helpers (mark.photo)."""
+    return mark.photo(doc)
 
 
 def canvas_png(doc, max_side=768):

@@ -603,6 +603,7 @@ def build(out_dir):
     res["remove_shadow"] = _remove_shadow()
     res["integrate_layer"] = _integrate_layer()
     res["consume"] = _consume()
+    res["small_bugs"] = _small_bugs()
     return res
 
 
@@ -954,6 +955,86 @@ def _consume():
         out[case] = {"mark_left": left is not None,
                      "selection_left": mk.mask_io.active_selection(doc) is not None}
         doc.close()
+    return out
+
+
+def _small_bugs():
+    """Enhance details leaves nothing half done when a region fails; Integrate keeps its result
+    when only the contact shadow fails; a mark moved into a group is still the mark."""
+    from krita import Selection
+    from krita_atelier.operations import details, integrate, masked
+    from krita_atelier.operations import mark as mk
+    from krita_atelier.operations.jobs import OperationSettings
+    settings = OperationSettings(steps=3, save_recipes=False)
+    out = {}
+    doc = new_document("details-fail", 200, 160)
+    two = Selection()
+    two.select(10, 10, 30, 30, 255)
+    doc.setSelection(two)
+    mk.mark_from_selection(doc, "details")
+    two.select(140, 100, 30, 30, 255)
+    doc.setSelection(two)
+    mk.mark_from_selection(doc, "details")  # two separate painted areas: two regions
+    real = masked.inpaint_selection
+    calls = []
+
+    def second_fails(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("ComfyUI job failed: out of memory")
+        return real(*args, **kwargs)
+
+    masked.inpaint_selection = second_fails
+    before = [n.name() for n in doc.rootNode().childNodes()]
+    try:
+        details.enhance_marked(doc, mk.mask_selection(doc, "details"), "hand", engine=FakeEngine(),
+                               settings=settings)
+        out["details_error"] = None
+    except RuntimeError as exc:
+        out["details_error"] = str(exc)
+    finally:
+        masked.inpaint_selection = real
+    out["details_layers_added"] = [n.name() for n in doc.rootNode().childNodes()
+                                   if n.name() not in before]
+    out["details_mark_kept"] = mk.find_mark(doc, "details") is not None
+    doc.close()
+
+    doc = new_document("integrate-shadow", 200, 160)
+    area = Selection()
+    area.select(60, 40, 40, 80, 255)
+    doc.setSelection(area)
+    mk.mark_from_selection(doc, "integrate")
+    real_shadow = integrate._shadow_layer
+    integrate._shadow_layer = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no shadow"))
+    try:
+        result = integrate.integrate(doc, mk.mask_selection(doc, "integrate"), "a chair",
+                                     colour=0, engine=FakeEngine(), settings=settings,
+                                     contact_shadow=True)
+        out["integrate"] = {"layer": result.layer.name(),
+                            "warned": any("shadow" in w for w in result.warnings)}
+    except Exception as exc:  # noqa: BLE001 - reported to the test
+        out["integrate"] = {"error": str(exc)}
+    finally:
+        integrate._shadow_layer = real_shadow
+    doc.close()
+
+    doc = new_document("mark-in-group", 120, 80)
+    area = Selection()
+    area.select(10, 10, 20, 20, 255)
+    doc.setSelection(area)
+    node = mk.mark_from_selection(doc, "remove")
+    group = doc.createGroupLayer("My group")
+    doc.rootNode().addChildNode(group, None)
+    clone = node.duplicate()
+    node.remove()
+    group.addChildNode(clone, None)
+    doc.refreshProjection()
+    out["group"] = {"found": mk.find_mark(doc, "remove") is not None,
+                    "area": mk.mask_selection(doc, "remove") is not None,
+                    "helper": any(n.name() == clone.name() for n in mk.helpers(doc))}
+    mk.ensure_mark(doc, "remove")
+    out["group"]["marks"] = len(mk.marks(doc))  # no second mark made next to it
+    doc.close()
     return out
 
 

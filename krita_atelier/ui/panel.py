@@ -4246,9 +4246,23 @@ class AtelierPanel(QWidget):
         if data is not None:
             width, height = doc.width(), doc.height()
             return QImage(data, width, height, width, QImage.Format_Grayscale8).copy()
-        if self._subject_mask is None:
+        subject = self._subject(doc)
+        if subject is None:
             raise _InputError("error_no_region_subject")
-        return self._subject_mask
+        return subject
+
+    def _subject(self, doc):
+        """The subject Find subject(s) found, for `doc`: one found on another photo (another
+        size) is forgotten (it gave a size error) and the subject line says so."""
+        mask = self._subject_mask
+        if mask is None or doc is None:
+            return None
+        if (mask.width(), mask.height()) != (doc.width(), doc.height()):
+            self._subject_mask = None
+            if hasattr(self, "subject_label"):
+                self.subject_label.setText(self._t("subject_none"))
+            return None
+        return mask
 
     def _analysis_payload(self):
         return [{"path": analysis.path, "kind": analysis.kind, "data": analysis.data}
@@ -4589,9 +4603,10 @@ class AtelierPanel(QWidget):
         self._clear_error()
         try:
             mode = self.colour_combo.currentData()
-            if mode == "per_object" and self._subject_mask is None:
+            subject = self._subject(self._document()) if mode == "per_object" else None
+            if mode == "per_object" and subject is None:
                 raise _InputError("error_no_subject")
-            masks = [self._subject_mask] if mode == "per_object" else []
+            masks = [subject] if mode == "per_object" else []
             layers = self._ops.apply_color(self._document(), mode, masks=masks)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
@@ -4737,7 +4752,8 @@ class AtelierPanel(QWidget):
         try:
             if not any(flags.values()):
                 raise _InputError("error_no_finishing")
-            if (flags["focus"] or flags["depth_of_field"]) and self._subject_mask is None:
+            if (flags["focus"] or flags["depth_of_field"]) and \
+                    self._subject(self._document()) is None:
                 raise _InputError("error_no_subject")
             options = SimpleNamespace(**flags, strength={key: slider.value() for key, slider
                                                          in self.finish_strengths.items()})

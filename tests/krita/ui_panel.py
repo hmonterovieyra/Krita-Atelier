@@ -2677,6 +2677,20 @@ def build(out_dir):
     process_events_until(lambda: lp2._job is None)
     lp2._set_busy = real_busy
     res["mark_life"]["klein_no_area"] = {"error": lp2.error_label.text(), "jobs": started}
+    # the Finish subject belongs to its photo: on another photo (another size) it is forgotten,
+    # and asking for it says "find the subject" instead of a size error
+    from PyQt5.QtGui import QImage as _SImage
+    other_doc = new_document("subject-other-ui", 60, 40)
+    subject = _SImage(120, 80, _SImage.Format_Grayscale8)
+    subject.fill(255)
+    lp2._subject_mask = subject  # found on the 120 x 80 photo
+    lp2._krita = lambda: FakeKrita(other_doc)
+    lp2.show_tab("finish")
+    lp2.colour_combo.setCurrentIndex(lp2.colour_combo.findData("per_object"))
+    lp2.colour_button.click()
+    res["subject_other_photo"] = {"error": lp2.error_label.text(),
+                                  "forgotten": lp2._subject_mask is None}
+    other_doc.close()
     life_doc.close()
 
     # The docker wraps the panel.

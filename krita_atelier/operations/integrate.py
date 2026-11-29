@@ -150,8 +150,13 @@ def _object_area(selection):
 
 
 def _with_shadow(doc, result, area, light_from, engine):
+    """The contact shadow after the integration: the mark is already used up, so a failure here
+    keeps the integration and says so in a warning instead of failing the whole job."""
     if area is not None:
-        _shadow_layer(doc, area, light_from, engine)
+        try:
+            _shadow_layer(doc, area, light_from, engine)
+        except Exception as exc:  # noqa: BLE001 - reported as a warning
+            result.warnings.append(f"the contact shadow could not be made: {exc}")
     return result
 
 

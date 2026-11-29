@@ -349,6 +349,14 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         # the visible mark was the area, it goes; the selection it did not use stays
         self.assertEqual(c["mark"], {"mark_left": False, "selection_left": True})
 
+    def test_failures_leave_nothing_half_done_and_marks_in_a_group_are_found(self):
+        b = self.result["small_bugs"]
+        self.assertIn("out of memory", b["details_error"])
+        self.assertEqual(b["details_layers_added"], [])  # the first region's layer went too
+        self.assertTrue(b["details_mark_kept"])  # to try again
+        self.assertEqual(b["integrate"], {"layer": "Integrated object", "warned": True})
+        self.assertEqual(b["group"], {"found": True, "area": True, "helper": True, "marks": 1})
+
     def test_remove_requires_a_selection(self):
         self.assertIn("selection", self.result["remove_without_selection"])
 

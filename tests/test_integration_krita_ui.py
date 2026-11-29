@@ -1193,6 +1193,8 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["mark_life_area"], tr("area.none", "en"))  # current after a job
         self.assertEqual(m["klein_no_area"], {"error": tr("error_no_selection_remove", "en"),
                                               "jobs": []})  # said before any job starts
+        self.assertEqual(self.r["subject_other_photo"], {"error": tr("error_no_subject", "en"),
+                                                         "forgotten": True})
 
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})

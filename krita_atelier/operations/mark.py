@@ -51,12 +51,20 @@ def _is_mark(node):
 def find_mark(doc, operation=None):
     """The mark of `operation`; without an operation, the first mark layer of any operation."""
     name = mark_name(operation) if operation is not None else None
-    return next((node for node in doc.rootNode().childNodes()
-                 if _is_mark(node) and (name is None or node.name() == name)), None)
+    return next((node for node in marks(doc) if name is None or node.name() == name), None)
+
+
+def _walk(node):
+    for child in node.childNodes():
+        yield child
+        if child.type() == "grouplayer":
+            yield from _walk(child)
 
 
 def marks(doc):
-    return [node for node in doc.rootNode().childNodes() if _is_mark(node)]
+    """Every mark, also one the user moved into a group (it was missed: a second mark was made
+    and the moved one reached the engine)."""
+    return [node for node in _walk(doc.rootNode()) if _is_mark(node)]
 
 
 PREVIEW_LAYER = "Atelier preview"  # Detect's coloured preview (operations.preview)
@@ -73,7 +81,9 @@ def is_helper(node):
 
 
 def helpers(doc):
-    return [node for node in doc.rootNode().childNodes() if is_helper(node)]
+    return [node for node in doc.rootNode().childNodes() if is_helper(node)] + \
+        [node for node in marks(doc) if node.parentNode().uniqueId()
+         != doc.rootNode().uniqueId()]  # a mark moved into a group
 
 
 @contextmanager

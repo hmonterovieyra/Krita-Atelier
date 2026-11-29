@@ -47,6 +47,11 @@ All notable changes to Krita Atelier are documented here. The format follows
 - The area line ("Uses: …") kept saying "the painted mark" after a job used the mark up; it is
   refreshed after every job. Remove, and Klein's Remove, Replace and Add, said a missing mark or
   selection only once their job had started; they now say it at once, like Replace with SDXL.
+- A Finish subject found on one photo was used on another and failed with a size error; it is
+  forgotten there. Enhance details left the regions it had done when a later one failed (a
+  retry repainted them twice); it now removes them. Integrate failed as a whole when only its
+  contact shadow failed, after its mark was used up; it keeps the integration and warns. A mark
+  moved into a group was not found: a second one was made and the moved one reached the engine.
 
 - Remove with Klein and "Cover and fill" left a grey band: the mark was covered by a flat grey
   patch and Klein kept it as an object (on a real photo). With nothing named in "Fill with" the

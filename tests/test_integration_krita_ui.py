@@ -199,6 +199,15 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(m["prompt"].startswith("a woman in a red dress"), m["prompt"])
         self.assertTrue(all(m["buttons"].values()))
 
+    def test_per_region_takes_the_selection_as_the_subject(self):
+        # a selection (by hand, or Detect's "Make it the selection") beats Find subject, which
+        # keeps only one object
+        m = self.r["mix_selection"]
+        self.assertEqual(m["error"], "")
+        self.assertEqual(m["subject"], [255, 0])
+        self.assertNotEqual(m["found_subject"], m["subject"])
+        self.assertEqual(m["missing"], {"error": tr("error_no_region_subject", "en"), "calls": 0})
+
     def test_applying_techniques_needs_a_description_when_the_model_cannot_write_it(self):
         n = self.r["mix_needs_description"]
         self.assertEqual(n["error"], tr("error_describe_canvas", "en"))
@@ -258,6 +267,21 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["mix_style_reference"], {"default": 0.0, "sent_default": None,
                                                          "sent": 0.7})
         self.assertIsNone(self.r["mix_without_controlnet"])
+
+    def test_people_are_painted_by_the_painting_model_when_it_is_installed(self):
+        m = self.r["mix_people_model"]
+        self.assertEqual((m["checked"], m["enabled"], m["sent"]),
+                         (True, True, "PaintersCheckpoint_1.1.safetensors"))
+        self.assertIsNone(m["off"])
+        self.assertEqual(m["missing"], {"sent": None, "enabled": False})
+
+    def test_faces_are_kept_by_default_and_people_get_the_full_technique(self):
+        f = self.r["mix_faces"]
+        self.assertEqual((f["default"], f["sent_default"], f["off"]), (0.6, 0.6, None))
+        self.assertEqual(f["special"], "Off")
+        p = self.r["mix_people"]
+        self.assertEqual((p["default"], p["sent_default"], p["on"]), (0.0, None, 0.4))
+        self.assertEqual(p["special"], "Same as the rest")
 
     def test_applying_techniques_needs_a_choice_and_something_on_the_canvas(self):
         self.assertEqual(self.r["mix_no_techniques"], tr("error_no_techniques", "en"))
@@ -356,6 +380,58 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(e["result"], tr("examples_done", "en", count=2))
         self.assertTrue(all(e["buttons"].values()))
 
+    def test_enhance_details_repaints_the_chosen_parts_at_the_chosen_strength(self):
+        self.assertEqual(self.r["details_defaults"],
+                         {"checks": {"face": True, "hand": True, "foot": True}, "strength": 0.4})
+        run = self.r["details_run"]
+        self.assertEqual(run["call"]["kinds"], ["face", "hand"])
+        self.assertEqual(run["call"]["strength"], 0.55)
+        self.assertEqual(run["error"], "")
+        self.assertIn(tr("details_done", "en", faces=1, hands=2, feet=0), run["result"])
+        self.assertEqual(self.r["details_none_checked"],
+                         {"error": tr("error_details_none", "en"), "calls": 1})
+
+    def test_enhance_details_can_repaint_only_what_the_user_marks(self):
+        self.assertEqual(self.r["details_auto_state"],
+                         {"auto": True, "kind_shown": False, "mark_shown": False})
+        self.assertEqual(self.r["details_marked_state"],
+                         {"kind_shown": True, "checks_enabled": False, "mark_shown": True})
+        self.assertEqual(self.r["details_marked_no_mark"],
+                         {"error": tr("error_no_mask_details", "en"), "calls": 0})
+        run = self.r["details_marked_run"]
+        self.assertEqual(run["call"], {"kind": "face", "strength": 0.55, "box": [10, 10, 20, 20]})
+        self.assertEqual(run["error"], "")
+        self.assertIn(tr("details_done", "en", faces=1, hands=0, feet=0), run["result"])
+
+    def test_detect_shows_objects_with_their_parts_and_marks_the_chosen_ones(self):
+        t = self.r["detect_tree"]
+        self.assertEqual(t["listing"], [["clock", ["dial"]]])  # the user's text, model off
+        self.assertEqual((t["top"], t["children"]), ("clock", ["dial"]))
+        self.assertEqual(self.r["detect_none_checked"], tr("error_detect_none", "en"))
+        m = self.r["detect_marked"]
+        self.assertEqual((m["painted"], m["outside"], m["error"]), (255, 0, ""))
+        self.assertTrue(m["tab"])  # the Replace tab is shown to run or retouch the mark
+        self.assertIn(tr("detect_marked", "en", count=1, operation=tr("replace", "en")), m["result"])
+        self.assertTrue(m["preview_gone"] and m["list_cleared"])
+        self.assertEqual(self.r["detect_selection"], [20, 20, 10, 10])
+
+    def test_a_click_in_the_list_colours_that_item_on_the_canvas(self):
+        p = self.r["detect_preview"]
+        self.assertTrue(p["shown"])
+        self.assertEqual(p["dial"], [230, 0, 230, 255])  # BGRA magenta on the dial
+        self.assertEqual(p["clock_only"], 0)  # only what was clicked is coloured
+        self.assertTrue(self.r["detect_preview_other_tab"])  # another tab: no preview
+        self.assertTrue(self.r["detect_preview_back"])  # back on Detect: shown again
+        self.assertEqual(self.r["detect_cleared"], [True, True])
+
+    def test_detect_asks_the_vision_model_or_uses_the_default_list(self):
+        self.assertTrue(self.r["detect_with_model_ready"])
+        d = self.r["detect_with_model"]
+        self.assertEqual(d["requests"], [[True, "las manos", "es"]])
+        self.assertEqual(d["listing"], [["woman", ["face", "hand"]]])
+        self.assertEqual(d["labels"], ["mujer", "cara", "mano"])  # in the user's language
+        self.assertEqual(self.r["detect_default"], ["person", "animal"])
+
     def test_save_everything_writes_the_generated_layers_with_automatic_names(self):
         s = self.r["save_all"]
         self.assertEqual(s["files"], ["save-ui_01_generated.png", "save-ui_02_andy-warhol.png",
@@ -369,17 +445,55 @@ class KritaPanelTest(unittest.TestCase):
     def test_one_tab_per_operation_with_its_own_run_button(self):
         self.assertEqual(self.r["tabs"], [tr("tab_" + key, "en") for key in (
             "create", "references", "techniques", "remove", "replace", "modify", "add", "expand",
-            "upscale", "finish", "save", "settings")])
+            "upscale", "finish", "detect", "details", "faceswap", "save", "settings")])
         buttons = self.r["tab_buttons"]
         for tab, run in (("create", "generate"), ("techniques", "mix"), ("remove", "remove_object"),
                          ("replace", "replace"), ("modify", "modify"), ("add", "add_object"),
                          ("expand", "expand"), ("upscale", "upscale_x2"),
-                         ("finish", "apply_finishing")):
+                         ("finish", "apply_finishing"), ("faceswap", "swap_faces")):
             self.assertIn(run, buttons[tab], tab)
         for tab in ("remove", "replace", "modify", "add"):
             self.assertEqual(buttons[tab].count("mark_brush"), 1, tab)
             self.assertEqual(buttons[tab].count("clear_mark"), 1, tab)
         self.assertNotIn("mark_brush", buttons["create"])
+
+    def test_change_face_puts_the_reference_face_on_every_face_or_the_selected_ones(self):
+        self.assertEqual(self.r["faceswap_no_reference"],
+                         {"error": tr("error_no_face_reference", "en"), "calls": 0})
+        a = self.r["faceswap_all"]
+        self.assertEqual(a["error"], "")
+        self.assertTrue(a["args"][-1].endswith("face-reference.png"), a["args"])
+        self.assertEqual((a["selection"], a["restore"], a["detail"], a["look"]),
+                         (None, True, 0.35, [True, True]))
+        self.assertIn("Swapped face", a["layers"])
+        self.assertEqual(self.r["faceswap_no_selection"],
+                         {"error": tr("error_no_selection_faceswap", "en"), "calls": 0})
+        self.assertEqual(self.r["faceswap_selected"], {"selection": True, "restore": False,
+                                                       "detail": None, "look": [False, False],
+                                                       "error": ""})
+        self.assertEqual(self.r["faceswap_missing"],
+                         {"error": tr("error_faceswap_missing", "en"), "calls": 0})
+
+    def test_the_faces_to_change_are_picked_in_a_list(self):
+        found = self.r["faces_found"]
+        self.assertEqual(found["items"], [tr("faceswap_face", "en", number=1)])
+        self.assertEqual(found["result"], tr("faceswap_found", "en", count=1))
+        self.assertEqual(self.r["faces_picked"], {"radio": True, "preview": True})
+        self.assertEqual(self.r["faces_swapped"], {"selection": True, "error": ""})
+        self.assertEqual(self.r["faces_none_picked"],
+                         {"error": tr("error_no_faces_chosen", "en"), "calls": 0})
+
+    def test_every_new_layer_says_which_image_it_came_from(self):
+        self.assertIn("Swapped face · Background", self.r["sources_tagged"])
+        mixed = self.r["sources_mixed"]
+        self.assertEqual(mixed["top"], "Swapped face · Background+foto dos")
+        self.assertIn(tr("sources_mixed", "en", images="Background, foto dos"), mixed["result"])
+
+    def test_one_image_is_consolidated_from_the_save_tab(self):
+        self.assertEqual(self.r["sources_list"], ["Background", "foto dos"])
+        final = self.r["sources_final"]
+        self.assertEqual((final["top"], final["error"]), ("Final image · Background", ""))
+        self.assertEqual(final["result"], tr("consolidated", "en", layer="Final image · Background"))
 
     def test_create_offers_photorealism_or_drawing_and_painting(self):
         self.assertEqual(self.r["create_defaults"], {"photo": True, "use_enabled": False})
@@ -442,7 +556,10 @@ class KritaPanelTest(unittest.TestCase):
     def test_errors_are_readable_text(self):
         self.assertEqual(self.r["invalid_seed"], tr("error_invalid_seed", "en"))
         c = self.r["comfy_error"]
-        self.assertEqual(c["error"], "ComfyUI error: ComfyUI not reachable at http://127.0.0.1:8188: refused")
+        # what to do in the message, the technical text in its tooltip
+        self.assertEqual(c["error"], tr("error_comfy_unreachable", "en"))
+        self.assertEqual(c["tooltip"], "ComfyUI not reachable at http://127.0.0.1:8188: refused")
+        self.assertEqual(c["tooltip_after"], "")
         self.assertNotIn("Traceback", c["error"])
         self.assertEqual(c["job"], tr("job_failed", "en", job=tr("generate", "en")))
         self.assert_all_enabled(c["buttons"])

@@ -17,15 +17,19 @@ def _image(w, h, rgba):
 def build(out_dir):
     from PyQt5.QtGui import QImage
     from krita_atelier import export_names
-    from krita_atelier.operations import (add_object, expand_canvas, export, generate, modify_area,
-                                          remove_object, replace_object, technique_mix, upscale)
+    from krita_atelier.operations import (add_object, details, expand_canvas, export, face_swap,
+                                          generate, modify_area, remove_object, replace_object,
+                                          technique_mix, upscale)
     from krita_atelier.workbench import nodes
     res = {"ok": True}
     # the pure module's list must be exactly what the operations name their layers
     res["layer_names"] = sorted([generate.LAYER_NAME, remove_object.LAYER_NAME,
                                  replace_object.LAYER_NAME, modify_area.LAYER_NAME,
                                  expand_canvas.LAYER_NAME, add_object.GROUP_NAME,
-                                 upscale.LAYER_NAME]) == sorted(export_names.GENERATED_LAYERS)
+                                 upscale.LAYER_NAME, face_swap.LAYER_NAME, face_swap.TONE_LAYER,
+                                 face_swap.TEXTURE_LAYER,
+                                 *details.LAYER_NAMES.values()]
+                                ) == sorted(export_names.GENERATED_LAYERS)
     res["prefix"] = technique_mix.LAYER_PREFIX == export_names.TECHNIQUE_PREFIX
 
     doc = new_document("Mi perro", 80, 60)
@@ -37,6 +41,7 @@ def build(out_dir):
     hidden.setVisible(False)
     nodes.add_paint_layer(doc, root, "Atelier mark: remove", _image(80, 60, (255, 0, 255, 255)))
     nodes.add_paint_layer(doc, root, "My own layer", _image(80, 60, (9, 9, 9, 40)))
+    nodes.add_paint_layer(doc, root, "Atelier preview", _image(80, 60, (230, 0, 230, 255)))
     doc.refreshProjection()
     folder = os.path.join(out_dir, "saved")
     written = export.export_all(doc, folder)

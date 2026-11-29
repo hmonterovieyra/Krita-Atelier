@@ -10,6 +10,7 @@ destructive: deleting or hiding the layers brings the colour back, and user laye
 
 Requires Krita and PyQt5; import only from code running inside Krita.
 """
+from .. import export_names
 from ..workbench import nodes
 from . import plan
 
@@ -26,7 +27,7 @@ def clear_colour(doc):
     """Remove our colour layers (only ours); False when there were none."""
     removed = False
     for node in nodes.top_level(doc):
-        if node.name() in LAYERS:
+        if export_names.untag(node.name())[0] in LAYERS:  # tagged with its image too
             node.remove()
             removed = True
     if removed:

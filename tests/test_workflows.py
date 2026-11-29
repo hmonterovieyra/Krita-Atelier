@@ -68,6 +68,24 @@ class ReferencesTest(unittest.TestCase):
         kinds = [n["inputs"]["weight_type"] for _, n in by_type(g, "IPAdapterAdvanced")]
         self.assertEqual(sorted(kinds), ["linear", "strong style transfer"])
 
+    def test_a_face_reference_acts_only_inside_its_mask(self):
+        # two people: each real face is kept only where it is, or the faces would blend
+        g = wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", 0.8,
+                              references=[wf.Reference("face0.png", 0.6, face=True, mask="area0.png"),
+                                          wf.Reference("face1.png", 0.6, face=True, mask="area1.png"),
+                                          wf.Reference("ref.png", 0.4)])
+        files = sorted(n["inputs"]["ipadapter_file"] for _, n in by_type(g, "IPAdapterModelLoader"))
+        self.assertEqual(files, ["ip-adapter-plus-face_sdxl_vit-h.safetensors",
+                                 "ip-adapter_sdxl_vit-h.safetensors"])
+        masked = {}
+        for _, adapter in by_type(g, "IPAdapterAdvanced"):
+            image = g[adapter["inputs"]["image"][0]]["inputs"]["image"]
+            attn = adapter["inputs"].get("attn_mask")
+            masked[image] = g[attn[0]]["inputs"] if attn else None
+        self.assertEqual(masked, {"face0.png": {"image": "area0.png", "channel": "red"},
+                                  "face1.png": {"image": "area1.png", "channel": "red"},
+                                  "ref.png": None})
+
     def test_no_references_means_no_ip_adapter_nodes(self):
         g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024)
         self.assertEqual(by_type(g, "IPAdapterAdvanced"), [])
@@ -178,13 +196,94 @@ class ImageToImageTest(unittest.TestCase):
                 wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", value)
 
 
+class ProtectTest(unittest.TestCase):
+    """People get a light repaint, the rest the full one: a high strength redraws faces as other
+    people, a low one barely paints. Two samplers, one image, joined through the people mask."""
+
+    def setUp(self):
+        self.g = wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", 0.8,
+                                   structure=wf.Structure(strength=0.45),
+                                   protect=wf.Protect("people.png", 0.4))
+
+    def test_two_samplers_share_the_canvas_the_prompt_and_the_seed(self):
+        samplers = [n["inputs"] for _, n in by_type(self.g, "KSampler")]
+        self.assertEqual(sorted(s["denoise"] for s in samplers), [0.4, 0.8])
+        for key in ("latent_image", "positive", "negative", "model", "seed"):
+            self.assertEqual(samplers[0][key], samplers[1][key], key)
+
+    def test_the_light_repaint_covers_the_people_with_soft_edges(self):
+        nid, composite = one(self.g, "ImageCompositeMasked")
+        inputs = composite["inputs"]
+        denoise = {d: self.g[self.g[inputs[d][0]]["inputs"]["samples"][0]]["inputs"]["denoise"]
+                   for d in ("destination", "source")}
+        self.assertEqual(denoise, {"destination": 0.8, "source": 0.4})
+        self.assertEqual(one(self.g, "LoadImageMask")[1]["inputs"],
+                         {"image": "people.png", "channel": "red"})
+        self.assertEqual(source(self.g, inputs["mask"]), "ImageToMask")
+        self.assertEqual(len(by_type(self.g, "ImageBlur")), 1)  # no hard seam around a person
+        self.assertGreater(one(self.g, "GrowMask")[1]["inputs"]["expand"], 0)  # hair and edges too
+        self.assertEqual(one(self.g, "SaveImage")[1]["inputs"]["images"], [nid, 0])
+
+    def test_the_light_strength_must_be_below_the_full_one(self):
+        for value in (0, 0.8, 0.9):
+            with self.assertRaises(ValueError, msg=value):
+                wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", 0.8,
+                                  protect=wf.Protect("people.png", value))
+
+
+class SharpInpaintTest(unittest.TestCase):
+    def test_a_small_crop_is_enlarged_with_the_upscale_model_before_repainting(self):
+        g = wf.inpaint(wf.Sampler(CKPT, seed=1), "crop.png", "mask.png", "p", "n", denoise=0.4,
+                       upscale_to=(1024, 880))
+        _, loader = one(g, "UpscaleModelLoader")
+        self.assertEqual(loader["inputs"]["model_name"], wf.UPSCALE_MODELS[4])
+        scale_id, scale = one(g, "ImageScale")
+        self.assertEqual((scale["inputs"]["width"], scale["inputs"]["height"]), (1024, 880))
+        self.assertEqual(source(g, scale["inputs"]["image"]), "ImageUpscaleWithModel")
+        # the repaint and the composite both work on the enlarged image
+        _, comp = one(g, "ImageCompositeMasked")
+        self.assertEqual(comp["inputs"]["destination"], [scale_id, 0])
+        _, enc = one(g, "INPAINT_VAEEncodeInpaintConditioning")
+        self.assertEqual(enc["inputs"]["pixels"], [scale_id, 0])
+
+    def test_without_it_the_crop_is_used_as_uploaded(self):
+        g = wf.inpaint(wf.Sampler(CKPT, seed=1), "crop.png", "mask.png", "p", "n", denoise=0.4)
+        self.assertEqual(by_type(g, "ImageUpscaleWithModel"), [])
+
+
 class Sam3Test(unittest.TestCase):
+    def test_many_prompts_share_one_model_and_image_with_one_output_each(self):
+        g, outputs = wf.sam3_detect_many("img.png", ["person", "face", "person"])
+        self.assertEqual(len(by_type(g, "CheckpointLoaderSimple")), 1)
+        self.assertEqual(len(by_type(g, "LoadImage")), 1)
+        self.assertEqual(len(by_type(g, "SAM3_Detect")), 2)  # each prompt once
+        self.assertEqual(list(outputs), ["person", "face"])
+        for text, node_ids in outputs.items():
+            self.assertEqual(g[node_ids[-1]]["class_type"], "SaveImage")
+            encoder = next(nid for nid in node_ids if g[nid]["class_type"] == "CLIPTextEncode")
+            self.assertEqual(g[encoder]["inputs"]["text"], f"{text}:8")
+
+    def test_every_instance_is_asked_for_not_only_the_best_one(self):
+        # SAM 3 returns one detection per prompt unless the text says "name:N": two people or
+        # two hands came back as one
+        g = wf.sam3_detect("img.png", text="person")
+        self.assertEqual(one(g, "CLIPTextEncode")[1]["inputs"]["text"], "person:8")
+        g, outputs = wf.sam3_detect_many("img.png", ["red car, blue car"])
+        encoder = next(n for n in outputs["red car, blue car"] if g[n]["class_type"] == "CLIPTextEncode")
+        self.assertEqual(g[encoder]["inputs"]["text"], "red car blue car:8")  # a comma splits prompts
+        g = wf.sam3_detect("img.png", text="cat", individual_masks=False)
+        self.assertEqual(one(g, "CLIPTextEncode")[1]["inputs"]["text"], "cat:8")  # union of them all
+
+    def test_many_prompts_need_at_least_one(self):
+        with self.assertRaises(ValueError):
+            wf.sam3_detect_many("img.png", [])
+
     def test_text_prompt_segments_with_the_sam31_checkpoint(self):
         g = wf.sam3_detect("img.png", text="cat")
         ckpt = one(g, "CheckpointLoaderSimple")[1]["inputs"]["ckpt_name"]
         self.assertEqual(ckpt, "sam3.1_multiplex_fp16.safetensors")
         text = one(g, "CLIPTextEncode")[1]["inputs"]
-        self.assertEqual(text["text"], "cat")
+        self.assertEqual(text["text"], "cat:8")
         detect = one(g, "SAM3_Detect")[1]["inputs"]
         self.assertEqual((detect["threshold"], detect["refine_iterations"], detect["individual_masks"]),
                          (0.35, 2, True))
@@ -200,6 +299,34 @@ class Sam3Test(unittest.TestCase):
     def test_needs_a_prompt_or_a_box(self):
         with self.assertRaises(ValueError):
             wf.sam3_detect("img.png")
+
+
+class FaceSwapTest(unittest.TestCase):
+    def test_every_face_takes_the_reference_face_and_is_restored(self):
+        g = wf.face_swap("canvas.png", "reference.png")
+        swap = one(g, "ReActorFaceSwap")[1]["inputs"]
+        loads = {nid: n["inputs"]["image"] for nid, n in by_type(g, "LoadImage")}
+        self.assertEqual(loads[swap["input_image"][0]], "canvas.png")
+        self.assertEqual(loads[swap["source_image"][0]], "reference.png")
+        self.assertEqual(swap["swap_model"], "inswapper_128.onnx")
+        self.assertEqual(swap["input_faces_index"], "0,1,2,3,4,5,6,7")  # every face found
+        self.assertEqual(swap["source_faces_index"], "0")
+        self.assertEqual((swap["face_restore_model"], swap["codeformer_weight"]),
+                         ("codeformer-v0.1.0.pth", 0.5))
+        self.assertEqual(source(g, one(g, "SaveImage")[1]["inputs"]["images"]), "ReActorFaceSwap")
+
+    def test_the_new_face_is_boosted_before_it_is_pasted(self):
+        # inswapper draws a face at 128 px: on a large face it came out blurred and smooth
+        g = wf.face_swap("canvas.png", "reference.png")
+        boost_id, boost = one(g, "ReActorFaceBoost")
+        self.assertEqual((boost["inputs"]["boost_model"], boost["inputs"]["interpolation"]),
+                         ("codeformer-v0.1.0.pth", "Bicubic"))
+        self.assertEqual(one(g, "ReActorFaceSwap")[1]["inputs"]["face_boost"], [boost_id, 0])
+
+    def test_the_restoration_can_be_turned_off(self):
+        g = wf.face_swap("canvas.png", "reference.png", restore=False)
+        self.assertEqual(one(g, "ReActorFaceSwap")[1]["inputs"]["face_restore_model"], "none")
+        self.assertEqual(by_type(g, "ReActorFaceBoost"), [])
 
 
 if __name__ == "__main__":

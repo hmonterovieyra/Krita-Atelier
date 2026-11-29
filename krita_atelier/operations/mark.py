@@ -13,11 +13,11 @@ from contextlib import contextmanager
 
 from krita import ManagedColor, Selection
 from PyQt5.QtCore import QByteArray
-from PyQt5.QtGui import QColor
+from PyQt5.QtGui import QColor, QImage
 
 from . import plan
 
-OPERATIONS = ("remove", "replace", "modify", "add")
+OPERATIONS = ("remove", "replace", "modify", "add", "details")
 MARK_LAYER = "Atelier mark"  # Phase 1 name, and prefix of the per-operation names
 MARK_NAMES = {operation: f"{MARK_LAYER}: {operation}" for operation in OPERATIONS}
 MARK_COLORS = {
@@ -25,6 +25,7 @@ MARK_COLORS = {
     "replace": (40, 110, 230),  # blue
     "modify": (40, 170, 90),   # green
     "add": (235, 190, 30),     # yellow
+    "details": (240, 140, 20),  # orange: what Enhance details repaints
 }
 MARK_OPACITY = 128  # about 50 %: the image stays visible under the paint
 BRUSH_TOOL = "KritaShape/KisToolBrush"
@@ -155,7 +156,8 @@ def hidden_marks(doc, operation="remove"):
     """Hide every mark while the operation reads the image (no mark may reach the engine).
 
     On failure all of them are shown again; on success the other operations' marks are shown and
-    this operation's mark stays hidden (the caller discards it with `discard_mark`)."""
+    this operation's mark stays hidden (the caller discards it with `discard_mark`). With
+    `operation=None` (a job without a mark of its own) every mark is shown again."""
     current = [node for node in marks(doc) if node.visible()]
     for node in current:
         node.setVisible(False)
@@ -169,7 +171,7 @@ def hidden_marks(doc, operation="remove"):
         if current:
             doc.refreshProjection()
         raise
-    own = find_mark(doc, operation)
+    own = find_mark(doc, operation) if operation is not None else None
     own_id = own.uniqueId() if own is not None else None
     restored = [node for node in current if node.uniqueId() != own_id]
     for node in restored:
@@ -210,3 +212,37 @@ def _plain_brush(app, view):
         erase.trigger()
     view.setCurrentBlendingMode("normal")
     view.setPaintingOpacity(1.0)
+
+
+def paint_union(doc, node, masks, color, add=True):
+    """Paint the union of `masks` (Grayscale8, document size) into `node` in `color`, over what it
+    holds (`add`) or instead of it."""
+    from PyQt5.QtGui import QPainter
+    from ..workbench import nodes
+    width, height = doc.width(), doc.height()
+    union = plan.union_masks(width, height, [bytes(nodes.gray_bytes(m)) for m in masks])
+    paint = QImage(width, height, QImage.Format_ARGB32)
+    paint.fill(QColor(*color))
+    paint.setAlphaChannel(QImage(union, width, height, width, QImage.Format_Grayscale8).copy())
+    if add:
+        current = QImage(bytes(node.pixelData(0, 0, width, height)), width, height, width * 4,
+                         QImage.Format_ARGB32).copy()
+    else:
+        current = QImage(width, height, QImage.Format_ARGB32)
+        current.fill(QColor(0, 0, 0, 0))
+    painter = QPainter(current)
+    painter.drawImage(0, 0, paint)
+    painter.end()
+    current = current.convertToFormat(QImage.Format_ARGB32)
+    node.setPixelData(QByteArray(bytes(current.constBits().asstring(width * height * 4))),
+                      0, 0, width, height)
+
+
+def mark_from_masks(doc, operation, masks):
+    """Paint the union of `masks` (Grayscale8, document size) into this operation's mark in its
+    colour, added to what is already painted; the mark is made active. Returns the mark layer."""
+    node = ensure_mark(doc, operation)
+    paint_union(doc, node, masks, mark_color(operation))
+    doc.setActiveNode(node)
+    doc.refreshProjection()
+    return node

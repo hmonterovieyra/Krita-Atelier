@@ -36,12 +36,19 @@ def events_of(events):
     return [[e.stage, e.index, e.count, e.value, e.maximum] for e in events]
 
 
+def _base(name):
+    """A layer name without the image tag the panel adds ("Removed object · Background")."""
+    from krita_atelier.export_names import untag
+    return untag(name)[0]
+
+
 class MarkWatchEngine(FakeEngine):
     """Records the visibility of every mark layer whenever an image is uploaded."""
 
     def __init__(self, doc):
         super().__init__()
         self.doc, self.marks_at_upload, self.fail = doc, [], False
+        self.fail_object = False  # fail only the generation of a new object (Replace's 2nd step)
 
     def upload(self, path, name=None):
         from krita_atelier.operations import mark
@@ -51,6 +58,8 @@ class MarkWatchEngine(FakeEngine):
     def run(self, graph, timeout=600, progress=None):
         if self.fail:
             raise RuntimeError("engine failed")
+        if self.fail_object and any(n["class_type"] == "EmptyLatentImage" for n in graph.values()):
+            raise RuntimeError("object generation failed")
         return super().run(graph, timeout, progress)
 
 
@@ -141,11 +150,24 @@ def operations(out_dir):
     graphs = len(engine.graphs)
     result = replace(doc, mark.mask_selection(doc, REPLACE), "a blue ceramic vase", seed=4, engine=engine,
                      settings=settings)
-    graph = engine.graphs[graphs]
+    jobs_run = engine.graphs[graphs:]
     res["replace"] = {"layer": result.layer.name(), "mask": mask_values(result.layer),
-                      "denoise": graph["inputs"]["KSampler"]["denoise"],
-                      "masked_fill": "INPAINT_MaskedFill" in graph["types"], "prompt": graph["prompts"][0],
+                      "jobs": [{"denoise": g["inputs"].get("KSampler", {}).get("denoise"),
+                                "masked_fill": "INPAINT_MaskedFill" in g["types"],
+                                "object": "EmptyLatentImage" in g["types"],
+                                "prompt": g["prompts"][0]} for g in jobs_run],
+                      "layers": top_level(doc),
+                      "operation": result.recipe.operation,
                       "replace_after": mark_state(doc, REPLACE)}
+    paint(mark.ensure_mark(doc, REPLACE))
+    layers, engine.fail_object = top_level(doc), True
+    res["replace_failed"] = {"error": _error(lambda: replace(doc, mark.mask_selection(doc, REPLACE),
+                                                             "a red chair", engine=engine,
+                                                             settings=settings)),
+                             "layers_unchanged": top_level(doc) == layers,
+                             "replace_after": mark_state(doc, REPLACE)}
+    engine.fail_object = False
+    mark.clear_mark(doc, REPLACE)
     res["replace_empty_prompt"] = _error(lambda: replace(doc, mark.mark_selection(doc, REPLACE), "  ",
                                                           engine=engine, settings=settings))
 
@@ -168,7 +190,8 @@ def operations(out_dir):
     result = replace(doc, mark.mark_selection(doc, REPLACE), "ignored", engine=engine,
                      settings=settings, enhanced=EnhancedPrompt("CUSTOM POSITIVE vase",
                                                                 "CUSTOM NEGATIVE", "en"))
-    res["replace_enhanced"] = {"prompt": engine.graphs[graphs]["prompts"][0],
+    res["replace_enhanced"] = {"prompt": next(g["prompts"][0] for g in engine.graphs[graphs:]
+                                              if "EmptyLatentImage" in g["types"]),
                                "positive": result.recipe.positive}
     paint(mark.ensure_mark(doc, MODIFY), color=(40, 170, 90))
     graphs = len(engine.graphs)
@@ -355,7 +378,7 @@ def panel_checks(out_dir):
                         "replace_bbox": mark.mark_bbox(doc, REPLACE)}
     before = snapshot(doc)
     panel.remove_button.click()
-    layer = next(n for n in doc.rootNode().childNodes() if n.name() == "Removed object")
+    layer = next(n for n in doc.rootNode().childNodes() if _base(n.name()) == "Removed object")
     res["remove_with_mark"] = {"mask": mask_values(layer), "error": panel.error_label.text(),
                                "remove_after": mark_state(doc, REMOVE),
                                "replace_after": mark_state(doc, REPLACE)}
@@ -366,7 +389,7 @@ def panel_checks(out_dir):
     paint(mark.ensure_mark(doc, REPLACE))
     panel.replace_edit.setText("a blue ceramic vase")
     panel.replace_button.click()
-    layer = next(n for n in doc.rootNode().childNodes() if n.name() == "Replaced object")
+    layer = next(n for n in doc.rootNode().childNodes() if _base(n.name()) == "Replaced object")
     res["replace_with_mark"] = {"mask": mask_values(layer), "error": panel.error_label.text(),
                                 "job": panel.job_label.text(),
                                 "replace_after": mark_state(doc, REPLACE)}
@@ -376,7 +399,7 @@ def panel_checks(out_dir):
     panel.modify_edit.setText("make it golden")
     panel.modify_strength.setValue(0.4)
     panel.modify_button.click()
-    layer = next(n for n in doc.rootNode().childNodes() if n.name() == "Modified area")
+    layer = next(n for n in doc.rootNode().childNodes() if _base(n.name()) == "Modified area")
     res["modify_with_mark"] = {"mask": mask_values(layer), "error": panel.error_label.text(),
                                "modify_after": mark_state(doc, MODIFY),
                                "strength_range": [panel.modify_strength.minimum(),
@@ -396,7 +419,9 @@ def panel_checks(out_dir):
                             "add_after": mark_state(doc, ADD)}
     res["recipes"] = {r["operation"]: {"prompt": r["user_prompt"],
                                        "strength": r["params"].get("strength"),
-                                       "denoise": r["params"]["denoise"]}
+                                       "denoise": r["params"].get("denoise",
+                                                                  r["params"].get("removal", {}).get("denoise")),
+                                       "refine": r["params"].get("refine_denoise")}
                       for r in recipes(kra) if r["operation"] in ("remove", "replace", "modify")}
 
     panel.replace_edit.setText("")

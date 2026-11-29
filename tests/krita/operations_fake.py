@@ -7,14 +7,17 @@ import traceback
 
 FAKE_COLORS = {"generate": (30, 90, 200), "remove": (200, 40, 40), "expand": (40, 200, 90),
                "upscale": (250, 220, 20), "refine": (150, 60, 160)}
+PAINTERS_COLOR = (10, 200, 200)  # anything painted by the people's painting model
 
 
 class FakeEngine:
     """Answers each graph with a flat PNG sized like the real ComfyUI result would be. The
-    object generation (green-background prompt) returns a brown block on green to be keyed."""
+    object generation (grey-background prompt) returns a brown block on grey, which the fake
+    SAM 3 mask (a white box in the middle) cuts out."""
 
     def __init__(self):
         self.uploads, self.graphs, self._results, self._sizes = [], [], {}, {}
+        self.sam_error = None  # e.g. SAM's no-match message: the detection graph fails with it
 
     def upload(self, path, name=None):
         from PyQt5.QtGui import QImage
@@ -34,7 +37,12 @@ class FakeEngine:
                 self.on_step(step, steps)
         prompts = [n["inputs"]["text"] for n in graph.values() if n["class_type"] == "CLIPTextEncode"]
         self.graphs.append({"types": sorted(types), "prompts": prompts,
-                            "inputs": {k: _plain(v) for k, v in types.items()}})
+                            "inputs": {k: _plain(v) for k, v in types.items()},
+                            "denoises": sorted(n["inputs"]["denoise"] for n in graph.values()
+                                               if n["class_type"] == "KSampler")})
+        if "SAM3_Detect" in types and self.sam_error:
+            from krita_atelier.comfyui.client import ComfyError
+            raise ComfyError(self.sam_error)
         if "SAM3_Detect" in types:  # a white box in the middle, like a segmented subject
             from PyQt5.QtGui import QColor
             w, h = self._sizes[types["LoadImage"]["image"]]
@@ -50,14 +58,21 @@ class FakeEngine:
             key = f"fake-mask-{len(self._results)}.png"
             self._results[key] = bytes(data)
             return [{"filename": key}]
-        if "EmptyLatentImage" in types:
+        if "ReActorFaceSwap" in types:  # the target image keeps its size, the faces change
+            target = next(n for n in graph.values() if n["class_type"] == "ReActorFaceSwap")
+            w, h = self._sizes[graph[target["inputs"]["input_image"][0]]["inputs"]["image"]]
+            kind = "refine"
+        elif "EmptyLatentImage" in types:
             w, h = types["EmptyLatentImage"]["width"], types["EmptyLatentImage"]["height"]
-            kind = "object" if "green background" in prompts[0] else "generate"
+            kind = "object" if "grey background" in prompts[0] else "generate"
         elif "ImagePadForOutpaint" in types:
             pad = types["ImagePadForOutpaint"]
             w, h = self._sizes[types["LoadImage"]["image"]]
             w, h = w + pad["left"] + pad["right"], h + pad["top"] + pad["bottom"]
             kind = "expand"
+        elif "ImageScale" in types and "KSampler" in types:  # a sharpened detail repaint
+            w, h = types["ImageScale"]["width"], types["ImageScale"]["height"]
+            kind = "remove" if types["KSampler"]["denoise"] >= 1.0 else "refine"
         elif "ImageUpscaleWithModel" in types:
             factor = 4 if "X4" in types["UpscaleModelLoader"]["model_name"] else 2
             w, h = (s * factor for s in self._sizes[types["LoadImage"]["image"]])
@@ -67,12 +82,14 @@ class FakeEngine:
             kind = "remove" if types["KSampler"]["denoise"] >= 1.0 else "refine"
         img = QImage(w, h, QImage.Format_ARGB32)
         if kind == "object":
-            img.fill(QColor(40, 180, 60))
+            img.fill(QColor(200, 200, 200))
             for y in range(h // 4, h * 3 // 4):
                 for x in range(w // 3, w * 2 // 3):
                     img.setPixelColor(x, y, QColor(120, 80, 40))
         else:
-            img.fill(QColor(*FAKE_COLORS[kind]))
+            painter_model = any("Painters" in str(n["inputs"].get("ckpt_name", ""))
+                                for n in graph.values())
+            img.fill(QColor(*(PAINTERS_COLOR if painter_model else FAKE_COLORS[kind])))
         data = QByteArray()
         buf = QBuffer(data)
         buf.open(QIODevice.WriteOnly)
@@ -83,6 +100,15 @@ class FakeEngine:
 
     def download(self, image):
         return self._results[image["filename"]]
+
+    def run_nodes(self, graph, timeout=600):
+        """Like ComfyUI: each SaveImage node gets the images of the graph (the fake SAM box)."""
+        from krita_atelier.comfyui.client import NodeResults
+        if self.sam_error:
+            detect = next(nid for nid, n in graph.items() if n["class_type"] == "SAM3_Detect")
+            return NodeResults({}, (detect, self.sam_error))
+        images = self.run(graph, timeout)
+        return NodeResults({nid: images for nid, n in graph.items() if n["class_type"] == "SaveImage"})
 
     def on_step(self, step, steps):
         """Hook for subclasses (e.g. pause mid-job so a test can sample the progress bar)."""
@@ -220,6 +246,13 @@ def build(out_dir):
                                           light_from="right", seed=9, engine=engine, settings=settings),
          children=lambda r: tree(r.layer), group=lambda r: tree(_named(doc, "Added object")))
 
+    nothing = FakeEngine()  # SAM finds nothing in the generated image: a readable refusal
+    nothing.sam_error = "index 0 is out of bounds for dimension 0 with size 0"
+    before_nothing = [n.name() for n in doc.rootNode().childNodes()]
+    res["add_object_uncut"] = {
+        "error": capture(lambda: add_object(doc, "a small ferret", feet_x=260, feet_y=300, height=120,
+                                            seed=9, engine=nothing, settings=settings)),
+        "unchanged": [n.name() for n in doc.rootNode().childNodes()] == before_nothing}
     res["recipes"] = [r["operation"] for r in recipes(kra)]
     res["recipe_generate"] = next(r for r in recipes(kra) if r["operation"] == "generate")
     doc.close()

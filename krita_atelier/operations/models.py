@@ -95,6 +95,20 @@ def choose_checkpoint(family, available, fallback):
     return fallback
 
 
+# Paints people (faces too) as a painting while keeping them recognisable; the art model keeps
+# each painter's look in the rest (real engine, the couple at a bar, 2026-11-15)
+PEOPLE_PAINTERS = ("painterscheckpoint",)
+
+
+def people_checkpoint(available):
+    """The installed checkpoint that paints the people of a photo, or None."""
+    for pattern in PEOPLE_PAINTERS:
+        for name in available or ():
+            if pattern in re.sub(r"[^a-z0-9]", "", name.lower()):
+                return name
+    return None
+
+
 def sampler_profile(checkpoint):
     """The sampler settings a checkpoint needs instead of the Settings tab's (empty: none)."""
     key = re.sub(r"[^a-z0-9]", "", (checkpoint or "").lower())

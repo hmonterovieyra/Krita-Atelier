@@ -101,8 +101,67 @@ class KritaTechniqueMixTest(unittest.TestCase):
         self.assertTrue(prompts[0].startswith("Oil impasto painting, thick oil paint impasto"), prompts)
         self.assertTrue(prompts[1].startswith("Watercolor painting, loose watercolor washes"), prompts)
         self.assertEqual(self.r["canvas_kept"]["prompt"],
-                         "painting by Vincent van Gogh, swirling impasto brushstrokes, vibrant "
-                         "complementary colors, expressive rhythmic lines, a cat on a sofa")
+                         "painting in the style of Vincent van Gogh, swirling impasto brushstrokes, "
+                         "vibrant complementary colors, expressive rhythmic lines, a cat on a sofa")
+
+    def test_a_painter_lends_the_technique_never_their_own_face(self):
+        # "painting by <painter>" put the painter's self-portrait over the people in the photo
+        negative = self.r["canvas_kept"]["negative"]
+        self.assertIn("self-portrait, portrait of Vincent van Gogh, face of Vincent van Gogh",
+                      negative)
+        self.assertIn("photorealistic", negative)  # the usual negative stays
+        for style_negative in self.r["canvas"]["negatives"]:  # a style has no face to avoid
+            self.assertNotIn("self-portrait", style_negative)
+
+    def test_people_get_a_lighter_repaint_than_the_rest(self):
+        # a strong repaint redraws faces as other people; the people get the light one
+        p = self.r["canvas_people"]
+        self.assertEqual(p["detect_prompts"], [["person:8"]])
+        self.assertEqual(p["detect_image"], [p["canvas"]])  # the uploaded canvas, once
+        self.assertEqual(p["denoises"], [0.4, 0.8])
+        self.assertTrue(p["composite"])
+        self.assertIn(p["people_mask"], p["uploads"])
+        self.assertEqual(p["params"], {"people_strength": 0.4, "people_found": 1})
+        self.assertEqual(p["events"], [["segment", 0, 3], ["generate", 1, 3], ["layers", 2, 3]])
+        self.assertEqual(p["layers"], 1)  # still one layer per technique
+
+    def test_people_are_painted_by_the_people_model_and_the_rest_by_the_art_model(self):
+        t = self.r["canvas_two_models"]
+        self.assertEqual(t["checkpoints"], ["RealVisXL_V5.0_fp16.safetensors",
+                                            "PaintersCheckpoint_1.1.safetensors"])
+        self.assertEqual(t["faces_in_both"], [True, True])  # both passes keep the faces
+        self.assertEqual(t["detect_prompts"], ["face:8", "person:8"])
+        self.assertEqual(t["centre"], [10, 200, 200])  # the person: the people model
+        self.assertEqual(t["corner"], [150, 60, 160])  # the background: the art model
+        self.assertEqual(t["params"], {"people_checkpoint": "PaintersCheckpoint_1.1.safetensors",
+                                       "people_found": 1})
+        self.assertEqual(t["layers"], 1)  # still one layer per technique
+        self.assertEqual(t["events"], [["segment", 0, 3], ["generate", 1, 3], ["layers", 2, 3]])
+        n = self.r["canvas_two_models_nobody"]
+        self.assertEqual((n["repaints"], n["people_checkpoint"]), (1, None))  # nobody: one pass
+
+    def test_each_real_face_guides_the_repaint_where_it_is(self):
+        # the full repaint redraws faces as other people; each face crop keeps its person
+        f = self.r["canvas_faces"]
+        self.assertEqual(f["detect_prompts"], [["face:8"]])
+        self.assertEqual((f["adapter"], f["adapter_file"]),
+                         (0.6, "ip-adapter-plus-face_sdxl_vit-h.safetensors"))
+        names = [name for name, _ in f["uploads"]]
+        self.assertIn(f["attn_mask"], names)
+        self.assertTrue(any("face" in name for name in names), names)
+        sizes = dict(f["uploads"])
+        canvas = next(size for name, size in f["uploads"] if "canvas" in name)
+        self.assertEqual(sizes[f["attn_mask"]], canvas)  # the mask covers the whole repaint
+        self.assertEqual(f["denoises"], [0.8])  # people get the full technique
+        self.assertEqual(f["params"], {"face_identity": 0.6, "faces_found": 1})
+        self.assertIn("face", self.r["canvas_bad_faces"])
+
+    def test_without_people_the_canvas_is_repainted_once(self):
+        n = self.r["canvas_nobody"]
+        self.assertEqual((n["denoises"], n["composite"], n["people_found"]), ([0.8], False, 0))
+        light = self.r["canvas_light"]
+        self.assertEqual((light["detections"], light["people_strength"]), (0, None))
+        self.assertIn("people", self.r["canvas_bad_people"])
 
     def test_fidelity_keeps_the_canvas_edges_at_a_high_strength(self):
         k = self.r["canvas_kept"]

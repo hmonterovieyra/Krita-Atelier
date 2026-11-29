@@ -25,7 +25,8 @@ class SlugTest(unittest.TestCase):
 class LayerTest(unittest.TestCase):
     def test_only_the_layers_the_plugin_paints_are_saved(self):
         for name in ("Generated", "Technique: Andy Warhol", "Modified area", "Removed object",
-                     "Replaced object", "Expanded area", "Added object", "AI upscale"):
+                     "Replaced object", "Expanded area", "Added object", "AI upscale",
+                     "Enhanced face", "Enhanced hand", "Enhanced foot"):
             self.assertTrue(names.is_generated(name), name)
         for name in ("Background", "Layer 2", "Atelier mark: remove", "Atelier vignette"):
             self.assertFalse(names.is_generated(name), name)
@@ -34,6 +35,34 @@ class LayerTest(unittest.TestCase):
         self.assertEqual(names.layer_slug("Technique: Vincent van Gogh — Saint-Rémy period"),
                          "vincent-van-gogh-saint-remy-period")
         self.assertEqual(names.layer_slug("Modified area"), "modified-area")
+
+
+class SourceTagTest(unittest.TestCase):
+    """Several images in one document: each layer the plugin adds carries the image it came from."""
+
+    def test_a_layer_name_carries_its_source_image(self):
+        self.assertEqual(names.tag("Removed object", ["foto bar"]), "Removed object · foto bar")
+        self.assertEqual(names.tag("Removed object", ["a", "b"]), "Removed object · a+b")
+        self.assertEqual(names.tag("Removed object", []), "Removed object")
+        self.assertEqual(names.untag("Removed object · foto bar"), ("Removed object", ["foto bar"]))
+        self.assertEqual(names.untag("Removed object · a+b"), ("Removed object", ["a", "b"]))
+        self.assertEqual(names.untag("Background"), ("Background", []))
+
+    def test_tagging_again_replaces_the_tag(self):
+        self.assertEqual(names.tag("Removed object · old", ["new"]), "Removed object · new")
+
+    def test_a_tagged_layer_is_still_recognised_and_named_after_its_painter(self):
+        self.assertTrue(names.is_generated("Technique: Andy Warhol · perro"))
+        self.assertTrue(names.is_generated("Swapped face · retrato"))
+        self.assertFalse(names.is_generated("Background · x"))
+        self.assertEqual(names.layer_slug("Technique: Andy Warhol · perro"), "andy-warhol")
+
+    def test_the_source_is_part_of_the_file_name(self):
+        plan = names.plan_export("doc", ["Removed object · foto bar", "Technique: Goya · retrato"],
+                                 visible=["Technique: Goya · retrato"])
+        self.assertEqual([f for _, f in plan.layers],
+                         ["doc_01_foto-bar_removed-object.png", "doc_02_retrato_goya.png"])
+        self.assertEqual(plan.final, "doc_final_goya.png")
 
 
 class PlanTest(unittest.TestCase):

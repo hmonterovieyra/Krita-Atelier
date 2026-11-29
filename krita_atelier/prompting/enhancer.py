@@ -70,6 +70,51 @@ def _append_missing(base, terms):
     return ", ".join(parts)
 
 
+# ComfyUI's emphasis: (phrase:1.4), (phrase) = 1.1, ((phrase)) = 1.21; \( is a literal bracket
+_EMPHASIS = re.compile(r"(?<!\\)(\(+)([^()\\]+?)(?::\s*([0-9]*\.?[0-9]+))?(\)+)")
+
+
+def emphasis(text):
+    """The weighted phrases of a prompt: [(phrase, weight)], in order."""
+    spans = []
+    for opening, phrase, weight, closing in _EMPHASIS.findall(text or ""):
+        depth = min(len(opening), len(closing))
+        value = float(weight) if weight else 1.1 ** depth
+        spans.append((phrase.strip(), round(value, 2)))
+    return spans
+
+
+_BARE_WEIGHT = re.compile(r"^\s*([^():,]*[A-Za-z][^():,]*?)\s*:\s*([0-9]*\.?[0-9]+)\s*$")
+
+
+def fix_bare_weights(positive):
+    """Bracket a comma-separated phrase written "phrase:0.8" (ComfyUI reads it as plain text)."""
+    parts = []
+    for part in positive.split(","):
+        bare = _BARE_WEIGHT.match(part)
+        parts.append(f"{part[:len(part) - len(part.lstrip())]}({bare.group(1).strip()}:{bare.group(2)})"
+                     if bare else part)
+    return ",".join(parts)
+
+
+def restore_emphasis(positive, spans):
+    """Put each (phrase, weight) back on its phrase in `positive` when the weight was lost (a
+    translation drops brackets), or in front when the phrase itself is gone."""
+    for phrase, weight in spans:
+        if not phrase:
+            continue
+        kept = re.compile(r"\(+\s*" + re.escape(phrase) + r"\s*(?::[0-9.]+)?\s*\)+", re.IGNORECASE)
+        if kept.search(positive):
+            continue
+        found = re.search(re.escape(phrase), positive, re.IGNORECASE)
+        if found:
+            positive = (f"{positive[:found.start()]}({found.group(0)}:{weight:g})"
+                        f"{positive[found.end():]}")
+        else:
+            positive = f"({phrase}:{weight:g}), {positive}"
+    return positive
+
+
 def _weighted(phrase, weight):
     return phrase if weight == 1.0 else f"({phrase}:{weight:g})"
 

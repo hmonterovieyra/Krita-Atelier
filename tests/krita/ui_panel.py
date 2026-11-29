@@ -86,7 +86,9 @@ class Recorder:
 
 
 def top_level(doc):
-    return [n.name() for n in doc.rootNode().childNodes() if n.type() != "selectionmask"]
+    """The top-level layer names without the image tag the panel adds (checked on its own)."""
+    from krita_atelier.export_names import untag
+    return [untag(n.name())[0] for n in doc.rootNode().childNodes() if n.type() != "selectionmask"]
 
 
 def process_events_until(predicate, timeout_ms=3000):
@@ -105,7 +107,7 @@ def buttons_enabled(panel):
 
 def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
                llm_starter=None, analyzer=None, thumbnail_renderer=None, server_starter=None,
-               canvas_describer=None, server_startable=None, config_path=None):
+               canvas_describer=None, server_startable=None, config_path=None, object_lister=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda **kwargs: engine,
                         operations=ops or default_operations(),
@@ -114,7 +116,7 @@ def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, 
                         llm_starter=llm_starter, analyzer=analyzer,
                         thumbnail_renderer=thumbnail_renderer, server_starter=server_starter,
                         canvas_describer=canvas_describer, server_startable=server_startable,
-                        config_path=config_path)
+                        config_path=config_path, object_lister=object_lister)
 
 
 class FakeLlm:
@@ -505,6 +507,9 @@ def build(out_dir):
     finish_doc = new_document("finish-ui", 200, 160)
     finish_doc.saveAs(os.path.join(out_dir, "finish.kra"))
     finish_doc.waitForDone()
+    def _mask_px(mask):  # inside the left-top selection, then far outside it
+        return None if mask is None else [mask.pixelColor(20, 20).red(), mask.pixelColor(170, 140).red()]
+
     class MixRecorder:
         def __init__(self, fn):
             self.fn, self.calls = fn, []
@@ -513,7 +518,8 @@ def build(out_dir):
             self.calls.append({"regions": [choice.region for choice in args[2]],
                                "masks": sorted(kwargs.get("masks", {})),
                                "source": kwargs.get("source"), "strength": kwargs.get("strength"),
-                               "prompt": args[1], "fidelity": kwargs.get("fidelity")})
+                               "prompt": args[1], "fidelity": kwargs.get("fidelity"),
+                               "subject_px": _mask_px(kwargs.get("masks", {}).get("subject"))})
             return self.fn(*args, **kwargs)
 
     finish_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
@@ -562,6 +568,22 @@ def build(out_dir):
                   "buttons": buttons_enabled(fp), "regions": mix_call["regions"],
                   "masks": mix_call["masks"], "source": mix_call["source"],
                   "strength": mix_call["strength"], "prompt": mix_call["prompt"]}
+    region_selection = Selection()  # the user's own subject: a selection (or Detect's)
+    region_selection.select(0, 0, 60, 60, 255)
+    finish_doc.setSelection(region_selection)
+    fp.mix_button.click()
+    res["mix_selection"] = {"subject": finish_ops.mix.calls[-1]["subject_px"],
+                            "found_subject": mix_call["subject_px"], "error": fp.error_label.text()}
+    finish_doc.setSelection(Selection())
+    rp = make_panel(finish_doc, PanelEngine(), ops=finish_ops)  # no selection, no subject found
+    rp.catalog_picker.choose("oil_impasto")
+    rp.catalog_picker.choose("watercolor")
+    rp.technique_description_edit.setText("a woman in a red dress")
+    rp.mix_regions_check.setChecked(True)
+    calls = len(finish_ops.mix.calls)
+    rp.mix_button.click()
+    res["mix_selection"]["missing"] = {"error": rp.error_label.text(),
+                                       "calls": len(finish_ops.mix.calls) - calls}
     finish_doc.close()
 
     # The description is written on request (Describe), never on Apply; the chosen techniques are
@@ -728,9 +750,14 @@ def build(out_dir):
     engine.fail_with = ComfyError("ComfyUI not reachable at http://127.0.0.1:8188: refused")
     layers = top_level(doc)
     panel.generate_button.click()
-    res["comfy_error"] = {"error": panel.error_label.text(), "job": panel.job_label.text(),
+    res["comfy_error"] = {"error": panel.error_label.text(), "tooltip": panel.error_label.toolTip(),
+                          "job": panel.job_label.text(),
                           "buttons": buttons_enabled(panel), "layers_unchanged": top_level(doc) == layers}
     engine.fail_with = None
+    panel.seed_edit.setText("abc")
+    panel.generate_button.click()  # a later message has no stale technical detail
+    res["comfy_error"]["tooltip_after"] = panel.error_label.toolTip()
+    panel.seed_edit.setText("")
 
     # Cancel while a job runs: the GUI keeps processing events (the timer fires mid-job).
     engine.block = True
@@ -953,7 +980,8 @@ def build(out_dir):
         def checkpoints(self):
             return ["NoobAI-XL-Vpred-v1.0.safetensors", "RealVisXL_V5.0_fp16.safetensors",
                     "dreamshaper_8.safetensors", "novaAnimeXL_ilV125.safetensors",
-                    "zavychromaxl_v80.safetensors", "DreamShaperXL_Turbo_v2_1.safetensors"]
+                    "zavychromaxl_v80.safetensors", "DreamShaperXL_Turbo_v2_1.safetensors",
+                    "PaintersCheckpoint_1.1.safetensors"]
 
         def controlnets(self):
             return ["control_v11p_sd15_canny_fp16.safetensors",
@@ -1001,6 +1029,33 @@ def build(out_dir):
     mp.technique_style_reference.setValue(0.7)
     mp.mix_button.click()
     res["mix_style_reference"]["sent"] = model_ops.mix.calls[-1].get("style_reference")
+    res["mix_people"] = {"default": mp.technique_people.value(),
+                         "sent_default": model_ops.mix.calls[-1].get("people_strength"),
+                         "special": mp.technique_people.specialValueText()}
+    res["mix_people_model"] = {"checked": mp.technique_people_model.isChecked(),
+                               "enabled": mp.technique_people_model.isEnabled(),
+                               "sent": model_ops.mix.calls[-1].get("people_checkpoint")}
+    mp.technique_people_model.setChecked(False)
+    mp.mix_button.click()
+    res["mix_people_model"]["off"] = model_ops.mix.calls[-1].get("people_checkpoint")
+    mp.technique_people_model.setChecked(True)
+    mp._checkpoints = [n for n in mp._checkpoints if not n.startswith("Painters")]
+    mp._update_people_model()
+    mp.mix_button.click()
+    res["mix_people_model"]["missing"] = {"sent": model_ops.mix.calls[-1].get("people_checkpoint"),
+                                          "enabled": mp.technique_people_model.isEnabled()}
+    mp._checkpoints.append("PaintersCheckpoint_1.1.safetensors")
+    mp._update_people_model()
+    res["mix_faces"] = {"default": mp.technique_faces.value(),
+                        "sent_default": model_ops.mix.calls[-1].get("face_identity"),
+                        "special": mp.technique_faces.specialValueText()}
+    mp.technique_people.setValue(0.4)
+    mp.technique_faces.setValue(0)
+    mp.mix_button.click()
+    res["mix_people"]["on"] = model_ops.mix.calls[-1].get("people_strength")
+    res["mix_faces"]["off"] = model_ops.mix.calls[-1].get("face_identity")
+    mp.technique_people.setValue(0)
+    mp.technique_faces.setValue(0.6)
     mp.technique_style_reference.setValue(0)
     mp.technique_fidelity.setValue(0.8)
     model_selection = Selection()
@@ -1018,6 +1073,137 @@ def build(out_dir):
     mp.mix_button.click()
     res["model_off"] = used("mix")
     model_doc.close()
+
+    # Detect: people, objects and their parts, marked for an operation or selected.
+    from krita_atelier.vision.detect import Detection
+    from krita_atelier.vision.inventory import Item
+    from segment import mask_image
+    det_doc = new_document("detect-ui", 120, 80)
+    seen_listings = []
+
+    def fake_detect(doc, listing, engine=None, settings=None, on_progress=None):
+        seen_listings.append(listing)
+        if listing and listing[0][0] == "woman":
+            items = [Item("woman-1", "woman", (10, 10, 40, 40)), Item("face-1", "face", (20, 20, 10, 10), "woman-1"),
+                     Item("hand-1", "hand", (12, 40, 8, 8), "woman-1")]
+            return Detection(items, {"woman-1": mask_image(120, 80, [(10, 10, 40, 40)]),
+                                     "face-1": mask_image(120, 80, [(20, 20, 10, 10)]),
+                                     "hand-1": mask_image(120, 80, [(12, 40, 8, 8)])})
+        items = [Item("clock-1", "clock", (10, 10, 40, 40)), Item("dial-1", "dial", (20, 20, 10, 10), "clock-1")]
+        return Detection(items, {"clock-1": mask_image(120, 80, [(10, 10, 40, 40)]),
+                                 "dial-1": mask_image(120, 80, [(20, 20, 10, 10)])})
+    det_ops = SimpleNamespace(**vars(real_ops))
+    det_ops.detect = fake_detect
+    dt = make_panel(det_doc, PanelEngine(), ops=det_ops)
+    dt.show_tab("detect")  # the user works in the Detect tab
+    dt.detect_request_edit.setText("clock: dial")
+    dt.detect_button.click()
+    process_events_until(lambda: dt.detect_tree.topLevelItemCount() > 0)
+    top = dt.detect_tree.topLevelItem(0)
+    res["detect_tree"] = {"listing": seen_listings[-1], "top": top.text(0) if top else None,
+                          "children": [top.child(i).text(0) for i in range(top.childCount())] if top else []}
+    dt.detect_mark_buttons["replace"].click()
+    res["detect_none_checked"] = dt.error_label.text()
+    preview_of = lambda: next((n for n in det_doc.rootNode().childNodes() if n.name() == "Atelier preview"), None)
+    top.child(0).setSelected(True)  # a click on "dial" in the list
+    shown = preview_of()
+    res["detect_preview"] = {"shown": shown is not None,
+                             "dial": list(bytes(shown.pixelData(25, 25, 1, 1))) if shown else None,
+                             "clock_only": bytes(shown.pixelData(12, 12, 1, 1))[3] if shown else None}
+    dt.show_tab("remove")
+    res["detect_preview_other_tab"] = preview_of() is None
+    dt.show_tab("detect")
+    res["detect_preview_back"] = preview_of() is not None
+    dt.detect_select_button.click()
+    sel = det_doc.selection()
+    res["detect_selection"] = [sel.x(), sel.y(), sel.width(), sel.height()] if sel else None
+    dt.detect_mark_buttons["replace"].click()
+    mark_node = next((n for n in det_doc.rootNode().childNodes() if n.name() == "Atelier mark: replace"), None)
+    painted = bytes(mark_node.pixelData(25, 25, 1, 1))[3] if mark_node else None
+    outside = bytes(mark_node.pixelData(12, 12, 1, 1))[3] if mark_node else None
+    res["detect_marked"] = {"painted": painted, "outside": outside, "error": dt.error_label.text(),
+                            "tab": dt.tabs.currentWidget() is dt.tab_pages["replace"],
+                            "result": dt.result_label.text(), "preview_gone": preview_of() is None,
+                            "list_cleared": not dt.detect_tree.selectedItems()}
+    dt.show_tab("detect")
+    top.setSelected(True)
+    dt.detect_clear_button.click()
+    res["detect_cleared"] = [not dt.detect_tree.selectedItems(), preview_of() is None]
+    requests = []
+
+    def lister(png, client, request="", language="en"):
+        from krita_atelier.vision.inventory import Listing
+        requests.append((bytes(png[:4]) == b"\x89PNG", request, language))
+        return Listing([("woman", ["face", "hand"])], {"woman": "mujer"})
+    dl = make_panel(det_doc, PanelEngine(), ops=det_ops, llm_client=lambda: FakeLlm(status="ready"),
+                    object_lister=lister, language="es")
+    process_events_until(lambda: dl.llm_toggle.isChecked())
+    dl.detect_request_edit.setText("las manos")
+    dl.detect_button.click()
+    res["detect_with_model_ready"] = process_events_until(lambda: len(seen_listings) == 2)
+    process_events_until(lambda: dl.detect_tree.topLevelItemCount() > 0)
+    es_top = dl.detect_tree.topLevelItem(0)
+    res["detect_with_model"] = {"requests": requests, "listing": seen_listings[-1],
+                                "labels": [es_top.text(0)] + [es_top.child(i).text(0) for i in range(es_top.childCount())]
+                                if es_top else []}
+    off = make_panel(det_doc, PanelEngine(), ops=det_ops)
+    off.detect_button.click()
+    process_events_until(lambda: len(seen_listings) == 3)
+    res["detect_default"] = [name for name, _ in seen_listings[-1]]
+    det_doc.close()
+
+    # Enhance details: faces, hands and feet, at the chosen strength.
+    from krita_atelier.operations.details import DetailsResult
+    from krita_atelier.recipes.recipe import Recipe
+    detail_calls = []
+
+    def fake_details(doc, kinds, strength=0.4, seed=None, engine=None, settings=None, on_progress=None):
+        detail_calls.append({"kinds": kinds, "strength": strength, "checkpoint": settings.checkpoint})
+        recipe = Recipe(operation="enhance_details", user_prompt="", positive="", negative="",
+                        checkpoint=settings.checkpoint, seed=1, params={})
+        return DetailsResult([], recipe, None, [], {kind: (2 if kind == "hand" else 1) for kind in kinds})
+    dt_ops = SimpleNamespace(**vars(real_ops))
+    dt_ops.enhance_details = fake_details
+    dd_doc = new_document("details-ui", 60, 40)
+    dd = make_panel(dd_doc, PanelEngine(), ops=dt_ops)
+    res["details_defaults"] = {"checks": {k: c.isChecked() for k, c in dd.details_checks.items()},
+                               "strength": dd.details_strength.value()}
+    dd.details_checks["foot"].setChecked(False)
+    dd.details_strength.setValue(0.55)
+    dd.details_button.click()
+    res["details_run"] = {"call": detail_calls[-1] if detail_calls else None,
+                          "result": dd.result_label.text(), "error": dd.error_label.text()}
+    for check in dd.details_checks.values():
+        check.setChecked(False)
+    dd.details_button.click()
+    res["details_none_checked"] = {"error": dd.error_label.text(), "calls": len(detail_calls)}
+    # Marked mode: only what the user painted, as the chosen kind.
+    marked_calls = []
+
+    def fake_marked(doc, selection, kind, strength=0.4, seed=None, engine=None, settings=None,
+                    on_progress=None):
+        marked_calls.append({"kind": kind, "strength": strength,
+                             "box": [selection.x(), selection.y(), selection.width(), selection.height()]})
+        recipe = Recipe(operation="enhance_details", user_prompt="", positive="", negative="",
+                        checkpoint=settings.checkpoint, seed=1, params={})
+        return DetailsResult([], recipe, None, [], {kind: 1})
+    dt_ops.enhance_marked = fake_marked
+    res["details_auto_state"] = {"auto": dd.details_auto_radio.isChecked(),
+                                 "kind_shown": not dd.details_kind_combo.isHidden(),
+                                 "mark_shown": not dd.details_mark_row.isHidden()}
+    dd.details_marked_radio.setChecked(True)
+    res["details_marked_state"] = {"kind_shown": not dd.details_kind_combo.isHidden(),
+                                   "checks_enabled": any(c.isEnabled() for c in dd.details_checks.values()),
+                                   "mark_shown": not dd.details_mark_row.isHidden()}
+    dd.details_button.click()
+    res["details_marked_no_mark"] = {"error": dd.error_label.text(), "calls": len(marked_calls)}
+    from krita_atelier.operations import mark as mark_ops
+    mark_ops.mark_from_masks(dd_doc, "details", [mask_image(60, 40, [(10, 10, 20, 20)])])
+    dd.details_kind_combo.setCurrentIndex(dd.details_kind_combo.findData("face"))
+    dd.details_button.click()
+    res["details_marked_run"] = {"call": marked_calls[-1] if marked_calls else None,
+                                 "result": dd.result_label.text(), "error": dd.error_label.text()}
+    dd_doc.close()
 
     # Save everything: the generated layers and the final image, named automatically.
     from krita_atelier.workbench import nodes as wb_nodes
@@ -1038,6 +1224,101 @@ def build(out_dir):
     sv.save_all_button.click()
     res["save_without_final"] = sorted(set(os.listdir(save_folder)) - before_files)
     save_doc.close()
+
+    # Change face: a reference image for every face, or only the selected ones.
+    class SwapEngine(PanelEngine):
+        def checkpoints(self):
+            return ["RealVisXL_V5.0_fp16.safetensors"]
+
+        def face_swappers(self):
+            return ["inswapper_128.onnx"]
+
+    face_doc = new_document("face-ui", 160, 120)
+    face_ops = SimpleNamespace(**vars(real_ops))
+    face_ops.swap_faces = Recorder(real_ops.swap_faces)
+    fs = make_panel(face_doc, SwapEngine(), ops=face_ops)
+    process_events_until(lambda: bool(fs._face_swappers))
+    reference = os.path.join(out_dir, "face-reference.png")
+    ref_img = QImage(40, 50, QImage.Format_ARGB32)
+    ref_img.fill(QColor(220, 180, 160))
+    ref_img.save(reference)
+    fs.faceswap_button.click()  # no reference yet
+    res["faceswap_no_reference"] = {"error": fs.error_label.text(),
+                                    "calls": len(face_ops.swap_faces.calls)}
+    fs.faceswap_reference_edit.setText(reference)
+    fs.faceswap_button.click()
+    call = face_ops.swap_faces.calls[-1]
+    res["faceswap_all"] = {"args": call["args"], "selection": call.get("selection"),
+                           "restore": call.get("restore"), "detail": call.get("detail"),
+                           "look": [call.get("tone"), call.get("texture")],
+                           "error": fs.error_label.text(),
+                           "layers": top_level(face_doc)}
+    fs.faceswap_selected_radio.setChecked(True)
+    fs.faceswap_restore_check.setChecked(False)
+    fs.faceswap_detail_check.setChecked(False)
+    fs.faceswap_tone_check.setChecked(False)
+    fs.faceswap_texture_check.setChecked(False)
+    face_doc.setSelection(Selection())
+    calls = len(face_ops.swap_faces.calls)
+    fs.faceswap_button.click()  # only the selection, but nothing selected
+    res["faceswap_no_selection"] = {"error": fs.error_label.text(),
+                                    "calls": len(face_ops.swap_faces.calls) - calls}
+    face_selection = Selection()
+    face_selection.select(10, 10, 40, 40, 255)
+    face_doc.setSelection(face_selection)
+    fs.faceswap_button.click()
+    call = face_ops.swap_faces.calls[-1]
+    res["faceswap_selected"] = {"selection": call.get("selection") is not None,
+                                "restore": call.get("restore"), "detail": call.get("detail"),
+                                "look": [call.get("tone"), call.get("texture")],
+                                "error": fs.error_label.text()}
+    # Several faces: find them, pick some in the list (coloured on the canvas), change only those.
+    from krita_atelier.operations import preview as _preview
+    fs.tabs.setCurrentWidget(fs.tab_pages["faceswap"])
+    fs.faceswap_find_button.click()
+    res["faces_found"] = {"items": [fs.faceswap_faces_list.item(i).text()
+                                    for i in range(fs.faceswap_faces_list.count())],
+                          "result": fs.result_label.text()}
+    fs.faceswap_faces_list.item(0).setSelected(True)
+    res["faces_picked"] = {"radio": fs.faceswap_chosen_radio.isChecked(),
+                           "preview": _preview.find(face_doc) is not None}
+    fs.faceswap_button.click()
+    call = face_ops.swap_faces.calls[-1]
+    res["faces_swapped"] = {"selection": call.get("selection") is not None,
+                            "error": fs.error_label.text()}
+    fs.faceswap_faces_list.clearSelection()
+    fs.faceswap_chosen_radio.setChecked(True)
+    calls = len(face_ops.swap_faces.calls)
+    fs.faceswap_button.click()
+    res["faces_none_picked"] = {"error": fs.error_label.text(),
+                                "calls": len(face_ops.swap_faces.calls) - calls}
+    fs.faceswap_all_radio.setChecked(True)
+    raw = lambda d: [n.name() for n in d.rootNode().childNodes() if n.type() != "selectionmask"]
+    res["sources_tagged"] = raw(face_doc)
+    # a second image, visible too: the new layer carries both, and the panel says so
+    second = QImage(160, 120, QImage.Format_ARGB32)
+    second.fill(QColor(0, 0, 200))
+    from krita_atelier.workbench import nodes as _nodes
+    _nodes.add_paint_layer(face_doc, face_doc.rootNode(), "foto dos", second,
+                           above=face_doc.rootNode().childNodes()[-1])
+    face_doc.setSelection(Selection())
+    fs.faceswap_all_radio.setChecked(True)
+    fs.faceswap_button.click()
+    res["sources_mixed"] = {"top": raw(face_doc)[-1], "result": fs.result_label.text()}
+    fs.tabs.setCurrentWidget(fs.tab_pages["save"])
+    res["sources_list"] = [fs.save_image_combo.itemText(i) for i in range(fs.save_image_combo.count())]
+    fs.save_image_combo.setCurrentIndex(fs.save_image_combo.findData("Background"))
+    fs.consolidate_button.click()
+    res["sources_final"] = {"top": raw(face_doc)[-1], "result": fs.result_label.text(),
+                            "error": fs.error_label.text()}
+    missing = make_panel(face_doc, PanelEngine(), ops=face_ops)  # ReActor not installed
+    missing.faceswap_reference_edit.setText(reference)
+    process_events_until(lambda: False, 300)
+    calls = len(face_ops.swap_faces.calls)
+    missing.faceswap_button.click()
+    res["faceswap_missing"] = {"error": missing.error_label.text(),
+                               "calls": len(face_ops.swap_faces.calls) - calls}
+    face_doc.close()
 
     # The docker wraps the panel.
     from krita_atelier.ui import docker

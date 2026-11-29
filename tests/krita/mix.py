@@ -79,6 +79,7 @@ def build(out_dir):
         "types": [graph["types"] for graph in repaints],
         "denoise": [graph["inputs"]["KSampler"]["denoise"] for graph in repaints],
         "prompts": [graph["prompts"][0] for graph in repaints],
+        "negatives": [graph["prompts"][1] for graph in repaints],
         "style": [graph["inputs"].get("IPAdapterAdvanced", {}).get("weight_type") for graph in repaints],
         "examples": [graph["prompts"][0] for graph in examples],
         "recipe_styles": [bool(t.get("style_reference")) for t in canvas.recipe.params["techniques"]],
@@ -99,6 +100,7 @@ def build(out_dir):
         "canny": [repaint["inputs"]["Canny"][k] for k in ("low_threshold", "high_threshold")],
         "denoise": repaint["inputs"]["KSampler"]["denoise"],
         "prompt": repaint["prompts"][0],
+        "negative": repaint["prompts"][1],
         "style": [repaint["inputs"]["IPAdapterAdvanced"][k] for k in ("weight_type", "weight")],
         "examples": sum("EmptyLatentImage" in g["types"] for g in kept_engine.graphs),
         "style_param": kept.recipe.params.get("style_reference"),
@@ -111,6 +113,90 @@ def build(out_dir):
         style_reference=0.6, cache_dir=cache)
     res["canvas_cached_examples"] = sum("EmptyLatentImage" in g["types"] for g in again.graphs)
     clear_mix(doc)
+    people_engine = FakeEngine()
+    people_events = []
+    people = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=people_engine,
+                 source="canvas", strength=0.8, fidelity=0.45, people_strength=0.4,
+                 on_progress=people_events.append)
+    detect = [g for g in people_engine.graphs if "SAM3_Detect" in g["types"]]
+    repaint = next(g for g in people_engine.graphs if "VAEEncode" in g["types"])
+    res["canvas_people"] = {
+        "detect_prompts": [g["prompts"] for g in detect],
+        "detect_image": [g["inputs"]["LoadImage"]["image"] for g in detect],
+        "canvas": repaint["inputs"]["LoadImage"]["image"],
+        "denoises": repaint["denoises"],
+        "composite": "ImageCompositeMasked" in repaint["types"],
+        "people_mask": repaint["inputs"]["LoadImageMask"]["image"],
+        "uploads": [u["name"] for u in people_engine.uploads],
+        "params": {k: people.recipe.params.get(k) for k in ("people_strength", "people_found")},
+        "events": stage_events(people_events),
+        "layers": len(people.layers),
+    }
+    clear_mix(doc)
+    two_engine = FakeEngine()
+    two_events = []
+    two = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=two_engine, source="canvas",
+              strength=0.8, fidelity=0.45, face_identity=0.6,
+              people_checkpoint="PaintersCheckpoint_1.1.safetensors", on_progress=two_events.append)
+    repaints = [g for g in two_engine.graphs if "VAEEncode" in g["types"]]
+    detect = [g for g in two_engine.graphs if "SAM3_Detect" in g["types"]]
+    w, h = doc.width(), doc.height()
+    layer_px = lambda x, y: list(bytes(two.layers[0].pixelData(x, y, 1, 1)))[:3][::-1]
+    res["canvas_two_models"] = {
+        "checkpoints": [g["inputs"]["CheckpointLoaderSimple"]["ckpt_name"] for g in repaints],
+        "faces_in_both": ["IPAdapterAdvanced" in g["types"] for g in repaints],
+        "detect_prompts": sorted(p for g in detect for p in g["prompts"]),
+        "centre": layer_px(w // 2, h // 2),  # inside the fake person (the middle box)
+        "corner": layer_px(3, 3),
+        "params": {k: two.recipe.params.get(k) for k in ("people_checkpoint", "people_found")},
+        "layers": len(two.layers),
+        "events": stage_events(two_events),
+    }
+    clear_mix(doc)
+    alone_engine = FakeEngine()
+    alone_engine.sam_error = "index 0 is out of bounds for dimension 0 with size 0"
+    alone = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=alone_engine, source="canvas",
+                fidelity=0.45, people_checkpoint="PaintersCheckpoint_1.1.safetensors")
+    res["canvas_two_models_nobody"] = {
+        "repaints": sum("VAEEncode" in g["types"] for g in alone_engine.graphs),
+        "people_checkpoint": alone.recipe.params.get("people_checkpoint")}
+    clear_mix(doc)
+    faces_engine = FakeEngine()
+    faces = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=faces_engine,
+                source="canvas", strength=0.8, fidelity=0.45, face_identity=0.6)
+    detect = [g for g in faces_engine.graphs if "SAM3_Detect" in g["types"]]
+    repaint = next(g for g in faces_engine.graphs if "VAEEncode" in g["types"])
+    res["canvas_faces"] = {
+        "detect_prompts": [g["prompts"] for g in detect],
+        "adapter": repaint["inputs"].get("IPAdapterAdvanced", {}).get("weight"),
+        "adapter_file": repaint["inputs"].get("IPAdapterModelLoader", {}).get("ipadapter_file"),
+        "attn_mask": repaint["inputs"].get("LoadImageMask", {}).get("image"),
+        "denoises": repaint["denoises"],
+        "uploads": [[u["name"], u["size"]] for u in faces_engine.uploads],
+        "params": {k: faces.recipe.params.get(k) for k in ("face_identity", "faces_found")},
+    }
+    clear_mix(doc)
+    res["canvas_bad_faces"] = _error(lambda: mix(doc, "", [Choice("oil_impasto")],
+                                                 engine=FakeEngine(), source="canvas",
+                                                 fidelity=0.45, face_identity=1.5))
+    nobody_engine = FakeEngine()
+    nobody_engine.sam_error = "index 0 is out of bounds for dimension 0 with size 0"
+    nobody = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=nobody_engine,
+                 source="canvas", fidelity=0.45, people_strength=0.4)
+    repaint = next(g for g in nobody_engine.graphs if "VAEEncode" in g["types"])
+    res["canvas_nobody"] = {"denoises": repaint["denoises"],
+                            "composite": "ImageCompositeMasked" in repaint["types"],
+                            "people_found": nobody.recipe.params.get("people_found")}
+    clear_mix(doc)
+    light_engine = FakeEngine()  # the whole repaint is already light: nothing to protect
+    light = mix(doc, "", [Choice("vincent_van_gogh")], seed=8, engine=light_engine,
+                source="canvas", strength=0.4, fidelity=0.45, people_strength=0.4)
+    res["canvas_light"] = {"detections": sum("SAM3_Detect" in g["types"] for g in light_engine.graphs),
+                           "people_strength": light.recipe.params.get("people_strength")}
+    clear_mix(doc)
+    res["canvas_bad_people"] = _error(lambda: mix(doc, "", [Choice("oil_impasto")],
+                                                  engine=FakeEngine(), source="canvas",
+                                                  fidelity=0.45, people_strength=1.5))
     res["canvas_bad_fidelity"] = _error(lambda: mix(doc, "", [Choice("oil_impasto")],
                                                     engine=FakeEngine(), source="canvas",
                                                     fidelity=2.0, cache_dir=cache))

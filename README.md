@@ -35,6 +35,62 @@ scripts/install.sh --uninstall
 That deletes the two symlinks and sets `enable_krita_atelier=false` in `kritarc`; other plugins and
 your documents are untouched. The repository itself is never modified.
 
+## Detecting people, objects and their parts
+
+The **Detect** tab finds what can be selected on the canvas, in three steps:
+
+1. **Detect**. With the local model on, the vision model lists the people and objects with their
+   parts (a woman: face, hair, hands, dress; a clock: dial), named in your language and reading
+   also what you type in **Look for**; with it off, your text (`clock: dial, hands; person: face`)
+   or a standard list (people and animals with their body parts) is used. SAM 3.1 segments every
+   concept in one ComfyUI graph (about 45 s for 20 concepts on a 6 GB GPU) and each part hangs
+   from the object that contains it.
+2. **Click items in the list**: what you pick turns magenta on the canvas (a locked "Atelier
+   preview" layer; click again to drop an item, **Clear the choice** to start over). The preview
+   is only a view: it disappears on another tab and before any job, and is never exported.
+3. **Mark for Remove / Replace / Modify** paints the picked items into that operation's mark, in
+   its colour and added to what is already painted, and shows its tab so you can retouch the mark
+   and run it; **Make it the selection** turns them into the Krita selection instead.
+
+## Enhancing faces, hands and feet
+
+The **Enhance details** tab finds every face, hand and foot (tick which) with SAM 3.1 in one graph
+and repaints each one big enough (24 px or more, up to 8 per kind) on a crop enlarged with the 4x
+upscale model (OmniSR) to 1024 px, with that body part's own prompt (eyes; five fingers; five toes)
+at **Strength** 0.2–0.7 (default 0.4: cleans up and sharpens; higher redraws fingers and eyes but
+may change the expression). Each part becomes its own "Enhanced face/hand/foot" layer with a soft
+mask; the original layers and your marks are left as they were. A plain enlargement before
+repainting left faces softer than the original, which is why the upscale model is used.
+
+When the detection misses a part (small, in profile, covered), choose **Only what I mark**: paint the
+orange details mark (or make a selection) over it, say what the marked areas are (face, hand or
+foot) and press **Enhance**. Each separate painted area is repainted on its own crop with that
+part's prompt, and the details mark is discarded afterwards.
+
+## Changing a face
+
+The **Change face** tab puts the face of a **Reference face** image on **Every face** in the canvas,
+on **The faces picked**, or on **Only the selection** (draw it, or use **Detect → Make it the
+selection** on a person). **Find faces** lists every face left to right ("Face 1", "Face 2"...);
+clicking one colours it on the canvas and picks it, and only the picked faces change (a face
+between two picked ones is left alone, the detail pass included). It uses
+ReActor's `inswapper_128.onnx` and, with **Restore the face** on (the default), CodeFormer for a
+sharper result: the new face is also boosted before it is pasted, since inswapper draws faces
+at 128 px and a large face came out blurred. **Detail pass on the new faces** (on by default)
+then finds each new face again and repaints it lightly (0.35) at full resolution like **Enhance
+details**, with the photo or painting model of the image, so texture and brushwork match the
+rest; it adds about a minute per face. **Take the tone of the original face** and **Take the
+texture of the original face** (both on) lay the face being replaced over the new one, limited
+to the changed faces with a soft edge: in Color mode on an "Original tone" layer (the new face
+takes its skin tone and colours) and high-passed (a radius of about 1/80 of the face) in Overlay
+mode on an "Original texture" layer (its brushwork, pores or cracks). Lower either layer's
+opacity to soften it. What the canvas shows is read (marks hidden) and the result goes on a new
+"Swapped face" layer; with a selection that layer gets a "Swapped face area" transparency mask.
+ReActor repaints a square around each face, so what touches a face (a glass at the chin) may
+change slightly. It needs the `ComfyUI-ReActor` custom node in ComfyUI, `inswapper_128.onnx` in
+`ComfyUI/models/insightface` and `codeformer-v0.1.0.pth` in `ComfyUI/models/facerestore_models`;
+without them the tab says what is missing. Use it with faces of people who agree to it.
+
 ## Saving everything
 
 The **Save** tab writes every layer the plugin painted (hidden alternatives too) and, optionally,
@@ -50,6 +106,20 @@ the painters and the styles:
 The folder defaults to `<document>_atelier` next to a saved document, or `Pictures/Krita Atelier`.
 Your own layers, the marks and the finishing adjustments are not saved alone (the finishing is in
 the final image), and an existing file is never overwritten: a `-2`, `-3`... suffix is added.
+
+### Several images in one document
+
+Every layer a job adds is tagged with the image it came from, after ` · `: `Removed object ·
+foto bar`, `Technique: Goya · retrato`. The images are your own layers (any layer the plugin did
+not make) and the images in the tags of the visible layers, so the tag follows what is visible
+when the job runs. With two images visible at once the layer carries both (`foto1+foto2`) and the
+panel says so; leave only the image you work on visible. Saved files include the image:
+`doc_02_retrato_goya.png`.
+
+**Consolidate into a final image** (Save tab) takes the chosen **Image** and its own visible
+changes, without the other images, the marks or the Detect preview, into a `Final image ·
+<image>` layer on top. The layers that went into it are hidden, never deleted; consolidating the
+same image again replaces its final image.
 
 ## Settings
 
@@ -73,8 +143,8 @@ number, an unknown sampler or a malformed URL falls back to its default instead 
 Edit it by hand if you prefer, then reopen Krita.
 
 Only SDXL checkpoints are chosen: the operations use SDXL IP-Adapter, Fooocus inpaint and ControlNet
-models, so SD 1.5 files (DreamShaper 8, Serenity) and v-prediction files (NoobAI-XL Vpred) installed
-for Krita AI Diffusion are left alone. Every result line and recipe names the checkpoint it used.
+models, so SD 1.5 and v-prediction checkpoints installed for Krita AI Diffusion are never
+chosen. Every result line and recipe names the checkpoint it used.
 
 ## Using the docker
 
@@ -83,7 +153,7 @@ language (English or Spanish).
 
 The panel has one tab per operation, each with its own inputs and its own run button: **Create**,
 **References**, **Painters and styles**, **Remove**, **Replace**, **Modify**, **Add object**,
-**Expand**, **Upscale**, **Finish**, **Save** and **Settings**. Above the tabs sit the local-model switch and
+**Expand**, **Upscale**, **Finish**, **Detect**, **Enhance details**, **Save** and **Settings**. Above the tabs sit the local-model switch and
 the translation check; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
 bar and the status lines, shared by every tab. The progress bar starts at the click: while the local model translates a text or describes the canvas it says so, Cancel drops that preparation, and a translation to confirm appears under the tabs, scrolled into view.
 
@@ -102,15 +172,31 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    **Add selected** and set each weight (0.1–2.0). **Apply to canvas** repaints what the canvas shows
    with every chosen technique (image-to-image at **Strength** 0.1–0.95, default 0.8: low keeps the
    picture, high lets the technique repaint it). The prompt leads with the painter or style and its
-   own technique, then the description, so each painter keeps their look. **Style image** (0–1,
+   own technique, then the description, so each painter keeps their look. A painter lends the
+   technique, never their face: the prompt asks for a painting *in the style of* the painter and the
+   negative prompt pushes away their self-portrait, so the people in the canvas keep their own
+   faces. A strong repaint still redraws faces as other people, so **Keep the faces** (0–1,
+   default 0.6; 0 is off) finds each face with SAM 3.1 and guides the repaint with a crop of it
+   through the face IP-Adapter, acting only in a soft ellipse around that face (up to 4 faces):
+   the people stay recognisable while everything, bodies and clothes included, takes the full
+   technique. Higher keeps the faces closer to the photo (0.9 is a photo). With **Paint the
+   people with a painting model** (on by default when `PaintersCheckpoint_1.1.safetensors`,
+   Painter's Checkpoint from Civitai, is installed) a painting technique repaints the canvas a
+   second time with that model and keeps its people, faces too, over the first repaint through
+   the soft-edged people mask: the people look painted and stay recognisable while the rest keeps
+   the painter's look (ZavyChroma). It takes twice the time when the canvas has people. **Technique on
+   people** (0–0.95, default off) can also repaint the people SAM finds more lightly than the
+   rest (for example 0.4): both repaints run in one graph and are joined through the people mask
+   with a soft edge, so each technique is still one layer. **Style image** (0–1,
    off by default) adds the technique's example image as an IP-Adapter style guide: flatter and more
    graphic, useful for pop art, but painters then look more alike. **Keep the image** (0–1, default 0.45; 0 is off)
    holds the outlines of the canvas with the SDXL union ControlNet
    (`xinsir-controlnet-union-sdxl-1.0-promax`, installed by Krita AI Diffusion), so a high strength
    changes the painting technique without redrawing the scene; without that file the technique
    repaints without it. Each technique becomes a "Technique: …" layer mixed
-   at its weight, and **Per region** puts the first technique on the subject found in **Finish** and
-   the second on the background. The **Description** says what the canvas shows, so the subjects are kept. **Describe** asks the local vision model to write it (only when you press it; read and edit the sentence before applying). Under it, **Techniques** lists each chosen painter or style with its share of the image in percent and what it brings. A description you write is translated like the other texts. With **Keep the image** on, the description may stay empty; otherwise you are asked to write it or press Describe. An empty canvas is refused. **Show technique examples** renders a thumbnail per
+   at its weight, and **Per region** puts the first technique on the subject and the second on the
+   background. The subject is the active selection (drawn by hand, or **Detect → Make it the
+   selection** for several people or objects); without a selection, the subject found in **Finish**. The **Description** says what the canvas shows, so the subjects are kept. **Describe** asks the local vision model to write it (only when you press it; read and edit the sentence before applying). Under it, **Techniques** lists each chosen painter or style with its share of the image in percent and what it brings. A description you write is translated like the other texts. With **Keep the image** on, the description may stay empty; otherwise you are asked to write it or press Describe. An empty canvas is refused. **Show technique examples** renders a thumbnail per
    technique. The catalog has 295 painters, 48 periods and 107 styles
    (`krita_atelier/catalog/catalog.json`).
 4. **Remove**, **Replace**, **Modify** and **Add object** each have their own **Mark with brush** and
@@ -124,6 +210,11 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    successful job only that operation's mark is discarded, and a failed or cancelled job keeps it to
    retry. A Phase 1 document with a single `Atelier mark` layer gets it renamed to the operation's
    mark with its paint intact.
+   **Replace** works in two steps, because filling the mark with the new object's description often
+   painted background only: what the mark covers is removed like **Remove** does (the "Replaced
+   object" layer), then the new object is added like **Add object** does, generated alone, standing
+   on the bottom centre of the mark and as tall as it. A failure in either step leaves no layer and
+   keeps the mark.
 5. The texts of **Replace** (the new object), **Modify** (the change, with **Strength** 0.2–0.9,
    default 0.55), **Add object** (with the light side) and **Expand** (an optional description of what
    continues outside, plus the pixels per side) are translated and improved automatically before
@@ -176,7 +267,7 @@ next to the `.kra`; an unsaved document gets the `document_not_saved` warning in
 | `expand(doc, left, top, right, bottom, prompt="")` | `expand_canvas` | canvas grown with Krita's resize; "Expanded area" layer masked to the new area |
 | `upscale(doc, factor)` | `upscale` | document scaled x2/x4 with Krita; "AI upscale" layer on top |
 | `add_object(doc, prompt, feet_x, feet_y, height, light_from)` | `add_object` | "Added object" group (shadows, filter masks, rim light) plus an "AI refine" layer |
-| `replace(doc, selection, prompt)` | `replace_object` | "Replaced object" layer (inpaint at denoise 1.0 with the prompt) with a "Replaced area" transparency mask |
+| `replace(doc, selection, prompt)` | `replace_object` | "Replaced object" layer (the old object removed) with a "Replaced area" transparency mask, then the new object as an "Added object" group and its "AI refine" layer |
 | `modify(doc, selection, prompt, strength=0.55)` | `modify_area` | "Modified area" layer (inpaint at denoise = strength, 0.2–0.9, guided by the existing content) with a "Modified area mask" |
 | `mix(doc, prompt, choices, masks, source="prompt", strength=0.7, fidelity=None)` | `technique_mix` | one "Technique: …" layer per chosen technique, mixed at its weight; `source="canvas"` repaints the visible canvas (image-to-image) instead of generating from the prompt, and `fidelity` (0–1) keeps its edges through the SDXL union ControlNet |
 
@@ -225,8 +316,11 @@ the operations need it.
 | "Start server" fails | read `~/.cache/krita-atelier/comfyui.log`; the managed install must be complete (Krita AI Diffusion can reinstall it) |
 | ComfyUI is reachable but every job fails | `python3 -m krita_atelier doctor`; check the checkpoint name in **Settings** exists in ComfyUI |
 | "Local model not running" | `scripts/ollama.sh start`; the model is `gemma3:4b` |
-| Everything is slow or VRAM is exhausted | close other GPU work; the local model unloads after each answer, SDXL does not |
+| "The graphics card ran out of memory" | a job that runs out of GPU memory already freed ComfyUI's cached models and ran once more; close other GPU work (Krita AI Diffusion, games) and retry |
+| "The job was cancelled in ComfyUI" | another program using the same server (Krita AI Diffusion) cancelled it; run it again |
+| Everything is slow | close other GPU work; the local model unloads after each answer, SDXL does not |
 
+Common engine failures are shown as what to do; hover the message for ComfyUI's own text.
 Run `python3 -m krita_atelier doctor` first for any of these; paste its output in a report.
 
 ## Known limitations
@@ -247,6 +341,15 @@ Run `python3 -m krita_atelier doctor` first for any of these; paste its output i
   renders them again.
 - A remote ComfyUI URL is used as written; the plugin never starts or stops a server it did not start.
 
+## Weighting a phrase
+
+Any prompt can give a phrase more or less weight with ComfyUI's syntax: `(red hat:1.4)` (40 % more),
+`(red hat)` (1.1), `((red hat))` (1.21), `(background:0.7)` (less). Keep weights between 0.7 and
+1.5; above about 1.6 colours burn and shapes deform. The weights reach the model as written,
+also through the local model's translation: it is told to keep them, a weight written without
+brackets (`red hat:1.4`) is bracketed again, and a weight it drops is put back on the translated
+phrase (translated on its own when needed); nothing is added in the user's language.
+
 ## Local LLM (optional)
 
 The local model powers prompt translation and enhancement, reference analysis, the vision check and
@@ -257,7 +360,7 @@ This machine has a **user-space** install, no sudo and no systemd service:
 
 - Ollama v0.40.15 at `~/.local/opt/ollama`, server at `http://127.0.0.1:11434`.
 - `scripts/ollama.sh start|stop|status` starts it after a reboot (it does not start by itself).
-- `gemma3:4b` (3.4 GB, text + image) is the model; `qwen3-vl:4b` is installed but unused.
+- `gemma3:4b` (3.4 GB, text + image) is the model.
   `~/.local/opt/ollama/bin/ollama pull gemma3:4b` if it is missing.
 - The client sends `keep_alive: 0`, so the model leaves the 6 GB of VRAM after each answer and never
   shares it with SDXL.

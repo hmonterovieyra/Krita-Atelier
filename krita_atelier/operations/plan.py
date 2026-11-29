@@ -130,10 +130,23 @@ def radial_mask(width, height, inner=0.45, feather=0.25):
 
 
 def object_prompt(prompt, light_from):
-    """Prompt to generate an object alone, lit like the scene, ready for the green key."""
+    """Prompt to generate an object alone, lit like the scene, on a neutral background SAM 3 cuts
+    it out of (a green screen keyed green objects away)."""
     check_light_side(light_from)
-    return (f"{prompt}, full body, isolated on a flat solid green background, "
+    return (f"{prompt}, full body, isolated on a plain flat light grey background, studio photo, "
             f"light coming from the {light_from}, soft shadows on the subject")
+
+
+MAX_SUBJECT_WORDS = 12  # SAM 3 reads a short phrase (its text encoder stops at 32 tokens)
+
+
+def object_subject(prompt):
+    """What SAM 3 looks for in the generated image: the description before the first comma
+    (the rest is style and quality words), without a leading article."""
+    words = (prompt or "").split(",")[0].split()
+    if words and words[0].lower() in ("a", "an", "the"):
+        words = words[1:]
+    return " ".join(words[:MAX_SUBJECT_WORDS]) or "object"
 
 
 def expand_canvas(width, height, left=0, top=0, right=0, bottom=0):
@@ -235,6 +248,48 @@ def check_fidelity(fidelity):
     return value or None
 
 
+PEOPLE_STRENGTH_RANGE = (0.0, 0.95)
+# real engine, a couple at a bar with Frida Kahlo / Van Gogh / Hilma af Klint at 0.8: the people
+# stay the same people at 0.4; at 0.5 the man already grows a beard. Off by default since the
+# faces are kept by FACE_IDENTITY, which lets the bodies take the full technique.
+DEFAULT_PEOPLE_STRENGTH = 0.0
+
+FACE_IDENTITY_RANGE = (0.0, 1.0)
+# real engine, the same couple at 0.8: 0.6 keeps both people (age, grey hair, glasses);
+# 0.9 turns the faces into a photo; stopping the face guide early lets the faces drift again
+DEFAULT_FACE_IDENTITY = 0.6
+MAX_FACE_REFERENCES = 4  # one IP-Adapter per face: more would slow every step down
+
+
+def check_face_identity(weight):
+    """How strongly each real face guides the repaint (face IP-Adapter); 0 or None: off."""
+    if weight is None:
+        return None
+    low, high = FACE_IDENTITY_RANGE
+    value = round(float(weight), 2)
+    if not low <= value <= high:
+        raise ValueError(f"technique face identity must be between {low} and {high}, got {weight}")
+    return value or None
+
+
+def check_people_strength(strength):
+    """How strongly a technique repaints the people in the canvas; 0 or None: like the rest."""
+    if strength is None:
+        return None
+    low, high = PEOPLE_STRENGTH_RANGE
+    value = round(float(strength), 2)
+    if not low <= value <= high:
+        raise ValueError(f"technique people strength must be between {low} and {high}, got {strength}")
+    return value or None
+
+
+def people_pass(strength, people_strength):
+    """The lighter repaint for the people, or None when it would not be lighter than the rest."""
+    if people_strength is None or people_strength >= strength:
+        return None
+    return people_strength
+
+
 def canvas_is_blank(rgba):
     """True when the pixels (4 bytes each, any channel order) are all one colour, or there are
     none: there is nothing on the canvas for a technique to repaint."""
@@ -288,3 +343,90 @@ def layer_opacities(weights):
         opacities.append(round(share / remaining, 4) if remaining > 0 else 1.0)
         remaining -= share
     return list(reversed(opacities))
+
+
+class DetailKind:
+    """A body part the detail enhancer repaints: what SAM 3.1 looks for and the prompts."""
+
+    def __init__(self, concept, positive, negative):
+        self.concept, self.positive, self.negative = concept, positive, negative
+
+
+# No photo words: the same prompts serve photographs and paintings (the model family decides).
+DETAIL_KINDS = {
+    "face": DetailKind("face", "detailed face, clear well-defined eyes, natural proportions, "
+                               "coherent features, sharp focus",
+                       "deformed face, asymmetric eyes, extra eyes, blurry, distorted mouth"),
+    "hand": DetailKind("hand", "detailed hand, five fingers, natural relaxed pose, correct anatomy, "
+                               "well-defined fingers",
+                       "extra fingers, missing fingers, fused fingers, deformed hand, blurry"),
+    "foot": DetailKind("foot", "detailed foot, five toes, correct anatomy, natural pose",
+                       "extra toes, missing toes, deformed foot, blurry"),
+}
+DETAIL_STRENGTH_RANGE = (0.2, 0.7)  # above it the part stops looking like the original one
+DEFAULT_DETAIL_STRENGTH = 0.4
+MIN_DETAIL_SIDE = 24  # px: smaller detections are noise or too small to repaint usefully
+MAX_DETAILS = 8  # per kind, so a crowd cannot queue dozens of jobs
+
+
+def check_detail_strength(strength):
+    low, high = DETAIL_STRENGTH_RANGE
+    value = round(float(strength), 2)
+    if not low <= value <= high:
+        raise ValueError(f"detail strength must be between {low} and {high}, got {strength}")
+    return value
+
+
+def check_detail_kinds(kinds):
+    """The chosen kinds in DETAIL_KINDS order, each once; ValueError for an unknown one."""
+    unknown = [kind for kind in kinds if kind not in DETAIL_KINDS]
+    if unknown:
+        raise ValueError(f"unknown detail kind(s) {unknown}; expected some of {list(DETAIL_KINDS)}")
+    return [kind for kind in DETAIL_KINDS if kind in kinds]
+
+
+def worth_detailing(bbox):
+    """True when a detection is big enough to repaint."""
+    return min(bbox[2], bbox[3]) >= MIN_DETAIL_SIDE
+
+
+def split_regions(width, height, alpha, cell=8, min_side=MIN_DETAIL_SIDE):
+    """(x, y, width, height) of each separate painted area of a mask (one byte per pixel), in
+    reading order. Areas closer than `cell` px are one region; areas smaller than `min_side`
+    (stray specks of the brush) are dropped. Each region is enhanced on its own crop."""
+    cols, rows = (width + cell - 1) // cell, (height + cell - 1) // cell
+    painted = set()
+    for y in range(height):
+        line = alpha[y * width:(y + 1) * width]
+        if not line.strip(b"\x00"):
+            continue
+        for x in range(width):
+            if line[x] > 127:
+                painted.add((x // cell, y // cell))
+    regions, seen = [], set()
+    for start in sorted(painted, key=lambda c: (c[1], c[0])):
+        if start in seen:
+            continue
+        group, todo = [], [start]
+        seen.add(start)
+        while todo:
+            cx, cy = todo.pop()
+            group.append((cx, cy))
+            for nx in (cx - 1, cx, cx + 1):
+                for ny in (cy - 1, cy, cy + 1):
+                    if (nx, ny) in painted and (nx, ny) not in seen and 0 <= nx < cols and 0 <= ny < rows:
+                        seen.add((nx, ny))
+                        todo.append((nx, ny))
+        left = top = None
+        right = bottom = -1
+        for cx, cy in group:
+            for y in range(cy * cell, min(height, (cy + 1) * cell)):
+                for x in range(cx * cell, min(width, (cx + 1) * cell)):
+                    if alpha[y * width + x] > 127:
+                        left = x if left is None else min(left, x)
+                        top = y if top is None else min(top, y)
+                        right, bottom = max(right, x), max(bottom, y)
+        box = (left, top, right - left + 1, bottom - top + 1)
+        if min(box[2], box[3]) >= min_side:
+            regions.append(box)
+    return regions

@@ -144,11 +144,22 @@ class LayerOpacitiesTest(unittest.TestCase):
 
 
 class ObjectPromptTest(unittest.TestCase):
-    def test_says_where_the_light_comes_from_and_asks_for_green_background(self):
+    def test_says_where_the_light_comes_from_and_asks_for_a_plain_grey_background(self):
+        # a green screen keyed green objects away (a green alien, a plant): SAM cuts the object
+        # out of a neutral background whatever its colour
         text = plan.object_prompt("a ferret", "right")
         self.assertTrue(text.startswith("a ferret"))
         self.assertIn("light coming from the right", text)
-        self.assertIn("flat solid green background", text)
+        self.assertIn("plain flat light grey background", text)
+        self.assertNotIn("green", text)
+
+    def test_the_object_subject_is_what_sam_looks_for(self):
+        self.assertEqual(plan.object_subject("a strange green alien sitting at the table, "
+                                             "photorealistic, highly detailed"),
+                         "strange green alien sitting at the table")
+        self.assertEqual(plan.object_subject("The spaceship"), "spaceship")
+        self.assertEqual(plan.object_subject("  "), "object")
+        self.assertLessEqual(len(plan.object_subject(" ".join(["word"] * 40)).split()), 12)
 
     def test_rejects_unknown_light_side(self):
         with self.assertRaises(ValueError):
@@ -297,6 +308,30 @@ class TechniqueSharesTest(unittest.TestCase):
 
 
 class CanvasPlanTest(unittest.TestCase):
+    def test_face_identity_is_off_or_a_face_reference_weight(self):
+        # real engine, the couple at a bar at strength 0.8: 0.6 keeps both people; 0.9 is a photo
+        self.assertEqual(plan.DEFAULT_FACE_IDENTITY, 0.6)
+        self.assertIsNone(plan.check_face_identity(0))
+        self.assertIsNone(plan.check_face_identity(None))
+        self.assertEqual(plan.check_face_identity(0.654), 0.65)
+        for bad in (-0.1, 1.01):
+            with self.assertRaises(ValueError):
+                plan.check_face_identity(bad)
+        self.assertEqual(plan.DEFAULT_PEOPLE_STRENGTH, 0.0)  # with the faces kept: off
+
+    def test_people_strength_is_off_or_a_lighter_repaint(self):
+        self.assertIsNone(plan.check_people_strength(0))
+        self.assertIsNone(plan.check_people_strength(None))
+        self.assertEqual(plan.check_people_strength(0.456), 0.46)
+        for bad in (-0.1, 0.96):
+            with self.assertRaises(ValueError):
+                plan.check_people_strength(bad)
+        # people are only protected when their repaint is lighter than the rest
+        self.assertEqual(plan.people_pass(0.8, 0.4), 0.4)
+        self.assertIsNone(plan.people_pass(0.4, 0.4))
+        self.assertIsNone(plan.people_pass(0.3, 0.4))
+        self.assertIsNone(plan.people_pass(0.8, None))
+
     def test_fidelity_is_off_or_a_controlnet_strength(self):
         self.assertIsNone(plan.check_fidelity(0))
         self.assertIsNone(plan.check_fidelity(None))
@@ -330,3 +365,54 @@ class CanvasPlanTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DetailPlanTest(unittest.TestCase):
+    def test_faces_hands_and_feet_each_have_their_own_prompt(self):
+        self.assertEqual(list(plan.DETAIL_KINDS), ["face", "hand", "foot"])
+        self.assertIn("five fingers", plan.DETAIL_KINDS["hand"].positive)
+        self.assertIn("extra fingers", plan.DETAIL_KINDS["hand"].negative)
+        self.assertIn("eyes", plan.DETAIL_KINDS["face"].positive)
+        self.assertIn("toes", plan.DETAIL_KINDS["foot"].positive)
+        for kind in plan.DETAIL_KINDS.values():  # it serves photos and paintings alike
+            self.assertNotIn("photo", kind.positive)
+
+    def test_detail_strength_keeps_the_part_recognisable(self):
+        self.assertEqual(plan.DEFAULT_DETAIL_STRENGTH, 0.4)
+        self.assertEqual(plan.check_detail_strength(0.55), 0.55)
+        for bad in (0.1, 0.8):
+            with self.assertRaises(ValueError):
+                plan.check_detail_strength(bad)
+
+    def test_tiny_detections_are_skipped(self):
+        self.assertFalse(plan.worth_detailing((10, 10, 12, 30)))
+        self.assertTrue(plan.worth_detailing((10, 10, 40, 30)))
+
+    def test_an_unknown_kind_is_refused(self):
+        with self.assertRaises(ValueError):
+            plan.check_detail_kinds(["face", "tail"])
+        self.assertEqual(plan.check_detail_kinds(["foot", "face", "face"]), ["face", "foot"])
+
+
+class SplitRegionsTest(unittest.TestCase):
+    @staticmethod
+    def alpha(width, height, rects):
+        data = bytearray(width * height)
+        for x, y, w, h in rects:
+            for yy in range(y, y + h):
+                data[yy * width + x:yy * width + x + w] = b"\xff" * w
+        return bytes(data)
+
+    def test_separate_painted_areas_become_separate_regions(self):
+        alpha = self.alpha(200, 100, [(10, 10, 40, 30), (120, 50, 50, 40)])
+        self.assertEqual(plan.split_regions(200, 100, alpha),
+                         [(10, 10, 40, 30), (120, 50, 50, 40)])
+
+    def test_touching_strokes_are_one_region(self):
+        alpha = self.alpha(200, 100, [(10, 10, 40, 30), (48, 30, 40, 30)])
+        self.assertEqual(plan.split_regions(200, 100, alpha), [(10, 10, 78, 50)])
+
+    def test_specks_are_ignored_and_nothing_painted_is_no_region(self):
+        alpha = self.alpha(200, 100, [(10, 10, 40, 30), (150, 80, 3, 3)])
+        self.assertEqual(plan.split_regions(200, 100, alpha), [(10, 10, 40, 30)])
+        self.assertEqual(plan.split_regions(200, 100, bytes(200 * 100)), [])

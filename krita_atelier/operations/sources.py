@@ -1,0 +1,103 @@
+"""Several images in one document. Every layer a job adds is tagged with the image it came from
+("Removed object · foto bar"); one image can then be consolidated into a "Final image · <image>"
+layer made of that image and its own changes only.
+
+The images are the user's layers (any top-level layer the plugin did not make, untagged); a layer
+the plugin made belongs to the images in its tag. Marks and the Detect preview are never tagged.
+
+Requires Krita and PyQt5; import only from code running inside Krita.
+"""
+from .. import export_names
+from ..workbench import nodes
+from . import _krita, finishing, mark, preview, selective_color
+
+FINAL_LAYER = "Final image"
+_PLUGIN_NAMES = set(finishing.NAMES) | set(selective_color.LAYERS) | {FINAL_LAYER}
+
+
+def _layers(doc):
+    """The top-level layers without marks, the preview and the selection pseudo node."""
+    helpers = {node.uniqueId() for node in mark.marks(doc)}
+    return [node for node in nodes.top_level(doc)
+            if node.name() != preview.PREVIEW_LAYER and node.uniqueId() not in helpers]
+
+
+def _image_of(node):
+    """[the image] for one of the user's layers, the tagged images for a plugin layer, or []."""
+    base, tagged = export_names.untag(node.name())
+    if tagged:
+        return tagged
+    if export_names.is_generated(base) or base in _PLUGIN_NAMES:
+        return []
+    return [node.name()]
+
+
+def _unique(names):
+    out = []
+    for name in names:
+        if name not in out:
+            out.append(name)
+    return out
+
+
+def image_sources(doc):
+    """Every image of the document, bottom to top."""
+    return _unique(name for node in _layers(doc) for name in _image_of(node))
+
+
+def visible_sources(doc):
+    """The images a job reads now: those of the visible layers."""
+    return _unique(name for node in _layers(doc) if node.visible() for name in _image_of(node))
+
+
+def snapshot(doc):
+    """What a job starts from: its layers and the images it reads."""
+    return {"ids": {node.uniqueId() for node in nodes.top_level(doc)},
+            "sources": visible_sources(doc)}
+
+
+def tag_new(doc, before):
+    """Tag the layers added since `before` (a snapshot) with the images the job read; returns
+    their new names."""
+    if not before["sources"]:
+        return []
+    names = []
+    for node in _layers(doc):
+        if node.uniqueId() in before["ids"]:
+            continue
+        node.setName(export_names.tag(node.name(), before["sources"]))
+        names.append(node.name())
+    return names
+
+
+def _members(doc, source):
+    return [node for node in _layers(doc)
+            if source in _image_of(node) and export_names.untag(node.name())[0] != FINAL_LAYER]
+
+
+def consolidate(doc, source):
+    """Add "Final image · <source>" on top: what that image and its own visible changes show,
+    without the other images, the marks or the preview. The layers that went into it are hidden
+    (never deleted); a previous final of that image is replaced."""
+    if source not in image_sources(doc):
+        raise ValueError(f"no image named {source!r} in this document")
+    final_name = export_names.tag(FINAL_LAYER, [source])
+    for node in _layers(doc):
+        if node.name() == final_name:
+            node.remove()
+    members = _members(doc, source)
+    member_ids = {node.uniqueId() for node in members}
+    others = [node for node in nodes.top_level(doc)
+              if node.uniqueId() not in member_ids and node.visible()]
+    for node in others:
+        node.setVisible(False)
+    try:
+        image = _krita.projection(doc)
+    finally:
+        for node in others:
+            node.setVisible(True)
+    layer = _krita.add_top_layer(doc, final_name, image)
+    for node in members:
+        node.setVisible(False)
+    doc.refreshProjection()
+    return layer

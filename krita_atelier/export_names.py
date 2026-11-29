@@ -17,7 +17,27 @@ TECHNIQUE_PREFIX = "Technique: "  # operations.technique_mix.LAYER_PREFIX
 # The image layers the operations add (their LAYER_NAME / GROUP_NAME); checked against the
 # operation modules by the Krita integration test.
 GENERATED_LAYERS = ("Generated", "Removed object", "Replaced object", "Modified area",
-                    "Expanded area", "Added object", "AI upscale")
+                    "Expanded area", "Added object", "AI upscale", "Enhanced face", "Enhanced hand",
+                    "Enhanced foot", "Swapped face", "Original tone", "Original texture")
+
+
+TAG = " · "  # "Removed object · foto bar": the image a layer was made from
+SOURCES_JOIN = "+"
+
+
+def tag(layer_name, sources):
+    """The layer name with the images it came from (any previous tag replaced)."""
+    base, _ = untag(layer_name)
+    sources = [s for s in sources if s]
+    return f"{base}{TAG}{SOURCES_JOIN.join(sources)}" if sources else base
+
+
+def untag(layer_name):
+    """(name without the tag, the source images in it)."""
+    base, sep, sources = (layer_name or "").rpartition(TAG)
+    if not sep:
+        return layer_name, []
+    return base, [s for s in sources.split(SOURCES_JOIN) if s]
 
 
 def slug(text, fallback=DEFAULT_BASE):
@@ -34,11 +54,13 @@ def slug(text, fallback=DEFAULT_BASE):
 
 def is_generated(layer_name):
     """True for the layers the plugin paints (never the user's own layers, marks or finishing)."""
-    return layer_name in GENERATED_LAYERS or layer_name.startswith(TECHNIQUE_PREFIX)
+    base, _ = untag(layer_name)
+    return base in GENERATED_LAYERS or base.startswith(TECHNIQUE_PREFIX)
 
 
 def layer_slug(layer_name):
     """A technique layer is named after its painter or style, any other after the operation."""
+    layer_name, _ = untag(layer_name)
     if layer_name.startswith(TECHNIQUE_PREFIX):
         layer_name = layer_name[len(TECHNIQUE_PREFIX):]
     return slug(layer_name, fallback="layer")
@@ -56,10 +78,12 @@ def plan_export(document_name, layer_names, visible=()):
     base = slug(Path(document_name or "").stem, fallback=DEFAULT_BASE)
     plan = ExportPlan()
     for index, name in enumerate(layer_names, start=1):
-        plan.layers.append((name, f"{base}_{index:02d}_{layer_slug(name)}.png"))
+        _, sources = untag(name)
+        source = f"{slug(' '.join(sources))}_" if sources else ""
+        plan.layers.append((name, f"{base}_{index:02d}_{source}{layer_slug(name)}.png"))
     techniques = []
     for name in visible:
-        if name.startswith(TECHNIQUE_PREFIX) and layer_slug(name) not in techniques:
+        if untag(name)[0].startswith(TECHNIQUE_PREFIX) and layer_slug(name) not in techniques:
             techniques.append(layer_slug(name))
     shown = techniques[:FINAL_TECHNIQUES]
     if len(techniques) > FINAL_TECHNIQUES:

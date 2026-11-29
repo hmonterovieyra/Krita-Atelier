@@ -41,6 +41,7 @@ class Reference:
     weight: float = 0.6
     face: bool = False  # a cropped face: use the plus-face adapter instead of the generic one
     style: bool = False  # pass on only the look (colours, brushwork), never the content
+    mask: str = None  # an uploaded grayscale image: the reference acts only where it is white
 
 
 @dataclass
@@ -85,11 +86,14 @@ def _with_references(g, model, references):
         if file not in loaders:
             loaders[file] = g.add("IPAdapterModelLoader", ipadapter_file=file)
         image = g.add("LoadImage", image=ref.image)
+        extra = {}
+        if ref.mask:
+            extra["attn_mask"] = g.out(g.add("LoadImageMask", image=ref.mask, channel="red"))
         adapted = g.add(
             "IPAdapterAdvanced", model=model, ipadapter=g.out(loaders[file]), image=g.out(image),
             clip_vision=g.out(vision), weight=ref.weight,
             weight_type="strong style transfer" if ref.style else "linear",
-            combine_embeds="concat", start_at=0.0, end_at=1.0, embeds_scaling="V only",
+            combine_embeds="concat", start_at=0.0, end_at=1.0, embeds_scaling="V only", **extra,
         )
         model = g.out(adapted)
     return model
@@ -126,8 +130,18 @@ def _with_structure(g, structure, pixels, positive, negative, vae):
     return g.out(applied, 0), g.out(applied, 1)
 
 
+@dataclass
+class Protect:
+    """A lighter repaint inside a mask (the people of a photo): a strong repaint redraws faces as
+    other people, a light one keeps them; the rest of the image keeps the full repaint."""
+    mask: str  # name of an uploaded grayscale image, white where the light repaint goes
+    denoise: float = 0.4
+    grow: int = 8  # pixels added around the mask, so hair and outlines are covered
+    blur: int = 15  # soft edge (ImageBlur radius), so no seam shows around a person
+
+
 def image_to_image(sampler, image, positive, negative, denoise, references=(), prefix="atelier",
-                   structure=None):
+                   structure=None, protect=None):
     """Repaint a whole uploaded image: `denoise` (0 < d <= 1) is how far the result may move away
     from it (low keeps the composition, high follows the prompt). A `Structure` keeps the source's
     edges, so a high denoise changes the style without changing what is drawn."""
@@ -135,6 +149,9 @@ def image_to_image(sampler, image, positive, negative, denoise, references=(), p
         raise ValueError(f"image_to_image needs 0 < denoise <= 1, got {denoise}")
     if structure is not None and not 0 < structure.strength <= 1.5:
         raise ValueError(f"structure strength must be 0 < s <= 1.5, got {structure.strength}")
+    if protect is not None and not 0 < protect.denoise < denoise:
+        raise ValueError(f"the protected repaint must be lighter than {denoise}, "
+                         f"got {protect.denoise}")
     g = Graph()
     ckpt, pos, neg = _base(g, sampler, positive, negative)
     model = _with_references(g, g.out(ckpt, 0), references)
@@ -146,8 +163,22 @@ def image_to_image(sampler, image, positive, negative, denoise, references=(), p
                                              g.out(ckpt, 2))
     ks = _ksampler(g, sampler, model, positive, negative, g.out(latent), denoise)
     decoded = g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
+    if protect is not None:
+        light = _ksampler(g, sampler, model, positive, negative, g.out(latent), protect.denoise)
+        light_decoded = g.add("VAEDecode", samples=g.out(light), vae=g.out(ckpt, 2))
+        decoded = g.add("ImageCompositeMasked", destination=g.out(decoded),
+                        source=g.out(light_decoded), x=0, y=0, resize_source=False,
+                        mask=_soft_mask(g, protect))
     g.add("SaveImage", images=g.out(decoded), filename_prefix=prefix)
     return g.nodes
+
+
+def _soft_mask(g, protect):
+    mask = g.add("LoadImageMask", image=protect.mask, channel="red")
+    grown = g.add("GrowMask", mask=g.out(mask), expand=protect.grow, tapered_corners=True)
+    blurred = g.add("ImageBlur", image=g.out(g.add("MaskToImage", mask=g.out(grown))),
+                    blur_radius=protect.blur, sigma=protect.blur / 3)
+    return g.out(g.add("ImageToMask", image=g.out(blurred), channel="red"))
 
 
 def _fooocus_inpaint(g, sampler, ckpt, pos, neg, pixels, mask, denoise, references):
@@ -160,13 +191,21 @@ def _fooocus_inpaint(g, sampler, ckpt, pos, neg, pixels, mask, denoise, referenc
     return g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
 
 
-def inpaint(sampler, image, mask, positive, negative, denoise=1.0, references=(), prefix="atelier"):
+def inpaint(sampler, image, mask, positive, negative, denoise=1.0, references=(), prefix="atelier",
+            upscale_to=None):
     """Fooocus inpaint inside `mask`. denoise=1.0 replaces the content (remove/fill);
-    lower values refine what is there (blend an inserted object)."""
+    lower values refine what is there (blend an inserted object). With `upscale_to` (width,
+    height) the uploaded image is a small crop enlarged here with the 4x upscale model: a plain
+    enlargement is blurry, and a low denoise would keep that blur."""
     g = Graph()
     ckpt, pos, neg = _base(g, sampler, positive, negative)
     img = g.add("LoadImage", image=image)
     msk = g.add("LoadImageMask", image=mask, channel="red")
+    if upscale_to is not None:
+        model = g.add("UpscaleModelLoader", model_name=UPSCALE_MODELS[4])
+        sharp = g.add("ImageUpscaleWithModel", upscale_model=g.out(model), image=g.out(img))
+        img = g.add("ImageScale", image=g.out(sharp), upscale_method="lanczos",
+                    width=int(upscale_to[0]), height=int(upscale_to[1]), crop="disabled")
     pixels = g.out(img)
     if denoise >= 1.0:
         pixels = g.out(g.add("INPAINT_MaskedFill", image=pixels, mask=g.out(msk), fill="navier-stokes", falloff=0))
@@ -205,6 +244,44 @@ def upscale(image, factor, prefix="atelier"):
     return g.nodes
 
 
+FACE_SWAP_MODEL = "inswapper_128.onnx"  # ReActor's swap model (ComfyUI/models/insightface)
+FACE_RESTORE_MODEL = "codeformer-v0.1.0.pth"  # ComfyUI/models/facerestore_models
+EVERY_FACE = ",".join(str(i) for i in range(8))
+
+
+def face_swap(image, reference, restore=True, prefix="atelier_face_swap"):
+    """ReActor: every face found in `image` takes the first face of `reference` (both uploaded
+    images), restored with CodeFormer unless `restore` is False (a sharper, less smooth face).
+    Restored faces are also boosted before they are pasted: inswapper draws a face at 128 px,
+    which came out blurred on a large face."""
+    g = Graph()
+    target = g.add("LoadImage", image=image)
+    source = g.add("LoadImage", image=reference)
+    extra = {}
+    if restore:
+        extra["face_boost"] = g.out(g.add(
+            "ReActorFaceBoost", enabled=True, boost_model=FACE_RESTORE_MODEL, interpolation="Bicubic",
+            visibility=1.0, codeformer_weight=0.5, restore_with_main_after=False))
+    swapped = g.add("ReActorFaceSwap", enabled=True, input_image=g.out(target), **extra,
+                    source_image=g.out(source), swap_model=FACE_SWAP_MODEL,
+                    facedetection="retinaface_resnet50",
+                    face_restore_model=FACE_RESTORE_MODEL if restore else "none",
+                    face_restore_visibility=1.0, codeformer_weight=0.5, detect_gender_input="no",
+                    detect_gender_source="no", input_faces_index=EVERY_FACE,
+                    source_faces_index="0", console_log_level=0)
+    g.add("SaveImage", images=g.out(swapped), filename_prefix=prefix)
+    return g.nodes
+
+
+SAM3_MAX_DETECTIONS = 8
+
+
+def sam3_prompt(text, limit=SAM3_MAX_DETECTIONS):
+    """SAM 3 text for up to `limit` instances: the node returns ONE detection per prompt unless
+    the text ends in ":N", and a comma would split it into several prompts."""
+    return f"{' '.join(text.replace(',', ' ').split())}:{limit}"
+
+
 def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, refine_iterations=2,
                 individual_masks=True, prefix="atelier_segment", checkpoint=SAM3_MODEL):
     """Segment what `text` describes (open vocabulary) or what is inside `boxes`, with SAM 3.1.
@@ -219,7 +296,8 @@ def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, re
     inputs = {"model": g.out(ckpt, 0), "image": g.out(img), "threshold": threshold,
               "refine_iterations": refine_iterations, "individual_masks": individual_masks}
     if text:
-        inputs["conditioning"] = g.out(g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=text))
+        inputs["conditioning"] = g.out(g.add("CLIPTextEncode", clip=g.out(ckpt, 1),
+                                             text=sam3_prompt(text)))
     if boxes:
         inputs["bboxes"] = [{"x": int(x), "y": int(y), "width": int(width), "height": int(height)}
                             for x, y, width, height in boxes]
@@ -227,3 +305,26 @@ def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, re
     masks = g.add("MaskToImage", mask=g.out(detected, 0))
     g.add("SaveImage", images=g.out(masks), filename_prefix=prefix)
     return g.nodes
+
+
+def sam3_detect_many(image, texts, threshold=SAM3_DEFAULT_THRESHOLD, refine_iterations=2,
+                     prefix="atelier_detect", checkpoint=SAM3_MODEL):
+    """One graph that segments every prompt in `texts` (each once) with one SAM 3.1 model and one
+    image, so the model loads once. Returns (graph, {text: [its node ids, SaveImage last]}): run it
+    with `run_nodes` to get each prompt's masks, one PNG per detected instance."""
+    texts = list(dict.fromkeys(text for text in texts if text))
+    if not texts:
+        raise ValueError("sam3_detect_many needs at least one prompt")
+    g = Graph()
+    ckpt = g.add("CheckpointLoaderSimple", ckpt_name=checkpoint)
+    img = g.add("LoadImage", image=image)
+    outputs = {}
+    for index, text in enumerate(texts):
+        encoded = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=sam3_prompt(text))
+        detected = g.add("SAM3_Detect", model=g.out(ckpt, 0), image=g.out(img),
+                         conditioning=g.out(encoded), threshold=threshold,
+                         refine_iterations=refine_iterations, individual_masks=True)
+        masks = g.add("MaskToImage", mask=g.out(detected, 0))
+        saved = g.add("SaveImage", images=g.out(masks), filename_prefix=f"{prefix}_{index}")
+        outputs[text] = [encoded, detected, masks, saved]
+    return g.nodes, outputs

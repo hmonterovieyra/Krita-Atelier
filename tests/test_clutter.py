@@ -25,6 +25,12 @@ class CategoriesTest(unittest.TestCase):
         self.assertEqual(clutter.concepts(["lamps", "poles", "lamps"]),
                          ["utility pole", "street lamp"])
 
+    def test_a_concept_belongs_to_the_category_that_looks_for_it(self):
+        self.assertEqual(clutter.category_of("power line"), "cables")
+        self.assertEqual(clutter.category_of("cable"), "cables")
+        self.assertEqual(clutter.category_of("barrier"), "cones")
+        self.assertEqual(clutter.category_of("cloud"), "cloud")  # unknown: the concept itself
+
     def test_unknown_or_no_category_raises(self):
         with self.assertRaises(ValueError):
             clutter.concepts(["clouds"])

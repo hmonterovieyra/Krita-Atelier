@@ -10,6 +10,7 @@ from pathlib import Path
 
 from krita_atelier.operations.plan import mark_brush_size
 from krita_atelier.ui.i18n import tr
+from krita_atelier.workbench import landscape as landscape_catalog
 from tests.test_integration_krita import run_krita_module
 
 KRITA = os.environ.get("ATELIER_KRITA_IT") == "1"
@@ -480,7 +481,7 @@ class KritaPanelTest(unittest.TestCase):
         groups = ("create", "photo", "people", "landscape", "objects", "output")
         self.assertEqual(self.r["tabs"], [tr("group_" + g, "en") for g in groups])
         sections = {"create": ("create", "references", "techniques", "expand"),
-                    "photo": ("develop", "finish", "upscale"),
+                    "photo": ("straighten", "develop", "finish", "upscale"),
                     "people": ("portrait", "details", "faceswap"),
                     "landscape": ("landscape", "scene_cleanup"),
                     "objects": ("detect", "remove", "replace", "modify", "add", "integrate"),
@@ -631,6 +632,28 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(f["area"], tr("area.mark", "en"))
         self.assertEqual(f["remove_area"], tr("area.none", "en"))  # Remove keeps its own mark
         self.assertEqual(c["clean"], {"error": "", "layers": ["Cleaned"], "mark_left": False})
+        p = c["pieces"]  # the pole found is one piece in the mark's panel, named by its kind
+        self.assertEqual(p["names"], [tr("clutter.poles", "en")])
+        self.assertEqual((p["listed"], p["shown"]), (1, True))
+        self.assertEqual(p["alpha"], [255, 0, 255])  # unticked it leaves the mark, ticked it is back
+        self.assertEqual(p["result"], tr("piece_in", "en", piece=tr("clutter.poles", "en"),
+                                         part=tr("cleanup_title", "en")))
+        self.assertEqual(c["pieces_after_clean"], [])  # the mark used: nothing listed
+        pt = c["points"]
+        self.assertEqual(pt["none"], tr("points_none", "en"))  # no point painted: a refusal
+        self.assertTrue(pt["layer"], pt)  # + Point: the points layer
+        self.assertIn("Atelier points", pt["top"])  # near the top, over the photo
+        self.assertEqual(pt["placing"], tr("points_placing_add", "en",
+                                           part=tr("cleanup_title", "en")))
+        f = pt["found"]
+        self.assertEqual((f["error"], f["added"]), ("", 1))
+        self.assertTrue(f["result"].startswith(tr("points_added", "en",
+                                                  part=tr("cleanup_title", "en"))), f["result"])
+        # the points layer is never one of the document's images (the test document has two)
+        self.assertNotIn("Atelier points", f["result"])
+        self.assertEqual(f["last"], tr("clutter.picked", "en"))
+        self.assertFalse(f["layer_left"])
+        self.assertEqual(f["centre"], 255)  # what SAM found is in the mark
         self.assertEqual(c["no_category"], {"error": tr("error_cleanup_no_category", "en"),
                                             "calls": 0})
         self.assertEqual(c["no_area"], {"error": tr("error_no_mask_cleanup", "en"), "calls": 0})
@@ -741,8 +764,9 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(set(a["enabled"]), {True})
         self.assertEqual(a["top"], ["Photo", "Atelier landscape masks"])
         m = l["menus"]
-        self.assertEqual(len(m["sky"]["keys"]), 28)  # 27 skies and your own photo
-        self.assertEqual(m["sky"]["icons"], 27)  # every sky with its thumbnail
+        skies = len(landscape_catalog.SKIES)
+        self.assertEqual(len(m["sky"]["keys"]), skies + 1)  # every sky and your own photo
+        self.assertEqual(m["sky"]["icons"], skies)  # every sky with its thumbnail
         self.assertEqual(m["sky"]["keys"][-1], "own")
         self.assertEqual((len(m["water"]["keys"]), m["water"]["icons"]), (11, 10))
         self.assertTrue(a["result"].startswith(tr("landscape_found", "en", areas="")[:7]))
@@ -790,7 +814,9 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(l["hidden"]["version"], 2)  # read back each time hidden (Touch, then here)
         self.assertIn("New sky", l["hidden"]["shown"])
         ap = l["applied"]
-        self.assertEqual(ap["top"], ["Photo", "Retouched landscape"])
+        # the clean up made before Apply stays under the retouch, tagged with the photo only
+        # (the landscape preview is never one of the document's images)
+        self.assertEqual(ap["top"], ["Photo", "Cleaned · Photo", "Retouched landscape"])
         self.assertEqual((ap["result"], ap["enabled"]), (tr("landscape_applied", "en"), False))
 
     def test_integrate_tab_runs_sdxl_or_klein_on_its_area(self):
@@ -803,12 +829,56 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual((s["light_from"], s["colour"], s["strength"], s["klein"]),
                          ("right", 0.5, 0.45, False))
         self.assertEqual(s["layers"], ["Integrated colour", "Integrated object"])
+        self.assertEqual((s["shadow_ticked"], s["contact_shadow"]), (True, True))  # on by default
         self.assertFalse(i["strength_with_klein"])  # Klein has no repaint strength
         self.assertEqual(i["klein"], {"klein": True, "error": ""})
         self.assertEqual(i["no_area"], tr("error_no_mask_integrate", "en"))
         self.assertEqual(i["describe_button"], {"text": "the yellow square", "error": "", "calls": 0})
         self.assertEqual(i["auto_described"], {"args": ["the yellow square"],
                                                "text": "the yellow square"})
+
+    def test_straighten_measures_and_levels_in_one_click(self):
+        st = self.r["straighten_tab"]
+        self.assertEqual(st["none"], tr("error_straighten_nothing", "en"))
+        f = st["filled"]  # by default the corners are painted, nothing is cropped
+        self.assertEqual((f["ticked"], f["error"]), (True, ""))
+        self.assertEqual(f["layers"], ["Straightened", "Straightened corners"])
+        self.assertIn(tr("straighten_done_filled", "en", roll="+10.0", pitch="+0.0"), f["result"])
+        self.assertEqual(st["error"], "")  # unticked: zoomed instead
+        self.assertIn("+10.0", st["result"])
+        self.assertNotIn(tr("straighten_done_filled", "en", roll="+10.0", pitch="+0.0"),
+                         st["result"])
+
+    def test_flatten_what_is_visible_from_any_section(self):
+        f = self.r["flat_button"]
+        self.assertEqual((f["error"], f["calls"], f["layers"]), ("", 1, ["Flat image"]))
+        self.assertEqual(f["result"], tr("flat_done", "en", layer="Flat image"))
+        self.assertTrue(f["in_save_list"])  # the flat image is one of the document's images
+
+    def test_a_clean_up_redraws_the_new_sky_over_what_it_removed(self):
+        c = self.r["landscape_tab"]["clean_after"]
+        self.assertEqual(c, {"error": "", "redrawn": True, "cleaned_under": True})
+
+    def test_flatten_completely_asks_first_then_leaves_one_layer(self):
+        f = self.r["flat_all_button"]
+        self.assertEqual(f["no"], {"asked": 1, "same": True, "calls": 0})
+        self.assertEqual((f["error"], f["calls"]), ("", 1))
+        self.assertEqual(f["layers"], ["Flat image"])
+        self.assertEqual(f["result"], tr("flat_all_done", "en"))
+        # what the plugin knew about the old layers is forgotten
+        self.assertEqual((f["pieces"], f["added"], f["integrate_hidden"]), ({}, None, True))
+
+    def test_integrate_is_the_step_after_add_and_takes_a_pasted_layer(self):
+        st = self.r["klein_calls"]["integrate_step"]
+        self.assertEqual((st["hidden_before"], st["shown"]), (True, True))  # shown once added
+        self.assertEqual(st["error"], "")
+        self.assertTrue(st["mark"])  # the added object is Integrate's mark
+        self.assertEqual((st["centre"], st["corner"]), (255, 0))
+        self.assertEqual(st["what"], st["object"])  # its name and light come along
+        self.assertEqual(st["light"], "behind")
+        self.assertEqual(st["tab"], "integrate")
+        self.assertEqual(st["result"], tr("integrate_step_ready", "en"))
+        self.assertEqual(st["no_layer"], tr("error_integrate_no_layer", "en"))
 
     def test_model_menus_choose_klein_per_tab(self):
         m = self.r["model_menus"]

@@ -8,6 +8,48 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Photo > Straighten: levels a tilted horizon and makes converging verticals parallel on a new
+  "Straightened" layer, zoomed just enough to leave no empty corner. GeoCalib (local, CC BY 4.0
+  weights) measures the camera through Krita Atelier's own ComfyUI node
+  (comfyui_nodes/atelier_geocalib). On a real photo tilted on purpose, the result measured
+  roll -0.08 and pitch -0.13 degrees (from 3.05 and -2.01).
+  Fill the corners with AI (ticked by default) keeps the whole picture at its size and lets
+  SDXL paint the corners the turn leaves empty, on a "Straightened corners" layer; untick it to
+  zoom in instead (no AI, the edges cropped).
+
+- Integrate: Contact shadow (ticked by default) adds a "Contact shadow" layer: the object's
+  shadow on the ground away from Light from (long and flat for a side light, toward the viewer
+  for a back light, none from above) and a dark contact under its base, never over the object.
+  Drawn without a model; lower the layer's opacity to soften it.
+
+- Clean up the scene finds the cables SAM misses: with Cables ticked, the thin dark lines with
+  the sky on both sides join the mark as one more piece ("Cables found as lines"), without a
+  model. On a street with four cables SAM marked them in parts and the lines completed all four;
+  on two photos without cables no line was found (window frames, curbs and facade edges against
+  the sky are left out).
+
+- Landscape: 12 more daytime skies (morning, midday, afternoon, fair weather, mackerel sky,
+  broken clouds, lenticular clouds, bright sun, hazy summer, tropical, mountain blue, bright
+  overcast), with their thumbnails.
+
+- Flatten completely, next to it: after asking, the document becomes one "Flat image" layer
+  with every change the screen shows (live previews included); the other layers, hidden ones
+  too, and the marks, masks and points are deleted, and the analyzed faces and landscape are
+  forgotten.
+- Flatten what is visible, below the tabs: what the screen shows (without the plugin's marks,
+  masks and points) becomes one "Flat image" layer under them, then "Flat image 2"...; the layers
+  that went into it are hidden, never deleted, and the flat image is the image the next jobs use.
+
+- Objects: Integrate is the step after Add. Once an object is added, Integrate it → makes the
+  added object Integrate's mark, with its name and its Light from, and brings Integrate to the
+  front. For a pasted object, Mark the active layer marks what that layer holds.
+- Every mask panel has Points: + Point and − Point paint green or red dots on a points layer, and
+  Find from points adds what SAM finds there (leaving out what the red dots touch) to the chosen
+  mask as one more piece, listed with the others.
+- Clean up the scene: what Find marked is listed piece by piece in the mark's panel (cables,
+  poles, lamps...): untick one to take it out of the mark, or use Touch to remove; the touched
+  pieces go out whole when Clean up runs.
+
 - Remove with FLUX.2 Klein, Fill without naming: when fal's object-remove LoRA for Klein 4B is
   installed (flux-2-klein-4B-object-remove.safetensors in models/loras), the mark is framed by a
   red box instead of covered by a grey patch; on a real photo the patch made Klein draw a new
@@ -44,6 +86,34 @@ All notable changes to Krita Atelier are documented here. The format follows
   remove takes the eraser, and every piece it touched goes out whole when the masks are hidden.
 
 ### Fixed
+
+- Landscape and Portrait: the sliders changed nothing on screen. Krita does not redraw a filter
+  layer whose filter changed, and the preview had stopped forcing the redraw (to keep Krita
+  responsive); it forces it again, after letting the window answer, still under the desktop's
+  "not responding" on large photos.
+
+- Landscape: cables kept showing through a new sky because Klein was told to keep them ("keep
+  the buildings, trees, cables...") and drew them into the new sky. Klein is now asked to remove
+  the cables crossing the sky, and where the analysis found a cable in the sky the new sky is
+  filled from the new sky around it, without a model. Checked with the real Klein on a street
+  with four cables: gone over the sky and the clouds; left where they cross trees and roofs.
+
+- Landscape: a new sky no longer has lines through it where cables were. SAM and the sky's
+  refinement both left every cable out of the sky's mask, so a cable, or what a clean up left of
+  it, showed through the new sky; now every gap in the sky thinner than about the photo's long
+  side / 400 (11 px on a 4310 px photo) joins it, and poles, lamps and roofs stay in front.
+  Checked with the real SAM: three of four drawn cables covered, a 40 px pole kept. Fine twigs
+  against the sky are covered too.
+- Landscape: cables cleaned after a new sky was shown left lines of the old sky across it (the
+  clean up's layer landed on top of the new sky). Clean up, Smooth artifacts and Remove now go
+  under the landscape preview, which is drawn again as soon as they end. The preview is no
+  longer counted as one of the document's images (it tagged new layers "· Atelier landscape").
+
+- Krita no longer shows "not responding" during heavy jobs on large photos. Measured on 4225 and
+  4310 px photos, the longest time the window was held went from 9.2 s to 0.9 s for Portrait's
+  Apply (each slider move) and from 4.9 s to 0.5 s for Landscape's Analyze. The previews are
+  built hidden and drawn by Krita in its own threads; pixel work and large PNGs run off the
+  window's thread; long Krita steps let the window answer between them.
 
 - Landscape: after Clean up the scene, a new sky showed ghosts of the removed lamps, poles and
   cables (the sky's mask, found before, had left them out); the sky's mask now follows what a

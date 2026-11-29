@@ -59,6 +59,16 @@ class RefineSkyTest(unittest.TestCase):
         self.assertEqual(ls.refine_sky(bgra(pixels), mask, band),
                          bytes([255, 255, 0, 255, 255, 0, 0]))
 
+    def test_thin_dark_lines_join_the_sky_and_thick_things_stay_out(self):
+        # reported on a real photo: cables (and what a clean up left of them) showed as lines
+        # through a new sky; a pole or a lamp, thick, stays in front of it
+        sky = bytes([255, 0, 0, 255, 0, 0])  # a cable and a pole left out, then the ground
+        near = bytes([255, 255, 255, 255, 255, 0])  # all but the far ground lie by the sky
+        thick = bytes([0, 0, 255, 0, 255, 255])  # the pole and the ground are thick
+        self.assertEqual(ls.cover_thin(sky, near, thick), bytes([255, 255, 0, 255, 0, 0]))
+        with self.assertRaises(ValueError):
+            ls.cover_thin(bytes(2), bytes(3), bytes(2))
+
     def test_no_sky(self):
         self.assertEqual(ls.refine_sky(bgra([(1, 2, 3)]), bytes([0]), bytes([255])), bytes([0]))
 
@@ -122,6 +132,24 @@ class SkiesTest(unittest.TestCase):
         self.assertEqual({sky.group for sky in ls.SKIES}, set(ls.SKY_GROUPS))
         for sky in ls.SKIES:
             self.assertIn("sky", sky.words, sky.key)
+
+    def test_many_daytime_skies(self):
+        day = [sky.key for sky in ls.SKIES if sky.group == "day"]
+        self.assertGreaterEqual(len(day), 18)
+        for key in ("morning", "midday", "afternoon", "mackerel", "tropical_day",
+                    "hazy_summer", "bright_overcast", "mountain"):
+            self.assertIn(key, day)
+
+    def test_every_look_has_a_thumbnail_and_a_name_in_both_languages(self):
+        from pathlib import Path
+        from krita_atelier.ui.i18n import STRINGS
+        assets = Path(ls.__file__).resolve().parent.parent / "assets"
+        for area, folder in (("sky", "skies"), ("water", "waters")):
+            for look in ls.catalog(area):
+                self.assertTrue((assets / folder / f"{look.key}.jpg").is_file(), look.key)
+                for language in ("en", "es"):
+                    self.assertIn(f"{area}_look.{look.key}", STRINGS[language],
+                                  (language, look.key))
 
     def test_words_and_light(self):
         self.assertIn("sunset", ls.sky_words("sunset"))

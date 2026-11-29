@@ -19,6 +19,7 @@ from krita import Selection
 from PyQt5.QtCore import QByteArray
 from PyQt5.QtGui import QColor, QImage, QPainter
 
+from .. import export_names
 from ..vision import detect, segment
 from ..workbench import face_parts as fp
 from ..workbench import landscape as ls
@@ -41,6 +42,12 @@ FRINGE_KNOWN = 64  # a colour mean over less than this coverage (of 255) is not 
 CLEAN_CHANGE = 24  # a pixel this different (grey levels) from the analyzed photo was cleaned
 CLEAN_NEAR = 20  # what a clean up removed joins the sky within the long side / this of it
 CLEAN_MEANS = 40  # the sky's colour near a pixel: its mean over the long side / this
+THIN = 400  # a dark line in the sky thinner than about the long side / this is a cable (11 px
+# on a 4310 px photo): it joins the sky; a pole, a lamp or a roof edge is thicker and stays out
+THICK_CORE = 200  # once blurred, a thick part keeps at least this
+THICK_EDGE = 96  # the margin kept around a thick part: where its blur is this strong (a cable
+# reaching a pole or a roof is covered closer to it than with any trace of the blur)
+CABLE_MARGIN = 600  # Klein's cables are filled this wide around where they were: long side / this
 SKY_BAND = 80  # the sky's band of possible gaps: the long side / this (15 px on 1216)
 EDGE = 600  # areas' soft edge: the long side / this (2 px on 1216: cables stay crisp)
 NAMES = {"sky": "Sky", "vegetation": "Vegetation", "water": "Water"}
@@ -73,6 +80,30 @@ def _union(images, width, height):
 
 def find_group(doc):
     return next((node for node in nodes.top_level(doc) if node.name() == GROUP), None)
+
+
+# What a clean up, Smooth artifacts or Remove leaves takes something out of the photo: under the
+# preview, so a new sky covers where it was. Made after the new sky it landed on top and showed
+# the old sky along every removed cable (reported on a real photo).
+REMOVALS = ("Cleaned", "Smoothed", "Removed object")
+
+
+def _removals_under(doc):
+    """Move the removal layers above the preview (REMOVALS, tagged or not) right under it,
+    in their order; False when there was nothing to move."""
+    group = find_group(doc)
+    if group is None:
+        return False
+    top = nodes.top_level(doc)
+    at = next(i for i, node in enumerate(top) if node.uniqueId() == group.uniqueId())
+    moving = [node for node in top[at + 1:]
+              if export_names.untag(node.name())[0] in REMOVALS]
+    below = top[at - 1] if at else None
+    for node in moving:
+        node.remove()
+        doc.rootNode().addChildNode(node, below)
+        below = node
+    return bool(moving)
 
 
 def _masks_group(doc):
@@ -111,10 +142,19 @@ def analyze(doc, areas=ls.AREAS, engine=None, settings=None):
             objects = [(concept, obj) for concept in ls.CONCEPTS[area]
                        for obj in found.get(concept, [])]
             if objects:
-                masks[area] = _union([obj.mask for _c, obj in objects], w, h)
+                masks[area] = [obj.mask for _c, obj in objects]
                 pieces[area] = [(concept, obj) for concept, obj in objects]
+    # pixel by pixel (4.6 s on a 4310 px photo): on the job's worker thread
+    return _krita.off_gui(engine, _scene, canvas, masks, pieces, w, h)
+
+
+def _scene(canvas, found, pieces, w, h):
+    """The Scene from SAM's masks: each area's union, the sky refined, the pieces cut to it.
+    Pure work (QImage and bytes, no Krita call)."""
+    masks = {area: _union(images, w, h) for area, images in found.items()}
+    extra = {}
     if "sky" in masks:
-        masks["sky"] = _refined_sky(canvas, masks["sky"])
+        masks["sky"], extra["sky_gaps"] = _sky_and_gaps(canvas, masks["sky"])
     rect = (0, 0, w, h)
     for area, objects in pieces.items():  # each detection on its own, within the area's mask
         kept = []
@@ -127,7 +167,7 @@ def analyze(doc, areas=ls.AREAS, engine=None, settings=None):
             if piece is not None:
                 kept.append(piece)
         pieces[area] = kept
-    return Scene(rect, masks, canvas.copy(0, 0, w, h), pieces=pieces)
+    return Scene(rect, masks, canvas.copy(0, 0, w, h), extra=extra, pieces=pieces)
 
 
 def canvas_signature(doc):
@@ -174,12 +214,35 @@ def follow_canvas(doc, scene):
 
 
 def _refined_sky(canvas, mask):
-    """SAM's sky without the cables and poles in it, with the sky-coloured gaps around it."""
+    """SAM's sky without the poles and lamps in it, with the sky-coloured gaps around it; thin
+    gaps in it (cables, what a clean up left of them: SAM leaves them out too) join it, so a new
+    sky has no line through it."""
+    return _sky_and_gaps(canvas, mask)[0]
+
+
+def _sky_and_gaps(canvas, mask):
+    """(the refined sky, the thin gaps it took in: where the cables were) as Grayscale8."""
     w, h = mask.width(), mask.height()
     reach = max(2, round(max(w, h) / SKY_BAND))
     band = nodes.gray_bytes(nodes.blurred(mask, reach)).translate(bytes([0] + [255] * 255))
-    sky = ls.refine_sky(nodes.bgra_bytes(canvas), nodes.gray_bytes(mask), band)
-    return nodes.gray_image(sky, w, h)
+    sam = nodes.gray_bytes(mask.convertToFormat(QImage.Format_Grayscale8))
+    sky = ls.refine_sky(nodes.bgra_bytes(canvas), sam, band)
+    filled = _thin_gaps_filled(sky, w, h)
+    gaps = bytes(255 if f >= 128 and s < 128 else 0 for f, s in zip(filled, sky))
+    return nodes.gray_image(filled, w, h), nodes.gray_image(gaps, w, h)
+
+
+def _thin_gaps_filled(sky, w, h):
+    """`sky` with every gap thinner than about the long side / THIN next to it filled; what is
+    thicker (a pole, a lamp, a roof, the ground) stays out. Qt's shrink-and-grow blur: only a
+    thick part keeps its full strength once blurred."""
+    reach = max(3, round(max(w, h) / THIN))
+    grown = lambda data: nodes.gray_bytes(nodes.blurred(nodes.gray_image(data, w, h), reach))  # noqa: E731
+    rest = sky.translate(bytes([255] * 128 + [0] * 128))  # what is not sky
+    core = grown(rest).translate(bytes(0 if v < THICK_CORE else 255 for v in range(256)))
+    thick = grown(core).translate(bytes(0 if v < THICK_EDGE else 255 for v in range(256)))
+    near = grown(sky).translate(bytes([0] + [255] * 255))
+    return ls.cover_thin(sky, near, thick)
 
 
 # -- the masks as layers ----------------------------------------------------------------------
@@ -293,6 +356,7 @@ def _build(doc, scene):
         above = siblings[index - 1] if index else None
     group = nodes.add_group(doc, doc.rootNode(), GROUP, above=above)
     group.setPassThroughMode(True)
+    group.setVisible(False)  # built hidden: Krita recomputes the image once, when it is shown
     for area, name in NEW_LAYERS.items():  # first: the area's own sliders then act on them
         if area in scene.masks:
             new = nodes.new_paint_layer(doc, name)
@@ -314,6 +378,7 @@ def _build(doc, scene):
         group.addChildNode(light, None)
         light.setVisible(False)
     _BUILT[id(doc)] = scene.version
+    group.setVisible(True)
     return group
 
 
@@ -322,6 +387,7 @@ def apply(doc, scene, values, sky=None, sky_strength=100, sky_warmth=0, water=No
     """Show `values` ({area: {control: value}}), the new `sky` and `water` (images from
     `area_image` or `photo_image`) at their strength and, with a `sky_warmth`, the new sky's light
     on the rest, as the preview. Returns the names of the layers that change something."""
+    _removals_under(doc)
     group = find_group(doc)
     children = {child.name(): child for child in group.childNodes()} if group else {}
     if set(children) != _expected(scene) or _BUILT.get(id(doc), scene.version) != scene.version:
@@ -361,6 +427,10 @@ def apply(doc, scene, values, sky=None, sky_strength=100, sky_warmth=0, water=No
             node.setVisible(layer.shown)
             if layer.shown:
                 shown.append(node.name())
+    # Krita does not redraw a filter layer whose filter changed: without this refresh the
+    # sliders showed nothing on screen (reported). It takes up to 3.6 s on a 4225 px photo, below
+    # the desktop's "not responding" (the preview is built hidden, so it is the only long step)
+    _krita.breathe()
     doc.refreshProjection()
     return shown
 
@@ -394,11 +464,28 @@ def area_image(scene, area, painted):
     alpha the area's soft mask: what the New sky / New water layer holds (cut again when the
     mask changes)."""
     w, h = scene.rect[2], scene.rect[3]
+    if area == "sky" and scene.extra.get("sky_gaps") is not None:
+        painted = _without_cables(scene, painted)
     if area == "sky" and scene.original is not None:
         return _sky_layer(scene, painted)
     image = painted.convertToFormat(QImage.Format_ARGB32)
     image.setAlphaChannel(nodes.gray_image(_alpha(scene, area), w, h))
     return image.convertToFormat(QImage.Format_ARGB32)
+
+
+def _without_cables(scene, painted):
+    """`painted` (Klein's sky keeps the cables it was shown) filled from the new sky around it
+    where the analysis found a cable in the sky (smooth.fill, no model), a little wider: Klein
+    draws them a pixel or two off."""
+    from . import smooth
+    w, h = scene.rect[2], scene.rect[3]
+    gaps = scene.extra["sky_gaps"]
+    if not any(nodes.gray_bytes(gaps)):
+        return painted
+    wide = nodes.blurred(gaps, max(2, max(w, h) // CABLE_MARGIN)).convertToFormat(
+        QImage.Format_Grayscale8)
+    holes = nodes.gray_image(nodes.gray_bytes(wide).translate(bytes([0] + [255] * 255)), w, h)
+    return smooth.fill(painted.convertToFormat(QImage.Format_ARGB32), holes)
 
 
 def _sky_layer(scene, painted):

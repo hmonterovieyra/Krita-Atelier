@@ -88,6 +88,9 @@ def build():
     out["shown"] = portrait.apply(doc, live, {"eyes": {"brightness": 80},
                                               "lips": {"saturation": 80},
                                               "skin": {"warmth": 100}})
+    from PyQt5.QtGui import QColor as _RC
+    doc.waitForDone()  # what the canvas shows, read before anything forces a refresh
+    out["live_eyes"] = list(_RC(doc.projection(*points["eyes"], 1, 1).pixel(0, 0)).getRgb()[:3])
     out["after"] = {k: _rgb(doc, *p) for k, p in points.items()}
     out["masks_stay_on_top"] = _top(doc)
     preview = portrait.find_group(doc, 1)

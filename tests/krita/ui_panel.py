@@ -1694,11 +1694,29 @@ def build(out_dir):
     rp.object_edit.setText("un robot plateado")
     rp.light_combo.setCurrentIndex(rp.light_combo.findData("behind"))
     calls = len(klein_ops.edit_marked.calls)
+    step_hidden_before = rp.add_integrate_button.isHidden()
     rp.add_object_button.click()
     process_events_until(lambda: len(klein_ops.edit_marked.calls) > calls)
+    process_events_until(lambda: rp._job is None)
     added = klein_ops.edit_marked.calls[-1] if len(klein_ops.edit_marked.calls) > calls else {}
     klein["add"] = {"args": added.get("args"), "light_from": added.get("light_from"),
                     "error": rp.error_label.text()}
+    # Integrate it: the object Add just made goes into Integrate's mark, with its name and light
+    from krita_atelier.operations import mark as step_marks
+    step = {"hidden_before": step_hidden_before, "shown": not rp.add_integrate_button.isHidden()}
+    rp.integrate_what_edit.clear()
+    rp.add_integrate_button.click()
+    integ_mark = step_marks.find_mark(roles_doc, "integrate")
+    step.update({"mark": integ_mark is not None,
+                 "centre": bytes(integ_mark.pixelData(100, 85, 1, 1))[3] if integ_mark else None,
+                 "corner": bytes(integ_mark.pixelData(2, 2, 1, 1))[3] if integ_mark else None,
+                 "what": rp.integrate_what_edit.text(), "object": rp.object_edit.text(),
+                 "light": rp.integrate_light_combo.currentData(), "tab": rp._current_tab(),
+                 "error": rp.error_label.text(), "result": rp.result_label.text()})
+    rp.on_clear_mark("integrate")
+    rp.integrate_layer_button.click()  # headless Krita has no active layer: a refusal
+    step["no_layer"] = rp.error_label.text()
+    klein["integrate_step"] = step
     rp.model_menus["add"].setCurrentIndex(0)
     for node in hidden_for_add:
         node.setVisible(True)
@@ -1742,6 +1760,8 @@ def build(out_dir):
     process_events_until(lambda: rp._job is None)
     call = roles_ops.integrate.calls[-1] if roles_ops.integrate.calls else {}
     integ_res["sdxl"] = {"args": call.get("args"), "light_from": call.get("light_from"),
+                         "contact_shadow": call.get("contact_shadow"),
+                         "shadow_ticked": rp.integrate_shadow_check.isChecked(),
                          "colour": call.get("colour"), "strength": call.get("strength"),
                          "klein": call.get("klein"), "error": rp.error_label.text(),
                          "layers": [n for n in top_level(roles_doc) if n.startswith("Integrated")]}
@@ -1792,6 +1812,56 @@ def build(out_dir):
     rp.show_tab("remove")  # Remove, in Objects, keeps its own mark
     clean["find"]["remove_area"] = rp.area_labels["remove"].text()
     rp.show_tab("scene_cleanup")
+    # what Find painted is listed piece by piece in the mark's panel; unticked, it leaves the mark
+    mark_panel = rp.mark_panels["cleanup"]
+    pieces = rp._mark_pieces.get("cleanup", [])
+    clean["pieces"] = {"names": [n for n, _i in mark_panel.pieces("cleanup")],
+                       "listed": mark_panel.pieces_list.count(),
+                       "shown": not mark_panel.found_box.isHidden()}
+    if pieces:
+        px, py, pw, ph = pieces[0].box
+        cx, cy = px + pw // 2, py + ph // 2
+        node = mark_ops.find_mark(roles_doc, "cleanup")
+        before = bytes(node.pixelData(cx, cy, 1, 1))[3]
+        mark_panel.pieces_list.item(0).setCheckState(QtNs.Unchecked)
+        out_alpha = bytes(mark_ops.find_mark(roles_doc, "cleanup").pixelData(cx, cy, 1, 1))[3]
+        mark_panel.pieces_list.item(0).setCheckState(QtNs.Checked)
+        back = bytes(mark_ops.find_mark(roles_doc, "cleanup").pixelData(cx, cy, 1, 1))[3]
+        clean["pieces"]["alpha"] = [before, out_alpha, back]
+        clean["pieces"]["result"] = rp.result_label.text()
+    # points: + Point takes the green brush on a points layer; Find from points adds what SAM
+    # finds there to the mark as one more piece; with no point it refuses
+    from krita_atelier.operations import mask_points as points_ops
+    from krita_atelier.workbench import mask_points as points_pure, nodes as points_nodes
+    from PyQt5.QtGui import QColor as PColor, QImage as PImage
+    pts = {}
+    calls = len(roles_ops.points_find.calls)
+    mark_panel.point_buttons["point_find"].click()
+    process_events_until(lambda: rp._job is None)
+    pts["none"] = rp.error_label.text()
+    mark_panel.point_buttons["point_add"].click()
+    layer = points_ops.find_layer(roles_doc)
+    # headless Krita has no view: the active node cannot be read, the layer on top can
+    pts["layer"] = layer is not None
+    pts["top"] = [n.name() for n in roles_doc.rootNode().childNodes()][-2:]
+    pts["placing"] = rp.result_label.text()
+    dot = PImage(200, 160, PImage.Format_ARGB32)
+    dot.fill(PColor(0, 0, 0, 0))
+    for yy in range(75, 85):
+        for xx in range(95, 105):
+            dot.setPixelColor(xx, yy, PColor(*points_pure.POSITIVE))
+    layer.setPixelData(points_nodes.bgra_bytes(dot), 0, 0, 200, 160)
+    listed = mark_panel.pieces_list.count()
+    mark_panel.point_buttons["point_find"].click()
+    process_events_until(lambda: len(roles_ops.points_find.calls) > calls + 1)
+    process_events_until(lambda: rp._job is None)
+    pts["found"] = {"error": rp.error_label.text(), "result": rp.result_label.text(),
+                    "added": mark_panel.pieces_list.count() - listed,
+                    "last": mark_panel.pieces("cleanup")[-1][0],
+                    "layer_left": points_ops.find_layer(roles_doc) is not None,
+                    "centre": bytes(mark_ops.find_mark(roles_doc, "cleanup")
+                                    .pixelData(100, 80, 1, 1))[3]}
+    clean["points"] = pts
     calls = len(roles_ops.cleanup_find.calls)
     rp._clutter_checker = lambda png, keys, client=None: []
     rp.cleanup_find_button.click()  # the model sees none of them: SAM is not asked
@@ -1820,6 +1890,7 @@ def build(out_dir):
     clean["clean"] = {"error": rp.error_label.text(),
                       "layers": [n for n in top_level(roles_doc) if n.startswith("Cleaned")],
                       "mark_left": mark_ops.find_mark(roles_doc, "cleanup") is not None}
+    clean["pieces_after_clean"] = mark_panel.pieces("cleanup")
     for box in rp.cleanup_checks.values():
         box.setChecked(False)
     calls = len(roles_ops.cleanup_find.calls)
@@ -1832,6 +1903,46 @@ def build(out_dir):
     clean["no_area"] = {"error": rp.error_label.text(),
                         "calls": len(roles_ops.cleanup.calls) - calls}
     res["cleanup_section"] = clean
+    # Straighten, first in Photo: GeoCalib (the fake says roll 10) measures, then a layer
+    rp.show_tab("straighten")
+    rp.straighten_level_check.setChecked(False)
+    rp.straighten_verticals_check.setChecked(False)
+    rp.straighten_button.click()
+    none_error = rp.error_label.text()
+    rp.straighten_level_check.setChecked(True)
+    rp.straighten_verticals_check.setChecked(True)
+    rp.straighten_button.click()
+    process_events_until(lambda: rp._job is None)
+    filled = {"ticked": rp.straighten_fill_check.isChecked(), "error": rp.error_label.text(),
+              "result": rp.result_label.text(),
+              "layers": [n for n in top_level(roles_doc) if n.startswith("Straightened")]}
+    rp.straighten_fill_check.setChecked(False)
+    rp.straighten_button.click()
+    process_events_until(lambda: rp._job is None)
+    res["straighten_tab"] = {"none": none_error, "filled": filled, "error": rp.error_label.text(),
+                             "result": rp.result_label.text()}
+    # Flatten what is visible, below the tabs: one "Flat image" layer, from any section
+    rp.show_tab("landscape")
+    rp.flat_button.click()
+    res["flat_button"] = {"error": rp.error_label.text(), "result": rp.result_label.text(),
+                          "layers": [n for n in top_level(roles_doc) if n.startswith("Flat image")],
+                          "calls": len(roles_ops.flatten_visible.calls),
+                          "in_save_list": rp.save_image_combo.findData("Flat image") >= 0}
+    # Flatten completely asks first: No leaves the document as it was, Yes leaves one layer
+    asked_all = []
+    rp._ask_flatten_all = lambda: asked_all.append(1) or False
+    before = [n for n in top_level(roles_doc)]
+    rp.flat_all_button.click()
+    no = {"asked": len(asked_all), "same": [n for n in top_level(roles_doc)] == before,
+          "calls": len(roles_ops.flatten_all.calls)}
+    rp._added_layer = object()
+    rp._ask_flatten_all = lambda: True
+    rp.flat_all_button.click()
+    res["flat_all_button"] = {
+        "no": no, "error": rp.error_label.text(), "result": rp.result_label.text(),
+        "layers": [n for n in top_level(roles_doc)], "calls": len(roles_ops.flatten_all.calls),
+        "pieces": dict(rp._mark_pieces), "added": rp._added_layer,
+        "integrate_hidden": rp.add_integrate_button.isHidden()}
     roles_doc.close()
 
     # Develop: Automatic fills the sliders and draws once; the sliders redraw live after a pause
@@ -2145,6 +2256,24 @@ def build(out_dir):
     lp.landscape_masks_button.setChecked(False)
     process_events_until(lambda: False, 300)
     land["hidden"] = {"version": lp._scene.version, "shown": land_shown()}
+    # a clean up after the preview: the preview is drawn again with the cleaned layer under it
+    from krita import Selection as _Sel
+    draws = len(ls_ops.landscape_apply.calls)
+    area = _Sel()
+    area.select(10, 10, 20, 10, 255)
+    ls_doc.setSelection(area)
+    lp.show_tab("scene_cleanup")
+    lp.cleanup_button.click()
+    process_events_until(lambda: lp._job is None)
+    process_events_until(lambda: len(ls_ops.landscape_apply.calls) > draws, 2000)
+    order = top_names(ls_doc)
+    land["clean_after"] = {"error": lp.error_label.text(),
+                           "redrawn": len(ls_ops.landscape_apply.calls) > draws,
+                           "cleaned_under": [n for n in order if n.startswith("Cleaned")] != [] and
+                           order.index(next(n for n in order if n.startswith("Cleaned")))
+                           < order.index("Atelier landscape")}
+    ls_doc.setSelection(_Sel())
+    lp.show_tab("landscape")
     lp.landscape_apply_button.click()
     land["applied"] = {"top": top_names(ls_doc), "result": lp.result_label.text(),
                        "enabled": lp.landscape_apply_button.isEnabled()}

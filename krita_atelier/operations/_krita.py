@@ -6,11 +6,12 @@ Requires Krita and PyQt5; import only from code running inside Krita.
 import os
 import shutil
 import tempfile
+import time
 import uuid
 from contextlib import contextmanager
 
 from krita import Selection
-from PyQt5.QtCore import QByteArray, Qt
+from PyQt5.QtCore import QByteArray, QCoreApplication, QEventLoop, Qt
 from PyQt5.QtGui import QImage
 
 from ..comfyui.client import ComfyClient, ComfyError
@@ -21,6 +22,33 @@ from . import jobs
 
 def defaults(engine, settings):
     return engine or ComfyClient(), settings or jobs.OperationSettings()
+
+
+# Past about 5 s without handling its events the desktop says Krita is not responding (measured:
+# Portrait's Apply held it 9.2 s on a 4225 px photo). Pure work goes off the GUI thread
+# (off_gui); Krita calls must stay on it and breathe between steps.
+BREATH_S = 0.25
+_BREATH = [0.0]  # when Krita last handled its events here
+
+
+def off_gui(engine, fn, *args):
+    """fn(*args) on the job's worker thread when the engine has one (the panel's), else here.
+    Only for pure work: no Krita API call may run off the GUI thread."""
+    offload = getattr(engine, "offload", None)
+    return offload(fn, *args) if offload is not None else fn(*args)
+
+
+def breathe():
+    """Let Krita handle its pending events (repaints, the desktop's are-you-alive ping) during
+    long work on the GUI thread, at most every BREATH_S; clicks and keys wait, so nothing starts
+    a second change meanwhile."""
+    now = time.monotonic()
+    if now - _BREATH[0] < BREATH_S:
+        return
+    _BREATH[0] = now
+    app = QCoreApplication.instance()
+    if app is not None:
+        app.processEvents(QEventLoop.ExcludeUserInputEvents)
 
 
 def projection(doc):
@@ -48,18 +76,23 @@ def upload(engine, image, folder, operation, role):
     """Save a QImage as PNG and upload it under a unique name; returns the engine's name."""
     name = unique_name(operation, role)
     path = os.path.join(folder, name)
-    if not image.save(path, "PNG"):
+    if not off_gui(engine, image.save, path, "PNG"):  # 2.6 s for a 8 MP photo
         raise IOError(f"could not write {path}")
     return engine.upload(path, name)
 
 
 def run_image(engine, graph, settings, width=None, height=None, progress=None):
     """Run a graph and return its first image, smoothly scaled to width x height if given."""
-    img = QImage.fromData(jobs.run_single(engine, graph, settings.timeout, progress), "PNG")
+    data = jobs.run_single(engine, graph, settings.timeout, progress)
+
+    def decoded():
+        img = QImage.fromData(data, "PNG")
+        if not img.isNull() and width and (img.width(), img.height()) != (width, height):
+            img = img.scaled(width, height, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        return img
+    img = off_gui(engine, decoded)
     if img.isNull():
         raise ComfyError("ComfyUI returned an image Krita cannot read")
-    if width and (img.width(), img.height()) != (width, height):
-        img = img.scaled(width, height, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
     return img
 
 

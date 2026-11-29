@@ -18,6 +18,8 @@ class FakeEngine:
     def __init__(self):
         self.uploads, self.graphs, self._results, self._sizes = [], [], {}, {}
         self.sam_error = None  # e.g. SAM's no-match message: the detection graph fails with it
+        self.camera = {"roll": 10.0, "pitch": 0.0, "focal": 500.0, "vfov": 60.0}  # GeoCalib's
+        self.text_error = None  # e.g. ComfyUI without the AtelierGeoCalib node
 
     def loras(self):
         return []  # no LoRA installed
@@ -112,6 +114,19 @@ class FakeEngine:
 
     def download(self, image):
         return self._results[image["filename"]]
+
+    def run_text(self, graph, key, timeout=600):
+        """Like Krita Atelier's GeoCalib node: the camera as JSON under `key`."""
+        import json as _json
+        from krita_atelier.comfyui.client import ComfyError
+        types = {n["class_type"]: n["inputs"] for n in graph.values()}
+        self.graphs.append({"types": sorted(types), "prompts": [], "inputs": {},
+                            "denoises": [], "key": key,
+                            "image_size": list(self._sizes.get(types.get("LoadImage", {})
+                                                               .get("image"), ()))})
+        if self.text_error:
+            raise ComfyError(self.text_error)
+        return [_json.dumps(self.camera)]
 
     def run_nodes(self, graph, timeout=600):
         """Like ComfyUI: each SaveImage node gets the images of the graph (the fake SAM box)."""
@@ -574,6 +589,9 @@ def build(out_dir):
     edit_doc.close()
     res["integrate"] = _integrate(settings)
     res["cleanup"] = _cleanup(settings)
+    res["points"] = _points(settings)
+    res["straighten"] = _straighten(settings)
+    res["integrate_layer"] = _integrate_layer()
     return res
 
 
@@ -612,6 +630,20 @@ def _integrate(settings):
         "positive": graph["prompts"][0], "negative": graph["prompts"][1],
         "recipe": [result.recipe.operation, result.recipe.params.get("colour"),
                    result.recipe.params.get("light_from"), result.recipe.params.get("strength")]}
+    # a contact shadow: lit from the left, cast to the right on the ground, never on the object
+    shaded = new_document("integrate-shadow", 200, 100)
+    wb_nodes.add_paint_layer(shaded, shaded.rootNode(), "Object", square.copy(0, 0, 120, 100),
+                             above=shaded.rootNode().childNodes()[0])
+    cast = integrate(shaded, sel, "a yellow box", light_from="left", colour=0.0, seed=5,
+                     engine=FakeEngine(), settings=settings, contact_shadow=True)
+    layer = _named(shaded, "Contact shadow")
+    at = lambda x, y: bytes(layer.pixelData(x, y, 1, 1))[3] if layer else None  # noqa: E731
+    out["shadow"] = {
+        "top": [n.name() for n in shaded.rootNode().childNodes() if n.type() != "selectionmask"][-1],
+        "right_low": at(95, 66), "left": at(20, 66), "on_object": at(60, 50),
+        "high_right": at(95, 32), "base": at(60, 70),
+        "recipe": cast.recipe.params.get("contact_shadow")}
+    shaded.close()
     klein_engine = FakeEngine()
     plain = new_document("integrate-klein", 120, 100)
     wb_nodes.add_paint_layer(plain, plain.rootNode(), "Object", square, above=plain.rootNode().childNodes()[0])
@@ -642,13 +674,40 @@ def _cleanup(settings):
     photo.fill(QColor(120, 160, 220))
     wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
     engine = FakeEngine()
-    out["find_poles"] = cleanup.find(doc, ["poles"], engine=engine, settings=settings)
+    found = cleanup.find(doc, ["poles"], engine=engine, settings=settings)
+    out["find_poles"] = found.counts
+    out["poles_pieces"] = [{"label": p.label, "box": list(p.box), "included": p.included,
+                            "size": [p.mask.width(), p.mask.height()]} for p in found.pieces]
     cleanup_mark = mk.find_mark(doc, "cleanup")
     out["mark"] = {"name": cleanup_mark.name() if cleanup_mark else None,
                    "centre": bytes(cleanup_mark.pixelData(600, 250, 1, 1))[3] if cleanup_mark else None,
                    "corner": bytes(cleanup_mark.pixelData(10, 10, 1, 1))[3] if cleanup_mark else None}
-    out["find_cables"] = cleanup.find(doc, ["cables"], engine=engine, settings=settings)
+    found = cleanup.find(doc, ["cables"], engine=engine, settings=settings)
+    out["find_cables"] = found.counts
+    out["cables_pieces"] = [p.label for p in found.pieces]
     out["find_prompts"] = engine.graphs[-1]["prompts"]
+    # cables SAM misses: thin dark lines over the light sky, found without a model, only in the
+    # sky SAM finds (the fake SAM's middle box: x 300-900, y 125-375); a thick dark pole and a
+    # line outside the sky are not cables
+    lined = new_document("cleanup-lines", 1200, 500)
+    sky = QImage(1200, 500, QImage.Format_ARGB32)
+    sky.fill(QColor(150, 190, 240))
+    for x in range(1200):
+        for dy in (0, 1):
+            sky.setPixelColor(x, 80 + x // 12 + dy, QColor(30, 30, 35))  # a cable, 2 px
+    for y in range(0, 500):
+        for x in range(700, 760):
+            sky.setPixelColor(x, y, QColor(50, 45, 40))  # a pole, 60 px
+    for x in range(0, 1200):
+        sky.setPixelColor(x, 460, QColor(30, 30, 35))  # a dark line on the ground, not the sky
+    wb_nodes.add_paint_layer(lined, lined.rootNode(), "Photo", sky)
+    found = cleanup.find(lined, ["cables"], engine=FakeEngine(), settings=settings)
+    line_mark = mk.find_mark(lined, "cleanup")
+    alpha = lambda x, y: bytes(line_mark.pixelData(x, y, 1, 1))[3]  # noqa: E731
+    out["lines"] = {"counts": found.counts, "labels": [p.label for p in found.pieces],
+                    "on_cable": alpha(600, 80 + 600 // 12), "pole": alpha(730, 100),
+                    "ground": alpha(150, 460)}
+    lined.close()
     out["find_unknown"] = capture(lambda: cleanup.find(doc, ["clouds"], engine=engine,
                                                        settings=settings))
     result = cleanup.clean(doc, mk.mask_selection(doc, "cleanup"), seed=3, engine=engine,
@@ -676,6 +735,135 @@ def _cleanup(settings):
     out["wide"] = {"working_size": big.recipe.params["working_size"],
                    "filled": pixel(big.layer, 2050, 150)[:3], "bounds": _bounds(big.layer)}
     wide.close()
+    return out
+
+
+def _integrate_layer():
+    """Integrate's mark from a layer: its transparency mask when it has one (what Add makes),
+    else what is painted on it (a pasted layer); it replaces what the mark held."""
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations import integrate as ig, mark as mk
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    doc = new_document("integrate-layer", 200, 100)
+    photo = QImage(200, 100, QImage.Format_ARGB32)
+    photo.fill(QColor(120, 160, 220))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    old = QImage(200, 100, QImage.Format_Grayscale8)
+    old.fill(QColor(0, 0, 0))
+    for yy in range(0, 10):
+        for xx in range(0, 10):
+            old.setPixelColor(xx, yy, QColor(255, 255, 255))
+    mk.mark_from_masks(doc, "integrate", [old])  # something painted before
+    pasted = QImage(60, 40, QImage.Format_ARGB32)
+    pasted.fill(QColor(200, 30, 30))
+    layer = wb_nodes.add_paint_layer(doc, doc.rootNode(), "Pasted", pasted, 100, 40)
+    node = ig.mark_from_layer(doc, layer)
+    alpha = lambda x, y: bytes(node.pixelData(x, y, 1, 1))[3]
+    out["pasted"] = {"name": node.name(), "inside": alpha(120, 60), "outside": alpha(50, 60),
+                     "old": alpha(5, 5)}
+    masked = QImage(200, 100, QImage.Format_ARGB32)
+    masked.fill(QColor(30, 200, 30))  # a full layer limited by its mask, like Add's
+    added = wb_nodes.add_paint_layer(doc, doc.rootNode(), "Added object", masked)
+    area = QImage(200, 100, QImage.Format_Grayscale8)
+    area.fill(QColor(0, 0, 0))
+    for yy in range(20, 60):
+        for xx in range(20, 60):
+            area.setPixelColor(xx, yy, QColor(255, 255, 255))
+    wb_nodes.add_transparency_mask(doc, added, "Added object area", area)
+    node = ig.mark_from_layer(doc, added)
+    alpha = lambda x, y: bytes(node.pixelData(x, y, 1, 1))[3]
+    out["masked"] = {"inside": alpha(40, 40), "outside": alpha(150, 80)}
+    empty = wb_nodes.add_paint_layer(doc, doc.rootNode(), "Empty", QImage(10, 10,
+                                                                         QImage.Format_ARGB32))
+    empty.setPixelData(bytes(10 * 10 * 4), 0, 0, 10, 10)
+    out["empty"] = capture(lambda: ig.mark_from_layer(doc, empty))
+    doc.close()
+    return out
+
+
+def _straighten(settings):
+    """Straighten: GeoCalib (the fake says roll 10) measures a smaller copy; the picture is turned
+    back to level on a "Straightened" layer with no empty corner."""
+    import math
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations import straighten
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    doc = new_document("straighten", 2048, 1024)
+    photo = QImage(2048, 1024, QImage.Format_ARGB32)
+    photo.fill(QColor(200, 210, 220))
+    cx, cy = 1024, 512
+    for d in range(-700, 701):  # a horizon tilted 10 degrees up to the right on screen
+        x, y = cx + d, cy - d * math.tan(math.radians(10))
+        for t in range(-3, 4):
+            photo.setPixelColor(int(round(x)), int(round(y)) + t, QColor(20, 20, 30))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    engine = FakeEngine()
+    camera = straighten.measure(doc, engine=engine, settings=settings)
+    out["measure"] = {"roll": camera.roll, "focal": camera.focal, "key": engine.graphs[-1]["key"],
+                      "types": engine.graphs[-1]["types"],
+                      "sent": engine.graphs[-1]["image_size"]}
+    result = straighten.apply(doc, camera, settings=settings)
+    layer = result.layer
+    dark = lambda x, y: sum(pixel(layer, x, y)[:3]) < 200  # noqa: E731
+    out["level"] = {"name": layer.name(), "on_line": [dark(cx + d, cy) for d in (-400, 0, 400)],
+                    "corners": [pixel(layer, x, y)[3] for x, y in ((1, 1), (2046, 1), (1, 1022),
+                                                                   (2046, 1022))],
+                    "zoom": result.recipe.params["zoom"]}
+    # the corners filled by the AI instead of a zoom: the whole picture kept at its size
+    filled = straighten.apply(doc, camera, fill=True, engine=engine, settings=settings)
+    names = [n.name() for n in doc.rootNode().childNodes() if n.type() != "selectionmask"]
+    out["fill"] = {"top": names[-2:], "zoom": filled.recipe.params["zoom"],
+                   "fill": filled.recipe.params.get("fill"),
+                   "corner": bytes(filled.layer.childNodes()[0].pixelData(2, 2, 1, 1))[0],
+                   "middle": bytes(filled.layer.childNodes()[0].pixelData(1024, 512, 1, 1))[0],
+                   "graph": engine.graphs[-1]["types"]}
+    out["neither"] = capture(lambda: straighten.apply(doc, camera, level=False, verticals=False))
+    missing = FakeEngine()
+    missing.text_error = "Cannot execute because node AtelierGeoCalib does not exist."
+    out["missing"] = capture(lambda: straighten.measure(doc, engine=missing, settings=settings))
+    doc.close()
+    return out
+
+
+def _points(settings):
+    """Find from points: green and red dots on the points layer become SAM's points (scaled to
+    the image it sees), the plugin's own layers are hidden from it, the layer goes once found."""
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations import mark as mk, mask_points as mpo
+    from krita_atelier.workbench import mask_points as mpt, nodes as wb_nodes
+    out = {}
+    doc = new_document("points", 2400, 1000)  # SAM sees it at the plugin's working size
+    photo = QImage(2400, 1000, QImage.Format_ARGB32)
+    photo.fill(QColor(120, 160, 220))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    engine = FakeEngine()
+    out["none"] = capture(lambda: mpo.find(doc, engine=engine, settings=settings))
+    mark_layer = mk.ensure_mark(doc, "cleanup")
+    layer = mpo.ensure_layer(doc)
+    out["on_top"] = doc.rootNode().childNodes()[-1].name()
+    dots = QImage(2400, 1000, QImage.Format_ARGB32)
+    dots.fill(QColor(0, 0, 0, 0))
+    for (x, y), colour in (((1200, 500), mpt.POSITIVE), ((300, 200), mpt.NEGATIVE)):
+        for yy in range(y - 10, y + 10):
+            for xx in range(x - 10, x + 10):
+                dots.setPixelColor(xx, yy, QColor(*colour))
+    layer.setPixelData(wb_nodes.bgra_bytes(dots), 0, 0, 2400, 1000)
+    out["read"] = [list(map(list, side)) for side in mpo.read(doc)]
+    found = mpo.find(doc, engine=engine, settings=settings)
+    inputs = engine.graphs[-1]["inputs"]["SAM3_Detect"]
+    out["found"] = {"bbox": list(found.bbox) if found else None,
+                    "size": [found.mask.width(), found.mask.height()] if found else None,
+                    "positive": inputs.get("positive_coords"),
+                    "negative": inputs.get("negative_coords"),
+                    "text": "conditioning" in inputs,
+                    "layer_left": mpo.find_layer(doc) is not None,
+                    "mark_shown": mark_layer.visible()}
+    piece = mpo.piece_in(found, (600, 0, 1200, 1000))
+    out["piece"] = {"label": piece.label, "box": list(piece.box)} if piece else None
+    out["outside"] = mpo.piece_in(found, (0, 0, 100, 100)) is None
+    doc.close()
     return out
 
 

@@ -60,12 +60,13 @@ MARK_COLOUR_NAMES = {"remove": "red", "replace": "blue", "modify": "green", "add
 TAB_MARKS = {"scene_cleanup": ("cleanup", "smooth")}  # a tab holding more marks than its own
 MARK_PANEL_OPERATIONS = ("remove", "replace", "modify", "add", "integrate", "cleanup", "smooth")
 # the mask panel on their marks (Details keeps a plain mark row)
+REMOVAL_JOBS = ("cleanup", "smooth", "remove_object")  # Landscape redraws its new sky after them
 MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "tab_<operation>"  # a tab holding more than its own mark
 
 # The tabs grouped by subject, each group's sections in the order of work (a group of one section
 # shows its page with no second row of tabs).
 GROUPS = (("create", ("create", "references", "techniques", "expand")),
-          ("photo", ("develop", "finish", "upscale")),
+          ("photo", ("straighten", "develop", "finish", "upscale")),
           ("people", ("portrait", "details", "faceswap")),
           ("landscape", ("landscape", "scene_cleanup")),
           ("objects", ("detect", "remove", "replace", "modify", "add", "integrate")),
@@ -113,7 +114,7 @@ def default_operations():
     from ..operations.replace_object import replace
     from ..operations.upscale import upscale
     from ..operations import klein_edit
-    from ..operations.integrate import integrate
+    from ..operations.integrate import integrate, mark_from_layer as integrate_mark_from_layer
     from ..operations import cleanup
     from ..operations import develop
     from ..operations import smooth
@@ -121,6 +122,8 @@ def default_operations():
     from ..operations import portrait
     from ..operations import landscape
     from ..operations import mask_layers
+    from ..operations import straighten
+    from ..operations import mask_points
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
                             swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png)
@@ -139,6 +142,7 @@ def default_operations():
                            mark_from_masks=mark.mark_from_masks,
                            mark_from_selection=mark.mark_from_selection,
                            integrate=integrate,
+                           integrate_mark_from_layer=integrate_mark_from_layer,
                            cleanup_find=cleanup.find, cleanup=cleanup.clean,
                            develop_analyze=develop.analyze, develop_apply=develop.apply,
                            develop_remove=develop.remove,
@@ -156,6 +160,9 @@ def default_operations():
                            mask_set_piece=mask_layers.set_piece,
                            activate_mark_tool=mark.activate_mark_tool,
                            mask_touched=mask_layers.touched,
+                           straighten_measure=straighten.measure, straighten_apply=straighten.apply,
+                           points_activate=mask_points.activate, points_find=mask_points.find,
+                           points_piece=mask_points.piece_in,
                            portrait_realistic_gains=portrait.realistic_gains,
                            portrait_realistic_image=portrait.realistic_image,
                            landscape_analyze=landscape.analyze,
@@ -176,6 +183,8 @@ def default_operations():
                            enhance_details=enhance_details, enhance_marked=enhance_marked,
                            swap_faces=face_swap.swap_faces,
                            source_snapshot=sources.snapshot, tag_new=sources.tag_new,
+                           flatten_visible=sources.flatten_visible,
+                           flatten_all=sources.flatten_all,
                            image_sources=sources.image_sources, consolidate=sources.consolidate,
                            show_preview=preview.show,
                            clear_preview=preview.clear)
@@ -284,6 +293,8 @@ class AtelierPanel(QWidget):
         self.mark_buttons, self.clear_mark_buttons = {}, {}
         self.mark_panels, self.mask_panels = {}, {}  # Objects marks / every mask panel by kind
         self._refine_bases, self._picking = {}, {}
+        self._live_running, self._live_again = False, set()  # one live preview drawn at a time
+        self._mark_pieces = {}  # operation -> [mask_layers.Piece] its Find painted into its mark
         self.selection_mark_buttons = {}  # per marked tab: the active selection into its mark
         self.area_labels = {}  # per marked tab: which area its operation will use
         self.tabs = QTabWidget(self)
@@ -301,6 +312,7 @@ class AtelierPanel(QWidget):
                            ("integrate", self._build_integrate_tab),
                            ("expand", self._build_expand_tab),
                            ("upscale", self._build_upscale_tab),
+                           ("straighten", self._build_straighten_tab),
                            ("finish", self._build_finish_tab),
                            ("detect", self._build_detect_tab),
                            ("details", self._build_details_tab),
@@ -338,11 +350,14 @@ class AtelierPanel(QWidget):
                                *self.selection_mark_buttons.values(),
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.integrate_button,
+                               self.straighten_button,
+                               self.add_integrate_button, self.integrate_layer_button,
                                self.integrate_describe_button, self.expand_button, self.upscale2_button,
                                self.upscale4_button, self.check_server_button,
                                self.server_start_button, self.settings_save_button,
                                self.save_browse_button, self.save_all_button,
-                               self.consolidate_button, self.detect_button,
+                               self.consolidate_button, self.flat_button, self.flat_all_button,
+                               self.detect_button,
                                *self.detect_mark_buttons.values(), self.detect_select_button,
                                self.detect_clear_button,
                                self.details_button, self.faceswap_browse_button,
@@ -439,6 +454,15 @@ class AtelierPanel(QWidget):
         box = QWidget(self)
         layout = QVBoxLayout(box)
         layout.setContentsMargins(0, 0, 0, 0)
+        # what the screen shows becomes one layer, from any section (the layers under it hidden)
+        self.flat_button = self._button("flat", self.on_flatten)
+        self.flat_button.setToolTip(self._t("flat_tooltip"))
+        self.flat_all_button = self._button("flat_all", self.on_flatten_all)
+        self.flat_all_button.setToolTip(self._t("flat_all_tooltip"))
+        flat_row = QHBoxLayout()
+        flat_row.addWidget(self.flat_button, 1)
+        flat_row.addWidget(self.flat_all_button, 1)
+        layout.addLayout(flat_row)
         seed_row = QHBoxLayout()
         seed_row.addWidget(QLabel(self._t("seed"), box))
         self.seed_edit = QLineEdit(box)
@@ -773,6 +797,12 @@ class AtelierPanel(QWidget):
         layout.addLayout(self._mark_row("add"))
         self.add_object_button = self._primary(self._button("add_object", self.on_add_object))
         layout.addWidget(self.add_object_button)
+        # the next step: the object just added goes to Integrate with its name and light
+        self.add_integrate_button = self._button("add_integrate", self.on_add_integrate)
+        self.add_integrate_button.setToolTip(self._t("add_integrate_tooltip"))
+        self.add_integrate_button.hide()  # shown once an object was added
+        layout.addWidget(self.add_integrate_button)
+        self._added_layer = None
 
     def _build_integrate_tab(self, page, layout):
         """Make a marked object belong to the picture: its colour matched to its surroundings,
@@ -805,8 +835,15 @@ class AtelierPanel(QWidget):
         self.integrate_strength.setToolTip(self._t("integrate_strength_tooltip"))
         form.addRow(self._t("modify_strength"), self.integrate_strength)
         self._sdxl_only["integrate"] = [self.integrate_strength]
+        self.integrate_shadow_check = QCheckBox(self._t("integrate_shadow"), page)
+        self.integrate_shadow_check.setChecked(True)
+        self.integrate_shadow_check.setToolTip(self._t("integrate_shadow_tooltip"))
+        form.addRow("", self.integrate_shadow_check)
         layout.addLayout(form)
         layout.addLayout(self._mark_row("integrate"))
+        self.integrate_layer_button = self._button("integrate_layer", self.on_integrate_layer)
+        self.integrate_layer_button.setToolTip(self._t("integrate_layer_tooltip"))
+        layout.addWidget(self.integrate_layer_button)
         self.integrate_button = self._primary(self._button("integrate", self.on_integrate))
         layout.addWidget(self.integrate_button)
 
@@ -1256,8 +1293,10 @@ class AtelierPanel(QWidget):
         panel = MaskPanel(self._t, items, page, show_tooltip, show_toggle)
         self.mask_panels[kind] = panel
         panel.on_show, panel.on_compare = on_show, on_compare
-        panel.on_edit = lambda key, mode: (self._mask_pick(kind, key) if mode == "pick"
-                                           else on_edit(key, mode))
+        panel.on_edit = lambda key, mode: (
+            self._mask_pick(kind, key) if mode == "pick"
+            else self._mask_points(kind, key, mode) if mode.startswith("point_")
+            else on_edit(key, mode))
         panel.on_refine = lambda key, values: self._refine_mask(kind, key, values)
         panel.on_refine_done = lambda key: self._refine_bases.pop((kind, key), None)
         panel.on_piece = lambda key, index, included: self._mask_piece(kind, key, index, included)
@@ -1273,8 +1312,10 @@ class AtelierPanel(QWidget):
         owner is the open document (its whole rect)."""
         if kind.startswith("mark:"):
             doc = self._krita().activeDocument()
-            return None if doc is None else SimpleNamespace(rect=(0, 0, doc.width(),
-                                                                  doc.height()), pieces={})
+            key = kind[len("mark:"):]
+            return None if doc is None else SimpleNamespace(
+                rect=(0, 0, doc.width(), doc.height()),
+                pieces={key: self._mark_pieces.get(key, [])})
         return self._portrait_parts if kind == "portrait" else self._scene
 
     def _mask_name(self, kind, key):
@@ -1302,11 +1343,17 @@ class AtelierPanel(QWidget):
         for store in (self._refine_bases, self._picking):
             for key in [k for k in store if k[0] == kind]:
                 del store[key]
+        self._list_pieces(kind)
+
+    def _list_pieces(self, kind):
+        """The panel lists what each mask was found as (and what points added to it)."""
+        panel = self._mask_panel_of(kind)
         owner = self._mask_owner(kind)
         pieces = getattr(owner, "pieces", {}) or {}
         for key in panel.add_buttons:
             found = pieces.get(key, [])
-            labels = [self._t("concept." + p.label) for p in found]
+            prefix = "clutter." if kind.startswith("mark:") else "concept."
+            labels = [self._t(prefix + p.label) for p in found]
             panel.set_pieces(key, list(zip(mask_pieces.names(labels),
                                            [p.included for p in found])))
 
@@ -1333,6 +1380,8 @@ class AtelierPanel(QWidget):
             return
         self._clear_error()
         try:
+            if kind.startswith("mark:"):  # what was touched goes out first, as it was asked
+                self._apply_picks(kind)
             doc, layer, rect, colour = self._mask_target(kind, key)
             piece = self._ops.mask_set_piece(doc, layer, rect, owner.pieces[key][index],
                                              included, colour)
@@ -1352,13 +1401,17 @@ class AtelierPanel(QWidget):
         try:
             _doc, layer, rect, _colour = self._mask_target(kind, key)
             self._picking[(kind, key)] = self._ops.mask_alpha(layer, rect)
-            edit = (self._ops.portrait_edit_mask if kind == "portrait"
-                    else self._ops.landscape_edit_mask)
-            edit(self._krita(), self._document(), self._mask_owner(kind), key, "erase")
+            if kind.startswith("mark:"):  # a mark is never hidden: its pieces go out on use
+                self._ops.activate_mark_tool(self._krita(), self._document(), key, "erase")
+            else:
+                edit = (self._ops.portrait_edit_mask if kind == "portrait"
+                        else self._ops.landscape_edit_mask)
+                edit(self._krita(), self._document(), self._mask_owner(kind), key, "erase")
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
         self._mask_panel_of(kind).set_shown(True)
-        self.result_label.setText(self._t("pieces_picking", part=self._mask_name(kind, key)))
+        self.result_label.setText(self._t("pieces_picking_mark" if kind.startswith("mark:")
+                                          else "pieces_picking", part=self._mask_name(kind, key)))
 
     def _apply_picks(self, kind):
         """The pieces touched with Touch to remove go out of their masks whole; returns their
@@ -1373,6 +1426,50 @@ class AtelierPanel(QWidget):
                 panel.set_piece_included(key, index, False)
                 gone.append(panel.pieces(key)[index][0])
         return gone
+
+    def _mask_points(self, kind, key, mode):
+        """+ Point and − Point take the brush in green or red on the points layer; Find from
+        points adds what SAM finds there to this mask, as one more piece."""
+        if self._mask_owner(kind) is None or self._job is not None:
+            return
+        self._clear_error()
+        if mode != "point_find":
+            try:
+                self._ops.points_activate(self._krita(), self._document(), mode == "point_add")
+            except _InputError as exc:
+                return self._show_error(self._t(exc.key))
+            except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+                return self._show_error(payload.error_message(exc, self.lang))
+            return self.result_label.setText(self._t(
+                "points_placing_" + mode[len("point_"):], part=self._mask_name(kind, key)))
+
+        def job(doc, engine, progress):
+            found = self._ops.points_find(doc, engine=engine, settings=self._settings,
+                                          on_progress=progress)
+            if found is None:
+                raise _InputError("points_nothing")
+            return found
+        self._run("points_find", job, done=lambda found: self._points_found(kind, key, found))
+
+    def _points_found(self, kind, key, found):
+        owner = self._mask_owner(kind)
+        try:
+            doc, layer, rect, colour = self._mask_target(kind, key)
+            piece = self._ops.points_piece(found, rect)
+            if piece is None:
+                return self._show_error(self._t("points_outside", part=self._mask_name(kind, key)))
+            self._ops.mask_set_piece(doc, layer, rect, piece, True, colour)
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        if kind.startswith("mark:"):
+            self._mark_pieces[key] = self._mark_pieces.get(key, []) + [piece]
+        elif isinstance(getattr(owner, "pieces", None), dict):
+            owner.pieces.setdefault(key, []).append(piece)
+        self._list_pieces(kind)
+        self._mask_panel_of(kind).set_shown(True)
+        self.result_label.setText(self._t("points_added", part=self._mask_name(kind, key)))
+        if kind.startswith("mark:"):
+            self._update_area()
 
     def _mark_edit(self, operation, mode):
         """The mark's panel: Add is the plain brush (on_mark); Erase and Soften edge take the
@@ -1467,7 +1564,31 @@ class AtelierPanel(QWidget):
             label.setText(str(slider.value()))
             slider.blockSignals(False)
 
+    def _live_guarded(self, live):
+        """Run a live preview once at a time: while one is drawn Krita handles its events now
+        and then (operations._krita.breathe), and a preview timer firing meanwhile only asks
+        for one more draw once this one ends."""
+        if self._live_running:
+            self._live_again.add(live)
+            return False
+        return True
+
+    def _live_finished(self, live):
+        self._live_running = False
+        if live in self._live_again:
+            self._live_again.discard(live)
+            QTimer.singleShot(0, live)
+
     def on_portrait_live(self):
+        if not self._live_guarded(self.on_portrait_live):
+            return
+        self._live_running = True
+        try:
+            self._portrait_live()
+        finally:
+            self._live_finished(self.on_portrait_live)
+
+    def _portrait_live(self):
         if self._portrait_parts is None:
             return
         if self._job is not None:  # applied when the job ends (_run)
@@ -1848,6 +1969,15 @@ class AtelierPanel(QWidget):
         return values
 
     def on_landscape_live(self):
+        if not self._live_guarded(self.on_landscape_live):
+            return
+        self._live_running = True
+        try:
+            self._landscape_live()
+        finally:
+            self._live_finished(self.on_landscape_live)
+
+    def _landscape_live(self):
         if self._scene is None:
             return
         if self._job is not None:  # applied when the job ends (_run)
@@ -1898,6 +2028,52 @@ class AtelierPanel(QWidget):
             return self._show_error(payload.error_message(exc, self.lang))
         self._landscape_done()
         self.result_label.setText(self._t("landscape_discarded"))
+
+    def _build_straighten_tab(self, page, layout):
+        """GeoCalib measures the camera's tilt; the picture is turned back to level on a new
+        layer (operations.straighten)."""
+        intro = QLabel(self._t("straighten_intro"), page)
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        self.straighten_level_check = QCheckBox(self._t("straighten_level"), page)
+        self.straighten_level_check.setChecked(True)
+        self.straighten_level_check.setToolTip(self._t("straighten_level_tooltip"))
+        layout.addWidget(self.straighten_level_check)
+        self.straighten_verticals_check = QCheckBox(self._t("straighten_verticals"), page)
+        self.straighten_verticals_check.setChecked(True)
+        self.straighten_verticals_check.setToolTip(self._t("straighten_verticals_tooltip"))
+        layout.addWidget(self.straighten_verticals_check)
+        self.straighten_fill_check = QCheckBox(self._t("straighten_fill"), page)
+        self.straighten_fill_check.setChecked(True)
+        self.straighten_fill_check.setToolTip(self._t("straighten_fill_tooltip"))
+        layout.addWidget(self.straighten_fill_check)
+        self.straighten_button = self._primary(self._button("straighten", self.on_straighten))
+        layout.addWidget(self.straighten_button)
+
+    def on_straighten(self):
+        """Measure the camera with GeoCalib, then straighten on a new layer, in one job."""
+        level = self.straighten_level_check.isChecked()
+        verticals = self.straighten_verticals_check.isChecked()
+        fill = self.straighten_fill_check.isChecked()
+        if not (level or verticals):
+            return self._show_error(self._t("error_straighten_nothing"))
+
+        def job(doc, engine, progress):
+            camera = self._ops.straighten_measure(doc, engine=engine, settings=self._settings,
+                                                  on_progress=progress)
+            return self._ops.straighten_apply(doc, camera, level=level, verticals=verticals,
+                                              fill=fill, seed=self._seed(), engine=engine,
+                                              settings=self._settings, on_progress=progress)
+        self._run("straighten", job, done=self._straightened)
+
+    def _straightened(self, result):
+        p = result.recipe.params
+        lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                     self.lang)
+        key = "straighten_done_filled" if p.get("fill") else "straighten_done"
+        self.result_label.setText("\n".join(lines + [self._t(
+            key, roll=f"{p['roll']:+.1f}", pitch=f"{p['pitch']:+.1f}",
+            zoom=round(100 * (p["zoom"] - 1)))]))
 
     def _build_upscale_tab(self, page, layout):
         row = QHBoxLayout()
@@ -3324,20 +3500,41 @@ class AtelierPanel(QWidget):
             doc, categories, engine=engine, settings=self._settings, on_progress=progress),
             done=lambda counts: self._cleanup_found(counts, note))
 
-    def _cleanup_found(self, counts, note=""):
-        total = sum(counts.values())
+    def _cleanup_found(self, found, note=""):
+        total = sum(found.counts.values())
+        self._mark_pieces["cleanup"] = self._mark_pieces.get("cleanup", []) + list(found.pieces)
+        self._forget_refine("mark:cleanup")  # each piece found is listed in the mark's panel
         lines = [self._t("cleanup_found", count=total) if total
                  else self._t("cleanup_nothing_found"), note]
         self.result_label.setText("\n".join(line for line in lines if line))
         self._update_area()
 
+    def _forget_mark_pieces(self, operation):
+        """The mark is gone (cleared or used): nothing found in it is listed any more."""
+        if self._mark_pieces.pop(operation, None) is not None and "mark:" + operation in \
+                self.mask_panels:
+            self._forget_refine("mark:" + operation)
+
     def on_cleanup(self):
-        """Fill the cleanup mark (or the selection) with MAT."""
+        """Fill the cleanup mark (or the selection) with MAT; the pieces touched with Touch to
+        remove go out of the mark first."""
+        if self._job is not None:
+            return
+        try:
+            gone = self._apply_picks("mark:cleanup")
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
         if not self._has_mask("error_no_mask_cleanup", "cleanup"):
             return
         self._run("cleanup", lambda doc, engine, progress: self._ops.cleanup(
             doc, self._mask(doc, "error_no_mask_cleanup", "cleanup"), seed=self._seed(),
             engine=engine, settings=self._settings, on_progress=progress))
+        doc = self._krita().activeDocument()
+        if doc is not None and self._ops.find_mark(doc, "cleanup") is None:
+            self._forget_mark_pieces("cleanup")
+        if gone and not self.error_label.text():
+            self.result_label.setText(self.result_label.text() + "\n" +
+                                      self._t("pieces_removed", pieces=", ".join(gone)))
 
     def on_smooth_find(self):
         """Paint what is left on smooth surfaces (inside the selection, else everywhere) into
@@ -3366,6 +3563,7 @@ class AtelierPanel(QWidget):
             return self._ops.integrate(
                 doc, self._mask(doc, "error_no_mask_integrate", "integrate"), what,
                 light_from=self.integrate_light_combo.currentData(),
+                contact_shadow=self.integrate_shadow_check.isChecked(),
                 colour=round(self.integrate_colour.value(), 2),
                 strength=round(self.integrate_strength.value(), 2), seed=self._seed(),
                 engine=engine, settings=self._settings if klein else self._edit_settings(doc, what),
@@ -3428,6 +3626,8 @@ class AtelierPanel(QWidget):
             removed = self._ops.clear_mark(self._document(), operation)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
+        self._picking.pop(("mark:" + operation, operation), None)
+        self._forget_mark_pieces(operation)
         self.result_label.setText(self._t("mark_cleared" if removed else "mark_none"))
         self._update_area()
 
@@ -3507,6 +3707,52 @@ class AtelierPanel(QWidget):
         self.result_label.setText("\n".join(lines + self._model_line(result) +
                                              ([self._size_note] if self._size_note else [])))
         self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in result.warnings)
+        self._added_layer = result.layer
+        self.add_integrate_button.show()
+
+    def on_add_integrate(self):
+        """Integrate, the step after Add: the object just added becomes Integrate's mark, its
+        name and its light come along, and Integrate comes to the front."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        layer = self._added_layer
+        try:
+            doc = self._document()
+            if layer is None or doc.nodeByUniqueID(layer.uniqueId()) is None:
+                raise _InputError("error_integrate_no_added")
+            self._ops.integrate_mark_from_layer(doc, layer)
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            if getattr(exc, "ui_key", None):
+                return self._show_error(self._t(exc.ui_key))
+            return self._show_error(payload.error_message(exc, self.lang))
+        self.integrate_what_edit.setText(self.object_edit.text().strip())
+        self.integrate_light_combo.setCurrentIndex(
+            self.integrate_light_combo.findData(self.light_combo.currentData()))
+        self.show_tab("integrate")
+        self.result_label.setText(self._t("integrate_step_ready"))
+
+    def on_integrate_layer(self):
+        """A pasted layer: the active layer's object becomes Integrate's mark."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            doc = self._document()
+            layer = doc.activeNode()
+            if layer is None or layer.type() != "paintlayer":
+                raise _InputError("error_integrate_no_layer")
+            self._ops.integrate_mark_from_layer(doc, layer)
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            if getattr(exc, "ui_key", None):
+                return self._show_error(self._t(exc.ui_key))
+            return self._show_error(payload.error_message(exc, self.lang))
+        self.result_label.setText(self._t("integrate_layer_ready", layer=layer.name()))
+        self._update_area()
 
     @staticmethod
     def _inverted(mask):
@@ -4115,6 +4361,8 @@ class AtelierPanel(QWidget):
                     self._t("sources_mixed", images=", ".join(before["sources"]))])))
             self._refresh_images()
             self._set_busy(None)
+            if outcome == "job_done" and job_key in REMOVAL_JOBS and self._scene is not None:
+                self._landscape_pending = True  # the new sky goes over what was removed now
             if self._portrait_pending:  # a Portrait change made while the job ran (S10)
                 self._portrait_pending = False
                 QTimer.singleShot(0, self.on_portrait_live)
@@ -4169,6 +4417,68 @@ class AtelierPanel(QWidget):
             return self._show_error(payload.error_message(exc, self.lang), str(exc))
         self.result_label.setText(self._t("consolidated", layer=layer.name()))
         self._refresh_images()
+
+    def on_flatten(self):
+        """What the screen shows, without the plugin's marks and masks, into one "Flat image"
+        layer; the layers that went into it are hidden, never deleted."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            layer = self._ops.flatten_visible(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            if getattr(exc, "ui_key", None):
+                return self._show_error(self._t(exc.ui_key))
+            return self._show_error(payload.error_message(exc, self.lang), str(exc))
+        self.result_label.setText(self._t("flat_done", layer=layer.name()))
+        self._refresh_images()
+
+    def _ask_flatten_all(self):
+        """True when the user confirms Flatten completely."""
+        from PyQt5.QtWidgets import QMessageBox
+        answer = QMessageBox.question(self, self._t("flat_all"), self._t("flat_all_ask"),
+                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        return answer == QMessageBox.Yes
+
+    def on_flatten_all(self):
+        """One layer with every change seen so far; the other layers, the marks and the masks go
+        (asked first). What the plugin knew about the old layers is forgotten."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            doc = self._document()
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        if not self._ask_flatten_all():
+            return
+        try:
+            self._ops.flatten_all(doc)
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            if getattr(exc, "ui_key", None):
+                return self._show_error(self._t(exc.ui_key))
+            return self._show_error(payload.error_message(exc, self.lang), str(exc))
+        self._forget_layers()
+        self.result_label.setText(self._t("flat_all_done"))
+        self._refresh_images()
+        self._update_area()
+
+    def _forget_layers(self):
+        """The document's layers were replaced: the analyzed faces and scene, the found pieces,
+        the added object and the masks being refined belong to layers that are gone."""
+        if self._scene is not None:
+            self._landscape_done()
+        if self._portrait_parts is not None:
+            self._portrait_parts = None
+            self._set_masks_button(False)
+            self._portrait_enable(False)
+        self._mark_pieces.clear()
+        self._added_layer = None
+        self.add_integrate_button.hide()
+        for kind in list(self.mask_panels):
+            self._forget_refine(kind)
 
     def _set_busy(self, engine, name=None):
         self._job = engine

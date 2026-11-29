@@ -71,8 +71,11 @@ class SkyInstructionTest(unittest.TestCase):
     def test_the_sky_and_what_stays(self):
         text = kt.sky_instruction("a warm orange and pink sunset sky")
         self.assertIn("Replace the sky in image 1 with a warm orange and pink sunset sky", text)
-        for kept in ("cables", "poles", "trees", "buildings", "water"):
+        for kept in ("poles", "trees", "buildings", "water"):
             self.assertIn(kept, text)
+        # told to keep the cables, Klein drew them through the new sky (reported on a real photo)
+        self.assertIn("Remove the cables and wires that cross the sky", text)
+        self.assertNotIn("trees, cables", text)
 
     def test_needs_words(self):
         with self.assertRaises(ValueError):

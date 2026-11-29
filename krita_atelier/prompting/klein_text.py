@@ -124,9 +124,9 @@ def sky_instruction(words):
     words = _clean(words).rstrip(".")
     if not words:
         raise ValueError("a new sky needs its words")
-    return (f"Replace the sky in image 1 with {words}. Keep the buildings, trees, cables, poles, "
-            "people, water and everything else exactly unchanged, with the same perspective and "
-            "photo style.")
+    return (f"Replace the sky in image 1 with {words}. Remove the cables and wires that cross the "
+            "sky. Keep the buildings, trees, poles, people, water and everything else exactly "
+            "unchanged, with the same perspective and photo style.")
 
 
 def water_instruction(words):

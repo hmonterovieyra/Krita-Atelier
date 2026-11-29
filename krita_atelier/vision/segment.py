@@ -13,7 +13,7 @@ from PyQt5.QtGui import QImage
 from ..comfyui import workflows as wf
 from ..comfyui.client import ComfyError
 from ..operations import _krita, jobs, plan, progress
-from ..workbench import nodes
+from ..workbench import mask_points, nodes
 
 STAGES = ("upload", "segment", "masks")
 THRESHOLD = 127
@@ -85,13 +85,16 @@ def masks_or_none(engine, graph, timeout):
         raise
 
 
-def _run(doc, graph, engine, settings, on_progress):
-    """Upload the canvas (smaller when large), run `graph(name, scale)` and return the mask PNGs;
-    `scale` (x, y) maps document pixels to the uploaded image's."""
+def _run(doc, graph, engine, settings, on_progress, canvas=None):
+    """Upload the canvas (`canvas`, else the document's projection; smaller when large), run
+    `graph(name, scale)` and return the mask PNGs; `scale` (x, y) maps document pixels to the
+    uploaded image's."""
     stages = progress.Stages(on_progress, STAGES)
     stages.start("upload")
+    if canvas is None:
+        canvas = _krita.projection(doc)
     with _krita.scratch() as folder:
-        image, (width, height) = upload_canvas(engine, _krita.projection(doc), folder, "segment")
+        image, (width, height) = upload_canvas(engine, canvas, folder, "segment")
     graph = graph(image, (width / doc.width(), height / doc.height()))
     stages.start("segment")
     pngs = masks_or_none(engine, graph, settings.timeout)
@@ -123,6 +126,23 @@ def find_in_box(doc, box, engine=None, settings=None, on_progress=None):
         return wf.sam3_detect(image, boxes=[scaled_box], individual_masks=False)
     pngs = _run(doc, graph, engine, settings, on_progress)
     objects = _objects(pngs, "object", (doc.width(), doc.height()))
+    return max(objects, key=lambda obj: obj.bbox[2] * obj.bbox[3], default=None)
+
+
+def find_at_points(doc, positive, negative=(), engine=None, settings=None, on_progress=None,
+                   canvas=None):
+    """What the `positive` points (x, y in document pixels) touch, leaving out what the
+    `negative` ones do, as one SegmentedObject at document size, or None."""
+    engine, settings = _krita.defaults(engine, settings)
+    if not positive:
+        raise ValueError("segmentation by points needs at least one point to take in")
+
+    def graph(image, scale):
+        return wf.sam3_detect(image, positive=mask_points.coords(positive, scale),
+                              negative=mask_points.coords(negative, scale) if negative else None,
+                              individual_masks=False)
+    pngs = _run(doc, graph, engine, settings, on_progress, canvas)
+    objects = _objects(pngs, "points", (doc.width(), doc.height()))
     return max(objects, key=lambda obj: obj.bbox[2] * obj.bbox[3], default=None)
 
 

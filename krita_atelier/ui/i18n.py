@@ -307,6 +307,27 @@ STRINGS = {
         "tab_add": "Add object",
         "tab_expand": "Expand",
         "tab_upscale": "Upscale",
+        "tab_straighten": "Straighten",
+        "straighten_intro": "Levels a tilted horizon and makes converging verticals (buildings "
+                            "shot looking up) parallel. GeoCalib measures the camera; the result "
+                            "is a new layer, its empty corners painted by the AI or zoomed away.",
+        "straighten_level": "Level the horizon",
+        "straighten_level_tooltip": "Undo the camera's tilt (roll).",
+        "straighten_verticals": "Straighten the verticals",
+        "straighten_verticals_tooltip": "Undo the camera looking up or down (pitch): walls and "
+                                        "poles become parallel.",
+        "straighten": "Straighten",
+        "straighten_fill": "Fill the corners with AI (no crop)",
+        "straighten_fill_tooltip": "Keep the whole picture at its size and let SDXL paint the "
+                                   "corners the turn leaves empty, on a layer of their own. "
+                                   "Untick to zoom in instead: no AI, but the edges are cropped.",
+        "straighten_done_filled": "Tilt {roll}°, looking up or down {pitch}°: corrected, the empty "
+                                  "corners painted by the AI.",
+        "straighten_done": "Tilt {roll}°, looking up or down {pitch}°: corrected, zoomed {zoom} %.",
+        "error_straighten_nothing": "Tick the horizon, the verticals or both.",
+        "error_geocalib_missing": "ComfyUI has no Camera calibration (GeoCalib) node: link "
+                                  "comfyui_nodes/atelier_geocalib into ComfyUI/custom_nodes, install "
+                                  "GeoCalib there and restart ComfyUI.",
         "upscale_clean": "Clean JPEG artifacts first",
         "upscale_clean_tooltip": "Removes the blocks and halos of JPEG compression before "
                                  "upscaling (1xDeJPG; about 10 s more on a 2.6 MP photo).",
@@ -348,6 +369,18 @@ STRINGS = {
         "sky_look.scattered": "Scattered clouds",
         "sky_look.cirrus": "Cirrus",
         "sky_look.towering": "Towering clouds",
+        "sky_look.morning": "Morning",
+        "sky_look.midday": "Midday",
+        "sky_look.afternoon": "Afternoon",
+        "sky_look.fair_weather": "Fair weather",
+        "sky_look.mackerel": "Mackerel sky",
+        "sky_look.broken_clouds": "Broken clouds",
+        "sky_look.lenticular": "Lenticular clouds",
+        "sky_look.sun": "Bright sun",
+        "sky_look.hazy_summer": "Hazy summer",
+        "sky_look.tropical_day": "Tropical",
+        "sky_look.mountain": "Mountain blue",
+        "sky_look.bright_overcast": "Bright overcast",
         "sky_look.overcast": "Overcast",
         "sky_look.golden_hour": "Golden hour",
         "sky_look.sunrise": "Sunrise",
@@ -442,6 +475,46 @@ STRINGS = {
         "pieces_picking": "Touch to remove on the {part} mask: touch each piece you do not want "
                           "with the eraser, then hide the masks.",
         "pieces_removed": "Taken out whole: {pieces}.",
+        "add_integrate": "Integrate it →",
+        "add_integrate_tooltip": "The next step: the object just added becomes Integrate's mark, "
+                                 "with its name and its light.",
+        "integrate_step_ready": "The added object is marked in purple: adjust it, then Integrate.",
+        "integrate_layer": "Mark the active layer",
+        "integrate_layer_tooltip": "For a pasted object: what is painted on the active layer (or "
+                                   "what its transparency mask shows) becomes the mark.",
+        "integrate_layer_ready": "Marked in purple: what layer {layer} holds. Then Integrate.",
+        "error_integrate_no_layer": "Choose the layer with the object (a paint layer) in Krita's "
+                                    "Layers docker first.",
+        "error_integrate_layer_empty": "That layer has nothing painted to integrate.",
+        "error_integrate_no_added": "The added object's layer is gone: mark the object or use "
+                                    "Mark the active layer.",
+        "points_title": "Points",
+        "points_tooltip": "Paint dots on the photo: a green dot on what to take into this mask, a "
+                          "red dot on what to leave out; Find from points adds what they touch.",
+        "points_add": "+ Point",
+        "points_add_tooltip": "The brush in green on a points layer: a dot on what to take in.",
+        "points_subtract": "− Point",
+        "points_subtract_tooltip": "The brush in red on a points layer: a dot on what to leave out.",
+        "points_find": "Find from points",
+        "points_find_tooltip": "SAM looks at what the points touch and adds it to this mask as "
+                               "one more piece.",
+        "points_placing_add": "Paint a green dot on each thing to take into the {part} mask, "
+                              "then Find from points.",
+        "points_placing_subtract": "Paint a red dot on what to leave out of the {part} mask, "
+                                   "then Find from points.",
+        "points_none": "Paint at least one green point (+ Point) on what to take in.",
+        "points_nothing": "SAM found nothing at those points: move them and try again.",
+        "points_outside": "What the points touch is outside the {part} mask's area.",
+        "points_added": "Added to the {part} mask: what the points touch.",
+        "concept.picked": "picked with points",
+        "clutter.picked": "Picked with points",
+        "clutter.lines": "Cables found as lines",
+        "integrate_shadow": "Contact shadow",
+        "integrate_shadow_tooltip": "Adds a \"Contact shadow\" layer: the object's shadow on the "
+                                    "ground, away from Light from, and a dark contact under its "
+                                    "base. Lower the layer's opacity to soften it.",
+        "pieces_picking_mark": "Touch to remove on the {part} mark: touch each piece you do not "
+                               "want with the eraser; they go out whole when you run it.",
         "piece_out": "{piece} left out of the {part} mask.",
         "piece_in": "{piece} back in the {part} mask.",
         "concept.sky": "sky",
@@ -770,6 +843,20 @@ STRINGS = {
         "save_all": "Save everything",
         "save_image": "Image",
         "save_image_tooltip": "The images of this document: your own layers, and the ones each change was made from (the name after « · »).",
+        "flat": "Flatten what is visible",
+        "flat_tooltip": "Adds \"Flat image\" with what the screen shows (without the plugin's "
+                        "marks, masks and points) as one layer; the layers that went into it are "
+                        "hidden, never deleted.",
+        "flat_done": "Flattened into \"{layer}\" (the layers that went into it are hidden).",
+        "error_flat_nothing": "Nothing is visible to flatten.",
+        "flat_all": "Flatten completely",
+        "flat_all_tooltip": "The document becomes one layer with every change you see; the other "
+                            "layers, the marks and the masks go. It asks first.",
+        "flat_all_ask": "Leave one layer with everything the screen shows now? The other layers "
+                        "(hidden ones too), the marks and the masks are deleted, and the faces "
+                        "and the landscape must be analyzed again. Save first if you may want "
+                        "the layers back.",
+        "flat_all_done": "Flattened completely: one layer, \"Flat image\", with every change.",
         "consolidate": "Consolidate into a final image",
         "consolidate_tooltip": "Adds \"Final image · <image>\" on top with that image and its own visible changes, without the other images; the layers that went into it are hidden, never deleted.",
         "consolidated": "Consolidated into \"{layer}\" (the layers that went into it are hidden).",
@@ -1116,6 +1203,29 @@ STRINGS = {
         "tab_add": "Agregar objeto",
         "tab_expand": "Ampliar lienzo",
         "tab_upscale": "Escalar",
+        "tab_straighten": "Enderezar",
+        "straighten_intro": "Nivela un horizonte torcido y vuelve paralelas las verticales que "
+                            "convergen (edificios fotografiados hacia arriba). GeoCalib mide la "
+                            "cámara; el resultado es una capa nueva, con las esquinas vacías "
+                            "pintadas por la IA o recortadas al ampliar.",
+        "straighten_level": "Nivelar el horizonte",
+        "straighten_level_tooltip": "Deshace la inclinación de la cámara (roll).",
+        "straighten_verticals": "Enderezar las verticales",
+        "straighten_verticals_tooltip": "Deshace la cámara mirando hacia arriba o abajo (pitch): "
+                                        "paredes y postes quedan paralelos.",
+        "straighten": "Enderezar",
+        "straighten_fill": "Rellenar las esquinas con IA (sin recortar)",
+        "straighten_fill_tooltip": "Conserva toda la foto a su tamaño y deja que SDXL pinte las "
+                                   "esquinas que el giro deja vacías, en una capa propia. Sin "
+                                   "marcar se amplía: sin IA, pero se recortan los bordes.",
+        "straighten_done_filled": "Inclinación {roll}°, mirando arriba o abajo {pitch}°: corregido, "
+                                  "las esquinas vacías pintadas por la IA.",
+        "straighten_done": "Inclinación {roll}°, mirando arriba o abajo {pitch}°: corregido, "
+                           "ampliado {zoom} %.",
+        "error_straighten_nothing": "Marque el horizonte, las verticales o ambos.",
+        "error_geocalib_missing": "ComfyUI no tiene el nodo de calibración de cámara (GeoCalib): "
+                                  "enlace comfyui_nodes/atelier_geocalib en ComfyUI/custom_nodes, "
+                                  "instale GeoCalib ahí y reinicie ComfyUI.",
         "upscale_clean": "Limpiar artefactos JPEG antes",
         "upscale_clean_tooltip": "Quita los bloques y halos de la compresión JPEG antes de "
                                  "escalar (1xDeJPG; unos 10 s más en una foto de 2,6 MP).",
@@ -1158,6 +1268,18 @@ STRINGS = {
         "sky_look.scattered": "Nubes dispersas",
         "sky_look.cirrus": "Cirros",
         "sky_look.towering": "Nubes de tormenta altas",
+        "sky_look.morning": "Mañana",
+        "sky_look.midday": "Mediodía",
+        "sky_look.afternoon": "Tarde",
+        "sky_look.fair_weather": "Buen tiempo",
+        "sky_look.mackerel": "Cielo aborregado",
+        "sky_look.broken_clouds": "Nubes dispersas grandes",
+        "sky_look.lenticular": "Nubes lenticulares",
+        "sky_look.sun": "Sol radiante",
+        "sky_look.hazy_summer": "Verano brumoso",
+        "sky_look.tropical_day": "Tropical",
+        "sky_look.mountain": "Azul de montaña",
+        "sky_look.bright_overcast": "Nublado luminoso",
         "sky_look.overcast": "Nublado",
         "sky_look.golden_hour": "Hora dorada",
         "sky_look.sunrise": "Amanecer",
@@ -1262,6 +1384,51 @@ STRINGS = {
         "pieces_picking": "Tocar para quitar en la máscara de {part}: toque con la goma cada "
                           "pieza que no quiera y luego oculte las máscaras.",
         "pieces_removed": "Quitado entero: {pieces}.",
+        "add_integrate": "Integrarlo →",
+        "add_integrate_tooltip": "El paso siguiente: el objeto recién agregado pasa a ser la marca "
+                                 "de Integrar, con su nombre y su luz.",
+        "integrate_step_ready": "El objeto agregado quedó marcado en violeta: ajústelo y luego "
+                                "Integrar.",
+        "integrate_layer": "Marcar la capa activa",
+        "integrate_layer_tooltip": "Para un objeto pegado: lo pintado en la capa activa (o lo que "
+                                   "muestra su máscara de transparencia) pasa a ser la marca.",
+        "integrate_layer_ready": "Marcado en violeta: lo que contiene la capa {layer}. Luego "
+                                 "Integrar.",
+        "error_integrate_no_layer": "Elija primero la capa con el objeto (una capa de pintura) en "
+                                    "el panel de Capas de Krita.",
+        "error_integrate_layer_empty": "Esa capa no tiene nada pintado para integrar.",
+        "error_integrate_no_added": "La capa del objeto agregado ya no está: marque el objeto o "
+                                    "use Marcar la capa activa.",
+        "points_title": "Puntos",
+        "points_tooltip": "Pinte puntos sobre la foto: uno verde sobre lo que entra en esta "
+                          "máscara, uno rojo sobre lo que queda fuera; Buscar desde puntos agrega "
+                          "lo que tocan.",
+        "points_add": "+ Punto",
+        "points_add_tooltip": "El pincel en verde sobre una capa de puntos: un punto sobre lo que "
+                              "entra.",
+        "points_subtract": "− Punto",
+        "points_subtract_tooltip": "El pincel en rojo sobre una capa de puntos: un punto sobre lo "
+                                   "que queda fuera.",
+        "points_find": "Buscar desde puntos",
+        "points_find_tooltip": "SAM mira lo que tocan los puntos y lo agrega a esta máscara como "
+                               "una pieza más.",
+        "points_placing_add": "Pinte un punto verde sobre cada cosa que entra en la máscara de "
+                              "{part}, luego Buscar desde puntos.",
+        "points_placing_subtract": "Pinte un punto rojo sobre lo que queda fuera de la máscara de "
+                                   "{part}, luego Buscar desde puntos.",
+        "points_none": "Pinte al menos un punto verde (+ Punto) sobre lo que entra.",
+        "points_nothing": "SAM no encontró nada en esos puntos: muévalos y pruebe otra vez.",
+        "points_outside": "Lo que tocan los puntos está fuera del área de la máscara de {part}.",
+        "points_added": "Agregado a la máscara de {part}: lo que tocan los puntos.",
+        "concept.picked": "elegido con puntos",
+        "clutter.picked": "Elegido con puntos",
+        "clutter.lines": "Cables encontrados como líneas",
+        "integrate_shadow": "Sombra de contacto",
+        "integrate_shadow_tooltip": "Agrega una capa \"Contact shadow\": la sombra del objeto en "
+                                    "el piso, opuesta a Luz desde, y un contacto oscuro bajo su "
+                                    "base. Baje la opacidad de la capa para suavizarla.",
+        "pieces_picking_mark": "Tocar para quitar en la marca de {part}: toque con la goma cada "
+                               "pieza que no quiera; sale entera al ejecutarla.",
         "piece_out": "{piece} quedó fuera de la máscara de {part}.",
         "piece_in": "{piece} volvió a la máscara de {part}.",
         "concept.sky": "cielo",
@@ -1600,6 +1767,21 @@ STRINGS = {
         "save_all": "Guardar todo",
         "save_image": "Imagen",
         "save_image_tooltip": "Las imágenes de este documento: sus propias capas, y de cuál salió cada cambio (el nombre después de « · »).",
+        "flat": "Aplanar lo visible",
+        "flat_tooltip": "Agrega \"Flat image\" con lo que se ve en pantalla (sin las marcas, "
+                        "máscaras ni puntos del plugin) como una sola capa; las capas que la "
+                        "forman quedan ocultas, nunca se borran.",
+        "flat_done": "Aplanado en \"{layer}\" (las capas que lo forman quedaron ocultas).",
+        "error_flat_nothing": "No hay nada visible para aplanar.",
+        "flat_all": "Aplanar completamente",
+        "flat_all_tooltip": "El documento queda en una sola capa con todos los cambios que se ven; "
+                            "las demás capas, las marcas y las máscaras se van. Pregunta antes.",
+        "flat_all_ask": "¿Dejar una sola capa con todo lo que se ve ahora? Las demás capas "
+                        "(también las ocultas), las marcas y las máscaras se borran, y habrá que "
+                        "analizar de nuevo las caras y el paisaje. Guarde antes si quiere poder "
+                        "recuperar las capas.",
+        "flat_all_done": "Aplanado completo: una sola capa, \"Flat image\", con todos los "
+                         "cambios.",
         "consolidate": "Consolidar en imagen final",
         "consolidate_tooltip": "Agrega arriba \"Final image · <imagen>\" con esa imagen y sus propios cambios visibles, sin las demás imágenes; las capas que la forman se ocultan, nunca se borran.",
         "consolidated": "Consolidado en \"{layer}\" (las capas que la forman quedaron ocultas).",

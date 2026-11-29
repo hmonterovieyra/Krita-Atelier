@@ -37,8 +37,10 @@ class KritaLandscapeTest(unittest.TestCase):
         self.assertEqual(f["concepts"], ["sea:12", "sky:12", "water:12"])
         self.assertEqual(f["rect"], [0, 0, 240, 180])
 
-    def test_the_sky_mask_leaves_the_cable_out(self):
-        self.assertEqual(self.r["refined"], {"sky": 255, "cable": 0})
+    def test_the_sky_mask_covers_thin_cables_and_leaves_thick_poles_out(self):
+        # a cable (and what a clean up left of it) showed as a line through a new sky
+        self.assertEqual(self.r["refined"], {"sky": 255, "cable": 255})
+        self.assertEqual(self.r["thick"], {"pole": 0, "cable": 255, "sky": 255})
 
     def test_masks_are_layers_on_top(self):
         m = self.r["masks"]
@@ -54,13 +56,16 @@ class KritaLandscapeTest(unittest.TestCase):
         self.assertGreater(spread(after["trees"]), spread(before["trees"]))  # greener
         self.assertNotEqual(after["water"], before["water"])
         self.assertEqual((after["sky"], after["cable"]), (before["sky"], before["cable"]))
+        # the canvas shows it at once, without anyone forcing a refresh (reported: the
+        # vegetation's sliders changed nothing on screen)
+        self.assertEqual(self.r["live_trees"], after["trees"])
 
-    def test_a_new_sky_keeps_the_cable_and_leans_the_light(self):
+    def test_a_new_sky_covers_the_cable_and_leans_the_light(self):
         self.assertIn("Replace the sky in image 1 with a warm orange and pink sunset", self.r["prompt"])
         self.assertEqual(self.r["sky_shown"], ["New sky", "Sky light"])
         new = self.r["new_sky"]
         self.assertEqual(new["sky"], self.r["fake_klein"])
-        self.assertEqual(new["cable"], self.r["before"]["cable"])  # not even half covered
+        self.assertEqual(new["cable"], self.r["fake_klein"])  # no line through the new sky
         self.assertGreater(new["trees"][0], self.r["before"]["trees"][0])  # warmer: sunset light
         self.assertEqual(self.r["compare"], [True, self.r["before"]["sky"]])
 
@@ -71,7 +76,7 @@ class KritaLandscapeTest(unittest.TestCase):
         self.assertEqual(self.r["own_shown"], ["New sky", "New water", "Sky light"])
         own = self.r["own"]
         self.assertEqual(own["sky"], [240, 140, 60])  # the user's photo fills the sky
-        self.assertEqual(own["cable"], self.r["before"]["cable"])
+        self.assertEqual(own["cable"], [240, 140, 60])
         self.assertNotEqual(own["water"], self.r["before"]["water"])
 
     def test_what_a_clean_up_removed_over_the_sky_joins_it(self):
@@ -120,6 +125,25 @@ class KritaLandscapeTest(unittest.TestCase):
         self.assertEqual(c["trees"], self.r["after"]["trees"])
         self.assertEqual(c["water"], self.r["before"]["water"])  # its mask was erased
         self.assertEqual(self.r["discard"], [True, False, ["Photo"], self.r["before"]["water"]])
+
+
+    def test_a_clean_up_after_the_new_sky_goes_under_it(self):
+        # reported on a real photo: cables cleaned after a new sky showed as lines across it
+        self.assertEqual(self.r["clean_after_sky_top_before"][-1], "Cleaned · Photo")
+        c = self.r["clean_after_sky"]
+        self.assertEqual(c["cable_before"], [240, 140, 60])  # covered even before the clean up
+        self.assertEqual(c["cable"], c["sky"])  # cleaned: the new sky where it was
+        self.assertEqual(c["sky"], [240, 140, 60])
+        top = c["top"]
+        self.assertLess(top.index("Cleaned · Photo"), top.index("Atelier landscape"))
+
+
+    def test_a_cable_klein_drew_again_is_filled_with_the_new_sky(self):
+        k = self.r["klein_cable"]
+        self.assertEqual((k["gap"], k["no_gap"]), (255, 0))  # the analysis knows where it was
+        self.assertEqual(k["sky"], [240, 140, 60])
+        # no line through the new sky: the fill's averaging is a level or two off at most
+        self.assertTrue(all(abs(c - k) <= 3 for c, k in zip(k["cable"], k["sky"])), k)
 
 
 if __name__ == "__main__":

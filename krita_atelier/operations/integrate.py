@@ -9,11 +9,12 @@ Two layers, so the user can dose each with its opacity:
 
 Requires Krita and PyQt5; import only from code running inside Krita.
 """
-from PyQt5.QtGui import QImage
+from PyQt5.QtGui import QColor, QImage
 
 from ..prompting import klein_text
 from ..prompting.enhancer import EnhancedPrompt
 from ..workbench import nodes
+from ..workbench import shadow as shadows
 from ..workbench.compose import add_refine_layer
 from ..workbench.geometry import check_light_side
 from . import _krita, jobs, mark, masked, plan
@@ -24,6 +25,31 @@ OBJECT_LAYER = ("Integrated object", "Integrated object area")
 DEFAULT_COLOUR = plan.INTEGRATE_COLOUR
 DEFAULT_STRENGTH = plan.INTEGRATE_STRENGTH
 STATS_SIDE = 128  # colour statistics are read on a copy this small
+SHADOW_LAYER = "Contact shadow"
+SHADOW_COLOUR = (18, 18, 26)  # a cool near-black, like a shadow under daylight
+SHADOW_STRENGTH = 0.6  # the darkest the shadow gets (its layer's opacity doses it further)
+SHADOW_SIDE = 512  # the shadow is drawn at this long side at most, then blurred and grown back
+SHADOW_BLUR = 25  # blurred by the object's height / this
+
+
+class EmptyLayer(ValueError):
+    ui_key = "error_integrate_layer_empty"
+
+
+def mark_from_layer(doc, node):
+    """Integrate's mark becomes `node`'s object: what its transparency mask shows of it (what
+    Add makes), else what is painted on it (a pasted layer); what the mark held is replaced.
+    Returns the mark layer."""
+    width, height = doc.width(), doc.height()
+    alpha = bytes(node.pixelData(0, 0, width, height))[3::4]
+    shown = next((child for child in node.childNodes() if child.type() == "transparencymask"),
+                 None)
+    if shown is not None:
+        alpha = bytes(map(min, alpha, bytes(shown.pixelData(0, 0, width, height))))
+    if not alpha or max(alpha) < 128:
+        raise EmptyLayer(f"layer {node.name()!r} has nothing to integrate")
+    mark.clear_mark(doc, OPERATION)
+    return mark.mark_from_masks(doc, OPERATION, [nodes.gray_image(alpha, width, height)])
 
 
 def _rgba(image):
@@ -78,25 +104,30 @@ def _check(selection, light_from, colour, strength):
 
 def integrate(doc, selection, description="", light_from="left", colour=DEFAULT_COLOUR,
               strength=DEFAULT_STRENGTH, seed=None, engine=None, settings=None, on_progress=None,
-              klein=False, references=()):
+              klein=False, references=(), contact_shadow=False):
     """Match the marked object's colour to its surroundings (skipped at `colour` 0), then repaint
-    it with room for contact shadows: SDXL at `strength`, or FLUX.2 Klein with `klein`. A failed
-    repaint leaves no colour layer behind; the integrate mark is discarded on success."""
+    it with room for contact shadows: SDXL at `strength`, or FLUX.2 Klein with `klein`; with
+    `contact_shadow` a "Contact shadow" layer on top casts it on the ground away from the light
+    (workbench.shadow). A failed repaint leaves no colour layer behind; the integrate mark is
+    discarded on success."""
     _check(selection, light_from, colour, strength)
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
     described = " ".join(str(description or "").split())
     colour_layer, colour_params = (_match_colour(doc, selection, colour) if colour > 0
                                    else (None, {}))
-    extra = dict(colour_params, colour=colour, light_from=light_from)
+    extra = dict(colour_params, colour=colour, light_from=light_from,
+                 **({"contact_shadow": True} if contact_shadow else {}))
+    area = _object_area(selection) if contact_shadow else None
     try:
         if klein:
             from . import klein_edit
-            return klein_edit.edit_marked(
+            result = klein_edit.edit_marked(
                 doc, selection, OPERATION, described, references=references, seed=seed,
                 engine=engine, settings=settings, on_progress=on_progress,
                 instruction=klein_text.integrate_instruction(described, light_from),
                 extra_params=extra)
+            return _with_shadow(doc, result, area, light_from, engine)
         positive, negative = plan.integrate_prompt(described, light_from)
         prompt = EnhancedPrompt(positive=positive, negative=negative, language="en")
         layer, params = masked.inpaint_selection(doc, selection, prompt, seed, strength, engine,
@@ -108,4 +139,57 @@ def integrate(doc, selection, description="", light_from="left", colour=DEFAULT_
         raise
     recipe = jobs.build_recipe(OPERATION, described, prompt, settings, seed,
                                dict(params, strength=strength, **extra))
-    return _krita.finish(doc, layer, recipe, [], settings)
+    return _with_shadow(doc, _krita.finish(doc, layer, recipe, [], settings), area, light_from,
+                        engine)
+
+
+def _object_area(selection):
+    """(x, y, w, h, the object's mask in that box): read before the job consumes the mark."""
+    x, y, w, h = selection.x(), selection.y(), selection.width(), selection.height()
+    return x, y, w, h, bytes(selection.pixelData(x, y, w, h))
+
+
+def _with_shadow(doc, result, area, light_from, engine):
+    if area is not None:
+        _shadow_layer(doc, area, light_from, engine)
+    return result
+
+
+def _shadow_layer(doc, area, light_from, engine):
+    """The "Contact shadow" layer on top: the object's shadow on the ground away from the light
+    and a contact under its base, blurred and kept off the object itself."""
+    x, y, w, h, mask = area
+    reach = round(shadows.LENGTH * h) + 4
+    below = round(shadows.BACK * h) + 4
+    left, top = max(0, x - reach), max(0, y - 4)
+    right, bottom = min(doc.width(), x + w + reach), min(doc.height(), y + h + below)
+    rw, rh = right - left, bottom - top
+    if rw <= 0 or rh <= 0:
+        return None
+    image = _krita.off_gui(engine, _shadow_image, mask, (x - left, y - top, w, h), rw, rh,
+                           light_from)
+    layer = _krita.add_top_layer(doc, SHADOW_LAYER, image, left, top)
+    doc.refreshProjection()
+    return layer
+
+
+def _shadow_image(mask, box, width, height, light_from):
+    """ARGB32 image of the shadow over a `width` x `height` region holding the object's `mask`
+    at `box`. Pure work (QImage and bytes): it runs off the GUI thread."""
+    bx, by, bw, bh = box
+    region = bytearray(width * height)
+    for row in range(bh):
+        region[(by + row) * width + bx:(by + row) * width + bx + bw] = mask[row * bw:(row + 1) * bw]
+    region = bytes(region)
+    sw, sh = plan.fit_long_side(width, height, min(SHADOW_SIDE, max(width, height)), multiple=1)
+    small = nodes.gray_bytes(_krita.scaled(nodes.gray_image(region, width, height), sw, sh)
+                             .convertToFormat(QImage.Format_Grayscale8))
+    cast = nodes.gray_image(shadows.cast(small, sw, sh, light_from), sw, sh)
+    soft = nodes.blurred(cast, max(2, round(bh * sh / height / SHADOW_BLUR)))
+    alpha = nodes.gray_bytes(_krita.scaled(soft, width, height)
+                             .convertToFormat(QImage.Format_Grayscale8))
+    alpha = bytes(round(a * (255 - m) / 255 * SHADOW_STRENGTH) for a, m in zip(alpha, region))
+    image = QImage(width, height, QImage.Format_ARGB32)
+    image.fill(QColor(*SHADOW_COLOUR))
+    image.setAlphaChannel(nodes.gray_image(alpha, width, height))
+    return image

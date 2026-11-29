@@ -78,6 +78,14 @@ def build():
                             _krita.projection(doc).copy(0, 0, W, H))
     out["refined"] = {"sky": scene.masks["sky"].pixelColor(100, 20).red(),
                       "cable": scene.masks["sky"].pixelColor(100, 35).red()}
+    from PyQt5.QtGui import QColor as _PC
+    poled = _picture()
+    for y in range(0, 70):
+        for x in range(60, 76):  # a pole: dark and thick, inside SAM's sky
+            poled.setPixelColor(x, y, _PC(*CABLE))
+    thick = landscape._refined_sky(poled, raw_sky)
+    out["thick"] = {"pole": thick.pixelColor(68, 20).red(), "cable": thick.pixelColor(150, 35).red(),
+                    "sky": thick.pixelColor(150, 20).red()}
     points = {"sky": (100, 20), "cable": (100, 35), "trees": (100, 95), "water": (100, 150)}
     out["before"] = {k: _rgb(doc, *p) for k, p in points.items()}
     group = landscape.show_masks(doc, scene)
@@ -85,6 +93,10 @@ def build():
     landscape.set_masks_visible(doc, False)
     out["shown"] = landscape.apply(doc, scene, {"vegetation": {"saturation": 80},
                                                 "water": {"hue": 60}})
+    from PyQt5.QtGui import QColor as _RC
+    doc.waitForDone()  # what the canvas shows: read without forcing a refresh (the sliders had
+    # no visible effect when apply left the redraw to Krita)
+    out["live_trees"] = list(_RC(doc.projection(100, 95, 1, 1).pixel(0, 0)).getRgb()[:3])
     out["after"] = {k: _rgb(doc, *p) for k, p in points.items()}
     out["masks_on_top"] = _top(doc)
     klein = FakeEngine()
@@ -227,6 +239,48 @@ def build():
                      "layer": bytes(sky_layer.pixelData(155, 40, 1, 1))[3],
                      "sky": followed.masks["sky"].pixelColor(60, 40).red()}
     doc.close()
+
+    # a new sky first, then the cable cleaned: the clean up's layer lands on top of the new sky
+    # (filled with the old sky along the cable); the preview takes it under itself and the new
+    # sky covers where the cable was
+    doc = _doc("landscape-clean-after-sky")
+    cable_scene = landscape.Scene((0, 0, W, H), {"sky": landscape._refined_sky(_picture(),
+                                                                               _band(0, 70))},
+                                  _krita.projection(doc).copy(0, 0, W, H))
+    landscape.show_masks(doc, cable_scene)
+    landscape.set_masks_visible(doc, False)
+    orange = _QImage(60, 30, _QImage.Format_ARGB32)
+    orange.fill(_QColor(240, 140, 60))
+    new_sky = lambda sc: landscape.area_image(sc, "sky", landscape.placed_photo(sc, "sky", orange))  # noqa: E731
+    landscape.apply(doc, cable_scene, {}, sky=new_sky(cable_scene))
+    before = _rgb(doc, 100, 35)
+    cleaned = _picture()
+    for y in (35, 36):
+        for x in range(W):
+            cleaned.setPixelColor(x, y, _QColor(*SKY))  # MAT's fill: the old sky
+    nodes_mod.add_paint_layer(doc, doc.rootNode(), "Cleaned · Photo", cleaned,
+                              above=doc.rootNode().childNodes()[-1])
+    out["clean_after_sky_top_before"] = _top(doc)
+    followed = landscape.follow_canvas(doc, cable_scene)
+    landscape.apply(doc, followed, {}, sky=new_sky(followed))
+    out["clean_after_sky"] = {"cable_before": before, "cable": _rgb(doc, 100, 35),
+                              "sky": _rgb(doc, 100, 20), "top": _top(doc)}
+    doc.close()
+
+    # Klein's new sky keeps the cables it was shown: where the analysis found a cable in the
+    # sky, the new sky is filled from the new sky around it (reported on a real photo)
+    gaps_scene = landscape._scene(_picture(), {"sky": [_band(0, 70)]}, {}, W, H)
+    gaps = gaps_scene.extra.get("sky_gaps")
+    kleined = _QImage(W, H, _QImage.Format_ARGB32)
+    kleined.fill(_QColor(240, 140, 60))
+    for x in range(W):
+        for y in (35, 36):
+            kleined.setPixelColor(x, y, _QColor(*CABLE))  # Klein drew the cable again
+    cut = landscape.area_image(gaps_scene, "sky", kleined)
+    out["klein_cable"] = {"gap": gaps.pixelColor(100, 35).red() if gaps else None,
+                          "no_gap": gaps.pixelColor(100, 20).red() if gaps else None,
+                          "cable": list(_QColor(cut.pixel(100, 35)).getRgb()[:3]),
+                          "sky": list(_QColor(cut.pixel(100, 20)).getRgb()[:3])}
 
     doc = _doc("landscape-discard")
     landscape.show_masks(doc, scene)

@@ -44,6 +44,16 @@ class KritaPortraitTest(unittest.TestCase):
         self.assertEqual(self.r["original"], [400, 340])
         self.assertEqual(self.r["skin_rgb"], [170, 120, 100])
 
+    def test_the_face_parser_gives_the_parts_when_comfyui_has_it(self):
+        self.assertTrue(self.r["parsed_graphs"])
+        # the lips SAM missed come from the parser; the eyes are the parser's eyes
+        self.assertTrue({"eyes", "eyebrows", "nose", "lips", "skin"} <= set(self.r["parsed_found"]),
+                        self.r["parsed_found"])
+        self.assertEqual(self.r["parsed_eye"], [0, 255])
+        self.assertNotIn("eyes", self.r["parsed_no_eyes"])  # the parser's "none" wins over SAM
+        self.assertNotIn("under_eyes", self.r["parsed_no_eyes"])
+        self.assertIn("eyebrows", self.r["parsed_no_eyes"])
+
     def test_the_masks_are_coloured_layers_on_top_shown_or_hidden(self):
         m = self.r["masks"]
         self.assertEqual(m["top"], ["Photo", "Atelier face 1 masks"])

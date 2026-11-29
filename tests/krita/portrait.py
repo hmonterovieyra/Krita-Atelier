@@ -64,6 +64,23 @@ def build():
     out["mask_sizes"] = sorted({(m.width(), m.height()) for m in parts.masks.values()})
     out["original"] = [parts.original.width(), parts.original.height()]
     out["skin_rgb"] = list(parts.skin_rgb) if parts.skin_rgb else None
+    # with Krita Atelier's face parser in ComfyUI the parts come from its class map (the fake
+    # parser has the lips the fake SAM puts out of their zone); without it, SAM as above
+    parsing = FakeEngine()
+    parsing.nodes = {"AtelierFaceParse"}
+    parsed = portrait.find_parts(doc, faces[0][0], parsing, settings)
+    out["parsed_found"] = sorted(parsed.masks)
+    out["parsed_graphs"] = [g["types"] for g in parsing.graphs if "AtelierFaceParse" in g["types"]] != []
+    eyes = parsed.masks.get("eyes")
+    out["parsed_eye"] = None if eyes is None else [
+        eyes.pixelColor(eyes.width() // 2, eyes.height() // 2).red(),  # between the eyes: no
+        max(eyes.pixelColor(x, y).red() for x in range(eyes.width()) for y in range(eyes.height()))]
+    # a parser that sees no eyes (a face cut by the frame): SAM's eyes are not kept either (on a
+    # real photo SAM drew "lips" around an eye where the mouth was out of the picture)
+    blind = FakeEngine()
+    blind.nodes = {"AtelierFaceParse"}
+    blind.face_labels = {c: box for c, box in blind.face_labels.items() if c not in (4, 5)}
+    out["parsed_no_eyes"] = sorted(portrait.find_parts(doc, faces[0][0], blind, settings).masks)
     doc.close()
 
     # known parts: eyes in a top band, lips in a bottom band, skin around them

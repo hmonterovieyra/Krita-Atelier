@@ -8,6 +8,13 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Portrait: with Krita Atelier's face parsing node in ComfyUI (`comfyui_nodes/atelier_faceparse`,
+  BiSeNet, code MIT; its CelebAMask-HQ weights are non-commercial and user-downloaded) the eyes,
+  eyebrows, nose, lips and skin come from the parser, whose verdict wins for those parts; without
+  it SAM 3.1 finds them as before. On a real photo of two faces cut by the frame, SAM found only
+  skin (and "lips" around an eye); the parser found eyebrows, eyes and nose, and the under-eyes
+  followed.
+
 - Integrate: with Krita Atelier's PCT-Net node in ComfyUI (`comfyui_nodes/atelier_pctnet`,
   PCT-Net CNN, MPL-2.0, 8.8 MB) the colour step harmonizes the object to the photo's light and
   colour, dosed by Colour match; without it the colour match is used. On 12 objects recoloured on

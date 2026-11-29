@@ -540,6 +540,19 @@ def depth_map(image, prefix="atelier_depth", resolution=DEPTH3_RESOLUTION, check
     return g.nodes, saves
 
 
+FACE_PARSE_NODE = "AtelierFaceParse"  # comfyui_nodes/atelier_faceparse: BiSeNet (code MIT)
+
+
+def face_parse(image, prefix="atelier_face_parse"):
+    """A face crop's class map (Krita Atelier's face parsing node): each pixel's grey value is its
+    CelebAMask-HQ class (workbench.face_parts.PARSER_CLASSES)."""
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    out = g.add(FACE_PARSE_NODE, image=g.out(img))
+    g.add("SaveImage", images=g.out(out), filename_prefix=prefix)
+    return g.nodes
+
+
 HARMONIZE_NODE = "AtelierPCTNet"  # comfyui_nodes/atelier_pctnet: PCT-Net CNN (MPL-2.0)
 
 

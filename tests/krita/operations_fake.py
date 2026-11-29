@@ -8,7 +8,12 @@ import traceback
 FAKE_COLORS = {"generate": (30, 90, 200), "remove": (200, 40, 40), "expand": (40, 200, 90),
                "upscale": (250, 220, 20), "refine": (150, 60, 160), "cleanup": (90, 200, 120),
                "harmonize": (20, 100, 240)}
-PAINTERS_COLOR = (10, 200, 200)  # anything painted by the people's painting model
+PAINTERS_COLOR = (10, 200, 200)
+# the fake face parser's classes, as shares of the crop: eyebrows, eyes, nose, both lips
+FACE_LABELS = {2: (0.25, 0.28, 0.42, 0.31), 3: (0.58, 0.28, 0.75, 0.31),
+               4: (0.28, 0.35, 0.40, 0.40), 5: (0.60, 0.35, 0.72, 0.40),
+               10: (0.46, 0.42, 0.54, 0.60), 12: (0.38, 0.70, 0.62, 0.74),
+               13: (0.38, 0.74, 0.62, 0.78)}  # anything painted by the people's painting model
 
 
 class FakeEngine:
@@ -21,6 +26,7 @@ class FakeEngine:
         self.sam_error = None  # e.g. SAM's no-match message: the detection graph fails with it
         self.nodes = set()  # the optional nodes this server has (has_node), e.g. AtelierPCTNet
         self.harmonize_error = None  # the AtelierPCTNet graph fails with it (weights missing)
+        self.face_labels = FACE_LABELS  # what the fake face parser finds
         self.camera = {"roll": 10.0, "pitch": 0.0, "focal": 500.0, "vfov": 60.0}  # GeoCalib's
         self.text_error = None  # e.g. ComfyUI without the AtelierGeoCalib node
 
@@ -76,6 +82,22 @@ class FakeEngine:
             buf.open(QIODevice.WriteOnly)
             mask.save(buf, "PNG")
             key = f"fake-mask-{len(self._results)}.png"
+            self._results[key] = bytes(data)
+            return [{"filename": key}]
+        if "AtelierFaceParse" in types:  # a face's class map at the crop's size (CelebAMask-HQ)
+            from PyQt5.QtGui import QColor
+            w, h = self._sizes[types["LoadImage"]["image"]]
+            labels = QImage(w, h, QImage.Format_Grayscale8)
+            labels.fill(QColor(1, 1, 1))  # skin
+            for cls, (x0, y0, x1, y1) in self.face_labels.items():
+                for yy in range(int(y0 * h), int(y1 * h)):
+                    for xx in range(int(x0 * w), int(x1 * w)):
+                        labels.setPixelColor(xx, yy, QColor(cls, cls, cls))
+            data = QByteArray()
+            buf = QBuffer(data)
+            buf.open(QIODevice.WriteOnly)
+            labels.save(buf, "PNG")
+            key = f"fake-labels-{len(self._results)}.png"
             self._results[key] = bytes(data)
             return [{"filename": key}]
         if "AtelierPCTNet" in types and self.harmonize_error:

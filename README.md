@@ -30,6 +30,13 @@ limits.
   [ZhengPeng7/BiRefNet_HR-matting](https://huggingface.co/ZhengPeng7/BiRefNet_HR-matting) (MIT)
   into `ComfyUI/models/birefnet/BiRefNet_HR-matting` and restart ComfyUI. The node runs that
   folder's own `birefnet.py`.
+- Optional: **Portrait** takes the eyes, eyebrows, nose, lips and skin from a face parser when
+  ComfyUI has it (SAM 3.1 finds the parts otherwise). Link `comfyui_nodes/atelier_faceparse`
+  into `ComfyUI/custom_nodes`, put `resnet18.pt` (55 MB) from
+  [yakhyo/face-parsing](https://github.com/yakhyo/face-parsing/releases/tag/weights) (code MIT)
+  into `ComfyUI/models/face_parsing` and restart ComfyUI. Those weights were trained on
+  CelebAMask-HQ, licensed for **non-commercial research use only**: they are never shipped with
+  the plugin, and each user decides whether to download them for their own use.
 - Optional: **Integrate** harmonizes the object's colour and light with PCT-Net when ComfyUI has
   it (otherwise its colour match is used). Link `comfyui_nodes/atelier_pctnet` into
   `ComfyUI/custom_nodes`, put `PCTNet_CNN.pth` (8.8 MB) from

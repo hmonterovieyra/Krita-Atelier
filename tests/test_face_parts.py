@@ -372,5 +372,53 @@ class EdgeMatteTest(unittest.TestCase):
         self.assertEqual(fp.edge_matte(grey, grey, grey, bytes([77]), bytes([255])), bytes([77]))
 
 
+class ParsedPartsTest(unittest.TestCase):
+    """A face parser's class map (CelebAMask-HQ's classes) as Portrait's parts: a mask and the
+    boxes of each part (one box per eye and per eyebrow, the lips as one)."""
+
+    def labels(self):
+        w, h = 20, 10
+        data = bytearray(w * h)  # 0: background
+        def fill(cls, x0, y0, x1, y1):
+            for y in range(y0, y1):
+                for x in range(x0, x1):
+                    data[y * w + x] = cls
+        fill(1, 0, 0, 20, 10)   # skin everywhere
+        fill(2, 2, 1, 6, 2)     # left eyebrow
+        fill(3, 12, 1, 16, 2)   # right eyebrow
+        fill(4, 3, 3, 5, 4)     # left eye
+        fill(5, 13, 3, 15, 4)   # right eye
+        fill(10, 9, 3, 11, 6)   # nose
+        fill(12, 7, 7, 13, 8)   # upper lip
+        fill(13, 7, 8, 13, 9)   # lower lip
+        fill(17, 0, 0, 20, 1)   # hair (not a Portrait part)
+        return bytes(data), w, h
+
+    def test_each_part_has_its_mask_and_boxes(self):
+        parts = fp.parsed_parts(*self.labels())
+        self.assertEqual(set(parts), {"skin", "eyebrows", "eyes", "nose", "lips"})
+        eyes_mask, eyes_boxes = parts["eyes"]
+        self.assertEqual(sorted(eyes_boxes), [(3, 3, 2, 1), (13, 3, 2, 1)])  # one per eye
+        self.assertEqual(sum(1 for v in eyes_mask if v), 4)
+        self.assertEqual(set(eyes_mask), {0, 255})
+        self.assertEqual(parts["lips"][1], [(7, 7, 6, 2)])  # the two lips as one box
+        self.assertEqual(sorted(parts["eyebrows"][1]), [(2, 1, 4, 1), (12, 1, 4, 1)])
+
+    def test_skin_is_the_skin_class_only(self):
+        mask, _boxes = fp.parsed_parts(*self.labels())["skin"]
+        w = 20
+        self.assertEqual(mask[0], 0)          # hair
+        self.assertEqual(mask[5 * w + 1], 255)  # cheek
+        self.assertEqual(mask[3 * w + 3], 0)    # an eye is not skin
+
+    def test_a_part_the_parser_did_not_find_is_absent(self):
+        data = bytes([1] * 12)  # skin only
+        self.assertEqual(set(fp.parsed_parts(data, 4, 3)), {"skin"})
+
+    def test_the_size_must_match(self):
+        with self.assertRaises(ValueError):
+            fp.parsed_parts(bytes(5), 2, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

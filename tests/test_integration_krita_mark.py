@@ -212,9 +212,10 @@ class KritaMarkAndProgressTest(unittest.TestCase):
 
     def test_objects_marks_have_the_mask_panel(self):
         p = self.ui["mark_panels"]
-        self.assertEqual(p["ops"], ["add", "cleanup", "integrate", "modify", "remove", "replace",
-                                    "smooth"])
-        self.assertEqual(p["add"], ["Mark with brush"] * 7)
+        # every mark, Enhance details included, has the same mask panel
+        self.assertEqual(p["ops"], ["add", "cleanup", "details", "integrate", "modify", "remove",
+                                    "replace", "smooth"])
+        self.assertEqual(p["add"], ["Mark with brush"] * 8)
         self.assertTrue(p["same_button"])  # Mark with brush is the panel's Add
         e = self.ui["mark_erase"]
         self.assertEqual((e["args"], e["error"]), (["modify", "erase"], ""))

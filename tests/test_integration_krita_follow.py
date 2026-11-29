@@ -37,6 +37,12 @@ class KritaFollowPhotoTest(unittest.TestCase):
         self.assertTrue(self.r["returned_is_stored"])
         self.assertEqual(self.r["colour"], [0, 0, 255])  # still red (Krita's bytes are BGRA)
 
+    def test_birefnet_sees_the_photo_not_the_mask_shown_over_it(self):
+        # the mask layer is shown in red while refining: BiRefNet traced that red shape instead
+        # of the man on a real photo (2026-11-28)
+        self.assertFalse(self.r["red_seen"])
+        self.assertTrue(self.r["mask_visible_after"])  # shown again afterwards
+
     def test_birefnet_sees_only_the_crop_around_the_mask(self):
         self.assertEqual(self.r["graphs"], [["AtelierBiRefNet", "LoadImage", "MaskToImage",
                                              "SaveImage"]])

@@ -92,6 +92,23 @@ def _helper(node):
             or (name.startswith("Atelier") and name.endswith(" masks")))
 
 
+def photo_projection(doc, hide=()):
+    """What the screen shows without the plugin's marks, masks, points or Detect preview, nor the
+    layers in `hide`; they are shown again afterwards."""
+    hidden = [node for node in nodes.top_level(doc) if _helper(node) and node.visible()]
+    hidden += [node for node in hide if node.visible() and node not in hidden]
+    for node in hidden:
+        node.setVisible(False)
+    try:
+        doc.refreshProjection()
+        return _krita.projection(doc)
+    finally:
+        for node in hidden:
+            node.setVisible(True)
+        if hidden:
+            doc.refreshProjection()
+
+
 def _free_name(doc, base):
     taken = {node.name() for node in nodes.top_level(doc)}
     if base not in taken:
@@ -104,18 +121,10 @@ def flatten_visible(doc):
     plugin's marks, masks, points or Detect preview; it sits under them, above every other
     layer, and the layers that went into it are hidden (never deleted). Returns the layer."""
     top = nodes.top_level(doc)
-    helpers = [node for node in top if _helper(node) and node.visible()]
     content = [node for node in top if not _helper(node) and node.visible()]
     if not content:
         raise NothingVisible("nothing visible to flatten")
-    for node in helpers:
-        node.setVisible(False)
-    try:
-        doc.refreshProjection()
-        image = _krita.projection(doc)
-    finally:
-        for node in helpers:
-            node.setVisible(True)
+    image = photo_projection(doc)
     under = [node for node in top if not _helper(node)][-1]
     layer = nodes.add_paint_layer(doc, doc.rootNode(), _free_name(doc, FLAT_LAYER), image,
                                   above=under)

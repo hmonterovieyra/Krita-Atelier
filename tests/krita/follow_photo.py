@@ -21,6 +21,9 @@ class MatteEngine:
         from PyQt5.QtGui import QImage
         self.crop = QImage(path)
         self.uploads.append((self.crop.width(), self.crop.height()))
+        self.red_seen = any(self.crop.pixelColor(x, y).name() == "#ff0000"  # the mask's colour
+                            for y in range(0, self.crop.height(), 5)
+                            for x in range(0, self.crop.width(), 5))
         return name or path
 
     def run_nodes(self, graph, timeout=600):
@@ -36,7 +39,7 @@ class MatteEngine:
         out = QImage(crop.width(), crop.height(), QImage.Format_RGB32)
         for y in range(crop.height()):
             for x in range(crop.width()):
-                value = 255 if crop.pixelColor(x, y).red() > 200 else 0
+                value = 255 if crop.pixelColor(x, y).green() > 200 else 0  # white, not red
                 out.setPixelColor(x, y, QColor(value, value, value))
         data = QByteArray()
         buffer = QBuffer(data)
@@ -65,7 +68,7 @@ def build():
     for y in range(TOP_MASK, H):
         base[y * W + LEFT:y * W + RIGHT] = b"\xff" * (RIGHT - LEFT)
     base = bytes(base)
-    mask_layers.write(layer, rect, base, (255, 0, 0))
+    mask_layers.write(layer, rect, base, (255, 0, 0))  # shown, as the mask panel shows it
     engine = MatteEngine()
     mask = mask_layers.follow_photo(doc, layer, rect, base, (255, 0, 0), engine=engine)
     stored = mask_layers.alpha(layer, rect)
@@ -73,7 +76,8 @@ def build():
     out = {"ok": True, "returned_is_stored": mask == stored,
            "column": {str(y): at(stored, 500, y) for y in (580, 595, 650)},
            "outside": at(stored, 100, 800), "colour": list(bytes(layer.pixelData(500, 800, 1, 1))[:3]),
-           "graphs": engine.graphs, "uploads": engine.uploads}
+           "graphs": engine.graphs, "uploads": engine.uploads, "red_seen": engine.red_seen,
+           "mask_visible_after": layer.visible()}
     missing = MatteEngine(has=False)
     try:
         mask_layers.follow_photo(doc, layer, rect, base, (255, 0, 0), engine=missing)

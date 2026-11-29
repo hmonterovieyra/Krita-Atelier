@@ -16,7 +16,7 @@ from ..comfyui import workflows as wf
 from ..workbench import mask_edges as me
 from ..workbench import mask_pieces as mp
 from ..workbench import nodes
-from . import _krita
+from . import _krita, sources
 
 
 @dataclass
@@ -125,8 +125,8 @@ def follow_photo(doc, layer, rect, base, colour, engine=None, settings=None):
         raise ValueError("the mask is empty: nothing to follow")
     region = (x + box[0], y + box[1], box[2], box[3])
     with _krita.scratch() as folder:
-        image = _krita.upload(engine, _krita.projection(doc).copy(*region), folder, "refine",
-                              "photo")
+        photo = sources.photo_projection(doc, hide=[layer])  # never the mask shown over it
+        image = _krita.upload(engine, photo.copy(*region), folder, "refine", "photo")
     graph, save = wf.birefnet(image)
     result = engine.run_nodes(graph, timeout=settings.timeout)
     if result.error is not None:

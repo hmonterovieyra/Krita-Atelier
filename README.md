@@ -295,8 +295,11 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    their job, or on demand with **Improve text**; an automatic translation is shown and confirmed
    before the job (once per text), and the recipe keeps the original typed text. **Upscale** offers
    ×2 and ×4.
-6. **Finish**: find the subject, then apply colour (full, black and white, sepia, colour only on the
-   subject) and finishing effects as layers.
+6. **Finish**: choose the subject, then apply colour (full, black and white, sepia, colour only on
+   the subject) and finishing effects as layers. **Find subjects** lists every person and object in
+   the picture with their parts (Detect's own search; the subject field, when filled, says what to
+   look for): click one or several and together they are the subject, coloured on the canvas.
+   **Find subject** still finds one by name, and replaces the picks.
 7. While a job runs, the progress bar shows its stage (Uploading, Generating 12/30, Refining 5/30,
    Adding layers) and the step of the operation (e.g. "step 2 of 3"); the sampler steps come from
    ComfyUI's websocket, and the bar stays busy when the websocket is not available. The status lines

@@ -171,6 +171,23 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["colour_per_object"]["error"], "")
         self.assertIn("Atelier desaturate", self.r["colour_per_object"]["layers"])
 
+    def test_finish_finds_every_subject_and_takes_the_ones_picked(self):
+        f = self.r["finish_subjects"]
+        # the same job as Detect, with the subject field as its request
+        self.assertEqual((f["top"], f["children"]), ("woman", ["face", "hand"]))
+        self.assertFalse(f["subject_before"])
+        # two picked: the subject is their union at document size
+        self.assertEqual(f["union"], {"face": 255, "hand": 255, "woman_only": 0, "size": [120, 80]})
+        self.assertEqual(f["label"], tr("subjects_picked", "en", names="face, hand"))
+        self.assertTrue(f["preview"])
+        self.assertEqual(f["focus"]["error"], "")
+        self.assertIn("Atelier focus", f["focus"]["layers"])
+        self.assertEqual(f["cleared"], {"subject": True, "label": tr("subject_none", "en")})
+        # a search by name replaces the picks: one subject at a time
+        self.assertEqual(f["by_name"]["picked"], 0)
+        self.assertEqual(f["by_name"]["label"], tr("subject_found", "en", name="cat", count=1))
+        self.assertEqual(f["by_name"]["at_cat"], 255)
+
     def test_finishing_from_the_docker_needs_effects_and_the_subject(self):
         self.assertEqual(self.r["finish_no_subject"], tr("error_no_subject", "en"))
         self.assertEqual(self.r["finish_none"], tr("error_no_finishing", "en"))

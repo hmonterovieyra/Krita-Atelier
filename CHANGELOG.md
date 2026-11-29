@@ -8,6 +8,13 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Finish: **Find subjects** lists every person and object in the picture with their parts, the
+  same search as Detect; click one or several and their union is the subject of Focus, Depth of
+  field and per-object colour, coloured on the canvas. Find subject by name still works and
+  replaces the picks.
+
+### Added
+
 - Refine edge: **Follow the photo** in every mask panel. BiRefNet HR-matting (MIT), through the
   plugin's own ComfyUI node `comfyui_nodes/atelier_birefnet`, mattes the photo around the mask
   and the mask's edge takes the matte (hair included); the core and the far outside stay. It

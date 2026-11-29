@@ -198,6 +198,12 @@ STRINGS = {
         "subject": "Subject to find",
         "subject_placeholder": "subject for segmentation (default: the prompt)",
         "find_subject": "Find subject",
+        "find_subjects": "Find subjects",
+        "find_subjects_tooltip": "Lists every person and object in the picture with their parts "
+                                 "(the field above, when filled, is what to look for); click one "
+                                 "or several: together they are the subject of Focus and Depth "
+                                 "of field.",
+        "subjects_picked": "Subject: {names}",
         "subject_none": "Subject: none found",
         "subject_found": "Subject: {name} ({count} match(es))",
         "colour": "Colour",
@@ -1166,6 +1172,12 @@ STRINGS = {
         "subject": "Sujeto a buscar",
         "subject_placeholder": "sujeto para segmentar (por defecto: el prompt)",
         "find_subject": "Buscar sujeto",
+        "find_subjects": "Buscar sujetos",
+        "find_subjects_tooltip": "Lista todas las personas y objetos de la imagen con sus partes "
+                                 "(el campo de arriba, si tiene texto, dice qué buscar); haga clic "
+                                 "en uno o varios: juntos son el sujeto de Foco y Profundidad de "
+                                 "campo.",
+        "subjects_picked": "Sujeto: {names}",
         "subject_none": "Sujeto: no encontrado",
         "subject_found": "Sujeto: {name} ({count} coincidencia(s))",
         "colour": "Color",

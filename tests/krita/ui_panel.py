@@ -1206,6 +1206,42 @@ def build(out_dir):
     top = dt.detect_tree.topLevelItem(0)
     res["detect_tree"] = {"listing": seen_listings[-1], "top": top.text(0) if top else None,
                           "children": [top.child(i).text(0) for i in range(top.childCount())] if top else []}
+    # Finish: Find subjects lists everything (Detect's own job) and the picked items, one or
+    # several, are the subject of Focus and Depth of field
+    fin_doc = new_document("finish-subjects", 120, 80)
+    fs = make_panel(fin_doc, PanelEngine(), ops=det_ops)
+    fs.show_tab("finish")
+    fs.subject_edit.setText("woman: face, hand")
+    fs.find_subjects_button.click()
+    process_events_until(lambda: fs.finish_tree.topLevelItemCount() > 0)
+    woman = fs.finish_tree.topLevelItem(0)
+    finish = {"listing": seen_listings[-1], "top": woman.text(0) if woman else None,
+              "children": [woman.child(i).text(0) for i in range(woman.childCount())] if woman else [],
+              "subject_before": fs._subject_mask is not None}
+    woman.child(0).setSelected(True)  # face
+    woman.child(1).setSelected(True)  # hand
+    mask = fs._subject_mask
+    at = lambda x, y: mask.pixelColor(x, y).red() if mask is not None else None  # noqa: E731
+    fin_preview = next((n for n in fin_doc.rootNode().childNodes() if n.name() == "Atelier preview"), None)
+    finish["union"] = {"face": at(25, 25), "hand": at(15, 44), "woman_only": at(45, 45),
+                       "size": [mask.width(), mask.height()] if mask is not None else None}
+    finish["label"] = fs.subject_label.text()
+    finish["preview"] = fin_preview is not None
+    fs.finish_checks["focus"].setChecked(True)
+    fs.finish_button.click()
+    process_events_until(lambda: fs._job is None)
+    finish["focus"] = {"error": fs.error_label.text(),
+                       "layers": [n.name() for n in fin_doc.rootNode().childNodes()]}
+    fs.finish_tree.clearSelection()
+    finish["cleared"] = {"subject": fs._subject_mask is None, "label": fs.subject_label.text()}
+    woman.child(0).setSelected(True)
+    fs._subject_found([SimpleNamespace(mask=mask_image(120, 80, [(60, 10, 30, 30)]),
+                                       bbox=(60, 10, 30, 30), name="cat")])  # by name instead
+    finish["by_name"] = {"picked": len(fs.finish_tree.selectedItems()),
+                         "label": fs.subject_label.text(),
+                         "at_cat": fs._subject_mask.pixelColor(70, 20).red()}
+    res["finish_subjects"] = finish
+    fin_doc.close()
     dt.detect_mark_buttons["replace"].click()
     res["detect_none_checked"] = dt.error_label.text()
     preview_of = lambda: next((n for n in det_doc.rootNode().childNodes() if n.name() == "Atelier preview"), None)

@@ -190,6 +190,7 @@ def default_operations():
                            landscape_placed_photo=landscape.placed_photo,
                            landscape_photo_warmth=landscape.photo_warmth,
                            detection_selection=detect.selection_from_masks,
+                           subject_union=detect.union_gray,
                            enhance_details=enhance_details, enhance_marked=enhance_marked,
                            swap_faces=face_swap.swap_faces,
                            source_snapshot=sources.snapshot, tag_new=sources.tag_new,
@@ -2338,6 +2339,17 @@ class AtelierPanel(QWidget):
         row.addWidget(self.subject_edit, 1)
         row.addWidget(self.find_subject_button)
         layout.addLayout(row)
+        self.find_subjects_button = self._button("find_subjects", self.on_find_subjects)
+        self.find_subjects_button.setToolTip(self._t("find_subjects_tooltip"))
+        layout.addWidget(self.find_subjects_button)
+        self.finish_tree = QTreeWidget(page)
+        self.finish_tree.setHeaderHidden(True)
+        self.finish_tree.setMinimumHeight(120)
+        # a click picks or unpicks a subject; the union of the picked ones is the subject
+        self.finish_tree.setSelectionMode(QTreeWidget.MultiSelection)
+        self.finish_tree.itemSelectionChanged.connect(self._subjects_picked)
+        layout.addWidget(self.finish_tree)
+        self._finish_detection = None
         self.subject_label = QLabel(self._t("subject_none"), page)
         self.subject_label.setWordWrap(True)
         layout.addWidget(self.subject_label)
@@ -2400,11 +2412,16 @@ class AtelierPanel(QWidget):
         if self._job is not None:
             return
         self._clear_error()
-        request = self.detect_request_edit.text().strip()
         self.detect_tree.clear()
         self._detection = None
+        self._start_detect(self.detect_request_edit.text().strip(), self._detected)
+
+    def _start_detect(self, request, done):
+        """Detect's job: the vision model lists what is in the picture (or `request`, or the
+        defaults, without it), then SAM segments it; `done(detection)` receives the result."""
         if not self.llm_toggle.isChecked():
-            return self._detect_job(inventory.parse_request(request) or inventory.DEFAULT_LISTING)
+            return self._detect_job(inventory.parse_request(request) or inventory.DEFAULT_LISTING,
+                                    done)
         try:
             png = self._ops.canvas_png(self._document())
         except _InputError as exc:
@@ -2415,27 +2432,28 @@ class AtelierPanel(QWidget):
         self._set_preparing(True, "prepare.detect", "detect")
         language = self.lang
         start_async(lambda: self._object_lister(png, client, request=request, language=language),
-                    self._guarded(lambda listing, error: self._listed(listing, error, request)))
+                    self._guarded(lambda listing, error: self._listed(listing, error, request,
+                                                                      done)))
 
-    def _listed(self, listing, error, request):
+    def _listed(self, listing, error, request, done):
         try:
             self._set_preparing(False)
             if error is not None or not listing:  # the model failed: what the user typed, or defaults
                 self.result_label.setText(self._t("detect_model_failed"))
                 listing = inventory.parse_request(request) or inventory.DEFAULT_LISTING
-            self._detect_job(listing)
+            self._detect_job(listing, done)
         except RuntimeError:  # the panel was deleted while the model answered
             pass
 
-    def _detect_job(self, listing):
+    def _detect_job(self, listing, done):
         self._detect_labels = dict(getattr(listing, "labels", {}))
         self._run("detect", lambda doc, engine, progress: self._ops.detect(
             doc, listing, engine=engine, settings=self._settings, on_progress=progress),
-            done=self._detected)
+            done=done)
 
-    def _detected(self, detection):
-        self._detection = detection
-        self.detect_tree.clear()
+    def _fill_tree(self, tree, detection):
+        """The detected objects with their parts under them, each holding its item key."""
+        tree.clear()
         widgets = {}
         labels = getattr(self, "_detect_labels", {})
         for item in detection.items:
@@ -2444,11 +2462,15 @@ class AtelierPanel(QWidget):
             widget.setData(0, Qt.UserRole, item.key)
             widget.setToolTip(0, "{} - x {}, y {}, {} x {} px".format(item.name, *item.bbox))
             if parent is None:
-                self.detect_tree.addTopLevelItem(widget)
+                tree.addTopLevelItem(widget)
             else:
                 parent.addChild(widget)
             widgets[item.key] = widget
-        self.detect_tree.expandAll()
+        tree.expandAll()
+
+    def _detected(self, detection):
+        self._detection = detection
+        self._fill_tree(self.detect_tree, detection)
         key = "detect_found" if detection.items else "detect_nothing"
         self.result_label.setText(self._t(key, count=len(detection.items)))
 
@@ -2485,6 +2507,8 @@ class AtelierPanel(QWidget):
                 masks = self._checked_masks()
             elif current is self.tab_pages.get("faceswap"):
                 masks = self._picked_face_masks()
+            elif current is self.tab_pages.get("finish"):
+                masks = self._picked_subject_masks()
             elif current is self.tab_pages.get("portrait") and self._portrait_mask is not None:
                 masks = [self._portrait_mask]  # the face picked, until its parts are found
             else:
@@ -4304,7 +4328,46 @@ class AtelierPanel(QWidget):
                                           on_progress=progress)
         self._run("find_subject", job, done=self._subject_found)
 
+    def on_find_subjects(self):
+        """Every person and object in the picture (Detect's job), listed to pick from; the subject
+        field, when filled, is what to look for."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        self.finish_tree.clear()
+        self._finish_detection = None
+        self._start_detect(self.subject_edit.text().strip(), self._subjects_found)
+
+    def _subjects_found(self, detection):
+        self._finish_detection = detection
+        self._fill_tree(self.finish_tree, detection)
+        key = "detect_found" if detection.items else "detect_nothing"
+        self.result_label.setText(self._t(key, count=len(detection.items)))
+
+    def _picked_subject_masks(self):
+        if self._finish_detection is None:
+            return []
+        return [self._finish_detection.masks[widget.data(0, Qt.UserRole)]
+                for widget in self.finish_tree.selectedItems()]
+
+    def _subjects_picked(self):
+        """The picked items, one or several, become the subject (their union)."""
+        masks = self._picked_subject_masks()
+        if masks:
+            first = masks[0]
+            self._subject_mask = self._ops.subject_union(masks, first.width(), first.height())
+            names = [widget.text(0) for widget in self.finish_tree.selectedItems()]
+            self.subject_label.setText(self._t("subjects_picked", names=", ".join(names)))
+        else:
+            self._subject_mask = None
+            self.subject_label.setText(self._t("subject_none"))
+        self._update_preview()
+
     def _subject_found(self, objects):
+        self.finish_tree.blockSignals(True)  # a search by name replaces the picks
+        self.finish_tree.clearSelection()
+        self.finish_tree.blockSignals(False)
+        self._update_preview()
         if not objects:
             self._subject_mask = None
             self.subject_label.setText(self._t("subject_none"))

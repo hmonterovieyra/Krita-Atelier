@@ -8,6 +8,25 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Photo > Reduce noise (before Sharpen): Krita's wavelet noise reducer on a live layer (no AI,
+  instant), or the AI method with 1xDeNoise (RealPLKSR, CC BY 4.0) through ComfyUI, its
+  strength the layer's opacity. Measured on a real crop with sensor-like noise.
+
+- Photo > Sharpen: three methods on an editable layer, live once applied: High pass (frequency
+  separation, an Overlay layer dosed by its opacity), Unsharp mask (amount, radius, threshold)
+  and Edges only (contours sharper, skies and skin left smooth). Separate frequencies adds the
+  retoucher's Low frequency and High frequency layers, which together rebuild the picture
+  exactly (checked on a real photo: no difference); paint on the low one to even the tones.
+
+- Remove: Its shadow too (off by default) with Light from: the mark grows by where the object's
+  shadow falls on the ground away from the light (the geometry of Integrate's contact shadow),
+  so the fill takes the shadow away with the object. Checked on a real photo: an alien removed
+  with most of its shadow.
+
+- Photo > Develop: HDR looks (Natural, Soft, Vivid, Dramatic, Gritty detail) as a starting point
+  built on Automatic, every slider movable from there, and a new Detail control (small-scale
+  local contrast).
+
 - Photo > Straighten: levels a tilted horizon and makes converging verticals parallel on a new
   "Straightened" layer, zoomed just enough to leave no empty corner. GeoCalib (local, CC BY 4.0
   weights) measures the camera through Krita Atelier's own ComfyUI node
@@ -86,6 +105,9 @@ All notable changes to Krita Atelier are documented here. The format follows
   remove takes the eraser, and every piece it touched goes out whole when the masks are hidden.
 
 ### Fixed
+
+- Upscale, Clean JPEG artifacts and Remove with Klein never used their installed models from the
+  panel (RealPLKSR, 1xDeJPG, the object-remove LoRA): the panel's engine did not list them.
 
 - Landscape and Portrait: the sliders changed nothing on screen. Krita does not redraw a filter
   layer whose filter changed, and the preview had stopped forcing the redraw (to keep Krita

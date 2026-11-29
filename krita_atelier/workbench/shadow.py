@@ -60,3 +60,9 @@ def cast(mask, width, height, light):
             for x in range(x0, x1 + 1):
                 out[y * width + x] = 255
     return bytes(out)
+
+
+def zone(mask, width, height, light):
+    """Where the shadow of the object in `mask` falls (`cast`, at any strength): 255 or 0.
+    Remove takes it with the object."""
+    return bytes(255 if v else 0 for v in cast(mask, width, height, light))

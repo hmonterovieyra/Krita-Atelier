@@ -66,7 +66,7 @@ MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "ta
 # The tabs grouped by subject, each group's sections in the order of work (a group of one section
 # shows its page with no second row of tabs).
 GROUPS = (("create", ("create", "references", "techniques", "expand")),
-          ("photo", ("straighten", "develop", "finish", "upscale")),
+          ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "upscale")),
           ("people", ("portrait", "details", "faceswap")),
           ("landscape", ("landscape", "scene_cleanup")),
           ("objects", ("detect", "remove", "replace", "modify", "add", "integrate")),
@@ -123,6 +123,9 @@ def default_operations():
     from ..operations import landscape
     from ..operations import mask_layers
     from ..operations import straighten
+    from ..operations import shadow_area
+    from ..operations import sharpen as sharpening
+    from ..operations import denoise as denoising
     from ..operations import mask_points
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
@@ -161,6 +164,11 @@ def default_operations():
                            activate_mark_tool=mark.activate_mark_tool,
                            mask_touched=mask_layers.touched,
                            straighten_measure=straighten.measure, straighten_apply=straighten.apply,
+                           remove_with_shadow=shadow_area.with_shadow,
+                           sharpen_apply=sharpening.apply, sharpen_remove=sharpening.remove,
+                           sharpen_separate=sharpening.separate,
+                           denoise_apply=denoising.apply, denoise_ai=denoising.apply_ai,
+                           denoise_remove=denoising.remove,
                            points_activate=mask_points.activate, points_find=mask_points.find,
                            points_piece=mask_points.piece_in,
                            portrait_realistic_gains=portrait.realistic_gains,
@@ -313,6 +321,8 @@ class AtelierPanel(QWidget):
                            ("expand", self._build_expand_tab),
                            ("upscale", self._build_upscale_tab),
                            ("straighten", self._build_straighten_tab),
+                           ("denoise", self._build_denoise_tab),
+                           ("sharpen", self._build_sharpen_tab),
                            ("finish", self._build_finish_tab),
                            ("detect", self._build_detect_tab),
                            ("details", self._build_details_tab),
@@ -350,7 +360,9 @@ class AtelierPanel(QWidget):
                                *self.selection_mark_buttons.values(),
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.integrate_button,
-                               self.straighten_button,
+                               self.straighten_button, self.sharpen_button,
+                               self.denoise_button, self.denoise_remove_button,
+                               self.sharpen_remove_button, self.separate_button,
                                self.add_integrate_button, self.integrate_layer_button,
                                self.integrate_describe_button, self.expand_button, self.upscale2_button,
                                self.upscale4_button, self.check_server_button,
@@ -649,6 +661,15 @@ class AtelierPanel(QWidget):
         self.develop_auto_button.setToolTip(self._t("develop_auto_tooltip"))
         layout.addWidget(self.develop_auto_button)
         form = QFormLayout()
+        # HDR looks: a starting point for the sliders, built on Automatic (imaging.tone)
+        self.develop_hdr_combo = QComboBox(page)
+        self.develop_hdr_combo.addItem(self._t("develop_hdr_choose"), None)
+        for look in tone.HDR_LOOKS:
+            self.develop_hdr_combo.addItem(self._t("hdr." + look), look)
+        self.develop_hdr_combo.setToolTip(self._t("develop_hdr_tooltip"))
+        self.develop_hdr_combo.activated.connect(
+            lambda index: self.on_develop_hdr(self.develop_hdr_combo.itemData(index)))
+        form.addRow(self._t("develop_hdr"), self.develop_hdr_combo)
         self.develop_sliders, self.develop_values = {}, {}
         # live: the photo follows the sliders, redrawn once they pause (operations.develop)
         self._develop_timer = QTimer(self)
@@ -702,6 +723,20 @@ class AtelierPanel(QWidget):
         layout.addLayout(fill_form)
         self._klein_only["remove"] = [self.remove_what_edit, self.describe_marked_button,
                                       self.remove_fill_check, self.remove_fill_with_edit]
+        # its shadow too: the mark grows by where the shadow falls away from the light
+        shadow_row = QHBoxLayout()
+        self.remove_shadow_check = QCheckBox(self._t("remove_shadow"), page)
+        self.remove_shadow_check.setToolTip(self._t("remove_shadow_tooltip"))
+        self.remove_light_combo = QComboBox(page)
+        for side in LIGHT_SIDES:
+            self.remove_light_combo.addItem(self._t("light." + side), side)
+        self.remove_light_combo.setToolTip(self._t("light_from_tooltip"))
+        self.remove_light_combo.setEnabled(False)
+        self.remove_shadow_check.toggled.connect(self.remove_light_combo.setEnabled)
+        shadow_row.addWidget(self.remove_shadow_check, 1)
+        shadow_row.addWidget(QLabel(self._t("light_from"), page))
+        shadow_row.addWidget(self.remove_light_combo)
+        layout.addLayout(shadow_row)
         layout.addLayout(self._mark_row("remove"))
         self.remove_button = self._primary(self._button("remove_object", self.on_remove))
         layout.addWidget(self.remove_button)
@@ -2029,6 +2064,187 @@ class AtelierPanel(QWidget):
         self._landscape_done()
         self.result_label.setText(self._t("landscape_discarded"))
 
+    def _build_denoise_tab(self, page, layout):
+        """Krita's wavelet noise reducer (live) or the 1x AI model; the strength stays live
+        (operations.denoise)."""
+        from ..imaging import denoise as dn
+        form = QFormLayout()
+        self.denoise_method_combo = QComboBox(page)
+        for method in dn.METHODS:
+            self.denoise_method_combo.addItem(self._t("denoise." + method), method)
+        self.denoise_method_combo.setToolTip(self._t("denoise_method_tooltip"))
+        form.addRow(self._t("denoise_method"), self.denoise_method_combo)
+        self.denoise_slider = QSlider(Qt.Horizontal, page)
+        self.denoise_slider.setRange(*dn.STRENGTH_RANGE)
+        self.denoise_slider.setValue(dn.Denoise().strength)
+        self.denoise_slider.setToolTip(self._t("denoise_strength_tooltip"))
+        value = QLabel(str(self.denoise_slider.value()), page)
+        value.setMinimumWidth(32)
+        self.denoise_slider.valueChanged.connect(lambda v: value.setText(str(v)))
+        self._denoise_timer = QTimer(self)
+        self._denoise_timer.setSingleShot(True)
+        self._denoise_timer.setInterval(DEVELOP_DELAY_MS)
+        self._denoise_timer.timeout.connect(self._denoise_live)
+        self.denoise_slider.valueChanged.connect(lambda _v: self._denoise_shown
+                                                 and self._denoise_timer.start())
+        row = QHBoxLayout()
+        row.addWidget(self.denoise_slider, 1)
+        row.addWidget(value)
+        form.addRow(self._t("denoise_strength"), row)
+        layout.addLayout(form)
+        buttons = QHBoxLayout()
+        self.denoise_button = self._primary(self._button("denoise", self.on_denoise))
+        self.denoise_remove_button = self._button("denoise_remove", self.on_denoise_remove)
+        buttons.addWidget(self.denoise_button, 1)
+        buttons.addWidget(self.denoise_remove_button)
+        layout.addLayout(buttons)
+        self._denoise_shown = None  # the method on the photo, once it is
+
+    def on_denoise(self):
+        from ..imaging import denoise as dn
+        method, strength = self.denoise_method_combo.currentData(), self.denoise_slider.value()
+        if method == "ai":
+            return self._run("denoise", lambda doc, engine, progress: self._ops.denoise_ai(
+                doc, strength, engine=engine, settings=self._settings, on_progress=progress),
+                done=lambda shown: self._denoised("ai", shown))
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            shown = self._ops.denoise_apply(self._document(), dn.Denoise(method, strength))
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._denoised(method, shown)
+
+    def _denoised(self, method, shown):
+        self._denoise_shown = method
+        self.result_label.setText(self._t("denoise_done", layer=", ".join(shown) or "-"))
+
+    def _denoise_live(self):
+        """The strength moved: only the shown layer's filter or opacity changes."""
+        from ..imaging import denoise as dn
+        if self._denoise_shown is None or self._job is not None:
+            return
+        try:
+            shown = self._ops.denoise_apply(self._document(), dn.Denoise(
+                self._denoise_shown, self.denoise_slider.value()))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._denoised(self._denoise_shown, shown)
+
+    def on_denoise_remove(self):
+        if self._job is not None:
+            return
+        self._clear_error()
+        self._denoise_timer.stop()
+        try:
+            removed = self._ops.denoise_remove(self._document())
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._denoise_shown = None
+        self.result_label.setText(self._t("denoise_removed" if removed else "denoise_none"))
+
+    def _build_sharpen_tab(self, page, layout):
+        """A method and its controls, live on a sharpening layer; and the retoucher's frequency
+        separation (operations.sharpen)."""
+        from ..imaging import sharpen as sh
+        form = QFormLayout()
+        self.sharpen_method_combo = QComboBox(page)
+        for method in sh.METHODS:
+            self.sharpen_method_combo.addItem(self._t("sharpen." + method), method)
+        self.sharpen_method_combo.setToolTip(self._t("sharpen_method_tooltip"))
+        form.addRow(self._t("sharpen_method"), self.sharpen_method_combo)
+        self._sharpen_timer = QTimer(self)
+        self._sharpen_timer.setSingleShot(True)
+        self._sharpen_timer.setInterval(DEVELOP_DELAY_MS)
+        self._sharpen_timer.timeout.connect(self.on_sharpen)
+        self.sharpen_sliders, self.sharpen_values = {}, {}
+        defaults = sh.Sharpen()
+        for key in sh.CONTROLS:
+            slider = QSlider(Qt.Horizontal, page)
+            slider.setRange(*sh.RANGES[key])
+            slider.setValue(getattr(defaults, key))
+            slider.setToolTip(self._t("sharpen_" + key + "_tooltip"))
+            value = QLabel(str(slider.value()), page)
+            value.setMinimumWidth(32)
+            slider.valueChanged.connect(lambda v, label=value: label.setText(str(v)))
+            slider.valueChanged.connect(lambda _v: self._sharpen_live())
+            row = QHBoxLayout()
+            row.addWidget(slider, 1)
+            row.addWidget(value)
+            form.addRow(self._t("sharpen_" + key), row)
+            self.sharpen_sliders[key], self.sharpen_values[key] = slider, value
+        self.sharpen_method_combo.currentIndexChanged.connect(lambda _i: self._sharpen_method())
+        layout.addLayout(form)
+        row = QHBoxLayout()
+        self.sharpen_button = self._primary(self._button("sharpen", self.on_sharpen))
+        self.sharpen_remove_button = self._button("sharpen_remove", self.on_sharpen_remove)
+        row.addWidget(self.sharpen_button, 1)
+        row.addWidget(self.sharpen_remove_button)
+        layout.addLayout(row)
+        self.separate_button = self._button("separate_frequencies", self.on_separate)
+        self.separate_button.setToolTip(self._t("separate_frequencies_tooltip"))
+        layout.addWidget(self.separate_button)
+        self._sharpen_shown = False
+        self._sharpen_method()
+
+    def _sharpen_settings(self):
+        from ..imaging import sharpen as sh
+        return sh.Sharpen(self.sharpen_method_combo.currentData(),
+                          **{k: s.value() for k, s in self.sharpen_sliders.items()})
+
+    def _sharpen_method(self):
+        """The threshold is the unsharp mask's; a method change redraws when one is shown."""
+        self.sharpen_sliders["threshold"].setEnabled(
+            self.sharpen_method_combo.currentData() != "high_pass")
+        self._sharpen_live()
+
+    def _sharpen_live(self):
+        if self._sharpen_shown:  # live once a sharpening is on the photo
+            self._sharpen_timer.start()
+
+    def on_sharpen(self):
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            shown = self._ops.sharpen_apply(self._document(), self._sharpen_settings())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._sharpen_shown = True
+        self.result_label.setText(self._t("sharpen_done", layer=", ".join(shown) or "-"))
+
+    def on_sharpen_remove(self):
+        if self._job is not None:
+            return
+        self._clear_error()
+        self._sharpen_timer.stop()
+        try:
+            removed = self._ops.sharpen_remove(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self._sharpen_shown = False
+        self.result_label.setText(self._t("sharpen_removed" if removed else "sharpen_none"))
+
+    def on_separate(self):
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            group = self._ops.sharpen_separate(self._document(),
+                                               self.sharpen_sliders["radius"].value())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        self.result_label.setText(self._t("separate_done", group=group.name()))
+
     def _build_straighten_tab(self, page, layout):
         """GeoCalib measures the camera's tilt; the picture is turned back to level on a new
         layer (operations.straighten)."""
@@ -3068,6 +3284,9 @@ class AtelierPanel(QWidget):
         selection = self._ops.mask_selection(doc, operation)
         if selection is None:
             raise _InputError(missing_key)
+        if operation == "remove" and self.remove_shadow_check.isChecked():
+            return self._ops.remove_with_shadow(doc, selection,
+                                                self.remove_light_combo.currentData())
         return selection
 
     def _has_text(self, field, empty_key):
@@ -4125,6 +4344,24 @@ class AtelierPanel(QWidget):
             return self._show_error(payload.error_message(exc, self.lang))
         self._set_develop_sliders(develop)
         self._run_develop(develop)
+
+    def on_develop_hdr(self, look):
+        """An HDR look as the starting point: Automatic for this photo, the look on top, the
+        sliders set to it and the photo drawn; every slider can move on from there."""
+        if look is None or self._job is not None:
+            return
+        self._clear_error()
+        try:
+            base = self._ops.develop_analyze(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        develop = tone.hdr_look(look, base)
+        self._set_develop_sliders(develop)
+        self._run_develop(develop)
+        if not self.error_label.text():
+            self.result_label.setText(self._t("develop_hdr_done", look=self._t("hdr." + look)))
 
     def on_develop_reset(self):
         """Every control to zero and the develop group out (the next move reads the photo's

@@ -307,6 +307,49 @@ STRINGS = {
         "tab_add": "Add object",
         "tab_expand": "Expand",
         "tab_upscale": "Upscale",
+        "tab_denoise": "Reduce noise",
+        "denoise_method": "Method",
+        "denoise_method_tooltip": "Krita's wavelet reducer: instant, no AI. AI: a small model that "
+                                  "cleans the noise keeping more detail (1xDeNoise, through "
+                                  "ComfyUI, a few seconds).",
+        "denoise.wavelet": "Krita (no AI)",
+        "denoise.ai": "AI (1xDeNoise)",
+        "denoise_strength": "Strength",
+        "denoise_strength_tooltip": "How much noise goes; too much washes the detail. Moving it "
+                                    "changes the photo at once.",
+        "denoise": "Reduce noise",
+        "denoise_remove": "Remove",
+        "denoise_done": "Noise reduced: {layer}. Move Strength to adjust it.",
+        "denoise_removed": "Noise reduction removed.",
+        "denoise_none": "There was no noise reduction to remove.",
+        "error_denoise_model_missing": "The AI model 1xDeNoise_realplksr_otf.safetensors is not "
+                                       "in ComfyUI's upscale_models folder.",
+        "tab_sharpen": "Sharpen",
+        "sharpen_method": "Method",
+        "sharpen_method_tooltip": "High pass: frequency separation, natural and fine. Unsharp mask: "
+                                  "the classic one. Edges only: contours sharper, skies and skin "
+                                  "left smooth.",
+        "sharpen.high_pass": "High pass (frequency separation)",
+        "sharpen.unsharp": "Unsharp mask",
+        "sharpen.edges": "Edges only",
+        "sharpen_amount": "Amount",
+        "sharpen_amount_tooltip": "How strong: the high pass layer's opacity, or the unsharp "
+                                  "mask's amount.",
+        "sharpen_radius": "Radius",
+        "sharpen_radius_tooltip": "How fine the detail sharpened: small for textures, larger for "
+                                  "outlines.",
+        "sharpen_threshold": "Threshold",
+        "sharpen_threshold_tooltip": "Leaves small differences (noise, grain) unsharpened.",
+        "sharpen": "Sharpen",
+        "sharpen_remove": "Remove",
+        "sharpen_done": "Sharpened: {layer}. Move the controls to adjust it.",
+        "sharpen_removed": "Sharpening removed.",
+        "sharpen_none": "There was no sharpening to remove.",
+        "separate_frequencies": "Separate frequencies (to retouch)",
+        "separate_frequencies_tooltip": "Adds Low frequency (the picture blurred at Radius) and "
+                                        "High frequency (its texture): paint on the low one to even "
+                                        "tones and spots, the texture stays.",
+        "separate_done": "\"{group}\" added: paint on Low frequency to even the tones.",
         "tab_straighten": "Straighten",
         "straighten_intro": "Levels a tilted horizon and makes converging verticals (buildings "
                             "shot looking up) parallel. GeoCalib measures the camera; the result "
@@ -633,6 +676,20 @@ STRINGS = {
         "develop_highlights_tooltip": "Tones down only the bright areas (sun, artificial light).",
         "develop_local_contrast": "Local contrast",
         "develop_local_contrast_tooltip": "Detail and depth in every area: the HDR look.",
+        "develop_detail": "Detail",
+        "develop_detail_tooltip": "Fine textures stand out (small-scale local contrast): the "
+                                  "gritty HDR look.",
+        "develop_hdr": "HDR look",
+        "develop_hdr_tooltip": "A starting point: Automatic for this photo with an HDR look on "
+                               "top (lifted shadows, held highlights, local contrast, detail and "
+                               "colour). Every slider can be moved from there.",
+        "develop_hdr_choose": "Choose a look...",
+        "develop_hdr_done": "HDR {look}: move the sliders from here.",
+        "hdr.natural": "Natural",
+        "hdr.soft": "Soft",
+        "hdr.vivid": "Vivid",
+        "hdr.dramatic": "Dramatic",
+        "hdr.detail": "Gritty detail",
         "develop_vibrance": "Vibrance",
         "develop_vibrance_tooltip": "More or less colour saturation.",
         "develop_reset": "Reset",
@@ -843,6 +900,9 @@ STRINGS = {
         "save_all": "Save everything",
         "save_image": "Image",
         "save_image_tooltip": "The images of this document: your own layers, and the ones each change was made from (the name after « · »).",
+        "remove_shadow": "Its shadow too",
+        "remove_shadow_tooltip": "Also remove the shadow the object casts on the ground: the mark "
+                                 "grows by where it falls away from Light from.",
         "flat": "Flatten what is visible",
         "flat_tooltip": "Adds \"Flat image\" with what the screen shows (without the plugin's "
                         "marks, masks and points) as one layer; the layers that went into it are "
@@ -1203,6 +1263,49 @@ STRINGS = {
         "tab_add": "Agregar objeto",
         "tab_expand": "Ampliar lienzo",
         "tab_upscale": "Escalar",
+        "tab_denoise": "Reducir ruido",
+        "denoise_method": "Método",
+        "denoise_method_tooltip": "Reductor wavelet de Krita: al instante, sin IA. IA: un modelo "
+                                  "chico que limpia el ruido conservando más detalle (1xDeNoise, "
+                                  "por ComfyUI, unos segundos).",
+        "denoise.wavelet": "Krita (sin IA)",
+        "denoise.ai": "IA (1xDeNoise)",
+        "denoise_strength": "Fuerza",
+        "denoise_strength_tooltip": "Cuánto ruido se va; demasiado lava el detalle. Al moverlo la "
+                                    "foto cambia al instante.",
+        "denoise": "Reducir ruido",
+        "denoise_remove": "Quitar",
+        "denoise_done": "Ruido reducido: {layer}. Mueva Fuerza para ajustarlo.",
+        "denoise_removed": "Reducción de ruido quitada.",
+        "denoise_none": "No había reducción de ruido para quitar.",
+        "error_denoise_model_missing": "El modelo de IA 1xDeNoise_realplksr_otf.safetensors no está "
+                                       "en la carpeta upscale_models de ComfyUI.",
+        "tab_sharpen": "Enfoque",
+        "sharpen_method": "Método",
+        "sharpen_method_tooltip": "Paso alto: separación de frecuencias, natural y fino. Máscara de "
+                                  "enfoque: el clásico. Solo bordes: contornos más nítidos, cielos "
+                                  "y piel quedan suaves.",
+        "sharpen.high_pass": "Paso alto (separación de frecuencias)",
+        "sharpen.unsharp": "Máscara de enfoque",
+        "sharpen.edges": "Solo bordes",
+        "sharpen_amount": "Cantidad",
+        "sharpen_amount_tooltip": "Qué tan fuerte: la opacidad de la capa de paso alto o la "
+                                  "cantidad de la máscara de enfoque.",
+        "sharpen_radius": "Radio",
+        "sharpen_radius_tooltip": "Qué tan fino es el detalle que se enfoca: chico para texturas, "
+                                  "más grande para contornos.",
+        "sharpen_threshold": "Umbral",
+        "sharpen_threshold_tooltip": "No enfoca las diferencias chicas (ruido, grano).",
+        "sharpen": "Enfocar",
+        "sharpen_remove": "Quitar",
+        "sharpen_done": "Enfocado: {layer}. Mueva los controles para ajustarlo.",
+        "sharpen_removed": "Enfoque quitado.",
+        "sharpen_none": "No había enfoque para quitar.",
+        "separate_frequencies": "Separar frecuencias (para retocar)",
+        "separate_frequencies_tooltip": "Agrega Low frequency (la imagen difuminada al Radio) y "
+                                        "High frequency (su textura): pinte sobre la baja para "
+                                        "emparejar tonos y manchas, la textura se mantiene.",
+        "separate_done": "Se agregó \"{group}\": pinte sobre Low frequency para emparejar tonos.",
         "tab_straighten": "Enderezar",
         "straighten_intro": "Nivela un horizonte torcido y vuelve paralelas las verticales que "
                             "convergen (edificios fotografiados hacia arriba). GeoCalib mide la "
@@ -1554,6 +1657,20 @@ STRINGS = {
         "develop_highlights_tooltip": "Baja solo las zonas claras (sol, luz artificial).",
         "develop_local_contrast": "Contraste local",
         "develop_local_contrast_tooltip": "Detalle y profundidad en cada zona: el aspecto HDR.",
+        "develop_detail": "Detalle",
+        "develop_detail_tooltip": "Resalta las texturas finas (contraste local a pequeña escala): "
+                                  "el HDR más marcado.",
+        "develop_hdr": "Estilo HDR",
+        "develop_hdr_tooltip": "Un punto de partida: Automático para esta foto con un estilo HDR "
+                               "encima (sombras abiertas, luces contenidas, contraste local, "
+                               "detalle y color). Desde ahí se puede mover cada control.",
+        "develop_hdr_choose": "Elegir un estilo...",
+        "develop_hdr_done": "HDR {look}: ajuste los controles desde aquí.",
+        "hdr.natural": "Natural",
+        "hdr.soft": "Suave",
+        "hdr.vivid": "Vívido",
+        "hdr.dramatic": "Dramático",
+        "hdr.detail": "Detalle marcado",
         "develop_vibrance": "Viveza",
         "develop_vibrance_tooltip": "Más o menos saturación del color.",
         "develop_reset": "Restablecer",
@@ -1767,6 +1884,9 @@ STRINGS = {
         "save_all": "Guardar todo",
         "save_image": "Imagen",
         "save_image_tooltip": "Las imágenes de este documento: sus propias capas, y de cuál salió cada cambio (el nombre después de « · »).",
+        "remove_shadow": "También su sombra",
+        "remove_shadow_tooltip": "Quita también la sombra que el objeto proyecta en el piso: la "
+                                 "marca crece hacia donde cae, opuesta a Luz desde.",
         "flat": "Aplanar lo visible",
         "flat_tooltip": "Agrega \"Flat image\" con lo que se ve en pantalla (sin las marcas, "
                         "máscaras ni puntos del plugin) como una sola capa; las capas que la "

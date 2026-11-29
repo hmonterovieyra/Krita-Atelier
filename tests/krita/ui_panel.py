@@ -1903,6 +1903,77 @@ def build(out_dir):
     clean["no_area"] = {"error": rp.error_label.text(),
                         "calls": len(roles_ops.cleanup.calls) - calls}
     res["cleanup_section"] = clean
+    # Reduce noise: wavelet live after the first click; the AI refuses without its model
+    rp.show_tab("denoise")
+    denoised, real_denoise = [], roles_ops.denoise_apply
+    roles_ops.denoise_apply = lambda doc, d: (denoised.append(d), real_denoise(doc, d))[1]
+    dn_res = {"methods": [rp.denoise_method_combo.itemData(i)
+                          for i in range(rp.denoise_method_combo.count())]}
+    rp.denoise_button.click()
+    dn_res["first"] = [n for n in top_level(roles_doc) if n == "Atelier denoise"] and \
+        ["Noise reduction"]
+    dn_res["error"] = rp.error_label.text()
+    rp.denoise_slider.setValue(30)
+    process_events_until(lambda: len(denoised) > 1, 2000)
+    dn_res["live"] = [d.strength for d in denoised[1:]]
+    rp.denoise_method_combo.setCurrentIndex(rp.denoise_method_combo.findData("ai"))
+    rp.denoise_button.click()
+    process_events_until(lambda: rp._job is None)
+    dn_res["ai_error"] = rp.error_label.text()
+    rp.denoise_remove_button.click()
+    dn_res["removed"] = [rp.result_label.text(),
+                         [n for n in top_level(roles_doc) if n == "Atelier denoise"]]
+    rp.denoise_method_combo.setCurrentIndex(0)
+    res["denoise_tab"] = dn_res
+    # Sharpen: nothing until the button; then the controls redraw live; Remove; separation
+    rp.show_tab("sharpen")
+    sp = {"methods": [rp.sharpen_method_combo.itemData(i)
+                      for i in range(rp.sharpen_method_combo.count())],
+          "threshold_enabled_high_pass": rp.sharpen_sliders["threshold"].isEnabled()}
+    sharpened, real_sharpen = [], roles_ops.sharpen_apply
+    roles_ops.sharpen_apply = lambda doc, s: (sharpened.append(s), real_sharpen(doc, s))[1]
+    calls = 0
+    rp.sharpen_sliders["amount"].setValue(60)
+    process_events_until(lambda: False, 400)
+    sp["before_click"] = len(sharpened) - calls
+    rp.sharpen_button.click()
+    sp["first"] = len(sharpened) - calls
+    sp["error"] = rp.error_label.text()
+    rp.sharpen_method_combo.setCurrentIndex(rp.sharpen_method_combo.findData("unsharp"))
+    rp.sharpen_sliders["amount"].setValue(70)
+    process_events_until(lambda: len(sharpened) > calls + 1, 2000)
+    process_events_until(lambda: False, 400)
+    sp["live"] = len(sharpened) - calls - 1
+    last = sharpened[-1]
+    sp["live_arg"] = [last.method, last.amount, last.radius, last.threshold]
+    sp["layers"] = [n for n in top_level(roles_doc) if n == "Atelier sharpen"]
+    rp.sharpen_remove_button.click()
+    sp["removed"] = (rp.result_label.text(),
+                     [n for n in top_level(roles_doc) if n == "Atelier sharpen"])
+    rp.separate_button.click()
+    sp["separate"] = [n for n in top_level(roles_doc) if n == "Frequency separation"]
+    for node in roles_doc.rootNode().childNodes():
+        if node.name() == "Frequency separation":
+            node.remove()
+    res["sharpen_tab"] = sp
+    # Remove with its shadow: off by default (the mark as it is); ticked, it grows to the shadow
+    from krita import Selection as _RS
+    post = _RS()
+    post.select(80, 20, 20, 60, 255)
+    roles_doc.setSelection(post)
+    plain = rp._mask(roles_doc, "error_no_selection_remove", "remove")
+    shadow_default = {"ticked": rp.remove_shadow_check.isChecked(),
+                      "light_enabled": rp.remove_light_combo.isEnabled(),
+                      "box": [plain.x(), plain.y(), plain.width(), plain.height()]}
+    rp.remove_shadow_check.setChecked(True)
+    rp.remove_light_combo.setCurrentIndex(rp.remove_light_combo.findData("left"))
+    grown = rp._mask(roles_doc, "error_no_selection_remove", "remove")
+    res["remove_shadow"] = {"default": shadow_default,
+                            "light_enabled": rp.remove_light_combo.isEnabled(),
+                            "grown": [grown.x(), grown.y(), grown.width(), grown.height()],
+                            "calls": roles_ops.remove_with_shadow.calls[-1].get("args", [None])[-1:]}
+    rp.remove_shadow_check.setChecked(False)
+    roles_doc.setSelection(_RS())
     # Straighten, first in Photo: GeoCalib (the fake says roll 10) measures, then a layer
     rp.show_tab("straighten")
     rp.straighten_level_check.setChecked(False)
@@ -1997,6 +2068,18 @@ def build(out_dir):
                         "values": sorted({s.value() for s in dp.develop_sliders.values()}),
                         "labels": sorted({v.text() for v in dp.develop_values.values()}),
                         "draws": len(applied)}
+    # an HDR look: Automatic then the look on top, as the sliders' starting point, drawn once
+    from krita_atelier.imaging import tone as tone_mod
+    draws = len(applied)
+    looks = [dp.develop_hdr_combo.itemData(i) for i in range(dp.develop_hdr_combo.count())]
+    index = dp.develop_hdr_combo.findData("dramatic")
+    dp.develop_hdr_combo.setCurrentIndex(index)
+    dp.develop_hdr_combo.activated.emit(index)
+    expected = tone_mod.hdr_look("dramatic", real_ops.develop_analyze(dev_doc))
+    develop["hdr"] = {"looks": looks, "values": {k: s.value() for k, s in dp.develop_sliders.items()},
+                      "expected": {k: getattr(expected, k) for k in tone_mod.CONTROLS},
+                      "draws": len(applied) - draws, "result": dp.result_label.text(),
+                      "error": dp.error_label.text(), "group": develop_group()}
     res["develop_tab"] = develop
     dev_doc.close()
 

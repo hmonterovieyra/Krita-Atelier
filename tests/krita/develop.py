@@ -62,7 +62,7 @@ def _depth(depth):
     doc = _gradient_doc(depth)
     out = {"before": _row(doc)}
     out["auto"] = develop.analyze(doc).__dict__
-    names = develop.apply(doc, tone.Develop(brightness=20, contrast=20, shadows=60, highlights=60,
+    names = develop.apply(doc, tone.Develop(brightness=20, contrast=20, shadows=60, highlights=60, detail=40,
                                             local_contrast=30, vibrance=30))
     out["names"] = names
     out["stack"] = _stack(doc)

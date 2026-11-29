@@ -3,7 +3,7 @@
 The layers live in one pass-through group ("Atelier develop"), so they act on every layer below
 it and stay editable: the user can hide one, change its filter or its opacity. Shadows and
 Highlights carry a graded selection made from a blurred luminance of the picture, so they reach
-only the dark or the bright areas. The group is built once with all five layers; moving a
+only the dark or the bright areas. The group is built once with all six layers; moving a
 control afterwards only changes a filter (live: rebuilding read the areas again, 10 s on a
 12-megapixel 16-bit photo, a filter change only re-renders).
 
@@ -20,7 +20,8 @@ from . import _krita, mark
 
 GROUP = "Atelier develop"
 NAMES = {"brightness_contrast": "Brightness and contrast", "shadows": "Shadows",
-         "highlights": "Highlights", "local_contrast": "Local contrast", "vibrance": "Vibrance"}
+         "highlights": "Highlights", "local_contrast": "Local contrast", "detail": "Detail",
+         "vibrance": "Vibrance"}
 THUMBNAIL = 256  # long side read by Automatic
 AREA_BLUR = 96  # long side the luminance shrinks to before it grows back: soft dark/bright areas
 
@@ -76,7 +77,7 @@ def _layers(group):
 
 
 def _build(doc, develop, above=None):
-    """The develop group with all five layers; the dark and bright areas are read from the
+    """The develop group with all six layers; the dark and bright areas are read from the
     picture now (Reset builds them again after the photo changes)."""
     with _undeveloped(doc) as image:
         pass

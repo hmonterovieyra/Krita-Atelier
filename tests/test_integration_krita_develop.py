@@ -12,7 +12,8 @@ from pathlib import Path
 from tests.test_integration_krita import run_krita_module
 
 KRITA = os.environ.get("ATELIER_KRITA_IT") == "1"
-LAYERS = ["Brightness and contrast", "Shadows", "Highlights", "Local contrast", "Vibrance"]
+LAYERS = ["Brightness and contrast", "Shadows", "Highlights", "Local contrast", "Detail",
+          "Vibrance"]
 
 
 @unittest.skipUnless(KRITA, "set ATELIER_KRITA_IT=1 to run against the real Krita")
@@ -82,7 +83,7 @@ class KritaDevelopTest(unittest.TestCase):
     def test_automatic_reads_the_picture(self):
         auto = self.result["U8"]["auto"]
         self.assertEqual(set(auto), {"brightness", "contrast", "shadows", "highlights",
-                                     "local_contrast", "vibrance"})
+                                     "local_contrast", "detail", "vibrance"})
         self.assertEqual(auto, self.result["U16"]["auto"])
 
 

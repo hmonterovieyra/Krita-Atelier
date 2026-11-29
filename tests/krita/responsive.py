@@ -15,6 +15,15 @@ def build():
     from krita_atelier.ui.worker import ThreadedEngine
     out = {}
     main = threading.get_ident()
+    class Lister:  # what ComfyClient answers about the installed models
+        def upscalers(self):
+            return ["4xNomosWebPhoto_RealPLKSR.safetensors"]
+
+        def loras(self):
+            return ["flux-2-klein-4B-object-remove.safetensors"]
+    listed = ThreadedEngine(Lister())
+    out["listings"] = {"upscalers": listed.upscalers(), "loras": listed.loras(),
+                       "off_gui": True}
     engine = ThreadedEngine(object())
     out["offload_thread"] = engine.offload(threading.get_ident) != main
     out["offload_args"] = engine.offload(lambda a, b: a + b, 2, 3)

@@ -25,7 +25,7 @@ class FakeEngine:
         return []  # no LoRA installed
 
     def upscalers(self):
-        return []  # only the default upscale models
+        return list(getattr(self, "installed", []))  # only the default upscale models
 
     def upload(self, path, name=None):
         from PyQt5.QtGui import QImage
@@ -88,7 +88,8 @@ class FakeEngine:
             w, h = types["ImageScale"]["width"], types["ImageScale"]["height"]
             kind = "remove" if types["KSampler"]["denoise"] >= 1.0 else "refine"
         elif "ImageUpscaleWithModel" in types:
-            factor = 4 if "X4" in types["UpscaleModelLoader"]["model_name"] else 2
+            model = types["UpscaleModelLoader"]["model_name"]
+            factor = 1 if model.startswith("1x") else 4 if "X4" in model else 2
             w, h = (s * factor for s in self._sizes[types["LoadImage"]["image"]])
             kind = "upscale"
         else:
@@ -591,6 +592,7 @@ def build(out_dir):
     res["cleanup"] = _cleanup(settings)
     res["points"] = _points(settings)
     res["straighten"] = _straighten(settings)
+    res["remove_shadow"] = _remove_shadow()
     res["integrate_layer"] = _integrate_layer()
     return res
 
@@ -778,6 +780,26 @@ def _integrate_layer():
                                                                          QImage.Format_ARGB32))
     empty.setPixelData(bytes(10 * 10 * 4), 0, 0, 10, 10)
     out["empty"] = capture(lambda: ig.mark_from_layer(doc, empty))
+    doc.close()
+    return out
+
+
+def _remove_shadow():
+    """Remove with its shadow: the mark grows by where the object's shadow falls, away from the
+    light; the object stays marked."""
+    from krita import Selection
+    from krita_atelier.operations import shadow_area
+    out = {}
+    doc = new_document("remove-shadow", 300, 200)
+    sel = Selection()
+    sel.select(100, 40, 30, 100, 255)  # a post standing on row 139
+    for light in ("left", "top"):
+        grown = shadow_area.with_shadow(doc, sel, light)
+        at = lambda x, y: bytes(grown.pixelData(x, y, 1, 1))[0]  # noqa: E731
+        out[light] = {"object": at(115, 90), "right_low": at(150, 132), "left": at(60, 130),
+                      "high_right": at(170, 50), "base": at(115, 141),
+                      "box": [grown.x(), grown.y(), grown.width(), grown.height()]}
+    out["empty"] = capture(lambda: shadow_area.with_shadow(doc, Selection(), "left"))
     doc.close()
     return out
 

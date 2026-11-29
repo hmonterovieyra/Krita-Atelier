@@ -481,7 +481,8 @@ class KritaPanelTest(unittest.TestCase):
         groups = ("create", "photo", "people", "landscape", "objects", "output")
         self.assertEqual(self.r["tabs"], [tr("group_" + g, "en") for g in groups])
         sections = {"create": ("create", "references", "techniques", "expand"),
-                    "photo": ("straighten", "develop", "finish", "upscale"),
+                    "photo": ("straighten", "develop", "denoise", "sharpen", "finish",
+                              "upscale"),
                     "people": ("portrait", "details", "faceswap"),
                     "landscape": ("landscape", "scene_cleanup"),
                     "objects": ("detect", "remove", "replace", "modify", "add", "integrate"),
@@ -658,11 +659,20 @@ class KritaPanelTest(unittest.TestCase):
                                             "calls": 0})
         self.assertEqual(c["no_area"], {"error": tr("error_no_mask_cleanup", "en"), "calls": 0})
 
+    def test_an_hdr_look_is_the_sliders_starting_point(self):
+        h = self.r["develop_tab"]["hdr"]
+        self.assertEqual(h["looks"], [None, "natural", "soft", "vivid", "dramatic", "detail"])
+        self.assertEqual(h["values"], h["expected"])  # Automatic with the look on top
+        self.assertEqual((h["draws"], h["error"]), (1, ""))
+        self.assertEqual(h["result"], tr("develop_hdr_done", "en", look=tr("hdr.dramatic", "en")))
+        self.assertIn("Detail", h["group"])  # the gritty-detail layer shows
+
     def test_develop_tab_is_live_automatic_and_reset(self):
         d = self.r["develop_tab"]
         self.assertEqual(d["sliders"], {"brightness": [-100, 100, 0], "contrast": [-100, 100, 0],
                                         "shadows": [0, 100, 0], "highlights": [0, 100, 0],
-                                        "local_contrast": [0, 100, 0], "vibrance": [-100, 100, 0]})
+                                        "local_contrast": [0, 100, 0], "detail": [0, 100, 0],
+                                        "vibrance": [-100, 100, 0]})
         self.assertFalse(d["has_apply"])  # the photo follows the sliders
         a = d["auto"]
         self.assertEqual((a["error"], a["calls"], a["draws"], a["draws_after"]), ("", 1, 1, 1))
@@ -677,7 +687,8 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(live["same_layers"])
         self.assertEqual(live["group"], ["Shadows", "Vibrance"])
         self.assertEqual(live["arg"], {"brightness": 0, "contrast": 0, "shadows": 40,
-                                       "highlights": 0, "local_contrast": 0, "vibrance": -20})
+                                       "highlights": 0, "local_contrast": 0, "detail": 0,
+                                       "vibrance": -20})
         self.assertEqual(live["result"], tr("develop_done", "en", count=2))
         r = d["reset"]
         self.assertEqual((r["group"], r["result"], r["values"], r["labels"]),
@@ -836,6 +847,38 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(i["describe_button"], {"text": "the yellow square", "error": "", "calls": 0})
         self.assertEqual(i["auto_described"], {"args": ["the yellow square"],
                                                "text": "the yellow square"})
+
+    def test_remove_can_take_the_objects_shadow(self):
+        r = self.r["remove_shadow"]
+        self.assertEqual(r["default"], {"ticked": False, "light_enabled": False,
+                                        "box": [80, 20, 20, 60]})  # unchanged unless asked
+        self.assertTrue(r["light_enabled"])
+        self.assertEqual(r["calls"], ["left"])
+        x, y, w, h = r["grown"]
+        # lit from the left: it grows to the right (only a soft margin of a few px elsewhere)
+        self.assertTrue(abs(x - 80) <= 4 and abs(y - 20) <= 4, r["grown"])
+        self.assertGreater(x + w, 100 + 20)
+        self.assertGreaterEqual(h, 60)
+
+    def test_reduce_noise_is_live_and_the_ai_needs_its_model(self):
+        dn = self.r["denoise_tab"]
+        self.assertEqual(dn["methods"], ["wavelet", "ai"])
+        self.assertEqual((dn["first"], dn["error"]), (["Noise reduction"], ""))
+        self.assertEqual(dn["live"], [30])  # the strength alone, live
+        self.assertEqual(dn["ai_error"], tr("error_denoise_model_missing", "en"))
+        self.assertEqual(dn["removed"], [tr("denoise_removed", "en"), []])
+
+    def test_sharpen_is_live_after_the_first_click(self):
+        sp = self.r["sharpen_tab"]
+        self.assertEqual(sp["methods"], ["high_pass", "unsharp", "edges"])
+        self.assertFalse(sp["threshold_enabled_high_pass"])  # the unsharp mask's control
+        self.assertEqual(sp["before_click"], 0)  # nothing drawn until Sharpen
+        self.assertEqual((sp["first"], sp["error"]), (1, ""))
+        self.assertEqual(sp["live"], 1)  # a slider then redraws by itself
+        self.assertEqual(sp["live_arg"], ["unsharp", 70, 3, 0])
+        self.assertEqual(sp["layers"], ["Atelier sharpen"])
+        self.assertEqual(sp["removed"], [tr("sharpen_removed", "en"), []])
+        self.assertEqual(sp["separate"], ["Frequency separation"])
 
     def test_straighten_measures_and_levels_in_one_click(self):
         st = self.r["straighten_tab"]

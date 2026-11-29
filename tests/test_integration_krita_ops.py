@@ -157,6 +157,16 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(r["masked"], {"inside": 255, "outside": 0})  # Add's mask, not its pixels
         self.assertTrue(r["empty"].startswith("EmptyLayer"), r["empty"])
 
+    def test_remove_takes_the_objects_shadow_away_from_the_light(self):
+        r = self.result["remove_shadow"]
+        left = r["left"]  # lit from the left: the shadow lies on the ground to the right
+        self.assertEqual((left["object"], left["right_low"], left["base"]), (255, 255, 255))
+        self.assertEqual((left["left"], left["high_right"]), (0, 0))
+        top = r["top"]  # lit from above: only the base, nothing far to the right
+        self.assertEqual((top["object"], top["base"], top["right_low"]), (255, 255, 0))
+        self.assertGreater(left["box"][2], top["box"][2])
+        self.assertTrue(r["empty"].startswith("ValueError"), r["empty"])
+
     def test_straighten_measures_with_geocalib_then_levels_on_a_layer(self):
         s = self.result["straighten"]
         m = s["measure"]

@@ -21,7 +21,8 @@ class DevelopTest(unittest.TestCase):
 
     def test_controls_and_their_ranges(self):
         self.assertEqual(tone.CONTROLS, ("brightness", "contrast", "shadows", "highlights",
-                                         "local_contrast", "vibrance"))
+                                         "local_contrast", "detail", "vibrance"))
+        self.assertEqual(tone.RANGES["detail"], (0, 100))
         self.assertEqual(tone.RANGES["brightness"], (-100, 100))
         self.assertEqual(tone.RANGES["shadows"], (0, 100))
         with self.assertRaises(ValueError):
@@ -36,13 +37,14 @@ class LayersTest(unittest.TestCase):
 
     def test_each_control_becomes_its_filter_in_order(self):
         dev = tone.Develop(brightness=100, contrast=40, shadows=50, highlights=50,
-                           local_contrast=50, vibrance=50)
+                           local_contrast=50, detail=50, vibrance=50)
         out = tone.layers(dev, 1200)
         self.assertEqual([(key, name, area) for key, name, _, area in out], [
             ("brightness_contrast", "levels", None),
             ("shadows", "levels", "shadows"),
             ("highlights", "levels", "highlights"),
             ("local_contrast", "unsharp", None),
+            ("detail", "unsharp", None),
             ("vibrance", "hsvadjustment", None)])
         props = {key: p for key, _, p, _ in out}
         self.assertEqual(props["brightness_contrast"]["gammavalue"], 2.0)
@@ -51,6 +53,9 @@ class LayersTest(unittest.TestCase):
         self.assertGreater(props["shadows"]["gammavalue"], 1.0)
         self.assertLess(props["highlights"]["outwhitevalue"], 255)
         self.assertEqual(props["local_contrast"]["halfSize"], 20)  # long side / 60
+        # Detail: the same at a small scale (textures, the gritty HDR look)
+        self.assertEqual(props["detail"]["halfSize"], 3)  # long side / 400
+        self.assertGreater(props["detail"]["amount"], 0)
         self.assertEqual(props["vibrance"]["s"], 20)
 
     def test_negative_contrast_compresses_the_output(self):
@@ -72,7 +77,7 @@ class AllLayersTest(unittest.TestCase):
         out = tone.layers(tone.Develop(shadows=30), 1200, keep_neutral=True)
         self.assertEqual([key for key, _, _, _ in out], ["brightness_contrast", "shadows",
                                                          "highlights", "local_contrast",
-                                                         "vibrance"])
+                                                         "detail", "vibrance"])
         props = {key: p for key, _, p, _ in out}
         self.assertEqual(props["brightness_contrast"],
                          {"blackvalue": 0, "whitevalue": 255, "outblackvalue": 0,
@@ -85,7 +90,7 @@ class AllLayersTest(unittest.TestCase):
     def test_which_layers_show(self):
         self.assertEqual(tone.shown(tone.Develop(shadows=30, vibrance=-5)),
                          {"brightness_contrast": False, "shadows": True, "highlights": False,
-                          "local_contrast": False, "vibrance": True})
+                          "local_contrast": False, "detail": False, "vibrance": True})
         self.assertTrue(tone.shown(tone.Develop(brightness=1))["brightness_contrast"])
 
 
@@ -148,3 +153,42 @@ class AutoTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HdrLooksTest(unittest.TestCase):
+    """HDR looks: starting points built on Automatic (the photo's own exposure), each with its
+    recipe of lifted shadows, held highlights, local contrast, detail and colour."""
+
+    BASE = tone.Develop(brightness=12, contrast=20, shadows=30, highlights=10,
+                        local_contrast=25, vibrance=10)
+
+    def test_the_looks_in_order(self):
+        self.assertEqual(tone.HDR_LOOKS, ("natural", "soft", "vivid", "dramatic", "detail"))
+
+    def test_a_look_keeps_the_photos_exposure_and_lifts_its_shadows(self):
+        for look in tone.HDR_LOOKS:
+            dev = tone.hdr_look(look, self.BASE)
+            self.assertEqual(dev.brightness, self.BASE.brightness, look)
+            self.assertGreaterEqual(dev.shadows, self.BASE.shadows, look)
+            self.assertGreaterEqual(dev.highlights, self.BASE.highlights, look)
+            self.assertGreater(dev.local_contrast, 0, look)
+
+    def test_stronger_looks_go_further(self):
+        natural, dramatic = tone.hdr_look("natural", self.BASE), tone.hdr_look("dramatic", self.BASE)
+        self.assertGreater(dramatic.local_contrast, natural.local_contrast)
+        self.assertGreater(dramatic.shadows, natural.shadows)
+        soft = tone.hdr_look("soft", self.BASE)
+        self.assertLess(soft.contrast, natural.contrast)  # soft: flatter
+        detail = tone.hdr_look("detail", self.BASE)
+        self.assertGreater(detail.detail, max(tone.hdr_look(k, self.BASE).detail
+                                              for k in ("natural", "soft", "vivid")))
+        vivid = tone.hdr_look("vivid", self.BASE)
+        self.assertGreater(vivid.vibrance, natural.vibrance)
+
+    def test_values_stay_in_range_and_unknown_looks_are_refused(self):
+        strong = tone.Develop(brightness=60, contrast=60, shadows=70, highlights=70,
+                              local_contrast=25, vibrance=30)
+        for look in tone.HDR_LOOKS:
+            tone.hdr_look(look, strong)  # Develop checks its ranges
+        with self.assertRaises(ValueError):
+            tone.hdr_look("cartoon", self.BASE)

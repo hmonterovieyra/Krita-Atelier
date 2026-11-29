@@ -7,6 +7,7 @@ editable and works at the document's depth:
 - shadows: Levels with a gamma above 1, limited to the dark areas;
 - highlights: Levels with a lower output white, limited to the bright areas;
 - local contrast: Unsharp mask with a large radius (the "HDR" look);
+- detail: Unsharp mask with a small radius (textures: the gritty HDR look);
 - vibrance: HSV saturation.
 
 The dark and bright areas are graded masks made from a blurred luminance of the picture
@@ -15,9 +16,11 @@ The dark and bright areas are graded masks made from a blurred luminance of the 
 import math
 from dataclasses import dataclass, fields
 
-CONTROLS = ("brightness", "contrast", "shadows", "highlights", "local_contrast", "vibrance")
+CONTROLS = ("brightness", "contrast", "shadows", "highlights", "local_contrast", "detail",
+            "vibrance")
 RANGES = {"brightness": (-100, 100), "contrast": (-100, 100), "shadows": (0, 100),
-          "highlights": (0, 100), "local_contrast": (0, 100), "vibrance": (-100, 100)}
+          "highlights": (0, 100), "local_contrast": (0, 100), "detail": (0, 100),
+          "vibrance": (-100, 100)}
 
 CONTRAST_POINTS = 0.5  # levels moved per contrast step (100 -> black 50, white 205)
 SHADOW_GAMMA = 1.2  # extra gamma at shadows 100
@@ -25,6 +28,9 @@ HIGHLIGHT_COMPRESSION = 0.3  # share of the white point taken back at highlights
 LOCAL_CONTRAST_AMOUNT = 0.8  # unsharp amount at local contrast 100
 LOCAL_CONTRAST_RADIUS = 60  # unsharp half size = long side / this (a radius of the large scale)
 MIN_LOCAL_RADIUS = 8
+DETAIL_AMOUNT = 1.2  # unsharp amount at detail 100
+DETAIL_RADIUS = 400  # unsharp half size = long side / this (the scale of textures)
+MIN_DETAIL_RADIUS = 2
 VIBRANCE_SATURATION = 0.4  # HSV saturation steps per vibrance step
 
 SHADOW_END = 150  # luminance where the shadows area fades out
@@ -54,6 +60,7 @@ class Develop:
     shadows: int = 0
     highlights: int = 0
     local_contrast: int = 0
+    detail: int = 0
     vibrance: int = 0
 
     def __post_init__(self):
@@ -67,10 +74,11 @@ class Develop:
         return all(getattr(self, name) == 0 for name in CONTROLS)
 
 
-LAYER_KEYS = ("brightness_contrast", "shadows", "highlights", "local_contrast", "vibrance")
+LAYER_KEYS = ("brightness_contrast", "shadows", "highlights", "local_contrast", "detail",
+              "vibrance")
 _CONTROLS_OF = {"brightness_contrast": ("brightness", "contrast"), "shadows": ("shadows",),
                 "highlights": ("highlights",), "local_contrast": ("local_contrast",),
-                "vibrance": ("vibrance",)}
+                "detail": ("detail",), "vibrance": ("vibrance",)}
 
 
 def _levels(dev):
@@ -104,6 +112,10 @@ def layers(dev, long_side, keep_neutral=False):
         ("local_contrast", "unsharp",
          {"halfSize": radius, "amount": round(LOCAL_CONTRAST_AMOUNT * dev.local_contrast / 100, 3),
           "threshold": 0, "lightnessOnly": True}, None),
+        ("detail", "unsharp",
+         {"halfSize": max(MIN_DETAIL_RADIUS, round(long_side / DETAIL_RADIUS)),
+          "amount": round(DETAIL_AMOUNT * dev.detail / 100, 3), "threshold": 0,
+          "lightnessOnly": True}, None),
         ("vibrance", "hsvadjustment",
          {"h": 0, "s": round(dev.vibrance * VIBRANCE_SATURATION), "v": 0}, None)]
     if keep_neutral:
@@ -182,3 +194,33 @@ def auto(bgra):
     vibrance = _clamp((TARGET_SATURATION - saturation) * 100, 0, MAX_AUTO_VIBRANCE)
     return Develop(brightness=brightness, contrast=contrast, shadows=shadows,
                    highlights=highlights, local_contrast=AUTO_LOCAL_CONTRAST, vibrance=vibrance)
+
+
+# HDR looks from one photo: starting points for the sliders. Each starts from Automatic (the
+# photo's own exposure and levels) and goes at least this far with the HDR controls; contrast and
+# vibrance move by the given steps from Automatic's.
+HDR_LOOKS = ("natural", "soft", "vivid", "dramatic", "detail")
+_HDR = {  # shadows, highlights, local contrast, detail: at least; contrast, vibrance: steps
+    "natural": {"shadows": 45, "highlights": 40, "local_contrast": 55, "detail": 15,
+                "contrast": 0, "vibrance": 10},
+    "soft": {"shadows": 55, "highlights": 55, "local_contrast": 40, "detail": 0,
+             "contrast": -20, "vibrance": 0},
+    "vivid": {"shadows": 50, "highlights": 45, "local_contrast": 65, "detail": 25,
+              "contrast": 10, "vibrance": 35},
+    "dramatic": {"shadows": 75, "highlights": 70, "local_contrast": 90, "detail": 35,
+                 "contrast": 20, "vibrance": 15},
+    "detail": {"shadows": 60, "highlights": 55, "local_contrast": 60, "detail": 80,
+               "contrast": 10, "vibrance": -10},
+}
+
+
+def hdr_look(look, base):
+    """The controls of an HDR `look` (HDR_LOOKS) for a photo whose Automatic is `base`."""
+    if look not in _HDR:
+        raise ValueError(f"unknown HDR look {look!r}; expected one of {HDR_LOOKS}")
+    recipe = _HDR[look]
+    at_least = {name: max(getattr(base, name), recipe[name])
+                for name in ("shadows", "highlights", "local_contrast", "detail")}
+    steps = {name: _clamp(getattr(base, name) + recipe[name], *RANGES[name])
+             for name in ("contrast", "vibrance")}
+    return Develop(brightness=base.brightness, **at_least, **steps)

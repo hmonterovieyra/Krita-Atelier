@@ -37,6 +37,9 @@ All notable changes to Krita Atelier are documented here. The format follows
 - Marks: "Touch to remove" only worked for Clean up; every mark job now takes the touched pieces
   out first. A mark that was used up, cleared or replaced forgets its pieces and its Refine edge
   base (moving a Refine slider afterwards rewrote the old, consumed mark).
+- Polygon painted a selection already on the canvas into the mask at once and made its mask
+  layer active again four times a second; it now takes only new polygons and finds its mask
+  once. **Polygon −** takes a polygon out of a mask.
 
 - Remove with Klein and "Cover and fill" left a grey band: the mark was covered by a flat grey
   patch and Klein kept it as an object (on a real photo). With nothing named in "Fill with" the

@@ -48,7 +48,7 @@ class MaskPanel(QGroupBox):
         self.show_button.setVisible(show_toggle)
         layout.addLayout(row)
         self.add_buttons, self.erase_buttons, self.soften_buttons, self.chips = {}, {}, {}, {}
-        self.line_buttons, self.polygon_buttons = {}, {}
+        self.line_buttons, self.polygon_buttons, self.polygon_minus_buttons = {}, {}, {}
         rows = QFormLayout()
         for key, name, colour, add_key in items:
             chip = QLabel(f"<span style='color:{_CSS_COLOURS.get(colour, colour)}'>■</span> "
@@ -68,6 +68,10 @@ class MaskPanel(QGroupBox):
             polygon = QPushButton(t("mask_polygon"), self)
             polygon.setToolTip(t("mask_polygon_tooltip"))
             polygon.clicked.connect(lambda _c=False, k=key: self._edit(k, "polygon"))
+            polygon_minus = QPushButton(t("mask_polygon_minus"), self)
+            polygon_minus.setToolTip(t("mask_polygon_minus_tooltip"))
+            polygon_minus.clicked.connect(lambda _c=False, k=key: self._edit(k, "polygon_erase"))
+            polygon_minus.setObjectName("mask_polygon_minus")
             add.setObjectName(add_key)  # like the panel's other buttons: named by their text key
             erase.setObjectName("mask_erase")
             soften.setObjectName("mask_soften")
@@ -79,10 +83,12 @@ class MaskPanel(QGroupBox):
             buttons.addWidget(soften)
             buttons.addWidget(line)
             buttons.addWidget(polygon)
+            buttons.addWidget(polygon_minus)
             rows.addRow(chip, buttons)
             self.chips[key], self.add_buttons[key] = chip, add
             self.erase_buttons[key], self.soften_buttons[key] = erase, soften
             self.line_buttons[key], self.polygon_buttons[key] = line, polygon
+            self.polygon_minus_buttons[key] = polygon_minus
         layout.addLayout(rows)
         chosen_row = QWidget(self)  # which mask the pieces and Refine edge are for
         chosen = QFormLayout(chosen_row)

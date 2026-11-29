@@ -143,6 +143,7 @@ def default_operations():
                            placement_from_bbox=plan.placement_from_bbox,
                            ensure_mark=mark.ensure_mark, clear_mark=mark.clear_mark,
                            fill_selection=mark.fill_selection,
+                           erase_selection=mark.erase_selection,
                            active_selection=mask_io.active_selection,
                            selection_bytes=mask_io.selection_bytes,
                            selection_image=mask_io.selection_image,
@@ -1376,16 +1377,24 @@ class AtelierPanel(QWidget):
     POLYGON_POLL_MS = 250
 
     def _mask_edit(self, kind, key, mode, on_edit):
-        """One of the panel's tools on a mask: Polygon keeps watching the selection (each closed
-        polygon is painted into this mask) until another tool is chosen."""
+        """One of the panel's tools on a mask: Polygon (or Polygon −) keeps watching the
+        selection, and each new closed polygon is painted into (or taken out of) this mask,
+        until another tool is chosen, the tab changes or a job starts."""
         self._stop_polygon()
         if mode == "pick":
             return self._mask_pick(kind, key)
         if mode.startswith("point_"):
             return self._mask_points(kind, key, mode)
         on_edit(key, mode)
-        if mode == "polygon" and not self.error_label.text():
-            self._polygon_watch = (kind, key)
+        if mode in ("polygon", "polygon_erase") and not self.error_label.text():
+            try:  # the target once: the mask's layer and colour (it was resolved every tick)
+                doc, layer, _rect, colour = self._mask_target(kind, key)
+            except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+                return self._show_error(payload.error_message(exc, self.lang))
+            # a selection already there (Detect's, a hand-drawn one) is not a polygon
+            self._polygon_watch = SimpleNamespace(
+                doc=doc, layer=layer, colour=colour, erase=mode == "polygon_erase",
+                mark=kind.startswith("mark:"), baseline=self._ops.selection_bytes(doc))
             if getattr(self, "_polygon_timer", None) is None:
                 self._polygon_timer = QTimer(self)
                 self._polygon_timer.setInterval(self.POLYGON_POLL_MS)
@@ -1399,18 +1408,28 @@ class AtelierPanel(QWidget):
             timer.stop()
 
     def _polygon_tick(self):
-        """A polygon was closed (the selection appeared): paint it into the watched mask. Watching
-        stops when another mask tool is chosen, the tab changes or the document is closed."""
+        """A new polygon was closed (a selection other than the one there at the start): paint
+        it into the watched mask, or take it out of it."""
         watch = getattr(self, "_polygon_watch", None)
         if watch is None or self._job is not None:
             return self._stop_polygon()
-        doc = self._krita().activeDocument()
-        if doc is None:
-            return self._stop_polygon()
-        kind, key = watch
+        doc = watch.doc
         try:
-            _doc, layer, _rect, colour = self._mask_target(kind, key)
-            if self._ops.fill_selection(doc, layer, colour) and kind.startswith("mark:"):
+            if self._krita().activeDocument() is not doc or \
+                    doc.nodeByUniqueID(watch.layer.uniqueId()) is None:
+                return self._stop_polygon()  # another photo, or the mask layer is gone
+            current = self._ops.selection_bytes(doc)
+            if current is None:
+                watch.baseline = None
+                return
+            if current == watch.baseline:
+                return
+            if watch.erase:
+                self._ops.erase_selection(doc, watch.layer)
+            else:
+                self._ops.fill_selection(doc, watch.layer, watch.colour)
+            watch.baseline = None
+            if watch.mark:
                 self._update_area()
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             self._stop_polygon()
@@ -1636,6 +1655,8 @@ class AtelierPanel(QWidget):
             return self._t("mask_lining", part=name)
         if mode == "polygon":
             return self._t("mask_polygoning", part=name)
+        if mode == "polygon_erase":
+            return self._t("mask_polygon_erasing", part=name)
         if mode == "erase":
             return self._t("mask_erasing", part=name)
         if mode == "soften":

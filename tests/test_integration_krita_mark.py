@@ -180,6 +180,7 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(f["outside"][3], 0)
         self.assertEqual(f["kept"], [0, 0, 255, 255])
         self.assertFalse(f["selection_after"])  # deselected, not an empty live selection
+        self.assertEqual((f["erased"], f["taken_away"]), (True, 0))  # Polygon − takes it away
 
     def test_brush_uses_the_operation_colour(self):
         brush = self.ops["brush"]

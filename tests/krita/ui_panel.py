@@ -2513,8 +2513,17 @@ def build(out_dir):
     panel = pp.mask_panels["mark:remove"]
     poly = {"buttons": [panel.line_buttons["remove"].text(), panel.polygon_buttons["remove"].text()],
             "portrait": sorted(pp.mask_panels["portrait"].polygon_buttons) != []}
+    before = _PSel()
+    before.select(80, 5, 10, 10, 255)  # a selection already there (Detect's): not painted in
+    poly_doc.setSelection(before)
     panel.polygon_buttons["remove"].click()
     poly["status"] = pp.result_label.text()
+    process_events_until(lambda: False, 600)
+    poly["old_selection_painted"] = (
+        next((n for n in poly_doc.rootNode().childNodes() if n.name().startswith("Atelier mark")),
+             None) is not None
+        and bytes(next(n for n in poly_doc.rootNode().childNodes()
+                       if n.name().startswith("Atelier mark")).pixelData(85, 10, 1, 1))[3] > 0)
     corner = _PSel()
     corner.select(10, 10, 20, 15, 255)
     poly_doc.setSelection(corner)
@@ -2523,6 +2532,13 @@ def build(out_dir):
     poly["painted"] = bytes(mark_layer.pixelData(15, 15, 1, 1))[3]
     poly["outside"] = bytes(mark_layer.pixelData(60, 60, 1, 1))[3]
     poly["selection_left"] = poly_doc.selection() is not None  # deselected, not left empty
+    panel.polygon_minus_buttons["remove"].click()  # Polygon −: the next polygon takes away
+    cut = _PSel()
+    cut.select(10, 10, 5, 15, 255)
+    poly_doc.setSelection(cut)
+    process_events_until(lambda: False, 600)
+    poly["taken_away"] = bytes(mark_layer.pixelData(12, 15, 1, 1))[3]
+    poly["still_there"] = bytes(mark_layer.pixelData(25, 15, 1, 1))[3]
     panel.line_buttons["remove"].click()  # another tool: a selection now is the user's own
     poly["line_status"] = pp.result_label.text()
     other = _PSel()

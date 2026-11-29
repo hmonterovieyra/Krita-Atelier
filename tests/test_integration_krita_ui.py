@@ -1157,7 +1157,9 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(p["buttons"], [tr("mask_line", "en"), tr("mask_polygon", "en")])
         self.assertTrue(p["portrait"])
         self.assertEqual(p["status"], tr("mask_polygoning", "en", part=tr("tab_remove", "en")))
+        self.assertFalse(p["old_selection_painted"])  # only a new polygon counts
         self.assertEqual((p["painted"], p["outside"]), (255, 0))  # the polygon is in the mark
+        self.assertEqual((p["taken_away"], p["still_there"]), (0, 255))  # Polygon −
         self.assertFalse(p["selection_left"])  # cleared for the next polygon
         self.assertEqual(p["line_status"], tr("mask_lining", "en", part=tr("tab_remove", "en")))
         self.assertEqual(p["after_line"], 0)  # Line chosen: a new selection is left alone

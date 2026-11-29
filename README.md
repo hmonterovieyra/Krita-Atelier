@@ -281,8 +281,9 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    active and switches to Krita's freehand brush with the operation's colour; paint over the target.
    Every mask panel (marks, Portrait, Landscape) also has **Line** (Krita's polyline in the mask's
    colour and brush: click the start, each bend, double-click the end; for cables and wires) and
-   **Polygon** (Krita's polygonal selection tool: each closed polygon is painted into the mask,
-   until another tool is chosen or the tab changes).
+   **Polygon** / **Polygon −** (Krita's polygonal selection tool: each new closed polygon is
+   painted into the mask, or taken out of it; a selection already there is left alone; it stops
+   when another tool is chosen, the tab changes or a job starts).
    Remove, Replace and Modify use the painted pixels of their own mark as their mask (without a
    visible mark they use the active selection). A job that succeeds uses its area up: the mark is
    deleted, or the selection is deselected (a mark you hid is then kept); Add object takes the feet (bottom centre) and height

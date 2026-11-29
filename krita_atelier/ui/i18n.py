@@ -629,6 +629,12 @@ STRINGS = {
                                 "Draw as many as you need.",
         "mask_polygoning": "Polygons on the {part} mask: click each corner, double-click to "
                            "close; each one is painted into the mask.",
+        "mask_polygon_minus": "Polygon −",
+        "mask_polygon_minus_tooltip": "Take an exact outline out of this mask: click each "
+                                      "corner and double-click to close; the polygon is taken "
+                                      "out. Draw as many as you need.",
+        "mask_polygon_erasing": "Taking polygons out of the {part} mask: click each corner, "
+                                "double-click to close.",
         "mask_soften": "Soften edge",
         "mask_soften_tooltip": "A blur brush on this mask: pass it along the edge and the mask "
                                "fades there instead of stopping sharply.",
@@ -1673,6 +1679,12 @@ STRINGS = {
                                 "todos los que necesite.",
         "mask_polygoning": "Polígonos en la máscara de {part}: clic en cada esquina y doble clic "
                            "para cerrar; cada uno se pinta en la máscara.",
+        "mask_polygon_minus": "Polígono −",
+        "mask_polygon_minus_tooltip": "Quita un contorno exacto de esta máscara: clic en cada "
+                                      "esquina y doble clic para cerrar; el polígono se quita. "
+                                      "Dibuje todos los que necesite.",
+        "mask_polygon_erasing": "Quitando polígonos de la máscara de {part}: clic en cada "
+                                "esquina y doble clic para cerrar.",
         "mask_soften": "Suavizar borde",
         "mask_soften_tooltip": "Un pincel que difumina esta máscara: páselo por el borde y la "
                                "máscara se desvanece ahí en vez de cortar en seco.",

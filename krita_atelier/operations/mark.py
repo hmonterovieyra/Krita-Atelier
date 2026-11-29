@@ -264,7 +264,7 @@ def activate_mark_tool(app, doc, operation, mode="add"):
     return activate_colour(app, doc, mark_color(operation), mode)
 
 
-MASK_MODES = ("add", "erase", "soften", "line", "polygon")
+MASK_MODES = ("add", "erase", "soften", "line", "polygon", "polygon_erase")
 LINE_TOOL = "KisToolPolyline"  # straight lines in the brush: click, click, double-click ends
 POLYGON_TOOL = "KisToolSelectPolygonal"  # a polygon outline, painted in by fill_selection
 SOFTEN_PRESETS = ("x) Filter Blur", "k) Blender Blur")  # Krita's brushes that blur what they
@@ -279,13 +279,13 @@ def activate_colour(app, doc, color, mode="add"):
     closed polygon into the mask: fill_selection)."""
     if mode not in MASK_MODES:
         raise ValueError(f"mode must be one of {MASK_MODES}, got {mode!r}")
-    shape = {"line": LINE_TOOL, "polygon": POLYGON_TOOL}.get(mode)
+    shape = {"line": LINE_TOOL, "polygon": POLYGON_TOOL, "polygon_erase": POLYGON_TOOL}.get(mode)
     action = app.action(shape or BRUSH_TOOL)
     if action is not None and shape is None:
         action.trigger()
     window = app.activeWindow()
     view = window.activeView() if window is not None else None
-    if view is not None and mode == "polygon":
+    if view is not None and mode in ("polygon", "polygon_erase"):
         # the colour only: choosing a brush preset while a selection tool is active makes Krita
         # take the brush again, and the polygonal selection never showed
         view.setForeGroundColor(ManagedColor.fromQColor(QColor(*color), view.canvas()))
@@ -365,6 +365,18 @@ def fill_selection(doc, node, color):
     if mask is None:
         return False
     paint_union(doc, node, [mask], color)
+    doc.setSelection(None)
+    doc.refreshProjection()
+    return True
+
+
+def erase_selection(doc, node):
+    """Take the active selection out of `node` (Polygon −), then deselect like fill_selection.
+    False, and nothing done, without a selection."""
+    mask = mask_io.selection_bytes(doc)
+    if mask is None:
+        return False
+    mask_io.erase(node, (0, 0, doc.width(), doc.height()), mask)
     doc.setSelection(None)
     doc.refreshProjection()
     return True

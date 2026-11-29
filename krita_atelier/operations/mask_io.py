@@ -61,3 +61,19 @@ def write(layer, rect, mask, colour, add=False):
         paint = current
     layer.setPixelData(QByteArray(nodes.bgra_bytes(paint.convertToFormat(QImage.Format_ARGB32))),
                        x, y, w, h)
+
+
+def erase(layer, rect, mask):
+    """Take `mask` (bytes over `rect`) out of what the layer holds there: where the mask is full
+    the layer is cleared, a graded mask fades it."""
+    x, y, w, h = rect
+    cut = QImage(w, h, QImage.Format_ARGB32)
+    cut.fill(QColor(0, 0, 0))
+    cut.setAlphaChannel(nodes.gray_image(bytes(mask), w, h))
+    current = QImage(bytes(layer.pixelData(x, y, w, h)), w, h, w * 4, QImage.Format_ARGB32).copy()
+    painter = QPainter(current)
+    painter.setCompositionMode(QPainter.CompositionMode_DestinationOut)
+    painter.drawImage(0, 0, cut)
+    painter.end()
+    layer.setPixelData(QByteArray(nodes.bgra_bytes(current.convertToFormat(QImage.Format_ARGB32))),
+                       x, y, w, h)

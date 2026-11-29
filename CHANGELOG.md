@@ -40,6 +40,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 - Polygon painted a selection already on the canvas into the mask at once and made its mask
   layer active again four times a second; it now takes only new polygons and finds its mask
   once. **Polygon −** takes a polygon out of a mask.
+- Mask panels: each colour chip showed a colour of its own table (the Smooth and Replace chips
+  did not match their marks); it now shows the colour the mask is painted in, from one table.
+  Enhance details has the same mask panel as every mark (Erase, Soften, Line, Polygon, points,
+  Refine edge).
 
 - Remove with Klein and "Cover and fill" left a grey band: the mark was covered by a flat grey
   patch and Klein kept it as an object (on a real photo). With nothing named in "Fill with" the

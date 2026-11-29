@@ -2512,7 +2512,23 @@ def build(out_dir):
     pp.show_tab("remove")
     panel = pp.mask_panels["mark:remove"]
     poly = {"buttons": [panel.line_buttons["remove"].text(), panel.polygon_buttons["remove"].text()],
-            "portrait": sorted(pp.mask_panels["portrait"].polygon_buttons) != []}
+            "portrait": sorted(pp.mask_panels["portrait"].polygon_buttons) != [],
+            "details": "details" in pp.mask_panels.get("mark:details",
+                                                         SimpleNamespace(polygon_buttons={})
+                                                         ).polygon_buttons}
+    # each chip shows the colour its mask is painted in
+    from krita_atelier.operations import mark as _cm
+    from krita_atelier.workbench import face_parts as _cf, landscape as _cl
+    def chip(kind, key):
+        return pp.mask_panels[kind].chips[key].text()
+    poly["chips"] = {
+        **{op: ("#%02x%02x%02x" % _cm.mark_color(op)) in chip("mark:" + op, op)
+           for op in ("remove", "replace", "modify", "add", "integrate", "cleanup", "smooth",
+                      "details")},
+        **{"portrait." + k: ("#%02x%02x%02x" % c) in chip("portrait", k)
+           for k, c in _cf.MASK_COLOURS.items()},
+        **{"landscape." + k: ("#%02x%02x%02x" % c) in chip("landscape", k)
+           for k, c in _cl.MASK_COLOURS.items()}}
     before = _PSel()
     before.select(80, 5, 10, 10, 255)  # a selection already there (Detect's): not painted in
     poly_doc.setSelection(before)

@@ -1156,6 +1156,8 @@ class KritaPanelTest(unittest.TestCase):
         p = self.r["mask_polygon"]
         self.assertEqual(p["buttons"], [tr("mask_line", "en"), tr("mask_polygon", "en")])
         self.assertTrue(p["portrait"])
+        self.assertTrue(p["details"])  # Enhance details has the same tools as every mark
+        self.assertEqual([k for k, ok in p["chips"].items() if not ok], [])  # chip = paint
         self.assertEqual(p["status"], tr("mask_polygoning", "en", part=tr("tab_remove", "en")))
         self.assertFalse(p["old_selection_painted"])  # only a new polygon counts
         self.assertEqual((p["painted"], p["outside"]), (255, 0))  # the polygon is in the mark

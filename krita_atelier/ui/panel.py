@@ -56,12 +56,10 @@ from .worker import ThreadedEngine, start_async
 
 FACE_SWAP_DETAIL = 0.35  # operations.face_swap.DETAIL_STRENGTH (that module needs Krita)
 
-MARK_COLOUR_NAMES = {"remove": "red", "replace": "blue", "modify": "green", "add": "yellow",
-                     "details": "orange", "integrate": "purple", "cleanup": "cyan",
-                     "smooth": "pink"}
+from ..workbench.mark_colours import MARK_COLORS, MARK_COLOUR_NAMES  # noqa: E402
 TAB_MARKS = {"scene_cleanup": ("cleanup", "smooth")}  # a tab holding more marks than its own
-MARK_PANEL_OPERATIONS = ("remove", "replace", "modify", "add", "integrate", "cleanup", "smooth")
-# the mask panel on their marks (Details keeps a plain mark row)
+MARK_PANEL_OPERATIONS = ("remove", "replace", "modify", "add", "details", "integrate", "cleanup",
+                         "smooth")  # every mark has the same mask panel
 REMOVAL_JOBS = ("cleanup", "smooth", "remove_object")  # Landscape redraws its new sky after them
 MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "tab_<operation>"  # a tab holding more than its own mark
 
@@ -1082,6 +1080,7 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.portrait_list)
         self.portrait_masks_panel = self._masks_panel(
             page, "portrait", [(part, self._t("part." + part), PORTRAIT_MASK_COLOURS[part],
+                                face_parts.MASK_COLOURS[part],
                                 "portrait_heal_paint" if part == "heal" else "portrait_edit_mask")
                                for part in reversed(face_parts.PARTS)],
             "portrait_masks_tooltip", self.on_portrait_masks, self.on_portrait_compare,
@@ -1844,6 +1843,7 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.landscape_analyze_button)
         self.landscape_masks_panel = self._masks_panel(
             page, "landscape", [(area, self._t("area." + area), LANDSCAPE_MASK_COLOURS[area],
+                                 landscape_areas.MASK_COLOURS[area],
                                  "portrait_edit_mask") for area in landscape_areas.AREAS],
             "landscape_masks_tooltip", self.on_landscape_masks, self._landscape_compare,
             self.on_landscape_edit)
@@ -3280,7 +3280,7 @@ class AtelierPanel(QWidget):
             panel = self._masks_panel(
                 self, "mark:" + operation,
                 [(operation, self._t(MARK_LABELS.get(operation, "tab_" + operation)),
-                  MARK_COLOUR_NAMES[operation],
+                  MARK_COLOUR_NAMES[operation], MARK_COLORS[operation],
                   "mark_brush")], "mark_tooltip", None,
                 lambda pressed, op=operation: self._mark_compare(op, pressed),
                 lambda _key, mode, op=operation: self._mark_edit(op, mode), show_toggle=False)

@@ -13,7 +13,7 @@ from contextlib import contextmanager
 
 from krita import ManagedColor, Selection
 from PyQt5.QtCore import QByteArray
-from PyQt5.QtGui import QColor, QImage, QPainter
+from PyQt5.QtGui import QColor, QImage
 
 from ..workbench import nodes
 from . import plan
@@ -319,29 +319,17 @@ def mark_from_selection(doc, operation):
 
 
 def fill_selection(doc, node, color):
-    """Paint the active selection into `node` in `color` (r, g, b), over what it holds, then
-    clear the selection (ready for the next polygon). False, and nothing done, without one."""
+    """Paint the active selection into `node` in `color` (r, g, b), over what it holds
+    (paint_union, like mark_from_selection), then deselect: an empty live selection would confine
+    every brush stroke (nothing paints) and be taken as a job's area. False, and nothing done,
+    without a selection."""
+    from ..workbench import nodes
     selection = doc.selection()
     if selection is None or selection.width() <= 0 or selection.height() <= 0:
         return False
-    x, y, w, h = selection.x(), selection.y(), selection.width(), selection.height()
-    alpha = QImage(bytes(selection.pixelData(x, y, w, h)), w, h, w, QImage.Format_Grayscale8)
-    patch = QImage(w, h, QImage.Format_ARGB32)
-    patch.fill(QColor(*color))
-    patch.setAlphaChannel(alpha)
-    if node.colorDepth() != "U8":  # the plugin's mask layers are 8-bit (nodes.new_paint_layer)
-        raise ValueError(f"mask layer must be 8-bit, got {node.colorDepth()}")
-    base = _node_patch(node, x, y, w, h)
-    painter = QPainter(base)
-    painter.drawImage(0, 0, patch)
-    painter.end()
-    node.setPixelData(QByteArray(nodes.bgra_bytes(base)), x, y, w, h)
-    doc.setSelection(Selection())
+    width, height = doc.width(), doc.height()
+    paint_union(doc, node, [nodes.gray_image(selection.pixelData(0, 0, width, height), width,
+                                             height)], color)
+    doc.setSelection(None)
     doc.refreshProjection()
     return True
-
-
-def _node_patch(node, x, y, w, h):
-    """The node's pixels in that rect as an ARGB32 image (8-bit BGRA, as the plugin's layers)."""
-    data = bytes(node.pixelData(x, y, w, h))
-    return QImage(data, w, h, w * 4, QImage.Format_ARGB32).copy()

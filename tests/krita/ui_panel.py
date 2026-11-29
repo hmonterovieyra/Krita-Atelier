@@ -2511,8 +2511,7 @@ def build(out_dir):
     mark_layer = next(n for n in poly_doc.rootNode().childNodes() if n.name().startswith("Atelier mark"))
     poly["painted"] = bytes(mark_layer.pixelData(15, 15, 1, 1))[3]
     poly["outside"] = bytes(mark_layer.pixelData(60, 60, 1, 1))[3]
-    left = poly_doc.selection()
-    poly["selection_left"] = left is not None and left.width() > 0
+    poly["selection_left"] = poly_doc.selection() is not None  # deselected, not left empty
     panel.line_buttons["remove"].click()  # another tool: a selection now is the user's own
     poly["line_status"] = pp.result_label.text()
     other = _PSel()

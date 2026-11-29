@@ -167,7 +167,7 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(f["inside"], [0, 0, 255, 255])  # BGRA: red, opaque
         self.assertEqual(f["outside"][3], 0)
         self.assertEqual(f["kept"], [0, 0, 255, 255])
-        self.assertFalse(f["selection_left"])  # cleared for the next polygon
+        self.assertFalse(f["selection_after"])  # deselected, not an empty live selection
 
     def test_brush_uses_the_operation_colour(self):
         brush = self.ops["brush"]

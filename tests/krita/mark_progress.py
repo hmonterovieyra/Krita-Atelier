@@ -337,10 +337,10 @@ def _fill_selection():
         painted = mark.fill_selection(doc, layer, (255, 0, 0))
         def at(x, y):
             return list(bytes(layer.pixelData(x, y, 1, 1)))  # BGRA
-        selection = doc.selection()
+        # no selection at all afterwards: an empty live one confines every brush stroke (nothing
+        # paints) and is taken as the job's area
         return {"empty": empty, "painted": painted, "inside": at(8, 8), "outside": at(20, 20),
-                "kept": at(35, 25),
-                "selection_left": selection is not None and selection.width() > 0}
+                "kept": at(35, 25), "selection_after": doc.selection() is not None}
     finally:
         doc.close()
 

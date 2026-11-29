@@ -1398,7 +1398,7 @@ class AtelierPanel(QWidget):
         """A polygon was closed (the selection appeared): paint it into the watched mask. Watching
         stops when another mask tool is chosen, the tab changes or the document is closed."""
         watch = getattr(self, "_polygon_watch", None)
-        if watch is None:
+        if watch is None or self._job is not None:
             return self._stop_polygon()
         doc = self._krita().activeDocument()
         if doc is None:
@@ -4876,6 +4876,7 @@ class AtelierPanel(QWidget):
         Krita's exception dialog."""
         if self._job is not None:
             return
+        self._stop_polygon()  # a job may select: never painted into a mask
         self._clear_error()
         self._clear_preview()  # the Detect preview is only a view: it never reaches a job
         name = self._t(job_key)

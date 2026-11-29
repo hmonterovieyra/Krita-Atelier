@@ -63,6 +63,14 @@ class KritaFinishingTest(unittest.TestCase):
         self.assertEqual(s["layers"]["Atelier tone"]["opacity"], 255)  # the filter itself, stronger
         self.assertGreater(sum(s["tone_after"]), sum(s["tone_at_100"]), s)
 
+    def test_focus_sharpens_the_subject_and_more_strength_sharpens_more(self):
+        # Krita's own Unsharp filter, run from a script, ignored its amount and blurred
+        s = self.r["sharpness"]
+        self.assertGreater(s["focus_100"]["inside"], s["before"]["inside"], s)
+        self.assertGreater(s["focus_200"]["inside"], s["focus_100"]["inside"], s)
+        self.assertEqual(s["focus_100"]["outside"], s["before"]["outside"], s)  # only the subject
+        self.assertEqual(s["layers"], ["Atelier focus"])  # no working layer left behind
+
     def test_focus_and_depth_of_field_need_the_subject_mask(self):
         self.assertIn("subject mask", self.r["errors"]["focus_without_mask"])
         self.assertIn("subject mask", self.r["errors"]["dof_without_mask"])

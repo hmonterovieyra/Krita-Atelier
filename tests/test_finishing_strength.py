@@ -9,8 +9,7 @@ class FinishingStrengthTest(unittest.TestCase):
     def test_full_strength_is_the_previous_effect(self):
         self.assertEqual(plan.finishing_settings("tone", 100),
                          {"gammavalue": 1.4, "outblackvalue": 0, "outwhitevalue": 250})
-        self.assertEqual(plan.finishing_settings("focus", 100),
-                         {"amount": 1.0, "halfSize": 3, "threshold": 0, "lightnessOnly": False})
+        self.assertEqual(plan.finishing_settings("focus", 100), {"amount": 1.0, "radius": 3})
         self.assertEqual(plan.finishing_settings("depth_of_field", 100),
                          {"horizRadius": 16, "vertRadius": 16, "lockAspect": True})
         self.assertEqual(plan.finishing_settings("vignette", 100), {"opacity": 120})

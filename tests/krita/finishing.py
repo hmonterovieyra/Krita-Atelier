@@ -23,6 +23,14 @@ def checker_document():
     return doc
 
 
+def edge_energy(doc, x0, x1):
+    """Mean step between horizontal neighbours of the projection's red channel, columns x0..x1."""
+    image = doc.projection(0, 0, doc.width(), doc.height())
+    steps = [abs(image.pixelColor(x, y).red() - image.pixelColor(x + 1, y).red())
+             for y in range(doc.height()) for x in range(x0, x1 - 1)]
+    return round(sum(steps) / len(steps), 3)
+
+
 def half_mask(width, height, left=True):
     from PyQt5.QtGui import QColor, QImage
     image = QImage(width, height, QImage.Format_Grayscale8)
@@ -157,6 +165,24 @@ def build(out_dir):
                       "right": projection_pixel(checker, 95, 15),
                       "order": [n.name() for n in checker.rootNode().childNodes()]}
     checker.close()
+
+    soft = checker_document()  # a soft picture: the checker, blurred, so it can get sharper
+    from krita_atelier.workbench import nodes as _nodes
+    _nodes.apply_filter(soft, soft.rootNode().childNodes()[0], "gaussian blur",
+                        {"horizRadius": 3, "vertRadius": 3, "lockAspect": True})
+    soft.refreshProjection()
+    soft.waitForDone()
+    inside, outside = (0, 56), (64, 120)  # the halves, away from the mask's edge at x = 60
+    sharp = {"before": {"inside": edge_energy(soft, *inside), "outside": edge_energy(soft, *outside)}}
+    for strength in (100, 200):
+        finishing.apply_finishing(soft, finishing.Finishing(focus=True, strength={"focus": strength}),
+                                  subject_mask=subject)
+        soft.waitForDone()
+        sharp[f"focus_{strength}"] = {"inside": edge_energy(soft, *inside),
+                                      "outside": edge_energy(soft, *outside)}
+    sharp["layers"] = [n.name() for n in soft.topLevelNodes() if n.name() != "Background"]
+    res["sharpness"] = sharp
+    soft.close()
 
     depth_doc = checker_document()
     engine = DepthEngine()

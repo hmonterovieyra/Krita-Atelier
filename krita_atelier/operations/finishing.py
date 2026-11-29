@@ -2,8 +2,9 @@
 
 Each effect is a new named layer, so the user can hide, reorder, soften or delete it:
 
-- focus and depth of field copy the current composite and apply Krita's Unsharp / Gaussian blur to
-  the copy, limited by a transparency mask from the subject mask (sharp inside, blurred outside);
+- focus copies the current composite sharpened by unsharp masking (_sharpened) and depth of field
+  the composite under Krita's Gaussian blur, each limited by a transparency mask from the subject
+  mask (focus sharpens inside it, depth of field blurs outside it);
 - tone lifts the shadows with Krita's Levels (a gamma above 1) and compresses the white point: a
   local tone curve, since Krita has no true HDR operator among its scriptable filters;
 - vignette is a live black layer in Multiply mode with a radial mask;
@@ -34,7 +35,7 @@ GRAIN = "Atelier grain"
 VIGNETTE = "Atelier vignette"
 NAMES = (FOCUS, DEPTH_OF_FIELD, TONE, GRAIN, VIGNETTE)
 
-FILTERS = {"focus": "unsharp", "depth_of_field": "gaussian blur", "tone": "levels"}
+FILTERS = {"depth_of_field": "gaussian blur", "tone": "levels"}  # Focus: _sharpened
 # each effect's values at a strength: plan.finishing_settings (100 % is the effect as first tuned)
 GRAIN_AMOUNT = 28  # grey levels of noise around mid grey
 GRAIN_SEED = 7
@@ -109,6 +110,37 @@ def _filtered_copy(doc, name, above, filter_name, properties, area=None):
     return layer
 
 
+def _sharpened(doc, above, settings):
+    """The composite sharpened by unsharp masking: original + amount x (original - blurred).
+    Krita's own Unsharp filter, run from a script, ignored its amount and blurred the picture,
+    so the detail is made with its Gaussian blur and the Grain extract / Grain merge blend modes
+    on working layers (no numpy in Krita's Python), read back from the projection, then removed."""
+    base = _krita.projection(doc).copy()
+    root, working = doc.rootNode(), []
+    try:
+        blurred = nodes.add_paint_layer(doc, root, FOCUS + " (working)", base.copy(), above=above)
+        working.append(blurred)
+        radius = settings["radius"]
+        nodes.apply_filter(doc, blurred, "gaussian blur",
+                           {"horizRadius": radius, "vertRadius": radius, "lockAspect": True})
+        nodes.style(blurred, blend="grain_extract")
+        detail = _krita.projection(doc).copy()  # original - blurred + mid grey
+        blurred.remove()
+        working.remove(blurred)
+        # grain merge adds the detail at the layer's opacity: two layers reach twice the detail
+        for _ in range(2):
+            layer = nodes.add_paint_layer(doc, root, FOCUS + " (working)", detail.copy(),
+                                          above=above)
+            nodes.style(layer, blend="grain_merge",
+                        opacity=min(255, round(255 * settings["amount"] / 2)))
+            working.append(layer)
+        return _krita.projection(doc).copy()
+    finally:
+        for layer in working:
+            layer.remove()
+        doc.refreshProjection()
+
+
 def depth_ready(engine):
     """True when the server lists DA3-Small; False on any failure (no ComfyUI, an engine that
     cannot list it): Depth of field then blurs everything outside the subject alike."""
@@ -179,8 +211,12 @@ def apply_finishing(doc, options, subject_mask=None, depth_area=None, on_progres
         keep(_filtered_copy(doc, TONE, above, FILTERS["tone"], _settings(options, "tone")))
     if options.focus:
         stage("focus")
-        keep(_filtered_copy(doc, FOCUS, above, FILTERS["focus"], _settings(options, "focus"),
-                             area=area))
+        layer = nodes.add_paint_layer(doc, doc.rootNode(), FOCUS,
+                                      _sharpened(doc, above, _settings(options, "focus")),
+                                      above=above)
+        nodes.add_transparency_mask(doc, layer, "Finishing area", nodes.mask_image(doc, area))
+        keep(layer)
+        doc.refreshProjection()
     if options.depth_of_field:
         stage("depth_of_field")
         blur = depth_area if depth_area is not None else plan.invert_mask(area)

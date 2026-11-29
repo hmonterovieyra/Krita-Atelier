@@ -651,9 +651,8 @@ def finishing_settings(effect, strength=100):
     if effect == "tone":  # lifted shadows (gamma above 1) and a lowered white point
         return {"gammavalue": round(1 + 0.4 * s, 3), "outblackvalue": 0,
                 "outwhitevalue": round(255 - 5 * s)}
-    if effect == "focus":
-        return {"amount": round(1.0 * s, 3), "halfSize": 3, "threshold": 0,
-                "lightnessOnly": False}
+    if effect == "focus":  # unsharp masking: original + amount x (original - blurred by radius)
+        return {"amount": round(1.0 * s, 3), "radius": 3}
     if effect == "depth_of_field":
         radius = max(1, round(16 * s))
         return {"horizRadius": radius, "vertRadius": radius, "lockAspect": True}

@@ -18,6 +18,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Finish: **Focus blurred the subject instead of sharpening it**, whatever its strength: Krita's
+  Unsharp filter, applied from a script, ignores its amount and blurs. Focus now sharpens by
+  unsharp masking built from Krita's Gaussian blur and the Grain extract / Grain merge blend
+  modes (on a 4310×2080 photo, edge detail in the subject 3.5 → 5.1 at 100 %, 6.6 at 200 %; the
+  background unchanged).
+
 - Apply finishing gave no sign of life: Tone, Focus, Vignette and Grain ran outside the job
   system, Krita froze (33 s on a 12-megapixel photo with all four) and only a last line said it
   was done. Every finishing is now a job: the job line says it started and ended, and the bar

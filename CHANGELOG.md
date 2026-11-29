@@ -38,6 +38,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Back to photo with Klein dressed nude figures of a drawing as it turned them into a photo: its
+  instruction now keeps exactly what each person wears, or does not wear. The SDXL prompt names
+  no clothing (naming it brings clothing in); a low strength keeps the picture closest.
+
 - Recipes cluttered the Pictures folder: every photo got a `<photo>.atelier` folder next to it.
   They now go to `<Pictures>/Krita Atelier/Recipes/<document> · <tag>`; Save still exports the
   old folders' recipes. The tests write to a temporary Pictures folder (`$ATELIER_PICTURES`).

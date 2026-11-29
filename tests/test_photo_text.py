@@ -25,6 +25,19 @@ class KleinPhotoTest(unittest.TestCase):
         self.assertIn("Keep the composition", text)
         self.assertIn("painted, drawn or pasted", text)
 
+    def test_klein_keeps_what_people_wear_or_do_not_wear(self):
+        # it dressed the nude figures of a drawing while turning it into a photo
+        text = klein_text.photo_instruction("")
+        self.assertIn("Keep exactly what each person wears, or does not wear", text)
+        self.assertIn("do not add, remove or change clothing", text)
+
+    def test_the_sdxl_prompt_does_not_name_clothing(self):
+        # naming clothing in an SDXL prompt brings clothing in
+        positive, negative = photo_text.photo_prompt("")
+        for word in ("cloth", "dress", "wear", "nude", "naked"):
+            self.assertNotIn(word, positive.lower())
+            self.assertNotIn(word, negative.lower())
+
     def test_a_description_is_named(self):
         self.assertIn("It shows a red car.", klein_text.photo_instruction(" a red car "))
 

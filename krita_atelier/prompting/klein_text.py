@@ -140,7 +140,9 @@ def water_instruction(words):
 
 
 PHOTO = ("Turn image 1 into a real photograph taken with a camera. Keep the composition, the "
-         "people, their faces and poses, the objects and where everything is. Remove any "
+         "people, their faces and poses, the objects and where everything is. Keep exactly what "
+         "each person wears, or does not wear, as in image 1: do not add, remove or change "
+         "clothing. Remove any "
          "painted, drawn or pasted look: give the whole scene one consistent light, matching "
          "shadows and reflections, true-to-life colours, natural texture and detail, and the "
          "focus and grain of one camera.")

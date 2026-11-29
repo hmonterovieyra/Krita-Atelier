@@ -1245,6 +1245,411 @@
     0.74
    ],
    "patch": "fra_angelico.jpg"
+  },
+  {
+   "artist": "rogier_van_der_weyden",
+   "title": "Saint Luke Drawing the Virgin",
+   "year": "1437",
+   "file": "File:Weyden madonna 1440.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Weyden_madonna_1440.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.3,
+    0.0,
+    0.7,
+    0.4
+   ],
+   "patch": "rogier_van_der_weyden.jpg"
+  },
+  {
+   "artist": "hans_holbein_the_younger",
+   "title": "Portrait of Sir Thomas More",
+   "year": "1527",
+   "file": "File:Hans Holbein, the Younger - Sir Thomas More - Google Art Project.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Hans_Holbein,_the_Younger_-_Sir_Thomas_More_-_Google_Art_Project.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.0,
+    0.0,
+    0.3,
+    0.3
+   ],
+   "patch": "hans_holbein_the_younger.jpg"
+  },
+  {
+   "artist": "leonardo_da_vinci",
+   "title": "Mona Lisa",
+   "year": "1503",
+   "file": "File:Mona Lisa, by Leonardo da Vinci, from C2RMF retouched.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.78,
+    0.26,
+    1.0,
+    0.48
+   ],
+   "patch": "leonardo_da_vinci.jpg"
+  },
+  {
+   "artist": "titian",
+   "title": "Sleeping Venus",
+   "year": "1509",
+   "file": "File:Giorgione - Sleeping Venus - Google Art Project 2.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Giorgione_-_Sleeping_Venus_-_Google_Art_Project_2.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.26,
+    0.26,
+    0.48,
+    0.48
+   ],
+   "patch": "titian.jpg"
+  },
+  {
+   "artist": "caravaggio",
+   "title": "Amor Vincit Omnia",
+   "year": "1601",
+   "file": "File:Caravaggio - Cupid as Victor - Google Art Project.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Caravaggio_-_Cupid_as_Victor_-_Google_Art_Project.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.0,
+    0.7,
+    0.3,
+    1.0
+   ],
+   "patch": "caravaggio.jpg"
+  },
+  {
+   "artist": "jose_de_ribera",
+   "title": "Women Gladiators",
+   "year": "1636",
+   "file": "File:José de Ribera 026.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Jos%C3%A9_de_Ribera_026.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.78,
+    0.0,
+    1.0,
+    0.22
+   ],
+   "patch": "jose_de_ribera.jpg"
+  },
+  {
+   "artist": "diego_velazquez",
+   "title": "Old Woman Cooking Eggs",
+   "year": "1618",
+   "file": "File:Diego Velazquez - An Old Woman Cooking Eggs - Google Art Project.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Diego_Velazquez_-_An_Old_Woman_Cooking_Eggs_-_Google_Art_Project.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.52,
+    0.78,
+    0.74,
+    1.0
+   ],
+   "patch": "diego_velazquez.jpg"
+  },
+  {
+   "artist": "bartolome_esteban_murillo",
+   "title": "The Young Beggar",
+   "year": "1650",
+   "file": "File:Bartolomé Esteban Murillo - Joven mendigo (1645-50).jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Bartolom%C3%A9_Esteban_Murillo_-_Joven_mendigo_(1645-50).jpg",
+   "licence": "Public domain",
+   "box": [
+    0.0,
+    0.6,
+    0.4,
+    1.0
+   ],
+   "patch": "bartolome_esteban_murillo.jpg"
+  },
+  {
+   "artist": "frans_hals",
+   "title": "A Militiaman Holding a Berkemeyer, Known as the ‘Merry Drinker’",
+   "year": "1629",
+   "file": "File:Frans Hals 002.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Frans_Hals_002.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.3,
+    0.6,
+    0.7,
+    1.0
+   ],
+   "patch": "frans_hals.jpg"
+  },
+  {
+   "artist": "johannes_vermeer",
+   "title": "Girl with a Pearl Earring",
+   "year": "1665",
+   "file": "File:1665 Girl with a Pearl Earring.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.52,
+    0.52,
+    0.74,
+    0.74
+   ],
+   "patch": "johannes_vermeer.jpg"
+  },
+  {
+   "artist": "georges_de_la_tour",
+   "title": "Magdalene with the Smoking Flame",
+   "year": "1642",
+   "file": "File:La Tour - La Madeleine à la veilleuse dite La Madeleine Terff, vers 1642 - 1644, RF 1949 11.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:La_Tour_-_La_Madeleine_%C3%A0_la_veilleuse_dite_La_Madeleine_Terff,_vers_1642_-_1644,_RF_1949_11.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.52,
+    0.26,
+    0.74,
+    0.48
+   ],
+   "patch": "georges_de_la_tour.jpg"
+  },
+  {
+   "artist": "nicolas_poussin",
+   "title": "The Flight into Egypt",
+   "year": "1658",
+   "file": "File:Poussin-Fuite en Egypte-MBA-Lyon.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Poussin-Fuite_en_Egypte-MBA-Lyon.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.0,
+    0.26,
+    0.22,
+    0.48
+   ],
+   "patch": "nicolas_poussin.jpg"
+  },
+  {
+   "artist": "j_m_w_turner",
+   "title": "Rain, Steam and Speed – The Great Western Railway",
+   "year": "1844",
+   "file": "File:J. M. W. Turner - Rain, Steam and Speed – The Great Western Railway.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:J._M._W._Turner_-_Rain,_Steam_and_Speed_%E2%80%93_The_Great_Western_Railway.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.78,
+    0.78,
+    1.0,
+    1.0
+   ],
+   "patch": "j_m_w_turner.jpg"
+  },
+  {
+   "artist": "gustave_dore",
+   "title": "Enigma",
+   "year": "1871",
+   "file": "File:L'Enigme de Gustave Doré.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:L%27Enigme_de_Gustave_Dor%C3%A9.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.0,
+    0.3,
+    0.4,
+    0.7
+   ],
+   "patch": "gustave_dore.jpg"
+  },
+  {
+   "artist": "gustave_courbet",
+   "title": "The Sleepers",
+   "year": "1866",
+   "file": "File:Gustave Courbet - Le Sommeil (1866), Paris, Petit Palais.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Gustave_Courbet_-_Le_Sommeil_(1866),_Paris,_Petit_Palais.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.0,
+    0.78,
+    0.22,
+    1.0
+   ],
+   "patch": "gustave_courbet.jpg"
+  },
+  {
+   "artist": "jean_francois_millet",
+   "title": "The Gleaners",
+   "year": "1857",
+   "file": "File:Jean-François Millet - Des glaneuses.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Jean-Fran%C3%A7ois_Millet_-_Des_glaneuses.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.26,
+    0.78,
+    0.48,
+    1.0
+   ],
+   "patch": "jean_francois_millet.jpg"
+  },
+  {
+   "artist": "john_william_waterhouse",
+   "title": "The Lady of Shalott",
+   "year": "1888",
+   "file": "File:John William Waterhouse - The Lady of Shalott - Google Art Project (derivative work - AutoContrast edit in LCH space).jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:John_William_Waterhouse_-_The_Lady_of_Shalott_-_Google_Art_Project_(derivative_work_-_AutoContrast_edit_in_LCH_space).jpg",
+   "licence": "Public domain",
+   "box": [
+    0.0,
+    0.78,
+    0.22,
+    1.0
+   ],
+   "patch": "john_william_waterhouse.jpg"
+  },
+  {
+   "artist": "lawrence_alma_tadema",
+   "title": "Sappho and Alcaeus",
+   "year": "1881",
+   "file": "File:Sir Lawrence Alma-Tadema, R.A., O.M. - Sappho and Alcaeus - Google Art Project.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Sir_Lawrence_Alma-Tadema,_R.A.,_O.M._-_Sappho_and_Alcaeus_-_Google_Art_Project.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.52,
+    0.0,
+    0.74,
+    0.22
+   ],
+   "patch": "lawrence_alma_tadema.jpg"
+  },
+  {
+   "artist": "jose_maria_velasco",
+   "title": "The Metlac Ravine",
+   "year": "1893",
+   "file": "File:José María Velasco - The Metlac Ravine - Google Art Project.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Jos%C3%A9_Mar%C3%ADa_Velasco_-_The_Metlac_Ravine_-_Google_Art_Project.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.52,
+    0.78,
+    0.74,
+    1.0
+   ],
+   "patch": "jose_maria_velasco.jpg"
+  },
+  {
+   "artist": "edouard_manet",
+   "title": "Luncheon on the Grass",
+   "year": "1863",
+   "file": "File:Edouard Manet - Luncheon on the Grass - Google Art Project.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Edouard_Manet_-_Luncheon_on_the_Grass_-_Google_Art_Project.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.52,
+    0.0,
+    0.74,
+    0.22
+   ],
+   "patch": "edouard_manet.jpg"
+  },
+  {
+   "artist": "gustave_moreau",
+   "title": "Salomé Dancing before Herod",
+   "year": "1876",
+   "file": "File:Salome Dancing before Herod by Gustave Moreau.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Salome_Dancing_before_Herod_by_Gustave_Moreau.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.78,
+    0.26,
+    1.0,
+    0.48
+   ],
+   "patch": "gustave_moreau.jpg"
+  },
+  {
+   "artist": "edvard_munch",
+   "title": "Vampire",
+   "year": "1893",
+   "file": "File:Edvard Munch - Vampire (1893), Munchmuseet.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Edvard_Munch_-_Vampire_(1893),_Munchmuseet.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.0,
+    0.0,
+    0.22,
+    0.22
+   ],
+   "patch": "edvard_munch.jpg"
+  },
+  {
+   "artist": "kurt_schwitters",
+   "title": "Merz 1925, 1. Relief in the Blue Square",
+   "year": "1925",
+   "file": "File:Merz 1925, 1. Relief in Blue Square 1925.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Merz_1925,_1._Relief_in_Blue_Square_1925.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.3,
+    0.3,
+    0.7,
+    0.7
+   ],
+   "patch": "kurt_schwitters.jpg"
+  },
+  {
+   "artist": "frida_kahlo",
+   "title": "Self-Portrait Dedicated to Leon Trotsky",
+   "year": "1937",
+   "file": "File:Frida Kahlo - Autoportrait dédié à Léon Trotsky.png",
+   "source": "https://commons.wikimedia.org/wiki/File:Frida_Kahlo_-_Autoportrait_d%C3%A9di%C3%A9_%C3%A0_L%C3%A9on_Trotsky.png",
+   "licence": "Public domain",
+   "box": [
+    0.78,
+    0.26,
+    1.0,
+    0.48
+   ],
+   "patch": "frida_kahlo.jpg"
+  },
+  {
+   "artist": "joaquin_torres_garcia",
+   "title": "Temple to the Nymphs",
+   "year": "1900",
+   "file": "File:(Barcelona) Temple a les nimfes - Joaquim Torres-Garcia - Museu Nacional d'Art de Catalunya.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:(Barcelona)_Temple_a_les_nimfes_-_Joaquim_Torres-Garcia_-_Museu_Nacional_d%27Art_de_Catalunya.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.6,
+    0.0,
+    1.0,
+    0.4
+   ],
+   "patch": "joaquin_torres_garcia.jpg"
+  },
+  {
+   "artist": "katsushika_hokusai",
+   "title": "Thirty-six Views of Mount Fuji",
+   "year": "1830",
+   "file": "File:Red Fuji southern wind clear morning.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Red_Fuji_southern_wind_clear_morning.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.3,
+    0.0,
+    0.7,
+    0.4
+   ],
+   "patch": "katsushika_hokusai.jpg"
+  },
+  {
+   "artist": "tsukioka_yoshitoshi",
+   "title": "Allusions to the Seven Planets",
+   "year": "",
+   "file": "File:Cascading Water LACMA M.84.31.84.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Cascading_Water_LACMA_M.84.31.84.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.0,
+    0.26,
+    0.22,
+    0.48
+   ],
+   "patch": "tsukioka_yoshitoshi.jpg"
   }
  ]
 }

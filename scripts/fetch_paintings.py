@@ -48,6 +48,18 @@ QUESTION = ("This is a crop from a painting. Is there a recognizable person, fac
 # Files whose detail was rejected by eye (a photograph, a figure the vision check missed, a frame);
 # the run skips them and looks at the painter's next work.
 REJECTED_FILES = {
+    "Pieter Bruegel the Elder - Hunters in the Snow (Winter) - Google Art Project.jpg",  # pieter_bruegel_the_elder: skaters
+    "Europe a Prophecy copy K plate 01.jpg",  # william_blake: a figure's hair and leg
+    "John Henry Fuseli - The Nightmare.JPG",  # henry_fuseli: the sleeper's body
+    "Camille Pissarro - Les Ponts Boieldieu à Rouen, matin, temps mouillé 1140.jpg",  # camille_pissarro: people walking
+    "Toulouse-Lautrec - La Blanchisseuse.jpg",  # henri_de_toulouse_lautrec: a figure
+    "A Sunday on La Grande Jatte, Georges Seurat, 1884.jpg",  # georges_seurat: people
+    "Hilma af Klint - Primordial Chaos 01.jpg",  # hilma_af_klint: a photograph of a gallery
+    "Ramon Casas Charge.jpg",  # ramon_casas: a crowd
+    "Kirchner Berlin Street Scene 1913.jpg",  # ernst_ludwig_kirchner: figures
+    "Tokaido53 Hara.jpg",  # utagawa_hiroshige: writing
+    "Reza Abbasi - Two Lovers (1630).jpg",  # reza_abbasi: mostly the page margin
+    "Amrita Sher-Gil Group of Three Girls.jpg",  # amrita_sher_gil: figures
     "Hanover Merzbau.jpg",  # kurt_schwitters: a photograph of an installation
     "Marianne Dulac 1 F.jpg",  # edmund_dulac: a postage stamp
     "Honcho Suikoden Goketsu (BM 1973,0723,0.29 76).jpg",  # utagawa_kuniyoshi: a colour scale and the book edge

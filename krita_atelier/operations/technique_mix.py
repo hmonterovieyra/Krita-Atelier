@@ -10,14 +10,23 @@ Requires Krita and PyQt5; import only from code running inside Krita.
 """
 from dataclasses import dataclass, field
 
+from PyQt5.QtGui import QImage
+
 from .. import catalog
 from ..comfyui import workflows as wf
 from ..prompting.enhancer import enhance
 from ..workbench import nodes
-from . import _krita, jobs, plan, progress
+from . import _krita, jobs, mark, plan, progress
 
 LAYER_PREFIX = "Technique: "
 MIX_OPERATION = "technique_mix"
+SOURCES = ("prompt", "canvas")
+CANVAS_PROMPT = "the same image, same composition and subjects"
+
+
+class EmptyCanvasError(ValueError):
+    """There is nothing on the canvas for a technique to repaint."""
+    ui_key = "error_empty_canvas"
 
 
 @dataclass(frozen=True)
@@ -55,12 +64,51 @@ def _opacity(share):
     return int(share * 255 + 0.5)
 
 
+def _visible_canvas(doc):
+    """The projection with every brush mark hidden (marks are inputs, never part of the image)."""
+    shown = [node for node in mark.marks(doc) if node.visible()]
+    for node in shown:
+        node.setVisible(False)
+    if shown:
+        doc.refreshProjection()
+    try:
+        return _krita.projection(doc)
+    finally:
+        for node in shown:
+            node.setVisible(True)
+        if shown:
+            doc.refreshProjection()
+
+
+def canvas_png(doc, max_side=768):
+    """PNG bytes of what the canvas shows (marks hidden), long side at most `max_side`: the
+    picture the vision model describes when the user leaves the description empty."""
+    from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+    image = _visible_canvas(doc)
+    width, height = plan.fit_long_side(doc.width(), doc.height(), max_side) \
+        if max(doc.width(), doc.height()) > max_side else (doc.width(), doc.height())
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.WriteOnly)
+    _krita.scaled(image, width, height).save(buffer, "PNG")
+    return bytes(data)
+
+
 def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None, references=(),
-        on_progress=None, lang="en", analysis=None, interview=None):
+        on_progress=None, lang="en", analysis=None, interview=None, source="prompt",
+        strength=plan.DEFAULT_TECHNIQUE_STRENGTH):
     """Render each technique and stack the layers mixed at their weights; returns a MixResult.
 
+    `source="prompt"` generates every technique from the prompt. `source="canvas"` repaints what
+    the canvas shows (image-to-image at `strength`; the prompt is optional and only describes it).
     `masks` maps region names to document-sized grayscale images (from `vision.segment`)."""
+    if source not in SOURCES:
+        raise ValueError(f"unknown technique source {source!r}; expected one of {SOURCES}")
     text = " ".join((prompt or "").split())
+    from_canvas = source == "canvas"
+    if from_canvas:
+        strength = plan.check_technique_strength(strength)
+        text = f"{text}, {CANVAS_PROMPT}" if text else CANVAS_PROMPT
     if not text:
         raise ValueError("technique mixing needs a prompt")
     choices = list(choices)
@@ -77,11 +125,18 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
             if mask.width() != doc.width() or mask.height() != doc.height():
                 raise ValueError(f"region mask must be {doc.width()}x{doc.height()}, "
                                  f"got {mask.width()}x{mask.height()}")
+    width, height = doc.width(), doc.height()
+    gen_w, gen_h = plan.generation_size(width, height)
+    canvas = None
+    if from_canvas:
+        canvas = _visible_canvas(doc)
+        probe = _krita.scaled(canvas, 64, 64).convertToFormat(QImage.Format_RGBA8888)
+        if plan.canvas_is_blank(nodes._packed(probe, 4)):
+            raise EmptyCanvasError("the canvas is empty: generate or open an image before "
+                                   "applying a technique to it")
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
     refs = jobs.normalize_references(references)
-    width, height = doc.width(), doc.height()
-    gen_w, gen_h = plan.generation_size(width, height)
     count = len(choices) + 1
 
     def report(stage, index, value=None, maximum=None):
@@ -90,14 +145,23 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
 
     uploaded = [(engine.upload(path, _krita.unique_name("mix", "reference", path)), weight)
                 for path, weight in refs]
+    if from_canvas:
+        with _krita.scratch() as folder:
+            canvas_name = _krita.upload(engine, _krita.scaled(canvas, gen_w, gen_h), folder,
+                                        "mix", "canvas")
     layers, per_choice = [], []
     for index, choice in enumerate(choices):
         report("generate", index)
         enhanced = enhance(text, "painting", [(choice.technique, 1.0)])
+        guides = [wf.Reference(name, weight) for name, weight in uploaded]
         # the same seed keeps the composition aligned between techniques, so blending does not ghost
-        graph = wf.text_to_image(settings.sampler(seed), enhanced.positive, enhanced.negative,
-                                 gen_w, gen_h, prefix="atelier_mix",
-                                 references=[wf.Reference(name, weight) for name, weight in uploaded])
+        if from_canvas:
+            graph = wf.image_to_image(settings.sampler(seed), canvas_name, enhanced.positive,
+                                      enhanced.negative, strength, references=guides,
+                                      prefix="atelier_mix")
+        else:
+            graph = wf.text_to_image(settings.sampler(seed), enhanced.positive, enhanced.negative,
+                                     gen_w, gen_h, prefix="atelier_mix", references=guides)
         steps = (lambda value, maximum, i=index: report("generate", i, value, maximum)
                  ) if on_progress is not None else None
         image = _krita.run_image(engine, graph, settings, width, height, progress=steps)
@@ -116,7 +180,8 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
     recipe = jobs.build_recipe(
         MIX_OPERATION, text, base, settings, seed,
         {"techniques": per_choice, "width": width, "height": height,
-         "generation_width": gen_w, "generation_height": gen_h},
+         "generation_width": gen_w, "generation_height": gen_h, "source": source,
+         "strength": strength if from_canvas else None},
         [{"path": path, "weight": weight, "uploaded": name} for (name, weight), (path, _) in
          zip(uploaded, refs)], analysis=analysis, interview=interview)
     path, warnings = jobs.save_recipe(recipe, doc.fileName())

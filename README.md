@@ -1,13 +1,20 @@
 # Krita Atelier
 
-A Krita plugin that acts as an AI creative director: it enhances your prompt, uses reference images, and generates, adds, removes or expands content on the local ComfyUI server of [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion), delivering every step as editable Krita layers.
+A Krita plugin that acts as an AI creative director: it enhances your prompt, uses reference images,
+and generates, adds, removes or expands content on the local ComfyUI server of
+[Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion), delivering every step as editable
+Krita layers.
 
-Status: Phase 1 (MVP) in progress. See `odd/tasks/krita-atelier-phase1.md` and `PROMPT_krita_studio.md`.
+Status: **0.3.0**. Every operation is implemented and tested against the real Krita and, on demand,
+against a real ComfyUI and Ollama; see `CHANGELOG.md` and `odd/tasks/` for the specs and the known
+limits.
 
 ## Requirements
 
 - Krita 5.2+ (tested with the 5.3.4.1 AppImage in `~/Applications`).
-- Krita AI Diffusion with its local managed server running (`http://127.0.0.1:8188`).
+- Krita AI Diffusion with its local managed server, `http://127.0.0.1:8188`.
+- Optional: Ollama with `gemma3:4b` for translation, prompt rewriting, reference analysis and the
+  canvas description. Without it the rule-based enhancer runs and nothing is translated.
 
 ## Install
 
@@ -15,25 +22,125 @@ Status: Phase 1 (MVP) in progress. See `odd/tasks/krita-atelier-phase1.md` and `
 scripts/install.sh
 ```
 
-The script symlinks the plugin into `~/.local/share/krita/pykrita/` and enables it in `~/.config/kritarc`. Restart Krita, then open **Settings > Dockers > Krita Atelier**.
+The script symlinks the plugin into `~/.local/share/krita/pykrita/` and enables it in
+`~/.config/kritarc` (`KRITA_PYKRITA_DIR` and `KRITA_RC` override both paths). Restart Krita, then
+open **Settings > Dockers > Krita Atelier**.
+
+To remove it:
+
+```bash
+scripts/install.sh --uninstall
+```
+
+That deletes the two symlinks and sets `enable_krita_atelier=false` in `kritarc`; other plugins and
+your documents are untouched. The repository itself is never modified.
+
+## Settings
+
+The **Settings** tab holds the parameters every operation shares:
+
+| Field | Default | Notes |
+|-------|---------|-------|
+| Checkpoint | `RealVisXL_V5.0_fp16.safetensors` | the diffusion model file in ComfyUI |
+| Steps | 30 | 1–150; the time estimate uses this value |
+| CFG | 5.0 | 0–30 |
+| Sampler | `dpmpp_2m` | the usual ComfyUI samplers |
+| Scheduler | `karras` | `normal`, `karras`, `exponential`, … |
+| Timeout | 600 s | 30–3600; how long one ComfyUI job may take |
+| ComfyUI URL | `http://127.0.0.1:8188` | loopback lets the plugin start the server itself |
+
+**Save settings** writes `~/.config/krita-atelier/settings.json` (or `$XDG_CONFIG_HOME/krita-atelier/`)
+atomically and applies the values immediately; a new URL rebuilds the client and the thumbnails.
+The file is optional and validated field by field: an unknown key, a wrong type, an out-of-range
+number, an unknown sampler or a malformed URL falls back to its default instead of failing a job.
+Edit it by hand if you prefer, then reopen Krita.
 
 ## Using the docker
 
-Open **Settings > Dockers > Krita Atelier** with a document open. The panel follows Krita's language (English or Spanish).
+Open **Settings > Dockers > Krita Atelier** with a document open. The panel follows Krita's
+language (English or Spanish).
 
-1. Write a prompt and press **Enhance**: the positive and negative prompts appear and can be edited. With **Use the local LLM (Ollama)** ticked the local model translates and rewrites it (off the GUI thread) and a notice says which engine wrote the prompts; without it, a prompt that is not in English is kept as written. The modifier texts (**Replace**, **Modify**, **Add object**) are also translated and improved automatically before their job, or on demand with **Improve text**; the recipe keeps the original typed text.
-2. Pick **Photo** or **Painting**. For Painting, tick the quick techniques or use **Painters and styles**: browse **By style** (movements and techniques with their painters) or **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia), or type in the search box (accent- and typo-tolerant, English or Spanish names). Add items with double-click or **Add selected** and set each weight (0.1–2.0). The catalog has 295 painters, 48 periods and 107 styles (`krita_atelier/catalog/catalog.json`).
-3. Add **References** (images, weight 0.6 by default) to guide **Generate** through IP-Adapter.
-4. Mark a target with **Mark with brush**: each operation has its own mark layer and colour — remove red (`Atelier mark: remove`), replace blue (`Atelier mark: replace`), modify green (`Atelier mark: modify`) and add-object yellow (`Atelier mark: add`). The button creates (or shows again) that semi-transparent layer, makes it active and switches to Krita's freehand brush with the operation's colour; paint over the target. **Remove object**, **Replace** and **Modify** use the painted pixels of their own mark as their mask (without a visible mark they use the active selection); **Add object** takes the feet (bottom centre) and height of the object from the yellow mark, so no selection is needed. Every mark is hidden while a job reads the image, so none of them reaches the result; after a successful job only that operation's mark is discarded, and a failed or cancelled job keeps it to retry. **Clear mark** deletes only that operation's mark. A Phase 1 document with a single `Atelier mark` layer gets it renamed to the operation's mark with its paint intact.
-5. Run an operation: **Generate**; **Remove object** (mark or select it first); **Replace** (describe the new object: the marked object is replaced by it); **Modify** (describe the change and set **Strength** 0.2–0.9, default 0.55: low keeps the marked content close, high changes more); **Add object** (describe it, choose the light side, mark where it should stand with the yellow mark: its feet go at the bottom centre of the paint and its height equals the painted height, or select that area instead); **Expand** (pixels per side); **Upscale ×2/×4**. Leave **Seed** empty for a random seed.
-6. While a job runs, the progress bar shows its stage (Uploading, Generating 12/30, Refining 5/30, Adding layers) and the step of the operation (e.g. "step 2 of 3"); the sampler steps come from ComfyUI's websocket, and the bar stays busy when the websocket is not available. The bar hides when the job ends.
-7. The status area shows whether ComfyUI is reachable at `http://127.0.0.1:8188`, the running job, the last result (new layer, recipe path or the unsaved-document warning) and errors. **Cancel** interrupts the running ComfyUI job.
+The panel has one tab per operation, each with its own inputs and its own run button: **Create**,
+**References**, **Painters and styles**, **Remove**, **Replace**, **Modify**, **Add object**,
+**Expand**, **Upscale**, **Finish** and **Settings**. Above the tabs sit the local-model switch and
+the translation check; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
+bar and the status lines, shared by every tab.
 
-Note: **Generate** uses your edited positive/negative prompts as long as the prompt, style and techniques are unchanged since **Enhance**; otherwise it enhances again and refreshes both fields.
+1. **Create**: write a prompt and press **Enhance**: the positive and negative prompts appear and can
+   be edited. With **Use the local LLM (Ollama)** ticked the local model translates and rewrites it
+   (off the GUI thread) and a notice says which engine wrote the prompts; without it, a prompt that
+   is not in English is kept as written. Tick **Use the chosen painters and styles** to generate with
+   the painters and styles chosen in their tab; otherwise **Generate** makes a photo.
+2. **References**: add images (weight 0.6 by default) that guide generation and the painters and
+   styles through IP-Adapter, and analyze them to answer the creative interview.
+3. **Painters and styles**: browse **By style** (movements and techniques with their painters) or
+   **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia), or type in the
+   search box (accent- and typo-tolerant, English or Spanish names). Add items with double-click or
+   **Add selected** and set each weight (0.1–2.0). **Apply to canvas** repaints what the canvas shows
+   with every chosen technique (image-to-image at **Strength** 0.1–0.95, default 0.7: low keeps the
+   picture, high lets the technique repaint it); each technique becomes a "Technique: …" layer mixed
+   at its weight, and **Per region** puts the first technique on the subject found in **Finish** and
+   the second on the background. The **Description** says what the canvas shows, so the subjects are
+   kept: it is translated like the other texts, and when it is empty the local model describes the
+   canvas (the sentence appears in the field, editable); with the local model off you are asked to
+   write it. An empty canvas is refused. **Show technique examples** renders a thumbnail per
+   technique. The catalog has 295 painters, 48 periods and 107 styles
+   (`krita_atelier/catalog/catalog.json`).
+4. **Remove**, **Replace**, **Modify** and **Add object** each have their own **Mark with brush** and
+   **Clear mark**, with their own mark layer and colour: remove red (`Atelier mark: remove`), replace
+   blue (`Atelier mark: replace`), modify green (`Atelier mark: modify`) and add-object yellow
+   (`Atelier mark: add`). The button creates (or shows again) that semi-transparent layer, makes it
+   active and switches to Krita's freehand brush with the operation's colour; paint over the target.
+   Remove, Replace and Modify use the painted pixels of their own mark as their mask (without a
+   visible mark they use the active selection); Add object takes the feet (bottom centre) and height
+   of the object from the yellow mark. Every mark is hidden while a job reads the image; after a
+   successful job only that operation's mark is discarded, and a failed or cancelled job keeps it to
+   retry. A Phase 1 document with a single `Atelier mark` layer gets it renamed to the operation's
+   mark with its paint intact.
+5. The texts of **Replace** (the new object), **Modify** (the change, with **Strength** 0.2–0.9,
+   default 0.55), **Add object** (with the light side) and **Expand** (an optional description of what
+   continues outside, plus the pixels per side) are translated and improved automatically before
+   their job, or on demand with **Improve text**; an automatic translation is shown and confirmed
+   before the job (once per text), and the recipe keeps the original typed text. **Upscale** offers
+   ×2 and ×4.
+6. **Finish**: find the subject, then apply colour (full, black and white, sepia, colour only on the
+   subject) and finishing effects as layers.
+7. While a job runs, the progress bar shows its stage (Uploading, Generating 12/30, Refining 5/30,
+   Adding layers) and the step of the operation (e.g. "step 2 of 3"); the sampler steps come from
+   ComfyUI's websocket, and the bar stays busy when the websocket is not available. The status lines
+   show whether ComfyUI is reachable, the running job, the last result (new layer, recipe path or the
+   unsaved-document warning) and errors. **Cancel** interrupts the running ComfyUI job.
+
+Note: **Generate** uses your edited positive/negative prompts as long as the prompt, style and
+techniques are unchanged since **Enhance**; otherwise it enhances again and refreshes both fields.
+
+### When the server is not running
+
+Krita AI Diffusion terminates its managed ComfyUI when Krita closes, so after a restart nothing
+listens on 8188 until a server starts. When the status line says ComfyUI is not reachable and the URL
+is loopback, the panel offers **Start server**: it runs the same command AI Diffusion uses (its
+virtualenv, `main.py --port <port>`, `ONEDNN_MAX_CPU_ISA=AVX2`) in the background, waits for it and
+logs to `~/.cache/krita-atelier/comfyui.log` (rotated at 2 MB). The plugin stops only the server it
+started, when Krita quits. A remote or cloud URL never shows the button: that server is used as
+written and started elsewhere.
+
+## Diagnostics
+
+```bash
+python3 -m krita_atelier doctor
+```
+
+Prints the package and Python versions, the settings file and whether it exists, the ComfyUI URL and
+reachability, whether the managed install is present and can be started, the start-log path and the
+local model state. It needs neither Krita nor PyQt5, and every probe degrades to a readable value, so
+it works exactly when something is broken.
 
 ## Operations
 
-`krita_atelier/operations/` holds the use cases that run inside Krita on the active document. Each one adds new, named layers made with Krita's tools, never changes existing layers, and returns an `OperationResult` (layer, recipe, recipe path, warnings). The recipe is saved to `<document>.atelier/` next to the `.kra`; an unsaved document gets the `document_not_saved` warning instead.
+`krita_atelier/operations/` holds the use cases that run inside Krita on the active document. Each one
+adds new, named layers made with Krita's tools, never changes existing layers, and returns an
+`OperationResult` (layer, recipe, recipe path, warnings). The recipe is saved to `<document>.atelier/`
+next to the `.kra`; an unsaved document gets the `document_not_saved` warning instead.
 
 | Function | Module | Result |
 |----------|--------|--------|
@@ -44,39 +151,100 @@ Note: **Generate** uses your edited positive/negative prompts as long as the pro
 | `add_object(doc, prompt, feet_x, feet_y, height, light_from)` | `add_object` | "Added object" group (shadows, filter masks, rim light) plus an "AI refine" layer |
 | `replace(doc, selection, prompt)` | `replace_object` | "Replaced object" layer (inpaint at denoise 1.0 with the prompt) with a "Replaced area" transparency mask |
 | `modify(doc, selection, prompt, strength=0.55)` | `modify_area` | "Modified area" layer (inpaint at denoise = strength, 0.2–0.9, guided by the existing content) with a "Modified area mask" |
+| `mix(doc, prompt, choices, masks, source="prompt", strength=0.55)` | `technique_mix` | one "Technique: …" layer per chosen technique, mixed at its weight; `source="canvas"` repaints the visible canvas (image-to-image) instead of generating from the prompt |
 
-`mark.mask_selection(doc, operation)` gives the selection for remove / replace / modify: the painted pixels of that operation's visible mark (`mark.ensure_mark(doc, operation)`, `mark.clear_mark(doc, operation)`), else the active selection; `mark.mark_bbox(doc, "add")` gives the yellow placement box. Each operation also takes `on_progress`, called with `progress.ProgressEvent` (stage, index, count, sampler value/maximum) for every stage and step.
+`mark.mask_selection(doc, operation)` gives the selection for remove / replace / modify: the painted
+pixels of that operation's visible mark (`mark.ensure_mark(doc, operation)`,
+`mark.clear_mark(doc, operation)`), else the active selection; `mark.mark_bbox(doc, "add")` gives the
+yellow placement box. Each operation also takes `on_progress`, called with `progress.ProgressEvent`
+(stage, index, count, sampler value/maximum) for every stage and step.
 
-The colour and finishing use cases add or remove only their own named layers: `selective_color.apply_color(doc, mode, masks, keep_in_colour=True)` adds "Atelier desaturate" (Saturation blend) and, for sepia, "Atelier sepia tint" (Color blend), with a transparency mask for per-object colour; `finishing.apply_finishing(doc, options, subject_mask)` adds "Atelier tone", "Atelier focus", "Atelier depth of field", "Atelier vignette" and "Atelier grain". Focus and depth of field need the subject mask from `vision.segment`; `clear_colour`/`clear_finishing` remove them.
+The colour and finishing use cases add or remove only their own named layers:
+`selective_color.apply_color(doc, mode, masks, keep_in_colour=True)` adds "Atelier desaturate"
+(Saturation blend) and, for sepia, "Atelier sepia tint" (Color blend), with a transparency mask for
+per-object colour; `finishing.apply_finishing(doc, options, subject_mask)` adds "Atelier tone",
+"Atelier focus", "Atelier depth of field", "Atelier vignette" and "Atelier grain". Focus and depth of
+field need the subject mask from `vision.segment`; `clear_colour`/`clear_finishing` remove them.
 
-Every function also takes `engine` (anything with `upload`, `run`, `download`; default `ComfyClient()`; `run(graph, timeout, progress=callback)` is used only when progress is requested) and `settings` (`jobs.OperationSettings`: checkpoint, steps, CFG, sampler, timeout). With a selection, `plan.placement_from_selection(x, y, w, h)` gives the feet and height for `add_object`. Operations are synchronous and call Krita, so they run on the GUI thread; the docker moves their engine calls to a worker thread (`krita_atelier/ui/worker.py`).
+Every function also takes `engine` (anything with `upload`, `run`, `download`; default
+`ComfyClient()`; `run(graph, timeout, progress=callback)` is used only when progress is requested) and
+`settings` (`jobs.OperationSettings`: checkpoint, steps, CFG, sampler, timeout), which the docker
+fills from the Settings tab. With a selection, `plan.placement_from_selection(x, y, w, h)` gives the
+feet and height for `add_object`. Operations are synchronous and call Krita, so they run on the GUI
+thread; the docker moves their engine calls to a worker thread (`krita_atelier/ui/worker.py`).
 
-## Known limitations (Phase 1)
+## Architecture
 
-- **Cancel** marks the job cancelled and sends ComfyUI `/interrupt`, but it cannot abort an HTTP request already in flight: the docker shows the cancellation when the request returns or reaches `request_timeout` (30 s by default).
-- ComfyUI's `/interrupt` is server-wide: it also stops whatever job the server is running, including one queued by another client.
-- Closing or switching the document while a job runs ends that job and shows an error; layers the job already added stay in the document it started on.
-- Sampler-step progress comes from ComfyUI's websocket. When `/ws` is not reachable the job still finishes by polling, but the bar stays busy with no step count until it ends.
-- "Mark with brush" switches Krita to the freehand brush, its color and size only when a real window with a view exists; headless Krita can only create the mark layer.
+| Path | Responsibility |
+|------|----------------|
+| `krita_atelier/ui/` | the docker (tabs, worker threads, i18n, payload texts) |
+| `krita_atelier/operations/` | one use case per file: new layers only, recipes, progress events |
+| `krita_atelier/workbench/` | thin helpers over Krita's node, filter and mask API |
+| `krita_atelier/comfyui/` | HTTP + websocket client, workflow graphs, managed server start/stop |
+| `krita_atelier/prompting/`, `interview/`, `vision/` | prompt enhancement (rules and Ollama), the creative interview, segmentation and analysis |
+| `krita_atelier/catalog/` | painters and styles catalog with accent- and typo-tolerant search |
+| `krita_atelier/config.py` | the validated settings file |
+| `krita_atelier/__main__.py` | `doctor` |
+
+Pure modules (prompting, recipes, comfyui, catalog, config) import without Krita; only the docker and
+the operations need it.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---------|-----|
+| The docker is not in **Settings > Dockers** | rerun `scripts/install.sh`, restart Krita, check `kritarc` has `enable_krita_atelier=true` |
+| "ComfyUI not reachable" | press **Start server** for a loopback URL, or start the server in Krita AI Diffusion |
+| "Start server" fails | read `~/.cache/krita-atelier/comfyui.log`; the managed install must be complete (Krita AI Diffusion can reinstall it) |
+| ComfyUI is reachable but every job fails | `python3 -m krita_atelier doctor`; check the checkpoint name in **Settings** exists in ComfyUI |
+| "Local model not running" | `scripts/ollama.sh start`; the model is `gemma3:4b` |
+| Everything is slow or VRAM is exhausted | close other GPU work; the local model unloads after each answer, SDXL does not |
+
+Run `python3 -m krita_atelier doctor` first for any of these; paste its output in a report.
+
+## Known limitations
+
+- **Cancel** marks the job cancelled and sends ComfyUI `/interrupt`, but it cannot abort an HTTP
+  request already in flight: the docker shows the cancellation when the request returns or reaches
+  `request_timeout` (30 s by default).
+- ComfyUI's `/interrupt` is server-wide: it also stops whatever job the server is running, including
+  one queued by another client.
+- Closing or switching the document while a job runs ends that job and shows an error; layers the job
+  already added stay in the document it started on.
+- Sampler-step progress comes from ComfyUI's websocket. When `/ws` is not reachable the job still
+  finishes by polling, but the bar stays busy with no step count until it ends.
+- "Mark with brush" switches Krita to the freehand brush, its color and size only when a real window
+  with a view exists; headless Krita can only create the mark layer.
+- One job at a time: the panel ignores a second request while a job runs.
+- Technique thumbnails are cached per subject, checkpoint, steps and references; changing any of them
+  renders them again.
+- A remote ComfyUI URL is used as written; the plugin never starts or stops a server it did not start.
 
 ## Local LLM (optional)
 
-The local model powers prompt translation and enhancement, reference analysis, the vision check and the interview. It is optional: without it the rule-based enhancer runs and nothing is translated (the docker says so).
+The local model powers prompt translation and enhancement, reference analysis, the vision check and
+the interview. It is optional: without it the rule-based enhancer runs and nothing is translated (the
+docker says so).
 
 This machine has a **user-space** install, no sudo and no systemd service:
 
 - Ollama v0.40.15 at `~/.local/opt/ollama`, server at `http://127.0.0.1:11434`.
 - `scripts/ollama.sh start|stop|status` starts it after a reboot (it does not start by itself).
-- `gemma3:4b` (3.4 GB, text + image) is the model; `qwen3-vl:4b` is installed but unused. `~/.local/opt/ollama/bin/ollama pull gemma3:4b` if it is missing.
-- The client sends `keep_alive: 0`, so the model leaves the 6 GB of VRAM after each answer and never shares it with SDXL.
+- `gemma3:4b` (3.4 GB, text + image) is the model; `qwen3-vl:4b` is installed but unused.
+  `~/.local/opt/ollama/bin/ollama pull gemma3:4b` if it is missing.
+- The client sends `keep_alive: 0`, so the model leaves the 6 GB of VRAM after each answer and never
+  shares it with SDXL.
 
 ## Development
 
-Run the unit tests (stdlib only, no Krita needed):
+Run the unit tests (stdlib only, no Krita needed; the Krita and server tests skip themselves):
 
 ```bash
 python3 -m unittest discover -s tests -t .
 ```
+
+CI runs the same command plus a byte-compile for Python 3.10 and 3.12 on every push and pull request
+(`.github/workflows/tests.yml`).
 
 Run a module with Krita's scripting API headless (used by the Krita tests in `tests/krita/`):
 
@@ -86,7 +254,9 @@ ATELIER_RESULT=/tmp/result.txt KRITA_EXTRA_PATH="$PWD/tests/krita" scripts/krita
 
 ### Krita integration tests
 
-The workbench adapter (`krita_atelier/workbench/`) builds layers, groups, filter masks and transparency masks with Krita's own API. Its integration tests drive the real Krita AppImage headless (they need a display, e.g. `DISPLAY=:0`) and are skipped unless enabled:
+The workbench adapter (`krita_atelier/workbench/`) builds layers, groups, filter masks and
+transparency masks with Krita's own API. Its integration tests drive the real Krita AppImage headless
+(they need a display, e.g. `DISPLAY=:0`) and are skipped unless enabled:
 
 ```bash
 ATELIER_KRITA_IT=1 python3 -m unittest tests.test_integration_krita -v
@@ -94,14 +264,16 @@ ATELIER_KRITA_IT=1 python3 -m unittest tests.test_integration_krita -v
 
 Each run writes a `.kra` and a PNG into a fresh temporary directory and removes it afterwards.
 
-The operations run against a fake engine in Krita; add `ATELIER_COMFY_IT=1` (ComfyUI at `http://127.0.0.1:8188`) for a real `generate`:
+The operations run against a fake engine in Krita; add `ATELIER_COMFY_IT=1` (ComfyUI at
+`http://127.0.0.1:8188`) for a real `generate`:
 
 ```bash
 ATELIER_KRITA_IT=1 python3 -m unittest tests.test_integration_krita_ops -v
 ATELIER_KRITA_IT=1 ATELIER_COMFY_IT=1 python3 -m unittest tests.test_integration_krita_ops -v
 ```
 
-The docker panel is driven programmatically in Krita with a fake engine; the progress bar, the brush mark and replace/modify have their own module:
+The docker panel is driven programmatically in Krita with a fake engine; the progress bar, the brush
+mark and replace/modify have their own module:
 
 ```bash
 ATELIER_KRITA_IT=1 python3 -m unittest tests.test_integration_krita_ui tests.test_integration_krita_mark -v
@@ -111,4 +283,10 @@ The real ComfyUI websocket progress (a 512x512, 4-step job) is checked with:
 
 ```bash
 ATELIER_COMFY_IT=1 python3 -m unittest tests.test_integration_comfy_progress -v
+```
+
+The real Ollama path (translation and analysis) is checked with:
+
+```bash
+ATELIER_OLLAMA_IT=1 python3 -m unittest tests.test_integration_ollama -v
 ```

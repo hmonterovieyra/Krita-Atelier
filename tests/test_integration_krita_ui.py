@@ -49,6 +49,23 @@ class KritaPanelTest(unittest.TestCase):
                          tr("server_ok", "en", url="http://127.0.0.1:8188"))
         self.assertFalse(self.r["server_started"]["visible"])
 
+    def test_settings_are_saved_applied_and_passed_to_the_job(self):
+        self.assertTrue(self.r["settings_tab"])
+        self.assertEqual(self.r["settings_defaults"]["steps"], 30)
+        saved = self.r["settings_saved"]
+        self.assertEqual(saved["file"]["steps"], 8)
+        self.assertEqual(saved["file"]["cfg"], 6.5)
+        self.assertIn("Settings saved to", saved["text"])
+        self.assertIn("8", saved["estimate"])
+        self.assertEqual(self.r["settings_job_steps"], 8)
+        self.assertEqual(self.r["settings_bad_url"], tr("settings_bad_url", "en"))
+        self.assertEqual(self.r["settings_url_kept"], "ftp://example.com")
+
+    def test_a_comfyui_the_plugin_cannot_start_offers_no_start_button(self):
+        self.assertTrue(self.r["server_remote_ready"])
+        self.assertIn("not reachable", self.r["server_remote"]["label"])
+        self.assertFalse(self.r["server_remote"]["visible"])
+
     def test_enhance_fills_editable_positive_and_negative(self):
         e = self.r["enhance_en"]
         self.assertTrue(e["positive"].startswith("a cat sleeping on a red sofa, photorealistic"))
@@ -152,7 +169,30 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(m["result"].startswith(tr("mix_done", "en", layers="").strip()), m["result"])
         self.assertEqual(m["regions"], ["subject", "background"])
         self.assertEqual(m["masks"], ["background", "subject"])
+        self.assertEqual((m["source"], m["strength"]), ("canvas", 0.4))
+        self.assertTrue(m["prompt"].startswith("a woman in a red dress"), m["prompt"])
         self.assertTrue(all(m["buttons"].values()))
+
+    def test_applying_techniques_needs_a_description_when_the_model_cannot_write_it(self):
+        n = self.r["mix_needs_description"]
+        self.assertEqual(n["error"], tr("error_describe_canvas", "en"))
+        self.assertEqual(n["calls"], 0)
+
+    def test_the_local_model_describes_the_canvas_when_the_description_is_empty(self):
+        self.assertTrue(self.r["mix_described_ready"])
+        d = self.r["mix_described"]
+        self.assertEqual(d["field"], "a cat and a dog playing cards")
+        self.assertEqual(d["prompt"], "a cat and a dog playing cards")
+        self.assertEqual(d["png"], [True])
+        self.assertEqual(d["error"], "")
+        self.assertEqual(d["default_strength"], 0.7)
+
+    def test_applying_techniques_needs_a_choice_and_something_on_the_canvas(self):
+        self.assertEqual(self.r["mix_no_techniques"], tr("error_no_techniques", "en"))
+        b = self.r["mix_blank"]
+        self.assertEqual(b["error"], tr("error_empty_canvas", "en"))
+        self.assertEqual(b["graphs"], 0)
+        self.assertEqual(b["layers"], [])
 
     def test_a_modifier_text_is_translated_automatically_before_the_job(self):
         self.assertTrue(self.r["auto_ready"])
@@ -244,12 +284,24 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(e["result"], tr("examples_done", "en", count=2))
         self.assertTrue(all(e["buttons"].values()))
 
+    def test_one_tab_per_operation_with_its_own_run_button(self):
+        self.assertEqual(self.r["tabs"], [tr("tab_" + key, "en") for key in (
+            "create", "references", "techniques", "remove", "replace", "modify", "add", "expand",
+            "upscale", "finish", "settings")])
+        buttons = self.r["tab_buttons"]
+        for tab, run in (("create", "generate"), ("techniques", "mix"), ("remove", "remove_object"),
+                         ("replace", "replace"), ("modify", "modify"), ("add", "add_object"),
+                         ("expand", "expand"), ("upscale", "upscale_x2"),
+                         ("finish", "apply_finishing")):
+            self.assertIn(run, buttons[tab], tab)
+        for tab in ("remove", "replace", "modify", "add"):
+            self.assertEqual(buttons[tab].count("mark_brush"), 1, tab)
+            self.assertEqual(buttons[tab].count("clear_mark"), 1, tab)
+        self.assertNotIn("mark_brush", buttons["create"])
+
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
-        self.assertTrue(self.r["techniques_shown"])
-        self.assertTrue(self.r["techniques_hidden_for_photo"])
-        self.assertIn("Chiaroscuro (Caravaggio)", self.r["technique_labels"])
-        self.assertEqual(len(self.r["technique_labels"]), 8)
-        self.assertEqual(self.r["technique_spin_range"], [0.1, 2.0])
+        self.assertEqual(self.r["enhance_without_use"], ["photo", []])
+        self.assertEqual(self.r["photo_without_techniques"], ["photo", []])
         args = self.r["enhance_painting"]["args"]
         self.assertEqual(args[1], "painting")
         self.assertEqual(args[2], [["oil_impasto", 0.7], ["sfumato", 1.0]])

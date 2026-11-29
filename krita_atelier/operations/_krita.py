@@ -66,11 +66,6 @@ def scaled(image, width, height):
     return image.scaled(width, height, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
 
 
-def gray_image(data, width, height):
-    """Grayscale8 QImage owning a copy of `data` (width * height bytes)."""
-    return QImage(bytes(data), width, height, width, QImage.Format_Grayscale8).copy()
-
-
 def softened_mask(selection, rect, grow, feather):
     """Mask of `rect` (x, y, w, h) from a copy of the selection, grown and feathered with
     Krita's selection tools."""
@@ -80,7 +75,7 @@ def softened_mask(selection, rect, grow, feather):
     if feather:
         sel.feather(feather)
     x, y, w, h = rect
-    return gray_image(sel.pixelData(x, y, w, h), w, h)
+    return nodes.gray_image(sel.pixelData(x, y, w, h), w, h)
 
 
 def selection_from_alpha(image, x, y):

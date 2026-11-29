@@ -3,8 +3,9 @@
 Requires Krita; `register()` is called by the plugin's `__init__` when loaded by Krita.
 """
 from krita import DockWidget, DockWidgetFactory, DockWidgetFactoryBase, Krita
-from PyQt5.QtWidgets import QScrollArea
+from PyQt5.QtWidgets import QApplication, QScrollArea
 
+from ..comfyui import server
 from .i18n import tr
 from .panel import AtelierPanel
 
@@ -29,7 +30,15 @@ def find_panel(dock):
     return dock.widget().widget()
 
 
+def stop_own_server():
+    """Krita is quitting: stop only the ComfyUI this plugin started, never another one."""
+    server.stop_server()
+
+
 def register():
+    app = QApplication.instance()
+    if app is not None:
+        app.aboutToQuit.connect(stop_own_server)
     Krita.instance().addDockWidgetFactory(
         DockWidgetFactory(DOCKER_ID, DockWidgetFactoryBase.DockRight, AtelierDocker)
     )

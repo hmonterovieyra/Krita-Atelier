@@ -5,7 +5,7 @@ unit-tested with the system Python. The Krita docker is registered only when the
 `krita` module is available (i.e. when loaded by Krita).
 """
 
-__version__ = "0.1.0"
+__version__ = "0.3.0"
 
 try:
     import krita  # noqa: F401

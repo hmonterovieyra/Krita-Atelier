@@ -14,6 +14,15 @@ UPSCALE_MODELS = {2: "OmniSR_X2_DIV2K.safetensors", 4: "OmniSR_X4_DIV2K.safetens
 SAM3_MODEL = "sam3.1_multiplex_fp16.safetensors"
 SAM3_DEFAULT_THRESHOLD = 0.35
 
+# The KSampler names ComfyUI accepts, offered in the Settings tab (an unknown name in a hand-edited
+# settings file falls back to the default instead of failing the job).
+SAMPLER_NAMES = ("euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_2s_ancestral",
+                 "dpmpp_sde", "dpmpp_3m_sde", "dpm_2", "dpm_2_ancestral", "lms", "heun", "ddpm",
+                 "lcm", "uni_pc")
+SCHEDULER_NAMES = ("normal", "karras", "exponential", "sgm_uniform", "simple", "ddim_uniform",
+                   "beta", "linear_quadratic", "kl_optimal")
+
+
 
 @dataclass
 class Sampler:
@@ -86,6 +95,22 @@ def text_to_image(sampler, positive, negative, width, height, references=(), pre
     model = _with_references(g, g.out(ckpt, 0), references)
     latent = g.add("EmptyLatentImage", width=width, height=height, batch_size=1)
     ks = _ksampler(g, sampler, model, g.out(pos), g.out(neg), g.out(latent), 1.0)
+    decoded = g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
+    g.add("SaveImage", images=g.out(decoded), filename_prefix=prefix)
+    return g.nodes
+
+
+def image_to_image(sampler, image, positive, negative, denoise, references=(), prefix="atelier"):
+    """Repaint a whole uploaded image: `denoise` (0 < d <= 1) is how far the result may move away
+    from it (low keeps the composition, high follows the prompt)."""
+    if not 0 < denoise <= 1:
+        raise ValueError(f"image_to_image needs 0 < denoise <= 1, got {denoise}")
+    g = Graph()
+    ckpt, pos, neg = _base(g, sampler, positive, negative)
+    model = _with_references(g, g.out(ckpt, 0), references)
+    img = g.add("LoadImage", image=image)
+    latent = g.add("VAEEncode", pixels=g.out(img), vae=g.out(ckpt, 2))
+    ks = _ksampler(g, sampler, model, g.out(pos), g.out(neg), g.out(latent), denoise)
     decoded = g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
     g.add("SaveImage", images=g.out(decoded), filename_prefix=prefix)
     return g.nodes

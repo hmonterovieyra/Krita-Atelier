@@ -1,4 +1,7 @@
-"""The Krita Atelier panel: prompt enhancement, style, references and the Phase 1 operations.
+"""The Krita Atelier panel: one tab per operation, each with its own inputs and run button.
+
+Shared controls sit outside the tabs: the local-model switch, the translation check, the seed,
+cancel, progress and the status lines.
 
 `AtelierPanel` is a plain QWidget so it can be built and driven in tests; `docker.AtelierDocker`
 only wraps it. Everything it needs is injectable: the engine factory, the operations, the
@@ -9,16 +12,20 @@ Requires PyQt5; import only from code running inside Krita.
 """
 from types import SimpleNamespace
 
-from PyQt5.QtCore import QLocale
+from PyQt5.QtCore import QLocale, Qt
 from PyQt5.QtGui import QImage
-from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
-                             QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                             QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QSpinBox,
-                             QVBoxLayout, QWidget)
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+                             QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+                             QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
+                             QTabWidget, QVBoxLayout, QWidget)
 
-from ..comfyui.client import DEFAULT_URL, ComfyClient
+from .. import config as settings_file
+from ..comfyui import workflows as wf
+from ..comfyui.client import ComfyClient
 from ..comfyui.server import ensure_server as ensure_comfy_server
-from ..operations.plan import DEFAULT_MODIFY_STRENGTH, MODIFY_STRENGTH_RANGE, mark_brush_size
+from ..comfyui.server import is_startable as can_start_comfy_server
+from ..operations.plan import (DEFAULT_MODIFY_STRENGTH, DEFAULT_TECHNIQUE_STRENGTH,
+                               MODIFY_STRENGTH_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size)
 from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
 from ..interview.questions import build_interview, interview_section
 from ..prompting.llm import OllamaClient, enhance_with_llm, ensure_server
@@ -39,7 +46,7 @@ def default_operations():
     from ..operations.add_object import add_object
     from ..operations.finishing import apply_finishing
     from ..operations.selective_color import apply_color
-    from ..operations.technique_mix import mix
+    from ..operations.technique_mix import canvas_png, mix
     from ..vision import segment
     from ..operations.expand_canvas import expand
     from ..operations.generate import generate
@@ -54,7 +61,14 @@ def default_operations():
                            ensure_mark=mark.ensure_mark, clear_mark=mark.clear_mark,
                            mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
                            activate_brush=mark.activate_brush, apply_color=apply_color,
-                           apply_finishing=apply_finishing, find_subject=segment.find, mix=mix)
+                           apply_finishing=apply_finishing, find_subject=segment.find, mix=mix,
+                           canvas_png=canvas_png)
+
+
+def _describe_canvas(png, client):
+    """One English sentence about the canvas, from the local vision model."""
+    from ..vision.analyze import analyze_image
+    return analyze_image(png, client=client, kind="canvas").data["caption"]
 
 
 def _krita_instance():
@@ -72,18 +86,26 @@ class _InputError(Exception):
 
 class AtelierPanel(QWidget):
     def __init__(self, parent=None, engine_factory=ComfyClient, operations=None, enhancer=None,
-                 krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL,
+                 krita_instance=_krita_instance, language=None, server_url=None,
                  llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None,
-                 server_starter=None):
+                 server_starter=None, canvas_describer=None, server_startable=None,
+                 config_path=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
-        self._engine = engine_factory()
+        self._config_path = config_path
+        self._config = settings_file.load(config_path)
+        self._settings = self._config.operation_settings()
+        self._engine_factory = engine_factory
+        self._server_url = server_url or self._config.server_url
+        self._engine = engine_factory(base_url=self._server_url)
         self._ops = operations or default_operations()
         self._enhance = enhancer or enhance
         self._llm_client = llm_client or OllamaClient
         self._llm_starter = llm_starter or ensure_server
         self._server_starter = server_starter or ensure_comfy_server
+        self._server_startable = server_startable or can_start_comfy_server
         self._analyzer = analyzer
+        self._canvas_describer = canvas_describer or _describe_canvas
         self._thumbnail_renderer = thumbnail_renderer
         self._llm_preference = None  # explicit user choice; a status probe never overrides it
         self._llm_programmatic = False
@@ -92,9 +114,9 @@ class AtelierPanel(QWidget):
         self._interview_questions, self._interview_widgets, self._interview_section = [], {}, None
         self._analyses = []
         self._krita = krita_instance
-        self._server_url = server_url
         self._job = None  # ThreadedEngine of the running job
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
+        self.tab_pages = {}  # tab key -> page widget
         self._build()
         self.check_server()
 
@@ -109,72 +131,123 @@ class AtelierPanel(QWidget):
         return button
 
     def _build(self):
+        """Shared controls on top (local model, translation check), one tab per operation, and
+        the job controls and status lines below the tabs."""
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(self._t("prompt")))
-        self.prompt_edit = QPlainTextEdit(self)
-        self.prompt_edit.setPlaceholderText(self._t("prompt_placeholder"))
-        self.prompt_edit.setMaximumHeight(80)
-        layout.addWidget(self.prompt_edit)
-        llm_row = QHBoxLayout()
-        self.llm_toggle = QCheckBox(self._t("llm_toggle"), self)
-        self.llm_toggle.setToolTip(self._t("llm_tooltip"))
-        self.llm_toggle.setChecked(False)
-        self.llm_toggle.toggled.connect(self._llm_choice)
-        self.llm_label = QLabel(self._t("llm_unknown"), self)
-        self.llm_start_button = self._button("start_llm", self.on_start_llm)
-        self.llm_start_button.hide()
-        llm_row.addWidget(self.llm_toggle)
-        llm_row.addWidget(self.llm_label)
-        llm_row.addWidget(self.llm_start_button)
-        layout.addLayout(llm_row)
-        self.translation_box = QGroupBox(self._t("translation_title"), self)
-        translation_form = QVBoxLayout(self.translation_box)
-        self.translation_original = QLabel(self.translation_box)
-        self.translation_original.setWordWrap(True)
-        self.translation_text = QLabel(self.translation_box)
-        self.translation_text.setWordWrap(True)
-        translation_form.addWidget(self.translation_original)
-        translation_form.addWidget(self.translation_text)
-        translation_buttons = QHBoxLayout()
-        self.use_translation_button = self._button("use_translation", self.on_use_translation)
-        self.edit_translation_button = self._button("edit_translation", self.on_edit_translation)
-        translation_buttons.addWidget(self.use_translation_button)
-        translation_buttons.addWidget(self.edit_translation_button)
-        translation_form.addLayout(translation_buttons)
-        self.translation_box.hide()
-        layout.addWidget(self.translation_box)
-        self.enhance_button = self._button("enhance", self.on_enhance)
-        layout.addWidget(self.enhance_button)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.addLayout(self._build_llm_row())
+        layout.addWidget(self._build_translation_box())
         self.notice_label = QLabel(self._t("notice_not_english"), self)
         self.notice_label.setWordWrap(True)
         self.notice_label.setStyleSheet("color: #b8860b;")
         self.notice_label.hide()
         layout.addWidget(self.notice_label)
-        self.positive_edit, self.negative_edit = QPlainTextEdit(self), QPlainTextEdit(self)
-        for key, edit in (("positive", self.positive_edit), ("negative", self.negative_edit)):
-            layout.addWidget(QLabel(self._t(key)))
-            edit.setMaximumHeight(70)
-            layout.addWidget(edit)
 
-        layout.addWidget(self._build_style())
-        layout.addWidget(self._build_references())
+        self.mark_buttons, self.clear_mark_buttons = {}, {}
+        self.tabs = QTabWidget(self)
+        self.tabs.setObjectName("operation_tabs")
+        self.tabs.setUsesScrollButtons(True)
+        self.tabs.setElideMode(Qt.ElideNone)
+        for key, build in (("create", self._build_create_tab),
+                           ("references", self._build_references_tab),
+                           ("techniques", self._build_techniques_tab),
+                           ("remove", self._build_remove_tab),
+                           ("replace", self._build_replace_tab),
+                           ("modify", self._build_modify_tab),
+                           ("add", self._build_add_tab),
+                           ("expand", self._build_expand_tab),
+                           ("upscale", self._build_upscale_tab),
+                           ("finish", self._build_finish_tab),
+                           ("settings", self._build_settings_tab)):
+            page, page_layout = self._tab_page(key)
+            build(page, page_layout)
+            page_layout.addStretch(1)
+            self.tabs.addTab(page, self._t("tab_" + key))
+            self.tab_pages[key] = page
+        # One mark per operation; the remove one keeps the old attribute names for callers/tests.
+        self.mark_button, self.clear_mark_button = self.mark_buttons["remove"], self.clear_mark_buttons["remove"]
+        layout.addWidget(self.tabs, 1)
 
+        layout.addWidget(self._build_job_box())
+        self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
+                               self.replace_improve_button, self.modify_improve_button,
+                               self.object_improve_button, self.expand_improve_button,
+                               self.mix_button, self.find_subject_button,
+                               self.colour_button, self.finish_button, self.analyze_button,
+                               self.apply_interview_button, self.examples_button,
+                               *self.mark_buttons.values(), *self.clear_mark_buttons.values(),
+                               self.remove_button, self.replace_button, self.modify_button,
+                               self.add_object_button, self.expand_button, self.upscale2_button,
+                               self.upscale4_button, self.check_server_button,
+                               self.server_start_button, self.settings_save_button]
+        self._update_estimate()
+
+    def _tab_page(self, key):
+        """A scrollable tab page that starts with a one-line explanation of the operation."""
+        page = QScrollArea(self)
+        page.setWidgetResizable(True)
+        page.setFrameShape(QFrame.NoFrame)
+        body = QWidget(page)
+        body.setObjectName("tab_" + key)
+        page_layout = QVBoxLayout(body)
+        hint = QLabel(self._t("hint_" + key), body)
+        hint.setWordWrap(True)
+        font = hint.font()
+        font.setItalic(True)
+        hint.setFont(font)
+        page_layout.addWidget(hint)
+        page.setWidget(body)
+        return page, page_layout
+
+    def _build_llm_row(self):
+        row = QHBoxLayout()
+        self.llm_toggle = QCheckBox(self._t("llm_toggle"), self)
+        self.llm_toggle.setToolTip(self._t("llm_tooltip"))
+        self.llm_toggle.setChecked(False)
+        self.llm_toggle.toggled.connect(self._llm_choice)
+        self.llm_label = QLabel(self._t("llm_unknown"), self)
+        self.llm_label.setWordWrap(True)
+        self.llm_start_button = self._button("start_llm", self.on_start_llm)
+        self.llm_start_button.hide()
+        row.addWidget(self.llm_toggle)
+        row.addWidget(self.llm_label, 1)
+        row.addWidget(self.llm_start_button)
+        return row
+
+    def _build_translation_box(self):
+        self.translation_box = QGroupBox(self._t("translation_title"), self)
+        form = QVBoxLayout(self.translation_box)
+        self.translation_original = QLabel(self.translation_box)
+        self.translation_original.setWordWrap(True)
+        self.translation_text = QLabel(self.translation_box)
+        self.translation_text.setWordWrap(True)
+        form.addWidget(self.translation_original)
+        form.addWidget(self.translation_text)
+        buttons = QHBoxLayout()
+        self.use_translation_button = self._button("use_translation", self.on_use_translation)
+        self.edit_translation_button = self._button("edit_translation", self.on_edit_translation)
+        buttons.addWidget(self.use_translation_button)
+        buttons.addWidget(self.edit_translation_button)
+        form.addLayout(buttons)
+        self.translation_box.hide()
+        return self.translation_box
+
+    def _build_job_box(self):
+        """Seed, cancel, progress and the status lines shared by every tab."""
+        box = QWidget(self)
+        layout = QVBoxLayout(box)
+        layout.setContentsMargins(0, 0, 0, 0)
         seed_row = QHBoxLayout()
-        seed_row.addWidget(QLabel(self._t("seed")))
-        self.seed_edit = QLineEdit(self)
+        seed_row.addWidget(QLabel(self._t("seed"), box))
+        self.seed_edit = QLineEdit(box)
         self.seed_edit.setPlaceholderText(self._t("seed_placeholder"))
-        seed_row.addWidget(self.seed_edit)
-        layout.addLayout(seed_row)
-
-        layout.addWidget(self._build_interview())
-        layout.addWidget(self._build_operations())
-        layout.addWidget(self._build_finish())
-
+        seed_row.addWidget(self.seed_edit, 1)
         self.cancel_button = self._button("cancel", self.on_cancel)
         self.cancel_button.setEnabled(False)
-        layout.addWidget(self.cancel_button)
-        self.progress_label = QLabel("", self)
-        self.progress_bar = QProgressBar(self)
+        seed_row.addWidget(self.cancel_button)
+        layout.addLayout(seed_row)
+        self.progress_label = QLabel("", box)
+        self.progress_bar = QProgressBar(box)
         self.progress_bar.setObjectName("progress")
         layout.addWidget(self.progress_label)
         layout.addWidget(self.progress_bar)
@@ -182,130 +255,276 @@ class AtelierPanel(QWidget):
         self.server_label, self.job_label = QLabel(self._t("server_unknown")), QLabel(self._t("job_idle"))
         self.result_label, self.error_label = QLabel(self._t("result_none")), QLabel("")
         self.error_label.setStyleSheet("color: #c0392b;")
-        for label in (self.server_label, self.job_label, self.result_label, self.error_label):
+        for label in (self.job_label, self.result_label, self.error_label):
             label.setWordWrap(True)
             layout.addWidget(label)
+        server_row = QHBoxLayout()
+        self.server_label.setWordWrap(True)
+        server_row.addWidget(self.server_label, 1)
         self.check_server_button = self._button("check_server", self.check_server)
-        layout.addWidget(self.check_server_button)
+        server_row.addWidget(self.check_server_button)
         self.server_start_button = self._button("start_server", self.on_start_server)
         self.server_start_button.hide()
-        layout.addWidget(self.server_start_button)
-        layout.addStretch(1)
-
-        self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
-                               self.replace_improve_button, self.modify_improve_button,
-                               self.object_improve_button, self.mix_button, self.find_subject_button,
-                               self.colour_button, self.finish_button, self.analyze_button,
-                               self.apply_interview_button, self.examples_button,
-                               *self.mark_buttons.values(), *self.clear_mark_buttons.values(),
-                               self.remove_button, self.replace_button, self.modify_button,
-                               self.add_object_button, self.expand_button, self.upscale2_button,
-                               self.upscale4_button, self.check_server_button,
-                               self.server_start_button]
-
-    def _build_style(self):
-        box = QGroupBox(self._t("style"), self)
-        layout = QVBoxLayout(box)
-        row = QHBoxLayout()
-        self.photo_radio = QRadioButton(self._t("photo"), box)
-        self.painting_radio = QRadioButton(self._t("painting"), box)
-        self.photo_radio.setChecked(True)
-        group = QButtonGroup(box)
-        for radio in (self.photo_radio, self.painting_radio):
-            group.addButton(radio)
-            row.addWidget(radio)
-            radio.toggled.connect(self._update_style)
-        layout.addLayout(row)
-        self.techniques_box = QWidget(box)
-        grid = QGridLayout(self.techniques_box)
-        grid.setContentsMargins(0, 0, 0, 0)
-        self.technique_widgets = {}
-        for i, (key, label) in enumerate(payload.technique_rows(self.lang)):
-            checkbox, spin = QCheckBox(label, self.techniques_box), QDoubleSpinBox(self.techniques_box)
-            spin.setRange(*payload.TECHNIQUE_WEIGHT_RANGE)
-            spin.setSingleStep(0.1)
-            spin.setDecimals(2)
-            spin.setValue(1.0)
-            grid.addWidget(checkbox, i, 0)
-            grid.addWidget(spin, i, 1)
-            self.technique_widgets[key] = (checkbox, spin)
-        self.catalog_picker = CatalogPicker(self.lang, self.techniques_box)
-        grid.addWidget(self.catalog_picker, len(self.technique_widgets), 0, 1, 2)
-        self.mix_regions_check = QCheckBox(self._t("mix_regions"), self.techniques_box)
-        grid.addWidget(self.mix_regions_check, len(self.technique_widgets) + 1, 0, 1, 2)
-        self.mix_button = self._button("mix", self.on_mix)
-        grid.addWidget(self.mix_button, len(self.technique_widgets) + 2, 0, 1, 2)
-        self.estimate_label = QLabel("", self.techniques_box)
-        grid.addWidget(self.estimate_label, len(self.technique_widgets) + 3, 0, 1, 2)
-        self.examples_button = self._button("show_examples", self.on_show_examples)
-        grid.addWidget(self.examples_button, len(self.technique_widgets) + 4, 0, 1, 2)
-        self.thumbnail_grid = ThumbnailGrid(self.lang, self._engine, self.techniques_box,
-                                            renderer=self._thumbnail_renderer)
-        grid.addWidget(self.thumbnail_grid, len(self.technique_widgets) + 5, 0, 1, 2)
-        layout.addWidget(self.techniques_box)
-        self.techniques_box.hide()
+        server_row.addWidget(self.server_start_button)
+        layout.addLayout(server_row)
         return box
 
-    def _build_interview(self):
-        box = QGroupBox(self._t("interview"), self)
-        layout = QVBoxLayout(box)
+    def _build_create_tab(self, page, layout):
+        layout.addWidget(QLabel(self._t("prompt"), page))
+        self.prompt_edit = QPlainTextEdit(page)
+        self.prompt_edit.setPlaceholderText(self._t("prompt_placeholder"))
+        self.prompt_edit.setMaximumHeight(90)
+        layout.addWidget(self.prompt_edit)
+        self.use_techniques_check = QCheckBox(self._t("use_techniques"), page)
+        self.use_techniques_check.setToolTip(self._t("use_techniques_tooltip"))
+        self.use_techniques_check.toggled.connect(self._update_style)
+        layout.addWidget(self.use_techniques_check)
+        self.enhance_button = self._button("enhance", self.on_enhance)
+        layout.addWidget(self.enhance_button)
+        self.positive_edit, self.negative_edit = QPlainTextEdit(page), QPlainTextEdit(page)
+        for key, edit in (("positive", self.positive_edit), ("negative", self.negative_edit)):
+            layout.addWidget(QLabel(self._t(key), page))
+            edit.setMaximumHeight(70)
+            layout.addWidget(edit)
+        self.generate_button = self._primary(self._button("generate", self.on_generate))
+        layout.addWidget(self.generate_button)
+
+    def _build_references_tab(self, page, layout):
+        self._references_layout = QVBoxLayout()
+        layout.addLayout(self._references_layout)
+        self.add_reference_button = self._button("add_reference", self.on_choose_references)
+        layout.addWidget(self.add_reference_button)
+        box = QGroupBox(self._t("interview"), page)
+        interview = QVBoxLayout(box)
         self.analyze_button = self._button("analyze_references", self.on_analyze_references)
-        layout.addWidget(self.analyze_button)
+        interview.addWidget(self.analyze_button)
         self.interview_layout = QVBoxLayout()
-        layout.addLayout(self.interview_layout)
+        interview.addLayout(self.interview_layout)
         self.interview_summary = QLabel("", box)
         self.interview_summary.setWordWrap(True)
-        layout.addWidget(self.interview_summary)
+        interview.addWidget(self.interview_summary)
         self.apply_interview_button = self._button("apply_answers", self.on_apply_interview)
-        layout.addWidget(self.apply_interview_button)
-        return box
+        interview.addWidget(self.apply_interview_button)
+        layout.addWidget(box)
 
-    def _build_finish(self):
-        box = QGroupBox(self._t("finish"), self)
-        layout = QVBoxLayout(box)
+    def _build_techniques_tab(self, page, layout):
+        self.catalog_picker = CatalogPicker(self.lang, page)
+        self.catalog_picker.selection_changed = self._update_estimate
+        layout.addWidget(self.catalog_picker)
+        form = QFormLayout()
+        self.technique_description_edit = QLineEdit(page)
+        self.technique_description_edit.setPlaceholderText(self._t("technique_description_placeholder"))
+        form.addRow(self._t("technique_description"), self.technique_description_edit)
+        self.technique_strength = QDoubleSpinBox(page)
+        self.technique_strength.setRange(*TECHNIQUE_STRENGTH_RANGE)
+        self.technique_strength.setSingleStep(0.05)
+        self.technique_strength.setDecimals(2)
+        self.technique_strength.setValue(DEFAULT_TECHNIQUE_STRENGTH)
+        self.technique_strength.setToolTip(self._t("technique_strength_tooltip"))
+        form.addRow(self._t("technique_strength"), self.technique_strength)
+        layout.addLayout(form)
+        self.mix_regions_check = QCheckBox(self._t("mix_regions"), page)
+        self.mix_regions_check.setToolTip(self._t("mix_regions_tooltip"))
+        layout.addWidget(self.mix_regions_check)
+        self.estimate_label = QLabel("", page)
+        layout.addWidget(self.estimate_label)
+        self.mix_button = self._primary(self._button("apply_technique", self.on_mix, name="mix"))
+        layout.addWidget(self.mix_button)
+        self.examples_button = self._button("show_examples", self.on_show_examples)
+        layout.addWidget(self.examples_button)
+        self.thumbnail_grid = ThumbnailGrid(self.lang, self._engine, page,
+                                            renderer=self._thumbnail_renderer,
+                                            settings=self._settings)
+        layout.addWidget(self.thumbnail_grid)
+
+    def _modifier_field(self, page, form, key, label_key, placeholder_key=None):
+        field = QLineEdit(page)
+        if placeholder_key:
+            field.setPlaceholderText(self._t(placeholder_key))
+        improve = self._button("improve", lambda: self.on_improve(key))
+        form.addRow(self._t(label_key), self._field_row(page, field, improve))
+        return field, improve
+
+    def _build_remove_tab(self, page, layout):
+        layout.addLayout(self._mark_row("remove"))
+        self.remove_button = self._primary(self._button("remove_object", self.on_remove))
+        layout.addWidget(self.remove_button)
+
+    def _build_replace_tab(self, page, layout):
+        form = QFormLayout()
+        self.replace_edit, self.replace_improve_button = self._modifier_field(
+            page, form, "replace", "replace_prompt")
+        layout.addLayout(form)
+        layout.addLayout(self._mark_row("replace"))
+        self.replace_button = self._primary(self._button("replace", self.on_replace))
+        layout.addWidget(self.replace_button)
+
+    def _build_modify_tab(self, page, layout):
+        form = QFormLayout()
+        self.modify_edit, self.modify_improve_button = self._modifier_field(
+            page, form, "modify", "modify_prompt")
+        self.modify_strength = QDoubleSpinBox(page)
+        self.modify_strength.setRange(*MODIFY_STRENGTH_RANGE)
+        self.modify_strength.setSingleStep(0.05)
+        self.modify_strength.setDecimals(2)
+        self.modify_strength.setValue(DEFAULT_MODIFY_STRENGTH)
+        form.addRow(self._t("modify_strength"), self.modify_strength)
+        layout.addLayout(form)
+        layout.addLayout(self._mark_row("modify"))
+        self.modify_button = self._primary(self._button("modify", self.on_modify))
+        layout.addWidget(self.modify_button)
+
+    def _build_add_tab(self, page, layout):
+        form = QFormLayout()
+        self.object_edit, self.object_improve_button = self._modifier_field(
+            page, form, "add", "object_prompt")
+        self.light_combo = QComboBox(page)
+        for side in ("left", "right"):
+            self.light_combo.addItem(self._t(side), side)
+        form.addRow(self._t("light_from"), self.light_combo)
+        layout.addLayout(form)
+        layout.addLayout(self._mark_row("add"))
+        self.add_object_button = self._primary(self._button("add_object", self.on_add_object))
+        layout.addWidget(self.add_object_button)
+
+    def _build_expand_tab(self, page, layout):
+        form = QFormLayout()
+        self.expand_edit, self.expand_improve_button = self._modifier_field(
+            page, form, "expand", "expand_prompt", "expand_placeholder")
+        layout.addLayout(form)
+        grid = QGridLayout()
+        self.expand_spins = {}
+        for i, side in enumerate(EXPAND_SIDES):
+            spin = QSpinBox(page)
+            spin.setRange(0, MAX_EXPAND)
+            spin.setSingleStep(64)
+            spin.setSuffix(" px")
+            grid.addWidget(QLabel(self._t(side), page), i // 2, (i % 2) * 2)
+            grid.addWidget(spin, i // 2, (i % 2) * 2 + 1)
+            self.expand_spins[side] = spin
+        layout.addLayout(grid)
+        self.expand_button = self._primary(self._button("expand", self.on_expand))
+        layout.addWidget(self.expand_button)
+
+    def _build_upscale_tab(self, page, layout):
         row = QHBoxLayout()
-        self.subject_edit = QLineEdit(box)
+        self.upscale2_button = self._primary(self._button("upscale_x2", lambda: self.on_upscale(2)))
+        self.upscale4_button = self._primary(self._button("upscale_x4", lambda: self.on_upscale(4)))
+        row.addWidget(self.upscale2_button)
+        row.addWidget(self.upscale4_button)
+        layout.addLayout(row)
+
+    def _build_finish_tab(self, page, layout):
+        row = QHBoxLayout()
+        self.subject_edit = QLineEdit(page)
         self.subject_edit.setPlaceholderText(self._t("subject_placeholder"))
         self.find_subject_button = self._button("find_subject", self.on_find_subject)
-        row.addWidget(self.subject_edit)
+        row.addWidget(self.subject_edit, 1)
         row.addWidget(self.find_subject_button)
         layout.addLayout(row)
-        self.subject_label = QLabel(self._t("subject_none"), box)
+        self.subject_label = QLabel(self._t("subject_none"), page)
+        self.subject_label.setWordWrap(True)
         layout.addWidget(self.subject_label)
         colour_row = QHBoxLayout()
-        self.colour_combo = QComboBox(box)
+        self.colour_combo = QComboBox(page)
         for key in ("full", "bw", "sepia", "per_object"):
             self.colour_combo.addItem(self._t("colour_" + key), key)
-        self.colour_button = self._button("apply_colour", self.on_apply_colour)
-        colour_row.addWidget(QLabel(self._t("colour"), box))
-        colour_row.addWidget(self.colour_combo)
+        self.colour_button = self._primary(self._button("apply_colour", self.on_apply_colour))
+        colour_row.addWidget(QLabel(self._t("colour"), page))
+        colour_row.addWidget(self.colour_combo, 1)
         colour_row.addWidget(self.colour_button)
         layout.addLayout(colour_row)
-        checks = QHBoxLayout()
+        checks = QGridLayout()
         self.finish_checks = {}
-        for key in ("tone", "focus", "depth_of_field", "vignette", "grain"):
-            check = QCheckBox(self._t("finish_" + key), box)
+        for i, key in enumerate(("tone", "focus", "depth_of_field", "vignette", "grain")):
+            check = QCheckBox(self._t("finish_" + key), page)
             self.finish_checks[key] = check
-            checks.addWidget(check)
+            checks.addWidget(check, i // 2, i % 2)
         layout.addLayout(checks)
-        self.finish_button = self._button("apply_finishing", self.on_apply_finishing)
+        self.finish_button = self._primary(self._button("apply_finishing", self.on_apply_finishing))
         layout.addWidget(self.finish_button)
-        self.confirm_label = QLabel("", box)
+        self.confirm_label = QLabel("", page)
         self.confirm_label.setWordWrap(True)
         layout.addWidget(self.confirm_label)
         self.colour_combo.currentIndexChanged.connect(self._update_confirm)
         for check in self.finish_checks.values():
             check.toggled.connect(self._update_confirm)
-        return box
 
-    def _build_references(self):
-        box = QGroupBox(self._t("references"), self)
-        layout = QVBoxLayout(box)
-        self._references_layout = QVBoxLayout()
-        layout.addLayout(self._references_layout)
-        self.add_reference_button = self._button("add_reference", self.on_choose_references)
-        layout.addWidget(self.add_reference_button)
-        return box
+    def _build_settings_tab(self, page, layout):
+        """The generation parameters shared by every operation, saved to the settings file."""
+        form = QFormLayout()
+        self.settings_checkpoint = QLineEdit(self._config.checkpoint, page)
+        self.settings_checkpoint.setToolTip(self._t("settings_checkpoint_tooltip"))
+        form.addRow(self._t("settings_checkpoint"), self.settings_checkpoint)
+        self.settings_steps = QSpinBox(page)
+        self.settings_steps.setRange(*settings_file.STEPS_RANGE)
+        self.settings_steps.setValue(self._config.steps)
+        form.addRow(self._t("settings_steps"), self.settings_steps)
+        self.settings_cfg = QDoubleSpinBox(page)
+        self.settings_cfg.setRange(*settings_file.CFG_RANGE)
+        self.settings_cfg.setDecimals(1)
+        self.settings_cfg.setSingleStep(0.5)
+        self.settings_cfg.setValue(self._config.cfg)
+        form.addRow(self._t("settings_cfg"), self.settings_cfg)
+        self.settings_sampler = QComboBox(page)
+        self.settings_sampler.addItems(wf.SAMPLER_NAMES)
+        self.settings_sampler.setCurrentText(self._config.sampler_name)
+        form.addRow(self._t("settings_sampler"), self.settings_sampler)
+        self.settings_scheduler = QComboBox(page)
+        self.settings_scheduler.addItems(wf.SCHEDULER_NAMES)
+        self.settings_scheduler.setCurrentText(self._config.scheduler)
+        form.addRow(self._t("settings_scheduler"), self.settings_scheduler)
+        self.settings_timeout = QSpinBox(page)
+        self.settings_timeout.setRange(*settings_file.TIMEOUT_RANGE)
+        self.settings_timeout.setSuffix(" s")
+        self.settings_timeout.setValue(self._config.timeout)
+        form.addRow(self._t("settings_timeout"), self.settings_timeout)
+        self.settings_url = QLineEdit(self._server_url, page)
+        self.settings_url.setToolTip(self._t("settings_url_tooltip"))
+        form.addRow(self._t("settings_url"), self.settings_url)
+        layout.addLayout(form)
+        self.settings_save_button = self._primary(self._button("settings_save",
+                                                               self.on_save_settings))
+        layout.addWidget(self.settings_save_button)
+        self.settings_status = QLabel("", page)
+        self.settings_status.setWordWrap(True)
+        layout.addWidget(self.settings_status)
+
+    def on_save_settings(self):
+        """Validate, persist and apply the settings; the engine follows the new URL."""
+        url = self.settings_url.text().strip()
+        if not settings_file.valid_url(url):
+            self.settings_status.setText(self._t("settings_bad_url"))
+            return
+        candidate = settings_file.Settings(
+            checkpoint=self.settings_checkpoint.text().strip() or self._config.checkpoint,
+            steps=self.settings_steps.value(), cfg=round(self.settings_cfg.value(), 2),
+            sampler_name=self.settings_sampler.currentText(),
+            scheduler=self.settings_scheduler.currentText(),
+            timeout=self.settings_timeout.value(), server_url=url)
+        try:
+            written = settings_file.save(candidate, self._config_path)
+        except OSError as exc:
+            self.settings_status.setText(self._t("settings_save_failed", detail=str(exc)))
+            return
+        self._config, self._settings = candidate, candidate.operation_settings()
+        if url != self._server_url:
+            self._server_url = url
+            self._engine = self._engine_factory(base_url=url)
+            self.thumbnail_grid.use_engine(self._engine)
+            self.check_server()
+        self._update_estimate()
+        self.settings_status.setText(self._t("settings_saved", path=str(written)))
+
+    @staticmethod
+    def _primary(button):
+        """The run button of a tab: the default action, drawn larger than the helpers."""
+        button.setDefault(True)
+        button.setMinimumHeight(30)
+        font = button.font()
+        font.setBold(True)
+        button.setFont(font)
+        return button
 
     @staticmethod
     def _field_row(parent, field, button):
@@ -327,88 +546,11 @@ class AtelierPanel(QWidget):
         row.addWidget(clear)
         return row
 
-    def _build_operations(self):
-        box = QWidget(self)
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(0, 0, 0, 0)
-        self.mark_buttons, self.clear_mark_buttons = {}, {}
-        self.generate_button = self._button("generate", self.on_generate)
-        layout.addWidget(self.generate_button)
-        self.remove_button = self._button("remove_object", self.on_remove)
-        layout.addWidget(self.remove_button)
-        layout.addLayout(self._mark_row("remove"))
+    def show_tab(self, key):
+        """Bring an operation's tab to the front (used by the docker and tests)."""
+        self.tabs.setCurrentWidget(self.tab_pages[key])
 
-        replace_box = QGroupBox(self._t("replace"), box)
-        form = QFormLayout(replace_box)
-        self.replace_edit = QLineEdit(replace_box)
-        self.replace_improve_button = self._button("improve", lambda: self.on_improve("replace"))
-        form.addRow(self._t("replace_prompt"), self._field_row(replace_box, self.replace_edit,
-                                                               self.replace_improve_button))
-        form.addRow(self._mark_row("replace"))
-        self.replace_button = self._button("replace", self.on_replace)
-        form.addRow(self.replace_button)
-        layout.addWidget(replace_box)
-
-        modify_box = QGroupBox(self._t("modify"), box)
-        form = QFormLayout(modify_box)
-        self.modify_edit = QLineEdit(modify_box)
-        self.modify_strength = QDoubleSpinBox(modify_box)
-        self.modify_strength.setRange(*MODIFY_STRENGTH_RANGE)
-        self.modify_strength.setSingleStep(0.05)
-        self.modify_strength.setDecimals(2)
-        self.modify_strength.setValue(DEFAULT_MODIFY_STRENGTH)
-        self.modify_improve_button = self._button("improve", lambda: self.on_improve("modify"))
-        form.addRow(self._t("modify_prompt"), self._field_row(modify_box, self.modify_edit,
-                                                              self.modify_improve_button))
-        form.addRow(self._t("modify_strength"), self.modify_strength)
-        form.addRow(self._mark_row("modify"))
-        self.modify_button = self._button("modify", self.on_modify)
-        form.addRow(self.modify_button)
-        layout.addWidget(modify_box)
-
-        add_box = QGroupBox(self._t("add_object"), box)
-        form = QFormLayout(add_box)
-        self.object_edit = QLineEdit(add_box)
-        self.light_combo = QComboBox(add_box)
-        for side in ("left", "right"):
-            self.light_combo.addItem(self._t(side), side)
-        self.object_improve_button = self._button("improve", lambda: self.on_improve("add"))
-        form.addRow(self._t("object_prompt"), self._field_row(add_box, self.object_edit,
-                                                              self.object_improve_button))
-        form.addRow(self._t("light_from"), self.light_combo)
-        form.addRow(self._mark_row("add"))
-        self.add_object_button = self._button("add_object", self.on_add_object)
-        form.addRow(self.add_object_button)
-        layout.addWidget(add_box)
-
-        # One mark per operation; the remove one keeps the old attribute names for callers/tests.
-        self.mark_button, self.clear_mark_button = self.mark_buttons["remove"], self.clear_mark_buttons["remove"]
-
-        expand_box = QGroupBox(self._t("expand"), box)
-        grid = QGridLayout(expand_box)
-        self.expand_spins = {}
-        for i, side in enumerate(EXPAND_SIDES):
-            spin = QSpinBox(expand_box)
-            spin.setRange(0, MAX_EXPAND)
-            spin.setSingleStep(64)
-            spin.setSuffix(" px")
-            grid.addWidget(QLabel(self._t(side)), i // 2, (i % 2) * 2)
-            grid.addWidget(spin, i // 2, (i % 2) * 2 + 1)
-            self.expand_spins[side] = spin
-        self.expand_button = self._button("expand", self.on_expand)
-        grid.addWidget(self.expand_button, 2, 0, 1, 4)
-        layout.addWidget(expand_box)
-
-        row = QHBoxLayout()
-        self.upscale2_button = self._button("upscale_x2", lambda: self.on_upscale(2))
-        self.upscale4_button = self._button("upscale_x4", lambda: self.on_upscale(4))
-        row.addWidget(self.upscale2_button)
-        row.addWidget(self.upscale4_button)
-        layout.addLayout(row)
-        return box
-
-    def _update_style(self):
-        self.techniques_box.setVisible(self.painting_radio.isChecked())
+    def _update_style(self, *args):
         self._update_estimate()
 
     # ----- references -----
@@ -448,15 +590,16 @@ class AtelierPanel(QWidget):
 
     # ----- inputs -----
     def _style(self):
-        return "painting" if self.painting_radio.isChecked() else "photo"
+        """Generation style: painting only when the create tab uses the chosen painters/styles."""
+        return "painting" if self.use_techniques_check.isChecked() and self._chosen() else "photo"
+
+    def _chosen(self):
+        """The painters and styles chosen in their tab, as (catalog id, weight)."""
+        return [(item_id, weight) for item_id, weight in self.catalog_picker.chosen()]
 
     def _techniques(self):
-        if self._style() != "painting":
-            return []
-        legacy = payload.selected_techniques(
-            [(key, cb.isChecked(), spin.value()) for key, (cb, spin) in self.technique_widgets.items()])
-        return list(legacy) + [(item_id, weight) for item_id, weight in self.catalog_picker.chosen()
-                               if item_id not in self.technique_widgets]
+        """The techniques generation uses: the chosen ones when the create tab asks for them."""
+        return self._chosen() if self._style() == "painting" else []
 
     def _prompt(self, required=True):
         text = self.prompt_edit.toPlainText().strip()
@@ -523,6 +666,8 @@ class AtelierPanel(QWidget):
                        "_modify_enhanced"),
             "add": (self.object_edit, self.object_improve_button, "error_empty_object",
                     "_object_enhanced"),
+            "expand": (self.expand_edit, self.expand_improve_button, "error_empty_prompt",
+                       "_expand_enhanced"),
         }[key]
 
     def on_improve(self, key):
@@ -564,7 +709,7 @@ class AtelierPanel(QWidget):
         self.result_label.setText(self._t("enhanced_with",
                                           engine="llm" if enhanced.source == "llm" else "rules"))
 
-    def _prepare_modifier(self, field, store, empty_key, then):
+    def _prepare_modifier(self, field, store, empty_key, then, style="photo"):
         """Translate/improve a modifier text before its job when the user did not press Improve.
 
         With the local model on this runs off the GUI thread; without it the rules improve the text
@@ -578,12 +723,12 @@ class AtelierPanel(QWidget):
         if self.llm_toggle.isChecked():
             client = self._llm_client() if callable(self._llm_client) else self._llm_client
             self._set_preparing(True)
-            start_async(lambda: enhance_with_llm(text, "photo", client=client),
+            start_async(lambda: enhance_with_llm(text, style, client=client),
                         lambda enhanced, error: self._after_prepare(field, store, then, text,
                                                                     enhanced, error))
             return
         try:
-            enhanced = self._enhance(text, "photo", ())
+            enhanced = self._enhance(text, style, ())
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
         self._after_prepare(field, store, then, text, enhanced, None)
@@ -692,7 +837,8 @@ class AtelierPanel(QWidget):
                 return self._ops.generate(
                     doc, self._prompt(), style=self._style(), techniques=self._techniques(),
                     references=payload.reference_payload(self.reference_rows()), seed=self._seed(),
-                    enhanced=enhanced, engine=engine, on_progress=progress,
+                    enhanced=enhanced, engine=engine, settings=self._settings,
+                    on_progress=progress,
                     analysis=self._analysis_payload(), interview=self._interview_section)
             self._run("generate", run)
         self._prepare_prompt(job)
@@ -737,7 +883,7 @@ class AtelierPanel(QWidget):
     def on_remove(self):
         self._run("remove_object", lambda doc, engine, progress: self._ops.remove(
             doc, self._mask(doc, "error_no_selection_remove", "remove"), seed=self._seed(),
-            engine=engine, on_progress=progress))
+            engine=engine, settings=self._settings, on_progress=progress))
 
     def on_replace(self):
         def job(doc, engine, progress):
@@ -745,7 +891,8 @@ class AtelierPanel(QWidget):
             if not prompt:
                 raise _InputError("error_empty_replace")
             return self._ops.replace(doc, self._mask(doc, "error_no_mask_replace", "replace"), prompt,
-                                     seed=self._seed(), engine=engine, on_progress=progress,
+                                     seed=self._seed(), engine=engine, settings=self._settings,
+                                     on_progress=progress,
                                      enhanced=self._improved_text(self.replace_edit, "_replace_enhanced"),
                                      original_prompt=self._original_text(self.replace_edit,
                                                                          "_replace_enhanced"))
@@ -759,7 +906,7 @@ class AtelierPanel(QWidget):
                 raise _InputError("error_empty_modify")
             return self._ops.modify(doc, self._mask(doc, "error_no_mask_modify", "modify"), prompt,
                                     strength=round(self.modify_strength.value(), 2), seed=self._seed(),
-                                    engine=engine, on_progress=progress,
+                                    engine=engine, settings=self._settings, on_progress=progress,
                                     enhanced=self._improved_text(self.modify_edit, "_modify_enhanced"),
                                     original_prompt=self._original_text(self.modify_edit,
                                                                         "_modify_enhanced"))
@@ -809,7 +956,7 @@ class AtelierPanel(QWidget):
                     sel.x(), sel.y(), sel.width(), sel.height())
             return self._ops.add_object(doc, prompt, feet_x=feet_x, feet_y=feet_y, height=height,
                                         light_from=self.light_combo.currentData(), seed=self._seed(),
-                                        engine=engine, on_progress=progress,
+                                        engine=engine, settings=self._settings, on_progress=progress,
                                         enhanced=self._improved_text(self.object_edit, "_object_enhanced"),
                                         original_prompt=self._original_text(self.object_edit,
                                                                             "_object_enhanced"))
@@ -923,10 +1070,10 @@ class AtelierPanel(QWidget):
         if self._job is not None:
             return
         self._clear_error()
-        techniques = [key for key, _ in self._techniques()]
+        techniques = [key for key, _ in self._chosen()]
         if not techniques:
             return self._show_error(self._t("error_no_techniques"))
-        prompt = self._prompt(required=False)
+        prompt = self.technique_description_edit.text().strip() or self._prompt(required=False)
         if not prompt:
             return self._show_error(self._t("error_empty_prompt"))
         self._set_preparing(True)
@@ -941,9 +1088,55 @@ class AtelierPanel(QWidget):
             pass
 
     def on_mix(self):
+        """Apply the chosen painters and styles to what the canvas shows (one layer each, mixed
+        at their weights; per region when asked). The optional description is translated first."""
+        self._clear_error()
+        if not self._chosen():
+            return self._show_error(self._t("error_no_techniques"))
+        if not self.technique_description_edit.text().strip():
+            return self._describe_canvas_then_mix()
+        self._prepare_modifier(self.technique_description_edit, "_technique_enhanced",
+                               "error_empty_prompt", self._mix_job, style="painting")
+
+    def _describe_canvas_then_mix(self):
+        """Without a description the model cannot tell what to keep (it invents a new scene):
+        the local vision model describes the canvas, the user sees and may edit the sentence,
+        and the job runs with it. With the model off the user is asked to write it."""
+        if not self.llm_toggle.isChecked():
+            return self._show_error(self._t("error_describe_canvas"))
+        try:
+            png = self._ops.canvas_png(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._set_preparing(True)
+        self.result_label.setText(self._t("describing_canvas"))
+        start_async(lambda: self._canvas_describer(png, client), self._canvas_described)
+
+    def _canvas_described(self, caption, error):
+        try:
+            self._set_preparing(False)
+            caption = (caption or "").strip() if error is None else ""
+            if not caption:
+                return self._show_error(self._t("error_describe_canvas"))
+            self.technique_description_edit.setText(caption)
+            self.result_label.setText(self._t("canvas_described", text=caption))
+            self._mix_job()
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
+
+    def _technique_text(self):
+        """The description as the techniques read it: translated and improved as a painting
+        (never with photo terms), or empty to describe the canvas as it is."""
+        entry = self._improved_text(self.technique_description_edit, "_technique_enhanced")
+        return entry.positive if entry is not None else self.technique_description_edit.text().strip()
+
+    def _mix_job(self):
         def job(doc, engine, progress):
-            prompt = self._prompt()
-            techniques = self._techniques()
+            prompt = self._technique_text()
+            techniques = self._chosen()
             if not techniques:
                 raise _InputError("error_no_techniques")
             region = self.mix_regions_check.isChecked()
@@ -960,8 +1153,11 @@ class AtelierPanel(QWidget):
             if region:
                 masks = {"subject": self._subject_mask, "background": self._inverted_subject()}
             return self._ops.mix(doc, prompt, choices, masks=masks, seed=self._seed(), engine=engine,
+                                 settings=self._settings,
+                                 references=payload.reference_payload(self.reference_rows()),
                                  on_progress=progress, analysis=self._analysis_payload(),
-                                 interview=self._interview_section)
+                                 interview=self._interview_section, source="canvas",
+                                 strength=round(self.technique_strength.value(), 2))
         self._run("mix", job, done=self._mix_done)
 
     def _mix_done(self, result):
@@ -976,7 +1172,8 @@ class AtelierPanel(QWidget):
             text = self.subject_edit.text().strip() or self._prompt(required=False)
             if not text:
                 raise _InputError("error_empty_subject")
-            return self._ops.find_subject(doc, text, engine=engine, on_progress=progress)
+            return self._ops.find_subject(doc, text, engine=engine, settings=self._settings,
+                                          on_progress=progress)
         self._run("find_subject", job, done=self._subject_found)
 
     def _subject_found(self, objects):
@@ -1028,8 +1225,9 @@ class AtelierPanel(QWidget):
 
     def _update_estimate(self):
         try:
-            techniques = len(self._techniques()) or 1
-            self.estimate_label.setText(payload.estimate_text(30, techniques, self.lang))
+            techniques = len(self._chosen()) or 1
+            self.estimate_label.setText(
+                payload.estimate_text(self._settings.steps, techniques, self.lang))
             self._update_confirm()
         except Exception:  # noqa: BLE001 - a half-built panel in tests
             pass
@@ -1038,28 +1236,34 @@ class AtelierPanel(QWidget):
         """The recipe summary and estimate shown before running (S11)."""
         try:
             finishing = [key for key, check in self.finish_checks.items() if check.isChecked()]
+            chosen = self._chosen()
             self.confirm_label.setText(payload.summary(
-                self._style(), self._techniques(), len(self.reference_rows()),
+                "painting" if chosen else "photo", chosen, len(self.reference_rows()),
                 self.colour_combo.currentData() or "full", finishing, self.lang))
         except Exception:  # noqa: BLE001 - a half-built panel in tests
             pass
 
     def on_expand(self):
-        prompt = self._prompt(required=False)
-        if not prompt:  # keep the built-in context prompt, with nothing to translate
-            return self._expand_job(None)
-        self._prepare_prompt(lambda enhanced: self._expand_job(enhanced))
+        """Expand with the tab's own description, translated like the other modifiers; an empty
+        description keeps the built-in context prompt."""
+        if not self.expand_edit.text().strip():
+            return self._expand_job()
+        self._prepare_modifier(self.expand_edit, "_expand_enhanced", "error_empty_prompt",
+                               self._expand_job)
 
-    def _expand_job(self, enhanced):
+    def _expand_job(self):
         sides = {side: spin.value() for side, spin in self.expand_spins.items()}
-        original = self._prompt(required=False)
+        text = self.expand_edit.text().strip()
+        enhanced = self._improved_text(self.expand_edit, "_expand_enhanced") if text else None
+        original = self._original_text(self.expand_edit, "_expand_enhanced") if text else None
         self._run("expand", lambda doc, engine, progress: self._ops.expand(
-            doc, prompt=original, enhanced=enhanced, original_prompt=original,
-            seed=self._seed(), engine=engine, on_progress=progress, **sides))
+            doc, prompt=text, enhanced=enhanced, original_prompt=original or text,
+            seed=self._seed(), engine=engine, settings=self._settings, on_progress=progress,
+            **sides))
 
     def on_upscale(self, factor):
         self._run(f"upscale_x{factor}", lambda doc, engine, progress: self._ops.upscale(
-            doc, factor, engine=engine, on_progress=progress))
+            doc, factor, engine=engine, settings=self._settings, on_progress=progress))
 
     def on_cancel(self):
         if self._job is not None:
@@ -1114,9 +1318,19 @@ class AtelierPanel(QWidget):
         try:
             key = "server_ok" if reachable and error is None else "server_down"
             self.server_label.setText(self._t(key, url=self._server_url))
-            self.server_start_button.setVisible(not (reachable and error is None))
+            self.server_start_button.setVisible(not (reachable and error is None) and self._can_start())
         except RuntimeError:  # the panel was deleted while the check ran
             pass
+
+    def _can_start(self):
+        """Whether the plugin can start the server for this URL: loopback and installed.
+
+        A remote or cloud ComfyUI is never started here, so its Start button stays hidden instead
+        of offering something that can only fail."""
+        try:
+            return bool(self._server_startable(self._engine))
+        except Exception:  # noqa: BLE001 - an unstartable server is a label, never an error dialog
+            return False
 
     def on_start_server(self):
         self.server_start_button.setEnabled(False)
@@ -1159,6 +1373,8 @@ class AtelierPanel(QWidget):
         except Exception as exc:  # noqa: BLE001 - every failure is shown as readable text
             if engine.cancelled:
                 outcome, error = "job_cancelled", self._t("cancelled")
+            elif getattr(exc, "ui_key", None):  # an operation's own readable refusal
+                outcome, error = "job_idle", self._t(exc.ui_key)
             else:
                 error = payload.error_message(exc, self.lang)
         try:

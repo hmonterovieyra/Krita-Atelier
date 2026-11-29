@@ -192,6 +192,26 @@ MODIFY_STRENGTH_RANGE = (0.2, 0.9)  # denoise of "modify": low keeps the shape, 
 DEFAULT_MODIFY_STRENGTH = 0.55
 
 
+TECHNIQUE_STRENGTH_RANGE = (0.1, 0.95)
+DEFAULT_TECHNIQUE_STRENGTH = 0.7  # checked on the real engine: keeps the subjects, shows the style
+
+
+def check_technique_strength(strength):
+    """How strongly a technique repaints the canvas, inside TECHNIQUE_STRENGTH_RANGE."""
+    low, high = TECHNIQUE_STRENGTH_RANGE
+    value = round(float(strength), 2)
+    if not low <= value <= high:
+        raise ValueError(f"technique strength must be between {low} and {high}, got {strength}")
+    return value
+
+
+def canvas_is_blank(rgba):
+    """True when the pixels (4 bytes each, any channel order) are all one colour, or there are
+    none: there is nothing on the canvas for a technique to repaint."""
+    first = rgba[:4]
+    return all(rgba[i:i + 4] == first for i in range(4, len(rgba), 4))
+
+
 def check_strength(strength):
     """The modify strength as a float inside MODIFY_STRENGTH_RANGE; ValueError otherwise."""
     low, high = MODIFY_STRENGTH_RANGE

@@ -3,7 +3,7 @@
 Requires Krita (krita) and PyQt5; import only from code running inside Krita.
 """
 from krita import InfoObject, Krita, Selection
-from PyQt5.QtGui import QImage
+from PyQt5.QtGui import QColor, QImage
 
 
 def _packed(img, bytes_per_pixel):
@@ -26,6 +26,28 @@ def bgra_bytes(img):
 def gray_bytes(img):
     """8-bit grayscale pixel data for masks (transparency/selection)."""
     return _packed(img.convertToFormat(QImage.Format_Grayscale8), 1)
+
+
+def gray_image(data, width, height):
+    """Grayscale8 QImage owning a copy of `data` (width * height bytes)."""
+    return QImage(bytes(data), width, height, width, QImage.Format_Grayscale8).copy()
+
+
+def mask_image(doc, area):
+    """A document-sized Grayscale8 image from raw mask bytes."""
+    return gray_image(area, doc.width(), doc.height())
+
+
+def top_level(doc):
+    """The document's own layers: the root's children, without the selection-mask pseudo node."""
+    return [node for node in doc.rootNode().childNodes() if node.type() != "selectionmask"]
+
+
+def solid(width, height, color):
+    """A flat ARGB32 image of `color`, for the blend, vignette and effect layers."""
+    image = QImage(width, height, QImage.Format_ARGB32)
+    image.fill(QColor(*color))
+    return image
 
 
 def load_image(image):

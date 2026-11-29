@@ -104,13 +104,17 @@ def buttons_enabled(panel):
 
 
 def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
-               llm_starter=None, analyzer=None, thumbnail_renderer=None, server_starter=None):
+               llm_starter=None, analyzer=None, thumbnail_renderer=None, server_starter=None,
+               canvas_describer=None, server_startable=None, config_path=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
-    return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
+    return AtelierPanel(engine_factory=lambda **kwargs: engine,
+                        operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
                         language=language, llm_client=llm_client or (lambda: FakeLlm()),
                         llm_starter=llm_starter, analyzer=analyzer,
-                        thumbnail_renderer=thumbnail_renderer, server_starter=server_starter)
+                        thumbnail_renderer=thumbnail_renderer, server_starter=server_starter,
+                        canvas_describer=canvas_describer, server_startable=server_startable,
+                        config_path=config_path)
 
 
 class FakeLlm:
@@ -141,6 +145,7 @@ def build(out_dir):
     from krita import Selection
     from PyQt5.QtCore import QTimer
     from PyQt5.QtGui import QColor, QImage
+    from PyQt5.QtWidgets import QPushButton
 
     from krita_atelier.prompting.enhancer import enhance
     from krita_atelier.ui import i18n
@@ -167,7 +172,8 @@ def build(out_dir):
         offline_engine.reachable = True
         return True
 
-    offline_panel = make_panel(doc, offline_engine, server_starter=start_comfy)
+    offline_panel = make_panel(doc, offline_engine, server_starter=start_comfy,
+                               server_startable=lambda client: True)
     res["server_offline_ready"] = process_events_until(
         lambda: not offline_panel.server_start_button.isHidden())
     res["server_offline"] = {"label": offline_panel.server_label.text(),
@@ -177,6 +183,14 @@ def build(out_dir):
         lambda: "reachable" in offline_panel.server_label.text())
     res["server_started"] = {"label": offline_panel.server_label.text(),
                              "visible": not offline_panel.server_start_button.isHidden()}
+
+    # A ComfyUI the plugin cannot start (external URL) never offers the button.
+    remote_engine = PanelEngine(reachable=False)
+    remote_panel = make_panel(doc, remote_engine, server_startable=lambda client: False)
+    res["server_remote_ready"] = process_events_until(
+        lambda: "not reachable" in remote_panel.server_label.text())
+    res["server_remote"] = {"label": remote_panel.server_label.text(),
+                            "visible": not remote_panel.server_start_button.isHidden()}
 
     panel.prompt_edit.setPlainText("a cat sleeping on a red sofa")
     panel.enhance_button.click()
@@ -387,8 +401,8 @@ def build(out_dir):
     interview_doc.close()
 
     # Technique examples: the grid fills from the injected renderer.
-    def fake_renderer(subject, technique_ids, engine, cache_dir=None, steps=12, size=384,
-                      references=()):
+    def fake_renderer(subject, technique_ids, engine, settings=None, cache_dir=None, steps=12,
+                      size=384, references=()):
         made = {}
         for key in technique_ids:
             path = os.path.join(out_dir, f"thumb-{key}.png")
@@ -400,9 +414,8 @@ def build(out_dir):
 
     examples_doc = new_document("examples-ui", 120, 80)
     ex = make_panel(examples_doc, PanelEngine(), thumbnail_renderer=fake_renderer)
-    ex.painting_radio.click()
-    ex.technique_widgets["oil_impasto"][0].setChecked(True)
-    ex.technique_widgets["watercolor"][0].setChecked(True)
+    ex.catalog_picker.choose("oil_impasto")
+    ex.catalog_picker.choose("watercolor")
     ex.prompt_edit.setPlainText("a woman in a red dress")
     ex.examples_button.click()
     res["examples_ready"] = process_events_until(lambda: ex.examples_button.isEnabled())
@@ -428,7 +441,7 @@ def build(out_dir):
 
     expand_doc, expand_llm_panel = expand_panel(lambda: FakeLlm(status="ready"))
     process_events_until(lambda: expand_llm_panel.llm_toggle.isChecked())
-    expand_llm_panel.prompt_edit.setPlainText("un gato en una mesa")
+    expand_llm_panel.expand_edit.setText("un gato en una mesa")
     graphs = len(expand_llm_panel._engine.graphs)
     expand_llm_panel.expand_button.click()
     res["expand_translation_shown"] = process_events_until(
@@ -441,7 +454,7 @@ def build(out_dir):
     expand_doc.close()
 
     rules_doc, expand_rules_panel = expand_panel()
-    expand_rules_panel.prompt_edit.setPlainText("un gato en una mesa")
+    expand_rules_panel.expand_edit.setText("un gato en una mesa")
     graphs = len(expand_rules_panel._engine.graphs)
     expand_rules_panel.expand_button.click()
     res["expand_rules"] = {"prompts": expand_rules_panel._engine.graphs[graphs]["prompts"],
@@ -466,14 +479,15 @@ def build(out_dir):
 
         def __call__(self, *args, **kwargs):
             self.calls.append({"regions": [choice.region for choice in args[2]],
-                               "masks": sorted(kwargs.get("masks", {}))})
+                               "masks": sorted(kwargs.get("masks", {})),
+                               "source": kwargs.get("source"), "strength": kwargs.get("strength"),
+                               "prompt": args[1]})
             return self.fn(*args, **kwargs)
 
     finish_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
                                     for k, v in vars(real_ops).items()})
     finish_ops.mix = MixRecorder(real_ops.mix)
     fp = make_panel(finish_doc, PanelEngine(), ops=finish_ops)
-    fp.painting_radio.click()  # updates the estimate
     res["estimate"] = fp.estimate_label.text()
     fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("bw"))
     fp.colour_button.click()
@@ -499,39 +513,74 @@ def build(out_dir):
     fp.finish_button.click()
     res["finishing"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
                         "result": fp.result_label.text()}
-    fp.technique_widgets["oil_impasto"][0].setChecked(True)
-    fp.technique_widgets["watercolor"][0].setChecked(True)
+    fp.catalog_picker.choose("oil_impasto")
+    fp.catalog_picker.choose("watercolor")
     fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("sepia"))
     fp.finish_checks["grain"].setChecked(True)
     res["confirm"] = fp.confirm_label.text()
-    fp.prompt_edit.setPlainText("a woman in a red dress")
-    fp.technique_widgets["oil_impasto"][0].setChecked(True)
-    fp.technique_widgets["watercolor"][0].setChecked(True)
+    fp.mix_button.click()  # no description and the local model off: ask for one, run nothing
+    res["mix_needs_description"] = {"error": fp.error_label.text(), "calls": len(finish_ops.mix.calls)}
+    fp.technique_description_edit.setText("a woman in a red dress")
     fp.mix_regions_check.setChecked(True)
+    fp.technique_strength.setValue(0.4)
     fp.mix_button.click()
     mix_call = finish_ops.mix.calls[-1]
     res["mix"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
                   "result": fp.result_label.text(), "job": fp.job_label.text(),
                   "buttons": buttons_enabled(fp), "regions": mix_call["regions"],
-                  "masks": mix_call["masks"]}
+                  "masks": mix_call["masks"], "source": mix_call["source"],
+                  "strength": mix_call["strength"], "prompt": mix_call["prompt"]}
     finish_doc.close()
 
-    # Painting techniques with weights reach the enhancer.
-    panel.painting_radio.click()
-    res["techniques_shown"] = not panel.techniques_box.isHidden()
-    res["technique_labels"] = [cb.text() for cb, _ in panel.technique_widgets.values()]
-    for key, weight in (("oil_impasto", 0.7), ("sfumato", 1.0)):
-        checkbox, spin = panel.technique_widgets[key]
-        checkbox.setChecked(True)
-        spin.setValue(weight)
-    res["technique_spin_range"] = [panel.technique_widgets["oil_impasto"][1].minimum(),
-                                   panel.technique_widgets["oil_impasto"][1].maximum()]
+    # With the local model on, an empty description is written by the vision model from the canvas.
+    described_doc = new_document("described-ui", 120, 80)
+    seen = []
+
+    def describer(png, client):
+        seen.append(png[:8])
+        return "a cat and a dog playing cards"
+    described_ops = SimpleNamespace(**vars(real_ops))
+    described_ops.mix = MixRecorder(real_ops.mix)
+    dp = make_panel(described_doc, PanelEngine(), ops=described_ops,
+                    llm_client=lambda: FakeLlm(status="ready"), canvas_describer=describer)
+    process_events_until(lambda: dp.llm_toggle.isChecked())
+    dp.catalog_picker.choose("vincent_van_gogh")
+    dp.mix_button.click()
+    res["mix_described_ready"] = process_events_until(lambda: len(described_ops.mix.calls) == 1)
+    res["mix_described"] = {"field": dp.technique_description_edit.text(),
+                            "prompt": described_ops.mix.calls[-1]["prompt"] if described_ops.mix.calls else None,
+                            "png": [bytes(head) == b"\x89PNG\r\n\x1a\n" for head in seen],
+                            "error": dp.error_label.text(), "default_strength": dp.technique_strength.value()}
+    described_doc.close()
+
+    blank_doc = new_document("blank-ui", 64, 48)
+    for node in blank_doc.rootNode().childNodes():
+        node.remove()
+    bp = make_panel(blank_doc, PanelEngine())
+    bp.mix_button.click()
+    res["mix_no_techniques"] = bp.error_label.text()
+    bp.catalog_picker.choose("watercolor")
+    bp.technique_description_edit.setText("anything")
+    bp.mix_button.click()
+    res["mix_blank"] = {"error": bp.error_label.text(), "graphs": len(bp._engine.graphs),
+                        "layers": top_level(blank_doc)}
+    blank_doc.close()
+
+    # One tab per operation; the chosen painters and styles reach generation only on request.
+    res["tabs"] = [panel.tabs.tabText(i) for i in range(panel.tabs.count())]
+    res["tab_buttons"] = {key: [b.objectName() for b in panel.tab_pages[key].findChildren(QPushButton)]
+                          for key in panel.tab_pages}
+    panel.catalog_picker.choose("oil_impasto", 0.7)
+    panel.catalog_picker.choose("sfumato", 1.0)
+    panel.enhance_button.click()
+    res["enhance_without_use"] = enhancer.calls[-1]["args"][1:]
+    panel.use_techniques_check.setChecked(True)
     panel.enhance_button.click()
     call = enhancer.calls[-1]
     res["enhance_painting"] = {"args": call["args"], "positive": panel.positive_edit.toPlainText()}
     # Painter/style picker: search, menu modes, chosen items reach the enhancer.
-    for key, _ in (("oil_impasto", 0), ("sfumato", 0)):
-        panel.technique_widgets[key][0].setChecked(False)
+    panel.catalog_picker.unchoose("oil_impasto")
+    panel.catalog_picker.unchoose("sfumato")
     picker = panel.catalog_picker
     picker.search_edit.setText("tauromancia")
     res["picker_search_first"] = picker.visible_ids()[:1]
@@ -549,8 +598,8 @@ def build(out_dir):
     picker.unchoose("pablo_picasso:tauromaquia")
     res["picker_cleared"] = picker.chosen()
 
-    panel.photo_radio.click()
-    res["techniques_hidden_for_photo"] = panel.techniques_box.isHidden()
+    panel.use_techniques_check.setChecked(False)
+    res["photo_without_techniques"] = [panel._style(), panel._techniques()]
 
     # References: add two, remove the first, change the weight of the other; Generate.
     refs = []
@@ -789,6 +838,32 @@ def build(out_dir):
     brush_panel.mark_button.click()
     res["brush_status"] = {"text": brush_panel.result_label.text(),
                            "top": top_level(doc)[-1]}
+
+    # Settings: saved to a file, shown in the estimate and passed to the operation.
+    settings_path = os.path.join(out_dir, "settings.json")
+    set_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                 for k, v in vars(real_ops).items()})
+    settings_doc = new_document("settings-ui", 120, 80)
+    sp = make_panel(settings_doc, PanelEngine(), ops=set_ops, config_path=settings_path)
+    res["settings_tab"] = "settings" in sp.tab_pages
+    res["settings_defaults"] = {"steps": sp.settings_steps.value(), "sampler": sp.settings_sampler.currentText()}
+    sp.settings_steps.setValue(8)
+    sp.settings_cfg.setValue(6.5)
+    sp.settings_save_button.click()
+    with open(settings_path) as saved_file:
+        saved = json.load(saved_file)
+    res["settings_saved"] = {"text": sp.settings_status.text(), "file": saved,
+                             "estimate": sp.estimate_label.text()}
+    settings_selection = Selection()
+    settings_selection.select(10, 10, 20, 20, 255)
+    settings_doc.setSelection(settings_selection)
+    sp.remove_button.click()
+    res["settings_job_steps"] = getattr(set_ops.remove.calls[-1].get("settings"), "steps", None)
+    sp.settings_url.setText("ftp://example.com")
+    sp.settings_save_button.click()
+    res["settings_bad_url"] = sp.settings_status.text()
+    res["settings_url_kept"] = sp.settings_url.text()
+    settings_doc.close()
 
     # The docker wraps the panel.
     from krita_atelier.ui import docker

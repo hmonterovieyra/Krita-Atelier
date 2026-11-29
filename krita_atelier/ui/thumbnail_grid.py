@@ -16,9 +16,11 @@ COLUMNS = 4
 
 
 class ThumbnailGrid(QWidget):
-    def __init__(self, language, engine, parent=None, cache_dir=None, renderer=None):
+    def __init__(self, language, engine, parent=None, cache_dir=None, renderer=None,
+                 settings=None):
         super().__init__(parent)
         self._lang, self._engine = language, engine
+        self._settings = settings
         self._cache_dir = cache_dir
         self._renderer = renderer or thumbnails.techniques
         self._grid = QGridLayout(self)
@@ -26,6 +28,10 @@ class ThumbnailGrid(QWidget):
         self._labels, self._queue, self._results = {}, [], {}
         self._subject, self._references, self._steps, self._size = "", (), 12, 384
         self._on_done = None
+
+    def use_engine(self, engine):
+        """Render later thumbnails with another client (the user changed the server URL)."""
+        self._engine = engine
 
     def name_of(self, technique):
         return catalog.load().get(technique).display_name(self._lang)
@@ -69,7 +75,8 @@ class ThumbnailGrid(QWidget):
         technique = self._queue.pop(0)
         start_async(
             lambda: self._renderer(self._subject, [technique], self._engine,
-                                   cache_dir=self._cache_dir, steps=self._steps, size=self._size,
+                                   settings=self._settings, cache_dir=self._cache_dir,
+                                   steps=self._steps, size=self._size,
                                    references=self._references),
             lambda rendered, error: self._shown(technique, rendered, error))
 

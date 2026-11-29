@@ -4,6 +4,7 @@ Requires Krita and PyQt5; import only from code running inside Krita.
 """
 from ..comfyui import workflows as wf
 from ..prompting.enhancer import enhance
+from ..workbench import nodes
 from ..workbench.compose import add_refine_layer
 from . import _krita, jobs, plan, progress
 
@@ -38,7 +39,7 @@ def expand(doc, left=0, top=0, right=0, bottom=0, prompt="", seed=None, engine=N
 
     doc.resizeImage(*resize)
     doc.waitForDone()
-    mask = _krita.gray_image(plan.expand_mask(width, height, left, top, right, bottom, FEATHER),
+    mask = nodes.gray_image(plan.expand_mask(width, height, left, top, right, bottom, FEATHER),
                              new_w, new_h)
     layer = add_refine_layer(doc, result, mask, name=LAYER_NAME, mask_name=MASK_NAME)
     recipe = jobs.build_recipe(

@@ -3,3 +3,7 @@ __pycache__/
 .venv/
 *.kra~
 .claude/settings.local.json
+.atl/
+build/
+dist/
+*.egg-info/

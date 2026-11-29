@@ -2691,6 +2691,8 @@ class AtelierPanel(QWidget):
         try:
             self._clear_preview()
             self._ops.mark_from_masks(self._document(), operation, masks)
+            if "mark:" + operation in self.mask_panels:
+                self._forget_refine("mark:" + operation)  # Refine starts from the new mark
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
@@ -3477,7 +3479,10 @@ class AtelierPanel(QWidget):
         return doc
 
     def _mask(self, doc, missing_key, operation):
-        """This operation's painted mark, else the active selection (operations.mark)."""
+        """This operation's painted mark, else the active selection (operations.mark); the pieces
+        touched with Touch to remove go out of the mark first, for every job."""
+        if "mark:" + operation in self.mask_panels:
+            self._apply_picks("mark:" + operation)
         selection = self._ops.mask_selection(doc, operation)
         if selection is None:
             raise _InputError(missing_key)
@@ -3936,10 +3941,21 @@ class AtelierPanel(QWidget):
         self._update_area()
 
     def _forget_mark_pieces(self, operation):
-        """The mark is gone (cleared or used): nothing found in it is listed any more."""
-        if self._mark_pieces.pop(operation, None) is not None and "mark:" + operation in \
-                self.mask_panels:
+        """The mark is gone (cleared or used up): nothing found in it is listed any more, and
+        Refine edge and Touch to remove start again (an old base rewrote a consumed mark)."""
+        self._mark_pieces.pop(operation, None)
+        if "mark:" + operation in self.mask_panels:
             self._forget_refine("mark:" + operation)
+
+    def _sync_marks(self):
+        """After a job: the marks it used up forget their pieces and their Refine edge."""
+        doc = self._krita().activeDocument()
+        if doc is None:
+            return
+        for kind in [k for k in self.mask_panels if k.startswith("mark:")]:
+            operation = kind[len("mark:"):]
+            if self._ops.find_mark(doc, operation) is None:
+                self._forget_mark_pieces(operation)
 
     def on_cleanup(self):
         """Fill the cleanup mark (or the selection) with MAT; the pieces touched with Touch to
@@ -4037,6 +4053,8 @@ class AtelierPanel(QWidget):
             doc = self._document()
             if self._ops.mark_from_selection(doc, operation) is None:
                 raise _InputError("error_no_selection_to_mark")
+            if "mark:" + operation in self.mask_panels:
+                self._forget_refine("mark:" + operation)  # Refine starts from the new mark
             self._ops.activate_brush(self._krita(), doc, operation)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
@@ -4149,6 +4167,7 @@ class AtelierPanel(QWidget):
             if layer is None or doc.nodeByUniqueID(layer.uniqueId()) is None:
                 raise _InputError("error_integrate_no_added")
             self._ops.integrate_mark_from_layer(doc, layer)
+            self._forget_mark_pieces("integrate")  # the mark was replaced
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
@@ -4928,6 +4947,7 @@ class AtelierPanel(QWidget):
                 self._landscape_pending = False
                 QTimer.singleShot(0, self.on_landscape_live)
             self.job_label.setText(self._t(outcome, job=name))
+            self._sync_marks()  # the marks the job used up forget their pieces and refine
             self.check_server()  # the server state can change around a job: refresh both labels
         except RuntimeError:  # the panel was deleted while the job ran
             self._job = None

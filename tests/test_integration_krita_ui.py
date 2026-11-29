@@ -1179,6 +1179,14 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual((k["call"]["klein"], k["call"]["zone"]), (True, None))
         self.assertFalse(k["improve_enabled"])  # Klein reads the user's words as written
 
+    def test_a_mark_used_up_forgets_its_pieces_and_refine_edge(self):
+        m = self.r["mark_life"]
+        self.assertEqual((m["calls"], m["error"]), (1, ""))
+        self.assertIn("mark:remove", m["applied"])  # Touch to remove goes out before the job
+        self.assertFalse(m["mark_left"])
+        self.assertEqual((m["refine_left"], m["picking_left"]), ([], []))
+        self.assertEqual(m["refine_after_new_mark"], [])  # a new mark: Refine starts from it
+
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})
 

@@ -2588,6 +2588,50 @@ def build(out_dir):
     back_doc.setSelection(None)
     back_doc.close()
 
+    # A mark's life: a job applies "Touch to remove" first, and once the mark is used up its
+    # pieces and its Refine edge base are forgotten (a later slider move rewrote the old mark)
+    from krita import Selection as _LSel
+    from krita_atelier.operations import mark as _lm, _krita as _lk, jobs as _lj
+    from PyQt5.QtGui import QColor as _LColor, QImage as _LImage
+    life_doc = new_document("mark-life-ui", 120, 80)
+    life_calls = []
+
+    def fake_remove(doc, selection, **kwargs):
+        life_calls.append(1)
+        image = _LImage(120, 80, _LImage.Format_ARGB32)
+        image.fill(_LColor(30, 200, 40))
+        layer = _lk.add_top_layer(doc, "Removed object", image)
+        _lm.consume(doc, "remove", selection)
+        return _lj.OperationResult(layer=layer, recipe=None, recipe_path=None, warnings=[])
+
+    life_ops = SimpleNamespace(**vars(real_ops))
+    life_ops.remove = fake_remove
+    lp2 = make_panel(life_doc, PanelEngine(), ops=life_ops)
+    lp2.show_tab("remove")
+    area = _LSel()
+    area.select(10, 10, 40, 30, 255)
+    life_doc.setSelection(area)
+    lp2.selection_mark_buttons["remove"].click()
+    kind = "mark:remove"
+    lp2._refine_bases[(kind, "remove")] = b"old"  # Refine edge was used on this mark
+    lp2._picking[(kind, "remove")] = b"base"  # Touch to remove was started on it
+    applied = []
+    real_apply = lp2._apply_picks
+    lp2._apply_picks = lambda k: applied.append(k) or real_apply(k)
+    lp2.remove_button.click()
+    process_events_until(lambda: lp2._job is None)
+    res["mark_life"] = {"calls": len(life_calls), "applied": applied,
+                        "mark_left": _lm.find_mark(life_doc, "remove") is not None,
+                        "refine_left": [k for k in lp2._refine_bases if k[0] == kind],
+                        "picking_left": [k for k in lp2._picking if k[0] == kind],
+                        "error": lp2.error_label.text()}
+    # a new mark from the selection starts Refine edge again from it
+    life_doc.setSelection(area)
+    lp2._refine_bases[(kind, "remove")] = b"old"
+    lp2.selection_mark_buttons["remove"].click()
+    res["mark_life"]["refine_after_new_mark"] = [k for k in lp2._refine_bases if k[0] == kind]
+    life_doc.close()
+
     # The docker wraps the panel.
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()

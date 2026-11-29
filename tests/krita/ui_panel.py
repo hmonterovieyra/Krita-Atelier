@@ -2618,7 +2618,7 @@ def build(out_dir):
     back["klein"] = {"call": photo_calls[-1], "error": bp.error_label.text(),
                      "improve_enabled": bp.photo_improve_button.isEnabled()}
     # three passes alternating from SDXL: SDXL, Klein, SDXL, a layer each
-    back["alternate_off_at_one"] = bp.photo_alternate_check.isEnabled()
+    back["alternate_at_one"] = bp.photo_alternate_check.isEnabled()  # 1 SDXL + 1 Klein
     bp.model_menus["photoreal"].setCurrentIndex(bp.model_menus["photoreal"].findData("sdxl"))
     bp.photo_passes.setValue(3)
     bp.photo_alternate_check.setChecked(True)

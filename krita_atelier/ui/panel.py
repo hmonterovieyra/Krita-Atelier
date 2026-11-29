@@ -2439,9 +2439,6 @@ class AtelierPanel(QWidget):
         form.addRow(self._t("photoreal_passes"), self.photo_passes)
         self.photo_alternate_check = QCheckBox(self._t("photoreal_alternate"), page)
         self.photo_alternate_check.setToolTip(self._t("photoreal_alternate_tooltip"))
-        self.photo_alternate_check.setEnabled(False)  # with one pass there is nothing to alternate
-        self.photo_passes.valueChanged.connect(
-            lambda value: self.photo_alternate_check.setEnabled(value > 1))
         layout.addLayout(form)
         layout.addWidget(self.photo_alternate_check)
         self.photo_zone_check = QCheckBox(self._t("photoreal_zone"), page)

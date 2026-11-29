@@ -409,10 +409,11 @@ STRINGS = {
         "photoreal_passes": "Passes",
         "photoreal_passes_tooltip": "How many times it runs, each pass on the previous result: a "
                                     "drawing gets closer to a photo each time. Each pass leaves "
-                                    "its own layer.",
+                                    "its own layer. With Alternate, each pass runs both models "
+                                    "(5 is 5 SDXL and 5 Klein passes).",
         "photoreal_alternate": "Alternate SDXL and Klein",
-        "photoreal_alternate_tooltip": "From the model chosen above, the passes alternate with the "
-                                       "other one (SDXL, Klein, SDXL…): in trials it got to a photo "
+        "photoreal_alternate_tooltip": "Each pass runs both models, the one chosen above first "
+                                       "(SDXL, Klein, SDXL, Klein…): in trials it got to a photo "
                                        "fastest.",
         "back_to_photo": "Back to photo",
         "tab_portrait": "Portrait",
@@ -1449,10 +1450,11 @@ STRINGS = {
         "photoreal_passes": "Pasadas",
         "photoreal_passes_tooltip": "Cuántas veces se corre, cada pasada sobre el resultado "
                                     "anterior: un dibujo se acerca más a una foto cada vez. Cada "
-                                    "pasada deja su propia capa.",
+                                    "pasada deja su propia capa. Con Alternar, cada pasada corre "
+                                    "los dos modelos (5 son 5 pasadas de SDXL y 5 de Klein).",
         "photoreal_alternate": "Alternar SDXL y Klein",
-        "photoreal_alternate_tooltip": "Desde el modelo elegido arriba, las pasadas se alternan con "
-                                       "el otro (SDXL, Klein, SDXL…): en las pruebas fue lo que más "
+        "photoreal_alternate_tooltip": "Cada pasada corre los dos modelos, primero el elegido arriba "
+                                       "(SDXL, Klein, SDXL, Klein…): en las pruebas fue lo que más "
                                        "rápido llegó a una foto.",
         "back_to_photo": "Volver a foto",
         "tab_portrait": "Retrato",

@@ -1182,12 +1182,12 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(k["error"], "")
         self.assertEqual((k["call"]["klein"], k["call"]["zone"]), (True, None))
         self.assertFalse(k["improve_enabled"])  # Klein reads the user's words as written
-        self.assertFalse(b["alternate_off_at_one"])  # one pass: nothing to alternate
-        self.assertEqual(b["passes"]["models"], ["sdxl", "klein", "sdxl"])
+        self.assertTrue(b["alternate_at_one"])  # one pass alternating: one SDXL and one Klein
+        # 3 passes alternating from SDXL: each runs both models
+        self.assertEqual(b["passes"]["models"], ["sdxl", "klein"] * 3)
         self.assertEqual(b["passes"]["error"], "")
-        self.assertEqual(b["passes"]["layers"][-3:], ["Back to photo (pass 1 of 3)",
-                                                      "Back to photo (pass 2 of 3)",
-                                                      "Back to photo (pass 3 of 3)"])
+        self.assertEqual(b["passes"]["layers"][-6:],
+                         [f"Back to photo (pass {n} of 6)" for n in range(1, 7)])
 
     def test_a_mark_used_up_forgets_its_pieces_and_refine_edge(self):
         m = self.r["mark_life"]

@@ -14,8 +14,9 @@ All notable changes to Krita Atelier are documented here. The format follows
   purpose in real photos the error to the original was 14.1 against 26.0 for the colour match,
   which left halos and once made the object worse; the recipe says which method ran.
 
-- Back to photo: **Passes** (1–5) run it again on its own result, a layer each, and **Alternate
-  SDXL and Klein** switches model every pass from the one chosen.
+- Back to photo: **Passes** (1–10) run it again on its own result, a layer each; with
+  **Alternate SDXL and Klein** each pass runs both models, the chosen one first (5 is 5 SDXL and
+  5 Klein passes).
 
 - Finish: **Find subjects** lists every person and object in the picture with their parts, the
   same search as Detect; click one or several and their union is the subject of Focus, Depth of

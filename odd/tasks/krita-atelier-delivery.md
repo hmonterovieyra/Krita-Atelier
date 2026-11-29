@@ -35,3 +35,5 @@ main ← P01 ← P02 ← P03 ← P04 ← P05 ← P06 ← P07 ← P08 ← P09 ←
 ## Log
 
 - L1 (2026-11-28) Measured: 170 non-merge commits, 51,792 changed lines (30,239 outside tests and docs). Cut points are first-parent commits, so each branch's diff against the one before it holds only its milestone; delivery/13 equals feat/model-choice.
+- L2 (2026-11-28) Unit suite on every delivery branch, each in a temporary worktree: 12 of 13 OK on the first run; delivery/05 failed once (errors=1) and then passed 3 of 3. Likely the intermittent progress-callback race recorded in krita-atelier-hardening.md L9, fixed by 0f975c7 in P06 (not confirmed: the failing test's name was not captured). PR 05's description should say so. Krita integration tests were not run per branch (only on the final state: 1036 run, the denoise flake since fixed by e0279ad).
+- L3 (2026-11-28) delivery/13 moved to the commit that adds this document. Next: the repository needs a remote (and `gh`, or the web UI) before P01 can be pushed and opened.

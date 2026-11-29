@@ -109,6 +109,9 @@ _SYSTEM = (
     "- Apply the style and technique constraints exactly as given, with their weights.\n"
     "- The negative prompt lists defects to avoid (blur, bad anatomy, extra limbs, low quality, "
     "text, watermark, signature), plus 'photo, photorealistic, 3d render' for painting.\n"
+    "- Translate every noun by its exact meaning: an animal must stay that exact animal "
+    "(hurón = ferret, never a monkey or a weasel), an object must stay that exact object. Never "
+    "substitute a similar or more common animal, object or person, and never add or drop one.\n"
     "Answer only with a JSON object: {\"positive\": \"...\", \"negative\": \"...\"}."
 )
 

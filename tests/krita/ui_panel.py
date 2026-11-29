@@ -104,13 +104,13 @@ def buttons_enabled(panel):
 
 
 def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
-               llm_starter=None, analyzer=None, thumbnail_renderer=None):
+               llm_starter=None, analyzer=None, thumbnail_renderer=None, server_starter=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
                         language=language, llm_client=llm_client or (lambda: FakeLlm()),
                         llm_starter=llm_starter, analyzer=analyzer,
-                        thumbnail_renderer=thumbnail_renderer)
+                        thumbnail_renderer=thumbnail_renderer, server_starter=server_starter)
 
 
 class FakeLlm:
@@ -161,6 +161,23 @@ def build(out_dir):
     panel = make_panel(doc, engine, ops=ops, enhancer=enhancer)
     res["server_label"] = (process_events_until(lambda: "reachable" in panel.server_label.text()),
                            panel.server_label.text())
+    offline_engine = PanelEngine(reachable=False)
+
+    def start_comfy(client=None):
+        offline_engine.reachable = True
+        return True
+
+    offline_panel = make_panel(doc, offline_engine, server_starter=start_comfy)
+    res["server_offline_ready"] = process_events_until(
+        lambda: not offline_panel.server_start_button.isHidden())
+    res["server_offline"] = {"label": offline_panel.server_label.text(),
+                             "visible": not offline_panel.server_start_button.isHidden()}
+    offline_panel.server_start_button.click()
+    res["server_started_ready"] = process_events_until(
+        lambda: "reachable" in offline_panel.server_label.text())
+    res["server_started"] = {"label": offline_panel.server_label.text(),
+                             "visible": not offline_panel.server_start_button.isHidden()}
+
     panel.prompt_edit.setPlainText("a cat sleeping on a red sofa")
     panel.enhance_button.click()
     res["enhance_en"] = {"positive": panel.positive_edit.toPlainText(),
@@ -223,16 +240,36 @@ def build(out_dir):
     improve_doc.setSelection(sel)
     calls = len(mod_ops.replace.calls)
     auto.replace_button.click()
-    res["auto_ready"] = process_events_until(lambda: len(mod_ops.replace.calls) > calls)
+    res["auto_translation_shown"] = process_events_until(lambda: not auto.translation_box.isHidden())
+    res["auto_translation"] = {"original": auto.translation_original.text(),
+                               "translation": auto.translation_text.text(),
+                               "calls": len(mod_ops.replace.calls) - calls}
+    auto.use_translation_button.click()
+    res["auto_ready"] = len(mod_ops.replace.calls) > calls
     call = mod_ops.replace.calls[-1]
     res["auto_replace"] = {"field": auto.replace_edit.text(),
                            "enhanced": getattr(call.get("enhanced"), "positive", None),
                            "error": auto.error_label.text(), "job": auto.job_label.text()}
+    calls = len(mod_ops.replace.calls)
+    auto.replace_button.click()  # already confirmed once: no second prompt
+    res["translation_once"] = {"box_hidden": auto.translation_box.isHidden(),
+                               "calls": len(mod_ops.replace.calls) - calls}
+    auto.replace_edit.setText("otro jarrón azul")
+    improve_doc.setSelection(sel)
+    calls = len(mod_ops.replace.calls)
+    auto.replace_button.click()
+    process_events_until(lambda: not auto.translation_box.isHidden())
+    auto.edit_translation_button.click()
+    res["translation_edit"] = {"box_hidden": auto.translation_box.isHidden(),
+                               "calls": len(mod_ops.replace.calls) - calls,
+                               "field": auto.replace_edit.text()}
     improve_doc.setSelection(sel)
     auto.modify_edit.setText("hacerlo dorado")
     calls = len(mod_ops.modify.calls)
     auto.modify_button.click()
-    res["auto_modify_ready"] = process_events_until(lambda: len(mod_ops.modify.calls) > calls)
+    process_events_until(lambda: not auto.translation_box.isHidden())
+    auto.use_translation_button.click()
+    res["auto_modify_ready"] = len(mod_ops.modify.calls) > calls
     call = mod_ops.modify.calls[-1]
     res["auto_modify"] = {"field": auto.modify_edit.text(),
                           "enhanced": getattr(call.get("enhanced"), "positive", None),
@@ -241,7 +278,9 @@ def build(out_dir):
     auto.object_edit.setText("un hurón pequeño")
     calls = len(mod_ops.add_object.calls)
     auto.add_object_button.click()
-    res["auto_add_ready"] = process_events_until(lambda: len(mod_ops.add_object.calls) > calls)
+    process_events_until(lambda: not auto.translation_box.isHidden())
+    auto.use_translation_button.click()
+    res["auto_add_ready"] = len(mod_ops.add_object.calls) > calls
     call = mod_ops.add_object.calls[-1]
     res["auto_add"] = {"field": auto.object_edit.text(),
                        "enhanced": getattr(call.get("enhanced"), "positive", None),
@@ -253,6 +292,7 @@ def build(out_dir):
     improve_doc.setSelection(sel)
     calls = len(mod_ops.replace.calls)
     rules_auto.replace_button.click()
+    res["rules_no_translation_box"] = rules_auto.translation_box.isHidden()
     call = mod_ops.replace.calls[-1]
     res["auto_rules"] = {"field": rules_auto.replace_edit.text(),
                          "enhanced": getattr(call.get("enhanced"), "positive", None),
@@ -298,7 +338,9 @@ def build(out_dir):
     gp.prompt_edit.setPlainText("un gato naranja")
     calls = len(gen_ops.generate.calls)
     gp.generate_button.click()
-    res["gen_ready"] = process_events_until(lambda: len(gen_ops.generate.calls) > calls)
+    res["gen_translation_shown"] = process_events_until(lambda: not gp.translation_box.isHidden())
+    gp.use_translation_button.click()
+    res["gen_ready"] = len(gen_ops.generate.calls) > calls
     call = gen_ops.generate.calls[-1]
     res["generate_translated"] = {"field": gp.positive_edit.toPlainText(),
                                   "enhanced": getattr(call.get("enhanced"), "positive", None),
@@ -374,6 +416,45 @@ def build(out_dir):
                        "results": sorted(ex.thumbnail_grid.results()),
                        "result": ex.result_label.text(), "buttons": buttons_enabled(ex)}
     examples_doc.close()
+
+    # Expand canvas uses the same prompt path as the modifiers.
+    from krita_atelier.operations.expand_canvas import CONTEXT_PROMPT
+
+    def expand_panel(llm_client=None):
+        document = new_document("expand-ui", 120, 80)
+        widget = make_panel(document, PanelEngine(), llm_client=llm_client)
+        widget.expand_spins["right"].setValue(40)
+        return document, widget
+
+    expand_doc, expand_llm_panel = expand_panel(lambda: FakeLlm(status="ready"))
+    process_events_until(lambda: expand_llm_panel.llm_toggle.isChecked())
+    expand_llm_panel.prompt_edit.setPlainText("un gato en una mesa")
+    graphs = len(expand_llm_panel._engine.graphs)
+    expand_llm_panel.expand_button.click()
+    res["expand_translation_shown"] = process_events_until(
+        lambda: not expand_llm_panel.translation_box.isHidden())
+    expand_llm_panel.use_translation_button.click()
+    res["expand_llm_ready"] = len(expand_llm_panel._engine.graphs) > graphs
+    res["expand_llm"] = {"prompts": expand_llm_panel._engine.graphs[graphs]["prompts"],
+                         "canvas": [expand_doc.width(), expand_doc.height()],
+                         "error": expand_llm_panel.error_label.text()}
+    expand_doc.close()
+
+    rules_doc, expand_rules_panel = expand_panel()
+    expand_rules_panel.prompt_edit.setPlainText("un gato en una mesa")
+    graphs = len(expand_rules_panel._engine.graphs)
+    expand_rules_panel.expand_button.click()
+    res["expand_rules"] = {"prompts": expand_rules_panel._engine.graphs[graphs]["prompts"],
+                           "notice": expand_rules_panel.notice_label.text(),
+                           "visible": not expand_rules_panel.notice_label.isHidden()}
+    rules_doc.close()
+
+    empty_doc, expand_empty_panel = expand_panel()
+    graphs = len(expand_empty_panel._engine.graphs)
+    expand_empty_panel.expand_button.click()
+    res["expand_empty"] = {"prompts": expand_empty_panel._engine.graphs[graphs]["prompts"],
+                           "context": CONTEXT_PROMPT}
+    empty_doc.close()
 
     # Colour, finishing, subject and technique mixing from the docker.
     finish_doc = new_document("finish-ui", 200, 160)

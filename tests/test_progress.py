@@ -91,7 +91,7 @@ class ProgressStringsTest(unittest.TestCase):
             "error_no_mask_replace", "error_no_mask_modify", "mark_ready", "mark_ready_brush",
             "mark_ready_add", "mark_tooltip", "mark_add_tooltip", "llm_toggle",
             "llm_tooltip", "enhancing", "improve", "improving", "enhanced_with", "llm_ready", "llm_down",
-            "llm_missing", "llm_unknown", "llm_starting", "llm_start_failed", "start_llm",
+            "llm_missing", "llm_unknown", "translation_title", "translation_original", "translation_text", "use_translation", "edit_translation", "llm_starting", "llm_start_failed", "start_llm",
             "notice_llm_fallback",
             "estimate", "finish", "subject", "find_subject", "colour", "apply_colour",
             "apply_finishing", "mix", "interview", "analyze_references", "apply_answers", "show_examples", "examples_done", "mix_regions",

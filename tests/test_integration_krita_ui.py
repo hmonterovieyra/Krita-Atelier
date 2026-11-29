@@ -39,6 +39,16 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["server_down_es"],
                          [True, tr("server_down", "es", url="http://127.0.0.1:8188")])
 
+    def test_a_down_comfyui_server_can_be_started_from_the_panel(self):
+        self.assertTrue(self.r["server_offline_ready"])
+        self.assertEqual(self.r["server_offline"]["label"],
+                         tr("server_down", "en", url="http://127.0.0.1:8188"))
+        self.assertTrue(self.r["server_offline"]["visible"])
+        self.assertTrue(self.r["server_started_ready"])
+        self.assertEqual(self.r["server_started"]["label"],
+                         tr("server_ok", "en", url="http://127.0.0.1:8188"))
+        self.assertFalse(self.r["server_started"]["visible"])
+
     def test_enhance_fills_editable_positive_and_negative(self):
         e = self.r["enhance_en"]
         self.assertTrue(e["positive"].startswith("a cat sleeping on a red sofa, photorealistic"))
@@ -71,6 +81,24 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(f["notice"], tr("notice_llm_fallback", "en"))
         self.assertTrue(f["visible"])
         self.assertEqual(f["result"], tr("enhanced_with", "en", engine="rules"))
+
+    def test_an_auto_translation_is_shown_and_confirmed_before_the_job(self):
+        self.assertTrue(self.r["auto_translation_shown"])
+        t = self.r["auto_translation"]
+        self.assertIn("un jarrón azul", t["original"])
+        self.assertIn("LLM POSITIVE a red apple", t["translation"])
+        self.assertEqual(t["calls"], 0)  # nothing ran before the confirmation
+        self.assertTrue(self.r["translation_once"]["box_hidden"])
+        self.assertEqual(self.r["translation_once"]["calls"], 1)  # confirmed once, later runs go on
+        self.assertTrue(self.r["rules_no_translation_box"])  # rules do not translate
+        self.assertTrue(self.r["gen_translation_shown"])
+        self.assertTrue(self.r["expand_translation_shown"])
+
+    def test_editing_the_translation_keeps_it_in_the_field_without_running(self):
+        e = self.r["translation_edit"]
+        self.assertTrue(e["box_hidden"])
+        self.assertEqual(e["calls"], 0)
+        self.assertEqual(e["field"], "LLM POSITIVE a red apple")
 
     def test_modifier_text_can_be_improved_with_the_local_model(self):
         self.assertTrue(self.r["improve_ready"])
@@ -172,6 +200,23 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(g["field"], "LLM POSITIVE a red apple")
         self.assertEqual(g["enhanced"], "LLM POSITIVE a red apple")
         self.assertEqual(g["error"], "")
+
+    def test_expand_translates_the_prompt_with_the_model(self):
+        self.assertTrue(self.r["expand_llm_ready"])
+        e = self.r["expand_llm"]
+        self.assertIn("LLM POSITIVE a red apple", e["prompts"])
+        self.assertFalse(any("un gato" in text for text in e["prompts"]), e["prompts"])
+        self.assertEqual(e["error"], "")
+
+    def test_expand_without_the_model_flags_the_spanish_prompt(self):
+        e = self.r["expand_rules"]
+        self.assertTrue(e["prompts"][0].startswith("un gato en una mesa"), e["prompts"])
+        self.assertEqual(e["notice"], tr("notice_not_english", "en"))
+        self.assertTrue(e["visible"])
+
+    def test_expand_with_an_empty_prompt_keeps_the_context_prompt(self):
+        e = self.r["expand_empty"]
+        self.assertIn(e["context"], e["prompts"][0])
 
     def test_the_interview_analyzes_references_and_applies_the_answers(self):
         self.assertEqual(self.r["interview_no_refs"], tr("error_no_references", "en"))

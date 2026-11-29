@@ -17,6 +17,7 @@ from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox,
                              QVBoxLayout, QWidget)
 
 from ..comfyui.client import DEFAULT_URL, ComfyClient
+from ..comfyui.server import ensure_server as ensure_comfy_server
 from ..operations.plan import DEFAULT_MODIFY_STRENGTH, MODIFY_STRENGTH_RANGE, mark_brush_size
 from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
 from ..interview.questions import build_interview, interview_section
@@ -72,7 +73,8 @@ class _InputError(Exception):
 class AtelierPanel(QWidget):
     def __init__(self, parent=None, engine_factory=ComfyClient, operations=None, enhancer=None,
                  krita_instance=_krita_instance, language=None, server_url=DEFAULT_URL,
-                 llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None):
+                 llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None,
+                 server_starter=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._engine = engine_factory()
@@ -80,10 +82,12 @@ class AtelierPanel(QWidget):
         self._enhance = enhancer or enhance
         self._llm_client = llm_client or OllamaClient
         self._llm_starter = llm_starter or ensure_server
+        self._server_starter = server_starter or ensure_comfy_server
         self._analyzer = analyzer
         self._thumbnail_renderer = thumbnail_renderer
         self._llm_preference = None  # explicit user choice; a status probe never overrides it
         self._llm_programmatic = False
+        self._pending_translation = None
         self._subject_mask = None
         self._interview_questions, self._interview_widgets, self._interview_section = [], {}, None
         self._analyses = []
@@ -123,6 +127,22 @@ class AtelierPanel(QWidget):
         llm_row.addWidget(self.llm_label)
         llm_row.addWidget(self.llm_start_button)
         layout.addLayout(llm_row)
+        self.translation_box = QGroupBox(self._t("translation_title"), self)
+        translation_form = QVBoxLayout(self.translation_box)
+        self.translation_original = QLabel(self.translation_box)
+        self.translation_original.setWordWrap(True)
+        self.translation_text = QLabel(self.translation_box)
+        self.translation_text.setWordWrap(True)
+        translation_form.addWidget(self.translation_original)
+        translation_form.addWidget(self.translation_text)
+        translation_buttons = QHBoxLayout()
+        self.use_translation_button = self._button("use_translation", self.on_use_translation)
+        self.edit_translation_button = self._button("edit_translation", self.on_edit_translation)
+        translation_buttons.addWidget(self.use_translation_button)
+        translation_buttons.addWidget(self.edit_translation_button)
+        translation_form.addLayout(translation_buttons)
+        self.translation_box.hide()
+        layout.addWidget(self.translation_box)
         self.enhance_button = self._button("enhance", self.on_enhance)
         layout.addWidget(self.enhance_button)
         self.notice_label = QLabel(self._t("notice_not_english"), self)
@@ -167,6 +187,9 @@ class AtelierPanel(QWidget):
             layout.addWidget(label)
         self.check_server_button = self._button("check_server", self.check_server)
         layout.addWidget(self.check_server_button)
+        self.server_start_button = self._button("start_server", self.on_start_server)
+        self.server_start_button.hide()
+        layout.addWidget(self.server_start_button)
         layout.addStretch(1)
 
         self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
@@ -177,7 +200,8 @@ class AtelierPanel(QWidget):
                                *self.mark_buttons.values(), *self.clear_mark_buttons.values(),
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.expand_button, self.upscale2_button,
-                               self.upscale4_button, self.check_server_button]
+                               self.upscale4_button, self.check_server_button,
+                               self.server_start_button]
 
     def _build_style(self):
         box = QGroupBox(self._t("style"), self)
@@ -570,9 +594,48 @@ class AtelierPanel(QWidget):
             if error is not None or enhanced is None:
                 return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
             self._apply_improved(field, store, enhanced, original)
+            if self._confirm_translation("field", field, store, original, enhanced, then):
+                return
             then()
         except RuntimeError:  # the panel was deleted while the model answered
             pass
+
+    def _confirm_translation(self, kind, field, store, original, enhanced, then):
+        """A job is about to use a translation: show original and translation and wait for the
+        user the first time (a non-English text that the model translated)."""
+        if enhanced.source != "llm" or detect_language(original) == "en":
+            return False
+        self._pending_translation = (kind, field, store, original, enhanced, then)
+        self.translation_original.setText(self._t("translation_original", text=original))
+        self.translation_text.setText(self._t("translation_text", text=enhanced.positive))
+        self.translation_box.show()
+        self._set_preparing(True)
+        return True
+
+    def on_use_translation(self):
+        pending = self._pending_translation
+        if pending is None:
+            return
+        kind, field, store, original, enhanced, then = pending
+        self._pending_translation = None
+        self.translation_box.hide()
+        self._set_preparing(False)
+        if kind == "prompt":
+            then(enhanced)
+        else:
+            then()
+
+    def on_edit_translation(self):
+        pending = self._pending_translation
+        if pending is None:
+            return
+        kind, field, store, original, enhanced, then = pending
+        self._pending_translation = None
+        self.translation_box.hide()
+        self._set_preparing(False)
+        if kind == "field":  # keep the translation in the field so the user can correct it
+            setattr(self, store, (field.text().strip(), enhanced, original))
+        field.setFocus()
 
     def _set_preparing(self, flag):
         for button in self.action_buttons:
@@ -651,20 +714,22 @@ class AtelierPanel(QWidget):
             client = self._llm_client() if callable(self._llm_client) else self._llm_client
             self._set_preparing(True)
             start_async(lambda: enhance_with_llm(prompt, style, techniques, client=client),
-                        lambda enhanced, error: self._prompt_ready(enhanced, error, then))
+                        lambda enhanced, error: self._prompt_ready(enhanced, error, then, prompt))
             return
         try:
             enhanced = self._enhance(prompt, style, techniques)
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
-        self._prompt_ready(enhanced, None, then)
+        self._prompt_ready(enhanced, None, then, prompt)
 
-    def _prompt_ready(self, enhanced, error, then):
+    def _prompt_ready(self, enhanced, error, then, original=""):
         try:
             self._set_preparing(False)
             if error is not None or enhanced is None:
                 return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
             self._show_enhanced(enhanced)
+            if self._confirm_translation("prompt", self.prompt_edit, None, original, enhanced, then):
+                return
             then(enhanced)
         except RuntimeError:  # the panel was deleted while the model answered
             pass
@@ -980,10 +1045,17 @@ class AtelierPanel(QWidget):
             pass
 
     def on_expand(self):
+        prompt = self._prompt(required=False)
+        if not prompt:  # keep the built-in context prompt, with nothing to translate
+            return self._expand_job(None)
+        self._prepare_prompt(lambda enhanced: self._expand_job(enhanced))
+
+    def _expand_job(self, enhanced):
         sides = {side: spin.value() for side, spin in self.expand_spins.items()}
+        original = self._prompt(required=False)
         self._run("expand", lambda doc, engine, progress: self._ops.expand(
-            doc, prompt=self._prompt(required=False), seed=self._seed(), engine=engine,
-            on_progress=progress, **sides))
+            doc, prompt=original, enhanced=enhanced, original_prompt=original,
+            seed=self._seed(), engine=engine, on_progress=progress, **sides))
 
     def on_upscale(self, factor):
         self._run(f"upscale_x{factor}", lambda doc, engine, progress: self._ops.upscale(
@@ -1042,7 +1114,23 @@ class AtelierPanel(QWidget):
         try:
             key = "server_ok" if reachable and error is None else "server_down"
             self.server_label.setText(self._t(key, url=self._server_url))
+            self.server_start_button.setVisible(not (reachable and error is None))
         except RuntimeError:  # the panel was deleted while the check ran
+            pass
+
+    def on_start_server(self):
+        self.server_start_button.setEnabled(False)
+        self.server_label.setText(self._t("starting_server"))
+        start_async(lambda: self._server_starter(client=self._engine), self._server_started)
+
+    def _server_started(self, started, error):
+        try:
+            self.server_start_button.setEnabled(True)
+            if started and error is None:
+                self.check_server()
+            else:
+                self.server_label.setText(self._t("server_start_failed"))
+        except RuntimeError:  # the panel was deleted while the server started
             pass
 
     # ----- job plumbing -----
@@ -1084,6 +1172,7 @@ class AtelierPanel(QWidget):
                 self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in result.warnings)
             self._set_busy(None)
             self.job_label.setText(self._t(outcome, job=name))
+            self.check_server()  # the server state can change around a job: refresh both labels
         except RuntimeError:  # the panel was deleted while the job ran
             self._job = None
         finally:

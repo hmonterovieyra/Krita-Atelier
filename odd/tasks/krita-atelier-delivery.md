@@ -26,7 +26,7 @@ Branch: feat/model-choice, cut into delivery/01..13. Strategy: stacked to main (
 | P10 | delivery/10-photo-portrait-landscape | e815dd7 | 9 | +11444 -217 | merged: #10 (merge commit 3afa93b) |
 | P11 | delivery/11-roadmap | 4bd2b61 (merge) | 18 | +3655 -73 | merged: #11 (merge commit d7659b0) |
 | P12 | delivery/12-photo-tools | 5c579ed | 5 | +1484 -21 | merged: #12 (merge commit fc0bd5a) |
-| P13 | delivery/13-license-and-local-models | feat/model-choice | 13 | see its PR | pushed with this record (body: odd/prs/13-license-and-local-models.md) |
+| P13 | delivery/13-license-and-local-models | feat/model-choice | 12 | see its PR | pushed with this record (body: odd/prs/13-license-and-local-models.md) |
 
 ```
 main ← P01 ← P02 ← P03 ← P04 ← P05 ← P06 ← P07 ← P08 ← P09 ← P10 ← P11 ← P12 ← P13

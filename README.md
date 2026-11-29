@@ -23,6 +23,13 @@ limits.
   AI Diffusion): `big-lama.pt` (206 MB, Apache-2.0) from the
   [comfyui-inpaint-nodes README](https://github.com/Acly/comfyui-inpaint-nodes) into
   `models/inpaint`.
+- Optional: **Follow the photo** (Refine edge, in every mask panel) needs BiRefNet in ComfyUI.
+  Link `comfyui_nodes/atelier_birefnet` into `ComfyUI/custom_nodes`, run
+  `pip install --no-deps timm` with ComfyUI's Python, put `birefnet.py`, `BiRefNet_config.py`,
+  `config.json` and `model.safetensors` (444 MB) from
+  [ZhengPeng7/BiRefNet_HR-matting](https://huggingface.co/ZhengPeng7/BiRefNet_HR-matting) (MIT)
+  into `ComfyUI/models/birefnet/BiRefNet_HR-matting` and restart ComfyUI. The node runs that
+  folder's own `birefnet.py`.
 - Optional: **Straighten** (Photo) needs GeoCalib in ComfyUI. Link
   `comfyui_nodes/atelier_geocalib` into `ComfyUI/custom_nodes`, run
   `pip install --no-deps git+https://github.com/cvg/GeoCalib` with ComfyUI's Python (torch,

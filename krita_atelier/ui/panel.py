@@ -161,6 +161,7 @@ def default_operations():
                            portrait_edit_mask=portrait.edit_mask,
                            portrait_mask_layer=portrait.mask_layer,
                            mask_alpha=mask_layers.alpha, mask_refine=mask_layers.refine,
+                           mask_follow=mask_layers.follow_photo,
                            mask_set_piece=mask_layers.set_piece,
                            activate_mark_tool=mark.activate_mark_tool,
                            mask_touched=mask_layers.touched,
@@ -1343,6 +1344,7 @@ class AtelierPanel(QWidget):
         panel.on_refine = lambda key, values: self._refine_mask(kind, key, values)
         panel.on_refine_done = lambda key: self._refine_bases.pop((kind, key), None)
         panel.on_piece = lambda key, index, included: self._mask_piece(kind, key, index, included)
+        panel.on_follow = lambda key: self._follow_photo(kind, key)
         return panel
 
     # -- what the mask panel does, the same in every tab ---------------------------------------
@@ -1415,6 +1417,24 @@ class AtelierPanel(QWidget):
             return self._show_error(payload.error_message(exc, self.lang))
         self._mask_panel_of(kind).set_shown(True)
         self.result_label.setText(self._t("refine_done", part=self._mask_name(kind, key)))
+
+    def _follow_photo(self, kind, key):
+        """Follow the photo: BiRefNet's matte on the mask's edge, a ComfyUI job; Refine edge
+        then starts again from the followed mask."""
+        if self._mask_owner(kind) is None:
+            return
+
+        def job(doc, engine, progress):
+            doc, layer, rect, colour = self._mask_target(kind, key)
+            return self._ops.mask_follow(doc, layer, rect, self._ops.mask_alpha(layer, rect),
+                                         colour, engine=engine, settings=self._settings)
+
+        def done(_mask):
+            self._refine_bases.pop((kind, key), None)
+            self._mask_panel_of(kind).set_shown(True)
+            self.result_label.setText(self._t("refine_followed", part=self._mask_name(kind, key)))
+
+        self._run("refine_follow", job, done=done)
 
     def _mask_piece(self, kind, key, index, included):
         """Leave one piece of what was found out of the mask, or put it back."""

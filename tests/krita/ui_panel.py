@@ -2358,6 +2358,25 @@ def build(out_dir):
     mp.refine_reset_button.click()
     land["kept"] = {"bases": sorted(lp._refine_bases),
                     "sliders": [s.value() for s, _l in mp.refine_sliders.values()]}
+    # Follow the photo: the water's mask through BiRefNet (recorded here; the operation has its
+    # own Krita test), as a job; a refused one shows its message
+    followed = []
+    ls_ops.mask_follow = lambda doc, layer, rect, base, colour, engine=None, settings=None: (
+        followed.append((layer.name(), len(base) == rect[2] * rect[3], tuple(colour))), base)[1]
+    mp.refine_sliders["feather"][0].setValue(20)
+    mp.follow_button.click()
+    process_events_until(lambda: lp._job is None)
+    land["follow"] = {"calls": followed, "result": lp.result_label.text(),
+                      "error": lp.error_label.text(), "bases": sorted(lp._refine_bases),
+                      "sliders": [s.value() for s, _l in mp.refine_sliders.values()],
+                      "text": mp.follow_button.text()}
+
+    def refuse(*a, **k):
+        raise ValueError("BiRefNet is not installed in ComfyUI: see comfyui_nodes/atelier_birefnet")
+    ls_ops.mask_follow = refuse
+    mp.follow_button.click()
+    process_events_until(lambda: lp._job is None)
+    land["follow_missing"] = lp.error_label.text()
     lp.landscape_masks_button.setChecked(False)
     process_events_until(lambda: False, 300)
     land["hidden"] = {"version": lp._scene.version, "shown": land_shown()}

@@ -487,6 +487,15 @@ class Sam3Test(unittest.TestCase):
         self.assertEqual({g[saves[k]]["class_type"] for k in saves}, {"SaveImage"})
         self.assertEqual({n["inputs"]["image"] for _, n in by_type(g, "LoadImage")}, {"photo.png"})
 
+    def test_birefnet_mattes_the_image_into_one_mask(self):
+        g, save = wf.birefnet("crop.png")
+        node = one(g, "AtelierBiRefNet")[1]["inputs"]
+        self.assertEqual(node["resolution"], 1024)
+        self.assertEqual(node["resolution"] % 32, 0)
+        self.assertEqual(one(g, "LoadImage")[1]["inputs"]["image"], "crop.png")
+        self.assertEqual(g[save]["class_type"], "SaveImage")
+        self.assertEqual(g[g[save]["inputs"]["images"][0]]["class_type"], "MaskToImage")
+
     def test_many_prompts_need_at_least_one(self):
         with self.assertRaises(ValueError):
             wf.sam3_detect_many("img.png", [])

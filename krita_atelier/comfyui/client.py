@@ -208,6 +208,14 @@ class ComfyClient:
         except ComfyError:
             return []
 
+    def has_node(self, node):
+        """True when ComfyUI knows `node` (an unknown node is answered with {}); False when it
+        does not or cannot be reached."""
+        try:
+            return node in self._json("GET", f"/object_info/{node}")
+        except (ComfyError, ValueError):
+            return False
+
     def depth3_models(self):
         """The Depth Anything 3 files ComfyUI can load (models/geometry_estimation), or [] when
         it cannot list them (an older ComfyUI without the DA3 nodes)."""

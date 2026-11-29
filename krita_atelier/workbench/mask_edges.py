@@ -57,3 +57,56 @@ def steps(values, long_side):
     if values.get("hardness", 0):
         out.append(("table", hardness_table(values["hardness"])))
     return out
+
+
+FOLLOW_SHARE = 0.02  # Follow the photo: the band around the edge is this share of the long side
+IN_BAND = (8, 247)  # a blurred mask between these is near the edge
+
+
+def follow_band(long_side):
+    """The blur (px) whose soft part is the band where Follow the photo takes BiRefNet's alpha."""
+    return max(MIN_BLUR, round(long_side * FOLLOW_SHARE))
+
+
+def follow(base, near, alpha):
+    """Follow the photo: the mask `base` with BiRefNet's `alpha` in the band around its edge
+    (where `near`, the mask blurred by follow_band, is neither fully in nor out); the core and the
+    far outside keep `base`. BiRefNet finds the salient object: when the inverted alpha agrees
+    better with `base` over the band (a mask of the sky around a tower), it is used inverted."""
+    if not len(base) == len(near) == len(alpha):
+        raise ValueError("the mask, its blur and the alpha must be the same size")
+    low, high = IN_BAND
+    band = [i for i, value in enumerate(near) if low <= value <= high]
+    if not band:
+        return base
+    direct = sum(abs(alpha[i] - base[i]) for i in band)
+    inverted = sum(abs(255 - alpha[i] - base[i]) for i in band)
+    source = alpha if direct <= inverted else bytes(255 - value for value in alpha)
+    out = bytearray(base)
+    for i in band:
+        out[i] = source[i]
+    return bytes(out)
+
+
+FOLLOW_GROW = 0.15  # Follow the photo crops the mask's box grown by this share of its size
+
+
+def crop_box(mask, width, height, grow=FOLLOW_GROW):
+    """(x, y, w, h) of what `mask` (width x height bytes) covers, grown by `grow` of its own
+    size on each side and kept inside; None when the mask is empty. BiRefNet then sees the object
+    of the mask, not whatever else in the photo stands out more."""
+    left, right, rows = width, -1, []
+    for y in range(height):
+        row = bytes(mask[y * width:(y + 1) * width])
+        if row.count(0) == width:
+            continue
+        rows.append(y)
+        left = min(left, width - len(row.lstrip(b"\0")))
+        right = max(right, len(row.rstrip(b"\0")) - 1)
+    if not rows:
+        return None
+    x, y = left, rows[0]
+    w, h = right - x + 1, rows[-1] - y + 1
+    mx, my = round(w * grow), round(h * grow)
+    x0, y0 = max(0, x - mx), max(0, y - my)
+    return x0, y0, min(width, x + w + mx) - x0, min(height, y + h + my) - y0

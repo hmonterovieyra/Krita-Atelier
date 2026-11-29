@@ -540,6 +540,20 @@ def depth_map(image, prefix="atelier_depth", resolution=DEPTH3_RESOLUTION, check
     return g.nodes, saves
 
 
+BIREFNET_NODE = "AtelierBiRefNet"  # comfyui_nodes/atelier_birefnet, BiRefNet_HR-matting (MIT)
+BIREFNET_RESOLUTION = 1024  # a multiple of 32; 2048 is the model's training size
+
+
+def birefnet(image, resolution=BIREFNET_RESOLUTION, prefix="atelier_matte"):
+    """BiRefNet's matte of `image` (the salient object's alpha) saved as one grey PNG. Returns
+    (graph, the SaveImage id)."""
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    matte = g.add(BIREFNET_NODE, image=g.out(img), resolution=int(resolution))
+    grey = g.add("MaskToImage", mask=g.out(matte))
+    return g.nodes, g.add("SaveImage", images=g.out(grey), filename_prefix=prefix)
+
+
 def sam3_detect_many(image, texts, threshold=SAM3_DEFAULT_THRESHOLD, refine_iterations=2,
                      prefix="atelier_detect", checkpoint=SAM3_MODEL, limit=SAM3_MAX_DETECTIONS,
                      individual=True):

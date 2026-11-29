@@ -12,6 +12,8 @@ before any commercial use.
   ComfyUI server runs every generation.
 - [ComfyUI](https://github.com/comfyanonymous/ComfyUI) and the custom nodes the tabs use:
   ComfyUI-GGUF (FLUX.2 Klein) and ReActor (Change face).
+- [timm](https://github.com/huggingface/pytorch-image-models) (Apache-2.0), which BiRefNet's code
+  needs.
 - [Ollama](https://ollama.com) with `gemma3:4b` for translation, prompt rewriting and image
   descriptions.
 - [GeoCalib](https://github.com/cvg/GeoCalib) by Veicht et al., ETH Zurich, through the plugin's
@@ -35,6 +37,7 @@ read the model's page before you use it.
 | `xinsir-controlnet-union-sdxl-1.0-promax` | SDXL control | Model card |
 | IP-Adapter SDXL (`ip-adapter_sdxl_vit-h`, `ip-adapter-plus-face_sdxl_vit-h`) and `clip-vision_vit-h` | References, faces | Model card |
 | MAT Places512 | Clean up (Fill with MAT) | Model card |
+| BiRefNet HR-matting (ZhengPeng7/BiRefNet_HR-matting) | Refine edge: Follow the photo | MIT (model card) |
 | LaMa `big-lama.pt` | Clean up (Fill with LaMa) | Apache-2.0 (advimman/lama on GitHub) |
 | OmniSR X2/X4 | Upscale fallback | Model card |
 | Depth Anything V2 Small | Depth guide for SDXL | Model card |

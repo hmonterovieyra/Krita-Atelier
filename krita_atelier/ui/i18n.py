@@ -580,6 +580,12 @@ STRINGS = {
         "refine_keep": "Keep this edge",
         "refine_keep_tooltip": "Fix the refined mask; the sliders start again from it.",
         "refine_done": "Refined the {part} mask. Hide the masks to see the result.",
+        "refine_follow": "Follow the photo",
+        "refine_follow_tooltip": "BiRefNet (in ComfyUI) traces the edge of the object in the photo, "
+                                 "hair included, and the mask's edge takes it. Works on the mask "
+                                 "of an object or of what surrounds it.",
+        "refine_followed": "The {part} mask follows the photo's edge. Hide the masks to see "
+                           "the result.",
         "mask_soften": "Soften edge",
         "mask_soften_tooltip": "A blur brush on this mask: pass it along the edge and the mask "
                                "fades there instead of stopping sharply.",
@@ -1564,6 +1570,12 @@ STRINGS = {
         "refine_keep_tooltip": "Fija la máscara refinada; los deslizadores vuelven a partir de "
                                "ella.",
         "refine_done": "Máscara de {part} refinada. Oculte las máscaras para ver el resultado.",
+        "refine_follow": "Seguir la foto",
+        "refine_follow_tooltip": "BiRefNet (en ComfyUI) traza el borde del objeto en la foto, "
+                                 "pelo incluido, y el borde de la máscara lo toma. Sirve para la "
+                                 "máscara de un objeto o de lo que lo rodea.",
+        "refine_followed": "La máscara de {part} sigue el borde de la foto. Oculte las máscaras "
+                           "para ver el resultado.",
         "mask_soften": "Suavizar borde",
         "mask_soften_tooltip": "Un pincel que difumina esta máscara: páselo por el borde y la "
                                "máscara se desvanece ahí en vez de cortar en seco.",

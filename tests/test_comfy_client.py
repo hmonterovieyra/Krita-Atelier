@@ -217,6 +217,11 @@ class ComfyClientTest(unittest.TestCase):
     def test_inpaint_models_of_an_unreachable_server_are_none(self):
         self.assertEqual(ComfyClient("http://127.0.0.1:9").inpaint_models(), [])
 
+    def test_has_node_tells_an_installed_node_from_an_unknown_one(self):
+        self.assertTrue(self.client.has_node("LoraLoaderModelOnly"))
+        self.assertFalse(self.client.has_node("AtelierBiRefNet"))  # ComfyUI answers {}
+        self.assertFalse(ComfyClient("http://127.0.0.1:9").has_node("AtelierBiRefNet"))
+
     def test_checkpoints_of_an_unreachable_server_raise_comfy_error(self):
         with self.assertRaises(ComfyError):
             ComfyClient("http://127.0.0.1:9").checkpoints()

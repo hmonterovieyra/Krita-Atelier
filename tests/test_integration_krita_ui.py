@@ -831,6 +831,15 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(r["bases"], [["landscape", "water"]])
         self.assertEqual(l["refine_back"], {"feather": 30})
         self.assertEqual(l["kept"], {"bases": [], "sliders": [0, 0, 0]})
+        f = l["follow"]  # the refined edge is kept first, then BiRefNet follows the photo
+        self.assertEqual(len(f["calls"]), 1)
+        layer, whole, _colour = f["calls"][0]
+        self.assertTrue(whole)
+        self.assertIn("water", layer.lower())
+        self.assertEqual((f["error"], f["bases"], f["sliders"]), ("", [], [0, 0, 0]))
+        self.assertEqual(f["result"], tr("refine_followed", "en", part=tr("area.water", "en")))
+        self.assertEqual(f["text"], tr("refine_follow", "en"))
+        self.assertIn("BiRefNet is not installed", l["follow_missing"])
         self.assertEqual(l["hidden"]["version"], 2)  # read back each time hidden (Touch, then here)
         self.assertIn("New sky", l["hidden"]["shown"])
         ap = l["applied"]

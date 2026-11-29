@@ -8,6 +8,11 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Refine edge: **Follow the photo** in every mask panel. BiRefNet HR-matting (MIT), through the
+  plugin's own ComfyUI node `comfyui_nodes/atelier_birefnet`, mattes the photo around the mask
+  and the mask's edge takes the matte (hair included); the core and the far outside stay. It
+  works on the mask of an object or of what surrounds it (the matte is used inverted).
+
 - Depth of field follows the photo's depth when ComfyUI has DA3-Small: sharp at the subject's
   depth, more blur the further away, the sky (found by SAM, as DA3-Small has no sky head) as the
   farthest. Without the model it blurs everything outside the subject, as before.

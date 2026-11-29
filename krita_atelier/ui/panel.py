@@ -100,7 +100,7 @@ DEVELOP_DELAY_MS = 150  # Develop redraws this long after a slider stops: not on
 
 def default_operations():
     """The real use cases (imported here: they need Krita)."""
-    from ..operations import mark, plan
+    from ..operations import mark, mask_io, plan
     from ..operations.add_object import add_object
     from ..operations.finishing import apply_finishing, depth_area, depth_ready
     from ..operations.selective_color import apply_color
@@ -143,6 +143,9 @@ def default_operations():
                            placement_from_bbox=plan.placement_from_bbox,
                            ensure_mark=mark.ensure_mark, clear_mark=mark.clear_mark,
                            fill_selection=mark.fill_selection,
+                           active_selection=mask_io.active_selection,
+                           selection_bytes=mask_io.selection_bytes,
+                           selection_image=mask_io.selection_image,
                            find_mark=mark.find_mark, mark_color=mark.mark_color,
                            mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
                            activate_brush=mark.activate_brush, apply_color=apply_color,
@@ -3300,9 +3303,7 @@ class AtelierPanel(QWidget):
                 if doc is None:
                     label.setText("")
                     continue
-                selection = doc.selection()
-                has_selection = (selection is not None and selection.width() > 0
-                                 and selection.height() > 0)
+                has_selection = self._ops.active_selection(doc) is not None
                 has_mark = self._ops.mark_bbox(doc, operation) is not None
             except Exception:  # noqa: BLE001 - a status line never breaks the panel
                 label.setText("")
@@ -3381,17 +3382,15 @@ class AtelierPanel(QWidget):
         self._clear_error()
         try:
             doc = self._document()
-            selection = doc.selection()
-            if selection is None or selection.width() <= 0 or selection.height() <= 0:
+            mask = self._ops.selection_image(doc)
+            if mask is None:
                 raise _InputError("error_no_reference_region")
         except _InputError as exc:
             options["region"].blockSignals(True)
             options["region"].setChecked(False)
             options["region"].blockSignals(False)
             return self._show_error(self._t(exc.key))
-        width, height = doc.width(), doc.height()
-        data = bytes(selection.pixelData(0, 0, width, height))
-        options["mask"] = QImage(data, width, height, width, QImage.Format_Grayscale8).copy()
+        options["mask"] = mask
 
     def reference_rows(self):
         return [(path, spin.value()) for path, spin, _, _ in self.reference_widgets]
@@ -3515,10 +3514,9 @@ class AtelierPanel(QWidget):
             return False
         return True
 
-    @staticmethod
-    def _selection(doc, missing_key):
-        selection = doc.selection()
-        if selection is None or selection.width() <= 0 or selection.height() <= 0:
+    def _selection(self, doc, missing_key):
+        selection = self._ops.active_selection(doc)
+        if selection is None:
             raise _InputError(missing_key)
         return selection
 
@@ -4191,13 +4189,9 @@ class AtelierPanel(QWidget):
         return QImage(bytes(data), mask.width(), mask.height(), mask.width(),
                       QImage.Format_Grayscale8).copy()
 
-    @staticmethod
-    def _selection_bytes(doc):
+    def _selection_bytes(self, doc):
         """The active selection as document-sized gray bytes, or None without one."""
-        selection = doc.selection()
-        if selection is None or selection.width() <= 0 or selection.height() <= 0:
-            return None
-        return bytes(selection.pixelData(0, 0, doc.width(), doc.height()))
+        return self._ops.selection_bytes(doc)
 
     def _region_subject(self, doc):
         """The subject of "Per region": the active selection (drawn by hand, or Detect's "Make it

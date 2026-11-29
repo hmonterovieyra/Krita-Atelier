@@ -17,7 +17,7 @@ from ..workbench import nodes
 from ..workbench import shadow as shadows
 from ..workbench.compose import add_refine_layer
 from ..workbench.geometry import check_light_side
-from . import _krita, jobs, mark, masked, plan
+from . import _krita, jobs, mark, mask_io, masked, plan
 
 OPERATION = "integrate"
 COLOUR_LAYER = ("Integrated colour", "Integrated colour area")
@@ -41,7 +41,7 @@ def mark_from_layer(doc, node):
     Add makes), else what is painted on it (a pasted layer); what the mark held is replaced.
     Returns the mark layer."""
     width, height = doc.width(), doc.height()
-    alpha = bytes(node.pixelData(0, 0, width, height))[3::4]
+    alpha = mask_io.alpha(node, (0, 0, width, height))
     shown = next((child for child in node.childNodes() if child.type() == "transparencymask"),
                  None)
     if shown is not None:

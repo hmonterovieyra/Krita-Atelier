@@ -16,7 +16,7 @@ from PyQt5.QtCore import QByteArray
 from PyQt5.QtGui import QColor, QImage
 
 from ..workbench import nodes
-from . import _krita, plan
+from . import _krita, mask_io, plan
 
 OPERATIONS = ("remove", "replace", "modify", "add", "details", "integrate", "cleanup",
               "smooth")
@@ -196,10 +196,7 @@ def mask_selection(doc, operation="remove"):
     selection = mark_selection(doc, operation)
     if selection is not None:
         return selection
-    selection = doc.selection()
-    if selection is None or selection.width() <= 0 or selection.height() <= 0:
-        return None
-    return selection
+    return mask_io.active_selection(doc)
 
 
 @contextmanager
@@ -312,25 +309,10 @@ def _plain_brush(app, view):
 def paint_union(doc, node, masks, color, add=True):
     """Paint the union of `masks` (Grayscale8, document size) into `node` in `color`, over what it
     holds (`add`) or instead of it."""
-    from PyQt5.QtGui import QPainter
     from ..workbench import nodes
     width, height = doc.width(), doc.height()
     union = plan.union_masks(width, height, [bytes(nodes.gray_bytes(m)) for m in masks])
-    paint = QImage(width, height, QImage.Format_ARGB32)
-    paint.fill(QColor(*color))
-    paint.setAlphaChannel(QImage(union, width, height, width, QImage.Format_Grayscale8).copy())
-    if add:
-        current = QImage(bytes(node.pixelData(0, 0, width, height)), width, height, width * 4,
-                         QImage.Format_ARGB32).copy()
-    else:
-        current = QImage(width, height, QImage.Format_ARGB32)
-        current.fill(QColor(0, 0, 0, 0))
-    painter = QPainter(current)
-    painter.drawImage(0, 0, paint)
-    painter.end()
-    current = current.convertToFormat(QImage.Format_ARGB32)
-    node.setPixelData(QByteArray(bytes(current.constBits().asstring(width * height * 4))),
-                      0, 0, width, height)
+    mask_io.write(node, (0, 0, width, height), union, color, add=add)
 
 
 def mark_from_masks(doc, operation, masks):
@@ -345,33 +327,24 @@ def mark_from_masks(doc, operation, masks):
 
 def mark_from_selection(doc, operation):
     """Paint the active selection (e.g. Detect -> Make it the selection) into this operation's
-    mark, over what it holds, then deselect so the brush and the eraser can add or remove parts
-    anywhere (Krita confines strokes to a live selection). Returns the mark layer, or None when
-    nothing is selected."""
-    from ..workbench import nodes
-    selection = doc.selection()
-    if selection is None or selection.width() <= 0 or selection.height() <= 0:
+    mark, over what it holds, then deselect (fill_selection). Returns the mark layer, or None
+    when nothing is selected."""
+    node = ensure_mark(doc, operation)
+    if not fill_selection(doc, node, mark_color(operation)):
         return None
-    width, height = doc.width(), doc.height()
-    mask = nodes.gray_image(selection.pixelData(0, 0, width, height), width, height)
-    node = mark_from_masks(doc, operation, [mask])
-    doc.setSelection(None)  # Selection() would leave an empty live selection: nothing paints
-    doc.refreshProjection()
+    doc.setActiveNode(node)
     return node
 
 
 def fill_selection(doc, node, color):
-    """Paint the active selection into `node` in `color` (r, g, b), over what it holds
-    (paint_union, like mark_from_selection), then deselect: an empty live selection would confine
-    every brush stroke (nothing paints) and be taken as a job's area. False, and nothing done,
-    without a selection."""
-    from ..workbench import nodes
-    selection = doc.selection()
-    if selection is None or selection.width() <= 0 or selection.height() <= 0:
+    """Paint the active selection into `node` in `color` (r, g, b), over what it holds, then
+    deselect: Krita confines every brush stroke to a live selection, and an empty one left
+    behind (Selection()) lets nothing paint and is taken as a job's area. False, and nothing
+    done, without a selection."""
+    mask = mask_io.selection_image(doc)
+    if mask is None:
         return False
-    width, height = doc.width(), doc.height()
-    paint_union(doc, node, [nodes.gray_image(selection.pixelData(0, 0, width, height), width,
-                                             height)], color)
+    paint_union(doc, node, [mask], color)
     doc.setSelection(None)
     doc.refreshProjection()
     return True

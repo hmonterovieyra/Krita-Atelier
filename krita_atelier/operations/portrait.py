@@ -28,7 +28,7 @@ from PyQt5.QtGui import QColor, QImage, QPainter
 from ..vision import detect, segment
 from ..workbench import face_parts as fp
 from ..workbench import nodes
-from . import _krita, mark, plan, preview, smooth
+from . import _krita, mark, mask_io, plan, preview, smooth
 
 GROUP = "Atelier face {number}"
 MASKS = "Atelier face {number} masks"
@@ -359,7 +359,7 @@ def read_masks(doc, parts):
         layer = layers.get(MASK_LAYER.format(part=part))
         if layer is None:
             continue
-        alpha = bytes(layer.pixelData(x, y, w, h))[3::4]
+        alpha = mask_io.alpha(layer, (x, y, w, h))
         if any(alpha):
             masks[part] = nodes.gray_image(alpha, w, h)
     return replace(parts, masks=masks, version=parts.version + 1)

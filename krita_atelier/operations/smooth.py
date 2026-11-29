@@ -19,7 +19,7 @@ from ..imaging import artifacts as art
 from ..vision import detect
 from ..workbench import nodes
 from ..workbench.compose import add_refine_layer
-from . import _krita, jobs, mark, masked, preview
+from . import _krita, jobs, mark, mask_io, masked, preview
 
 OPERATION = "smooth"
 LAYER = ("Smoothed", "Smoothed area")
@@ -118,7 +118,7 @@ def find(doc, selection=None, on_progress=None):
     work = _working(canvas)
     w, h = work.width(), work.height()
     area = None
-    if selection is not None and selection.width() > 0 and selection.height() > 0:
+    if mask_io.nonempty(selection):
         full = _krita.softened_mask(selection, (0, 0, doc.width(), doc.height()), 0, 0)
         area = nodes.gray_bytes(_krita.scaled(full, w, h))
     found = bytes(w * h)

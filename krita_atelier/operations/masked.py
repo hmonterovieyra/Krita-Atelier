@@ -5,13 +5,13 @@ Requires Krita and PyQt5; import only from code running inside Krita.
 """
 from ..comfyui import workflows as wf
 from ..workbench.compose import add_refine_layer
-from . import _krita, mark, plan, progress
+from . import _krita, mark, mask_io, plan, progress
 
 STAGES = ("upload", "generate", "layers")
 
 
 def check_selection(selection, message):
-    if selection is None or selection.width() <= 0 or selection.height() <= 0:
+    if not mask_io.nonempty(selection):
         raise ValueError(message)
 
 

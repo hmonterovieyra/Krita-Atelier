@@ -39,6 +39,18 @@ PICASSO_FACETS = [
     "neoclassical_period", "surrealist_period", "guernica", "tauromaquia", "late_period", "ceramics",
     "line_drawings",
 ]
+MODERN_GRAPHIC_STYLES = {
+    "manga": ["katsuhiro_otomo", "akira_toriyama", "takehiko_inoue", "kentaro_miura", "naoki_urasawa"],
+    "horror_manga": ["junji_ito", "kazuo_umezu"],
+    "anime": ["hayao_miyazaki", "satoshi_kon", "masamune_shirow"],
+    "american_comics": ["jack_kirby", "jim_lee", "john_romita_jr"],
+    "noir_comics": ["frank_miller", "mike_mignola"],
+    "bande_dessinee": ["herge", "enki_bilal", "francois_schuiten", "moebius"],
+    "scifi_concept_art": ["syd_mead", "ralph_mcquarrie", "chris_foss", "simon_stalenhag"],
+    "cyberpunk": ["tsutomu_nihei", "masamune_shirow", "katsuhiro_otomo"],
+    "graphic_poster": ["saul_bass", "tadanori_yokoo"],
+}
+MODERN_GRAPHIC_TECHNIQUES = ["pixel_art", "cel_shading", "flat_vector", "halftone"]
 
 
 class CatalogFileTest(unittest.TestCase):
@@ -150,6 +162,17 @@ class CatalogCoverageTest(unittest.TestCase):
         self.assertGreaterEqual(len(photorealists), 10)
         self.assertEqual([a for a in SURREALISTS if a not in surrealists], [])
         self.assertEqual([a for a in PHOTOREALISTS if a not in photorealists], [])
+
+    def test_modern_graphic_styles_and_their_artists(self):
+        for style_id, artists in MODERN_GRAPHIC_STYLES.items():
+            self.assertIn(style_id, self.cat.styles)
+            style = self.cat.styles[style_id]
+            self.assertEqual(style.category, "movement", style_id)
+            self.assertEqual([a for a in artists if a not in style.artists], [], style_id)
+        for technique_id in MODERN_GRAPHIC_TECHNIQUES:
+            self.assertEqual(self.cat.styles[technique_id].category, "technique", technique_id)
+        self.assertIn("bande_dessinee", self.cat.artists["moebius"].movements)
+        self.assertIn("halftone", self.cat.artists["roy_lichtenstein"].movements)
 
     def test_load_is_cached(self):
         self.assertIs(catalog.load(), catalog.load())

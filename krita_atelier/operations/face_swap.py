@@ -68,7 +68,7 @@ def swap_faces(doc, reference, selection=None, restore=True, detail=DETAIL_STREN
         _original_look(doc, original, faces, tone, texture)
     params.update(tone=bool(tone), texture=bool(texture))
     recipe = jobs.build_recipe("face_swap", "", None, settings, 0, params, model=wf.FACE_SWAP_MODEL)
-    return _krita.finish(doc, layer, recipe, [])
+    return _krita.finish(doc, layer, recipe, [], settings)
 
 
 def _inside(box, selection):

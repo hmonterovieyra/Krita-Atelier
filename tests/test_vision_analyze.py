@@ -139,6 +139,43 @@ class ReferenceListTest(FakeServer, unittest.TestCase):
         self.assertEqual(len(self.rec.requests), 2)
 
 
+class MoodTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"mood": " golden hour light, warm earthy tones,  film grain "})
+
+    def test_all_images_go_in_one_request_and_the_mood_is_cleaned(self):
+        mood = vision.describe_mood([PNG, PNG], self.client())
+        self.assertEqual(mood, "golden hour light, warm earthy tones, film grain")
+        self.assertEqual(len(self.rec.requests), 1)
+        images = self.rec.last()["messages"][-1]["images"]
+        self.assertEqual(images, [base64.b64encode(PNG).decode()] * 2)
+
+
+class EmptyMoodTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"mood": "   "})
+
+    def test_an_empty_mood_raises(self):
+        with self.assertRaises(vision.VisionError):
+            vision.describe_mood([PNG], self.client())
+
+
+class MarkedObjectTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"object": "  the red fox sitting in the snow. "})
+
+    def test_names_the_marked_object_in_one_request(self):
+        self.assertEqual(vision.describe_marked(PNG, self.client()), "the red fox sitting in the snow")
+        self.assertEqual(len(self.rec.requests), 1)
+        message = self.rec.last()["messages"][-1]
+        self.assertEqual(message["images"], [base64.b64encode(PNG).decode()])
+
+
+class EmptyMarkedObjectTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"object": ""})
+
+    def test_nothing_named_raises(self):
+        with self.assertRaises(vision.VisionError):
+            vision.describe_marked(PNG, self.client())
+
+
 class AspectsTest(unittest.TestCase):
     def test_only_detected_aspects_in_a_fixed_order(self):
         data = {"faces": [{"description": "x"}], "palette": ["#ffffff"], "objects": [],

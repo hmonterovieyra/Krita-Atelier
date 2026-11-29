@@ -14,6 +14,8 @@ UPSCALE_MODELS = {2: "OmniSR_X2_DIV2K.safetensors", 4: "OmniSR_X4_DIV2K.safetens
 SAM3_MODEL = "sam3.1_multiplex_fp16.safetensors"
 SAM3_DEFAULT_THRESHOLD = 0.35
 CONTROLNET_UNION_SDXL = "xinsir-controlnet-union-sdxl-1.0-promax.safetensors"
+DEPTH_MODEL = "depth_anything_v2_vits.pth"  # the small one, installed with Krita AI Diffusion
+DEPTH_STRENGTH_RANGE = (0.0, 2.0)  # exclusive minimum
 
 # The KSampler names ComfyUI accepts, offered in the Settings tab (an unknown name in a hand-edited
 # settings file falls back to the default instead of failing the job).
@@ -42,6 +44,20 @@ class Reference:
     face: bool = False  # a cropped face: use the plus-face adapter instead of the generic one
     style: bool = False  # pass on only the look (colours, brushwork), never the content
     mask: str = None  # an uploaded grayscale image: the reference acts only where it is white
+    weight_type: str = ""  # an IPAdapterAdvanced weight type ("style transfer", "composition");
+    # empty keeps the default chosen by `style`
+
+
+@dataclass
+class DepthGuide:
+    """Follow the depth (the 3D layout) of an uploaded photo: Depth Anything V2 reads it and the
+    SDXL union ControlNet in its depth mode conditions the prompt on it."""
+    image: str  # name of an image already uploaded to ComfyUI
+    strength: float = 0.6  # 0 < s <= 2
+    end: float = 0.8  # the last steps are free, so the details are not traced
+    model: str = CONTROLNET_UNION_SDXL
+    depth_model: str = DEPTH_MODEL
+    resolution: int = 1024
 
 
 @dataclass
@@ -92,7 +108,7 @@ def _with_references(g, model, references):
         adapted = g.add(
             "IPAdapterAdvanced", model=model, ipadapter=g.out(loaders[file]), image=g.out(image),
             clip_vision=g.out(vision), weight=ref.weight,
-            weight_type="strong style transfer" if ref.style else "linear",
+            weight_type=ref.weight_type or ("strong style transfer" if ref.style else "linear"),
             combine_embeds="concat", start_at=0.0, end_at=1.0, embeds_scaling="V only", **extra,
         )
         model = g.out(adapted)
@@ -107,12 +123,16 @@ def _ksampler(g, sampler, model, pos, neg, latent, denoise):
     )
 
 
-def text_to_image(sampler, positive, negative, width, height, references=(), prefix="atelier"):
+def text_to_image(sampler, positive, negative, width, height, references=(), prefix="atelier",
+                  guides=()):
+    """txt2img; `guides` (DepthGuide) condition it on the depth of their photos."""
+    _check_guides(guides)
     g = Graph()
     ckpt, pos, neg = _base(g, sampler, positive, negative)
     model = _with_references(g, g.out(ckpt, 0), references)
     latent = g.add("EmptyLatentImage", width=width, height=height, batch_size=1)
-    ks = _ksampler(g, sampler, model, g.out(pos), g.out(neg), g.out(latent), 1.0)
+    positive, negative = _with_guides(g, guides, g.out(pos), g.out(neg), g.out(ckpt, 2))
+    ks = _ksampler(g, sampler, model, positive, negative, g.out(latent), 1.0)
     decoded = g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
     g.add("SaveImage", images=g.out(decoded), filename_prefix=prefix)
     return g.nodes
@@ -130,6 +150,28 @@ def _with_structure(g, structure, pixels, positive, negative, vae):
     return g.out(applied, 0), g.out(applied, 1)
 
 
+def _check_guides(guides):
+    low, high = DEPTH_STRENGTH_RANGE
+    for guide in guides:
+        if not low < guide.strength <= high:
+            raise ValueError(f"depth guide strength must be {low} < s <= {high}, got {guide.strength}")
+
+
+def _with_guides(g, guides, positive, negative, vae):
+    """Chain one depth ControlNet per guide onto the conditioning; none leaves it untouched."""
+    for guide in guides:
+        image = g.add("LoadImage", image=guide.image)
+        depth = g.add("DepthAnythingV2Preprocessor", image=g.out(image), ckpt_name=guide.depth_model,
+                      resolution=guide.resolution)
+        loader = g.add("ControlNetLoader", control_net_name=guide.model)
+        typed = g.add("SetUnionControlNetType", control_net=g.out(loader), type="depth")
+        applied = g.add("ControlNetApplyAdvanced", positive=positive, negative=negative,
+                        control_net=g.out(typed), image=g.out(depth), strength=guide.strength,
+                        start_percent=0.0, end_percent=guide.end, vae=vae)
+        positive, negative = g.out(applied, 0), g.out(applied, 1)
+    return positive, negative
+
+
 @dataclass
 class Protect:
     """A lighter repaint inside a mask (the people of a photo): a strong repaint redraws faces as
@@ -141,10 +183,12 @@ class Protect:
 
 
 def image_to_image(sampler, image, positive, negative, denoise, references=(), prefix="atelier",
-                   structure=None, protect=None):
+                   structure=None, protect=None, guides=()):
     """Repaint a whole uploaded image: `denoise` (0 < d <= 1) is how far the result may move away
     from it (low keeps the composition, high follows the prompt). A `Structure` keeps the source's
-    edges, so a high denoise changes the style without changing what is drawn."""
+    edges, so a high denoise changes the style without changing what is drawn; `guides`
+    (DepthGuide) add the depth of reference photos."""
+    _check_guides(guides)
     if not 0 < denoise <= 1:
         raise ValueError(f"image_to_image needs 0 < denoise <= 1, got {denoise}")
     if structure is not None and not 0 < structure.strength <= 1.5:
@@ -161,6 +205,7 @@ def image_to_image(sampler, image, positive, negative, denoise, references=(), p
     if structure is not None:
         positive, negative = _with_structure(g, structure, g.out(img), positive, negative,
                                              g.out(ckpt, 2))
+    positive, negative = _with_guides(g, guides, positive, negative, g.out(ckpt, 2))
     ks = _ksampler(g, sampler, model, positive, negative, g.out(latent), denoise)
     decoded = g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
     if protect is not None:
@@ -230,6 +275,59 @@ def outpaint(sampler, image, positive, negative, left=0, top=0, right=0, bottom=
     comp = g.add("ImageCompositeMasked", destination=g.out(pad, 0), source=g.out(decoded),
                  x=0, y=0, resize_source=False, mask=g.out(pad, 1))
     g.add("SaveImage", images=g.out(comp), filename_prefix=prefix)
+    return g.nodes
+
+
+KLEIN_UNET = "flux-2-klein-4b-Q4_K_M.gguf"  # ComfyUI/models/diffusion_models (ComfyUI-GGUF)
+KLEIN_TEXT_ENCODER = "qwen_3_4b_fp4_flux2.safetensors"  # ComfyUI/models/text_encoders
+KLEIN_VAE = "flux2-vae.safetensors"  # ComfyUI/models/vae
+KLEIN_FILES = {"UnetLoaderGGUF": ("unet_name", KLEIN_UNET),
+               "CLIPLoader": ("clip_name", KLEIN_TEXT_ENCODER),
+               "VAELoader": ("vae_name", KLEIN_VAE)}
+
+
+@dataclass
+class Klein:
+    """FLUX.2 Klein 4B, the distilled model: a few steps at CFG 1."""
+    seed: int
+    steps: int = 4
+    cfg: float = 1.0
+    sampler_name: str = "euler"
+    unet: str = KLEIN_UNET
+    text_encoder: str = KLEIN_TEXT_ENCODER
+    vae: str = KLEIN_VAE
+
+
+def klein_edit(model, instruction, width, height, images, prefix="atelier_edit"):
+    """Edit with FLUX.2 Klein: `images` are uploaded names, the picture to edit first and then
+    the references; each is scaled to about one megapixel, encoded and chained as a reference
+    latent on both conditionings. Without images it is text to image. The result is
+    width x height (multiples of 16)."""
+    if width % 16 or height % 16:
+        raise ValueError(f"klein_edit needs a size in multiples of 16, got {width}x{height}")
+    g = Graph()
+    unet = g.add("UnetLoaderGGUF", unet_name=model.unet)
+    clip = g.add("CLIPLoader", clip_name=model.text_encoder, type="flux2", device="default")
+    vae = g.add("VAELoader", vae_name=model.vae)
+    positive = g.out(g.add("CLIPTextEncode", clip=g.out(clip), text=instruction))
+    negative = g.out(g.add("CLIPTextEncode", clip=g.out(clip), text=""))
+    for image in images:
+        loaded = g.add("LoadImage", image=image)
+        scaled = g.add("ImageScaleToTotalPixels", image=g.out(loaded), upscale_method="lanczos",
+                       megapixels=1.0, resolution_steps=1)
+        latent = g.out(g.add("VAEEncode", pixels=g.out(scaled), vae=g.out(vae)))
+        positive = g.out(g.add("ReferenceLatent", conditioning=positive, latent=latent))
+        negative = g.out(g.add("ReferenceLatent", conditioning=negative, latent=latent))
+    guider = g.add("CFGGuider", model=g.out(unet), positive=positive, negative=negative,
+                   cfg=model.cfg)
+    noise = g.add("RandomNoise", noise_seed=model.seed)
+    sampler = g.add("KSamplerSelect", sampler_name=model.sampler_name)
+    sigmas = g.add("Flux2Scheduler", steps=model.steps, width=width, height=height)
+    empty = g.add("EmptyFlux2LatentImage", width=width, height=height, batch_size=1)
+    sampled = g.add("SamplerCustomAdvanced", noise=g.out(noise), guider=g.out(guider),
+                    sampler=g.out(sampler), sigmas=g.out(sigmas), latent_image=g.out(empty))
+    decoded = g.add("VAEDecode", samples=g.out(sampled), vae=g.out(vae))
+    g.add("SaveImage", images=g.out(decoded), filename_prefix=prefix)
     return g.nodes
 
 

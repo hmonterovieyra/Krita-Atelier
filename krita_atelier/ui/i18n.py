@@ -47,6 +47,48 @@ STRINGS = {
         "add_reference": "Add reference...",
         "remove_reference": "Remove",
         "reference_weight": "Weight",
+        "drop_references": "Or drag image files onto this tab",
+        "model_menu": "Model",
+        "technique_strength_klein": "With FLUX.2 Klein: how much of its full repaint shows over the "
+                                    "canvas (the opacity of the \"Klein techniques\" group, which "
+                                    "you can still change in Krita). 1 shows the whole repaint.",
+        "remove_what": "What to remove",
+        "remove_what_placeholder": "e.g. the fox, the lamp post (FLUX.2 Klein)",
+        "remove_what_tooltip": "FLUX.2 Klein needs the name of what to remove; SDXL fills the mark "
+                               "from its surroundings without it",
+        "error_empty_remove_klein": "With FLUX.2 Klein, write what to remove.",
+        "describe_marked": "Describe the mark",
+        "describe_marked_tooltip": "The local vision model names what the mark covers; you can "
+                                   "correct it before removing",
+        "prepare.describe_marked": "Preparing: the local model names what is marked...",
+        "error_describe_marked_failed": "The local model could not name what is marked: write it "
+                                        "in What to remove.",
+        "marked_described": "Marked: {text}",
+        "model_sdxl": "SDXL",
+        "model_klein": "FLUX.2 Klein",
+        "model_tooltip": "SDXL: the classic pipeline with all its options. FLUX.2 Klein: edits "
+                         "from an instruction in any language, guided by up to 3 references.",
+        "model_sdxl_only": "This tab only works with SDXL",
+        "model_klein_missing": "FLUX.2 Klein is not installed: missing {files}.",
+        "references_klein_note": "With FLUX.2 Klein only the images are used (up to 3); the role, "
+                                 "the weight and the shared mood are for SDXL.",
+        "error_klein_missing": "The FLUX.2 Klein files are missing on the server (the model menu "
+                               "names them); choose SDXL.",
+        "drop_face_reference": "Or drag an image file here",
+        "reference_role": "What this photo lends to the image",
+        "reference_role_general": "Everything",
+        "reference_role_style": "Style",
+        "reference_role_composition": "Composition",
+        "reference_role_structure": "Structure (depth)",
+        "reference_role_palette": "Colour palette",
+        "reference_region": "Only in selection",
+        "reference_region_tooltip": "Keep the current selection as the area this photo guides",
+        "error_no_reference_region": "Select the area this photo should guide first.",
+        "mood": "Shared mood",
+        "describe_mood": "Describe the set",
+        "mood_placeholder": "e.g. golden hour light, warm earthy tones",
+        "mood_tooltip": "Added to the prompt of Create and Painters and styles when not empty",
+        "describing_mood": "Describing what the references share…",
         "choose_references": "Choose reference images",
         "seed": "Seed",
         "seed_placeholder": "empty = random",
@@ -340,7 +382,7 @@ STRINGS = {
         "hint_save": "Saves every layer the plugin painted (hidden alternatives too) and the final "
                      "image as PNG, named after the painters and styles. Nothing is overwritten.",
         "save_folder": "Folder",
-        "save_folder_placeholder": "next to the document, or Pictures/Krita Atelier",
+        "save_folder_placeholder": "empty: Pictures/Krita Atelier/<date time> · <document>",
         "choose_folder": "Choose...",
         "save_final": "Include the final image (what the canvas shows)",
         "save_all": "Save everything",
@@ -362,6 +404,20 @@ STRINGS = {
         "settings_sampler": "Sampler",
         "settings_scheduler": "Scheduler",
         "settings_auto_model": "Choose the model by style",
+        "save_ask_title": "Save",
+        "save_ask": "This image has recipes (how each result was made). Save only the images, or "
+                    "the images and their recipes?",
+        "save_images_only": "Images only",
+        "save_with_recipes": "Images and recipes",
+        "save_cancelled": "Nothing was saved.",
+        "saved_recipes": "And {count} recipes in the recipes folder.",
+        "settings_start_llm": "Start the local model with Krita",
+        "settings_start_llm_tooltip": "When Krita opens and Ollama is not running, start it, so the "
+                                      "prompts are translated from the first job.",
+        "settings_save_recipes": "Save recipes",
+        "settings_save_recipes_tooltip": "After each job, write how it was made (prompt, model, seed, "
+                                         "settings) in a <document>.atelier folder next to the "
+                                         "document. Off: no folder is created.",
         "settings_auto_model_tooltip": "Photos use a photographic model, painters and styles an artistic one and anime or manga an anime one, among the checkpoints ComfyUI lists. The model above is used when none fits.",
         "models_by_style": "Models in use - photo: {photo}; painting: {art}; anime: {anime}",
         "models_unknown": "Models in use: waiting for the server's list of checkpoints.",
@@ -417,6 +473,49 @@ STRINGS = {
         "add_reference": "Agregar referencia...",
         "remove_reference": "Quitar",
         "reference_weight": "Peso",
+        "drop_references": "O arrastre archivos de imagen a esta pestaña",
+        "model_menu": "Modelo",
+        "technique_strength_klein": "Con FLUX.2 Klein: cuánto de su repintado completo se ve sobre "
+                                    "el lienzo (la opacidad del grupo \"Klein techniques\", que "
+                                    "puede seguir cambiando en Krita). 1 muestra todo el repintado.",
+        "remove_what": "Qué quitar",
+        "remove_what_placeholder": "p. ej. el zorro, el poste de luz (FLUX.2 Klein)",
+        "remove_what_tooltip": "FLUX.2 Klein necesita el nombre de lo que hay que quitar; SDXL "
+                               "rellena la marca con su entorno sin él",
+        "error_empty_remove_klein": "Con FLUX.2 Klein, escriba qué quitar.",
+        "describe_marked": "Describir lo marcado",
+        "describe_marked_tooltip": "El modelo de visión local nombra lo que cubre la marca; puede "
+                                   "corregirlo antes de quitar",
+        "prepare.describe_marked": "Preparando: el modelo local nombra lo marcado...",
+        "error_describe_marked_failed": "El modelo local no pudo nombrar lo marcado: escríbalo en "
+                                        "Qué quitar.",
+        "marked_described": "Marcado: {text}",
+        "model_sdxl": "SDXL",
+        "model_klein": "FLUX.2 Klein",
+        "model_tooltip": "SDXL: el proceso clásico con todas sus opciones. FLUX.2 Klein: edita a "
+                         "partir de una instrucción en cualquier idioma, guiado por hasta 3 "
+                         "referencias.",
+        "model_sdxl_only": "Esta pestaña solo funciona con SDXL",
+        "model_klein_missing": "FLUX.2 Klein no está instalado: faltan {files}.",
+        "references_klein_note": "Con FLUX.2 Klein solo se usan las imágenes (hasta 3); el rol, el "
+                                 "peso y el ambiente común son para SDXL.",
+        "error_klein_missing": "Faltan en el servidor los archivos de FLUX.2 Klein (el menú de "
+                               "modelo los nombra); elija SDXL.",
+        "drop_face_reference": "O arrastre aquí un archivo de imagen",
+        "reference_role": "Qué aporta esta foto a la imagen",
+        "reference_role_general": "Todo",
+        "reference_role_style": "Estilo",
+        "reference_role_composition": "Composición",
+        "reference_role_structure": "Estructura (profundidad)",
+        "reference_role_palette": "Paleta de colores",
+        "reference_region": "Solo en la selección",
+        "reference_region_tooltip": "Guarda la selección actual como la zona que guía esta foto",
+        "error_no_reference_region": "Primero seleccione la zona que debe guiar esta foto.",
+        "mood": "Ambiente común",
+        "describe_mood": "Describir el conjunto",
+        "mood_placeholder": "p. ej. golden hour light, warm earthy tones",
+        "mood_tooltip": "Se agrega al prompt de Crear y de Pintores y estilos cuando no está vacío",
+        "describing_mood": "Describiendo lo que comparten las referencias…",
         "choose_references": "Elegir imágenes de referencia",
         "seed": "Semilla",
         "seed_placeholder": "vacío = aleatoria",
@@ -711,7 +810,7 @@ STRINGS = {
         "hint_save": "Guarda cada capa que pintó el plugin (también las alternativas ocultas) y la "
                      "imagen final en PNG, con nombres según los pintores y estilos. No sobrescribe nada.",
         "save_folder": "Carpeta",
-        "save_folder_placeholder": "junto al documento, o Imágenes/Krita Atelier",
+        "save_folder_placeholder": "vacío: Imágenes/Krita Atelier/<fecha hora> · <documento>",
         "choose_folder": "Elegir...",
         "save_final": "Incluir la imagen final (lo que muestra el lienzo)",
         "save_all": "Guardar todo",
@@ -733,6 +832,21 @@ STRINGS = {
         "settings_sampler": "Muestreador",
         "settings_scheduler": "Planificador",
         "settings_auto_model": "Elegir el modelo según el estilo",
+        "save_ask_title": "Guardar",
+        "save_ask": "Esta imagen tiene recetas (cómo se hizo cada resultado). ¿Guardar solo las "
+                    "imágenes, o las imágenes y sus recetas?",
+        "save_images_only": "Solo imágenes",
+        "save_with_recipes": "Imágenes y recetas",
+        "save_cancelled": "No se guardó nada.",
+        "saved_recipes": "Y {count} recetas en la carpeta recipes.",
+        "settings_start_llm": "Iniciar el modelo local con Krita",
+        "settings_start_llm_tooltip": "Si al abrir Krita Ollama no está corriendo, lo inicia, para "
+                                      "que los prompts se traduzcan desde el primer trabajo.",
+        "settings_save_recipes": "Guardar recetas",
+        "settings_save_recipes_tooltip": "Después de cada trabajo, guarda cómo se hizo (prompt, "
+                                         "modelo, semilla, ajustes) en una carpeta "
+                                         "<documento>.atelier junto al documento. Desactivado: no se "
+                                         "crea ninguna carpeta.",
         "settings_auto_model_tooltip": "Las fotos usan un modelo fotográfico, los pintores y estilos uno artístico y el anime o manga uno de anime, entre los checkpoints que lista ComfyUI. Si ninguno corresponde, se usa el modelo de arriba.",
         "models_by_style": "Modelos en uso - foto: {photo}; pintura: {art}; anime: {anime}",
         "models_unknown": "Modelos en uso: esperando la lista de checkpoints del servidor.",

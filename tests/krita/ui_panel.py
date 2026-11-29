@@ -113,7 +113,8 @@ def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, 
                         operations=ops or default_operations(),
                         enhancer=enhancer, krita_instance=krita or (lambda: FakeKrita(doc)),
                         language=language, llm_client=llm_client or (lambda: FakeLlm()),
-                        llm_starter=llm_starter, analyzer=analyzer,
+                        # never the real Ollama: a test panel that finds it down starts nothing
+                        llm_starter=llm_starter or (lambda client=None: False), analyzer=analyzer,
                         thumbnail_renderer=thumbnail_renderer, server_starter=server_starter,
                         canvas_describer=canvas_describer, server_startable=server_startable,
                         config_path=config_path, object_lister=object_lister)
@@ -139,6 +140,17 @@ class FakeLlm:
             raise LlmError("fake llm down")
         return self.reply or ('{"positive": "LLM POSITIVE a red apple", '
                               '"negative": "LLM NEGATIVE"}')
+
+
+def ref_red_path(out_dir):
+    """A small red PNG in out_dir (written once)."""
+    from PyQt5.QtGui import QColor, QImage
+    path = os.path.join(out_dir, "dropped_red.png")
+    if not os.path.exists(path):
+        img = QImage(8, 8, QImage.Format_ARGB32)
+        img.fill(QColor(200, 30, 35))
+        img.save(path)
+    return path
 
 
 def build(out_dir):
@@ -367,7 +379,11 @@ def build(out_dir):
         client.status_value = "ready"
         return True
 
-    down_panel = make_panel(llm_doc, PanelEngine(), llm_client=lambda: down, llm_starter=starter)
+    manual_path = os.path.join(out_dir, "manual-llm.json")
+    with open(manual_path, "w") as handle:
+        json.dump({"start_llm": False}, handle)
+    down_panel = make_panel(llm_doc, PanelEngine(), llm_client=lambda: down, llm_starter=starter,
+                            config_path=manual_path)
     res["llm_down_ready"] = process_events_until(lambda: not down_panel.llm_start_button.isHidden())
     res["llm_down"] = {"checked": down_panel.llm_toggle.isChecked(),
                        "enabled": down_panel.llm_toggle.isEnabled(),
@@ -377,6 +393,33 @@ def build(out_dir):
     res["llm_started_ready"] = process_events_until(lambda: down_panel.llm_toggle.isChecked())
     res["llm_started"] = {"label": down_panel.llm_label.text(),
                           "checked": down_panel.llm_toggle.isChecked()}
+
+    # With "Start the local model with Krita" on (the default) a panel that finds Ollama down
+    # starts it once, then turns the model on.
+    sleeping = FakeLlm(status="down")
+    auto_calls = []
+
+    def auto_starter(client=None):
+        auto_calls.append(client)
+        client.status_value = "ready"
+        return True
+
+    auto_panel = make_panel(llm_doc, PanelEngine(), llm_client=lambda: sleeping,
+                            llm_starter=auto_starter)
+    res["llm_auto_ready"] = process_events_until(lambda: auto_panel.llm_toggle.isChecked())
+    auto_panel.check_server()
+    process_events_until(lambda: False, timeout_ms=300)
+    res["llm_auto"] = {"calls": len(auto_calls), "label": auto_panel.llm_label.text(),
+                       "checked": auto_panel.llm_toggle.isChecked(),
+                       "start_visible": not auto_panel.llm_start_button.isHidden()}
+    failing_calls = []
+    stuck = FakeLlm(status="down")
+    fail_panel = make_panel(llm_doc, PanelEngine(), llm_client=lambda: stuck,
+                            llm_starter=lambda client=None: failing_calls.append(1) or False)
+    process_events_until(lambda: bool(failing_calls))
+    process_events_until(lambda: False, timeout_ms=300)
+    res["llm_auto_failed"] = {"calls": len(failing_calls), "label": fail_panel.llm_label.text(),
+                              "start_visible": not fail_panel.llm_start_button.isHidden()}
 
     gen_llm = FakeLlm(status="ready")
     gen_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
@@ -969,6 +1012,14 @@ def build(out_dir):
     settings_doc.setSelection(settings_selection)
     sp.remove_button.click()
     res["settings_job_steps"] = getattr(set_ops.remove.calls[-1].get("settings"), "steps", None)
+    res["settings_recipes_default"] = sp.settings_save_recipes.isChecked()
+    sp.settings_save_recipes.setChecked(False)
+    sp.settings_save_button.click()
+    with open(settings_path) as saved_file:
+        res["settings_recipes_file"] = json.load(saved_file).get("save_recipes")
+    sp.remove_button.click()
+    res["settings_recipes_job"] = getattr(set_ops.remove.calls[-1].get("settings"), "save_recipes",
+                                          None)
     sp.settings_url.setText("ftp://example.com")
     sp.settings_save_button.click()
     res["settings_bad_url"] = sp.settings_status.text()
@@ -1213,6 +1264,7 @@ def build(out_dir):
     wb_nodes.add_paint_layer(save_doc, save_doc.rootNode(), "Generated", flat)
     wb_nodes.add_paint_layer(save_doc, save_doc.rootNode(), "Technique: Andy Warhol", flat)
     sv = make_panel(save_doc, PanelEngine())
+    sv._pictures_dir = lambda: "/pictures"
     res["save_default_folder"] = sv.default_save_folder(save_doc)
     save_folder = os.path.join(out_dir, "saved-ui")
     sv.save_folder_edit.setText(save_folder)
@@ -1224,6 +1276,41 @@ def build(out_dir):
     sv.save_all_button.click()
     res["save_without_final"] = sorted(set(os.listdir(save_folder)) - before_files)
     save_doc.close()
+
+    # Save without a folder: a dated folder per save under Pictures/Krita Atelier; a document with
+    # recipes asks images only or images and recipes (Cancel saves nothing).
+    pictures = os.path.join(out_dir, "pictures")
+    rec_doc = new_document("rec-ui", 40, 30)
+    wb_nodes.add_paint_layer(rec_doc, rec_doc.rootNode(), "Generated", flat)
+    rec_kra = os.path.join(out_dir, "rec-ui.kra")
+    rec_doc.saveAs(rec_kra)
+    rec_doc.waitForDone()
+    os.makedirs(os.path.join(out_dir, "rec-ui.atelier"), exist_ok=True)
+    with open(os.path.join(out_dir, "rec-ui.atelier", "20261121-101010-generate.json"), "w") as f:
+        f.write("{}")
+    rv = make_panel(rec_doc, PanelEngine())
+    rv._pictures_dir = lambda: pictures
+    answers = []
+    rv._save_asker = lambda: answers.pop(0)
+    saves = {}
+    for answer in ("recipes", "images", None):
+        answers.append(answer)
+        before = set(os.listdir(os.path.join(pictures, "Krita Atelier"))) if os.path.isdir(
+            os.path.join(pictures, "Krita Atelier")) else set()
+        rv.save_all_button.click()
+        after = set(os.listdir(os.path.join(pictures, "Krita Atelier"))) if os.path.isdir(
+            os.path.join(pictures, "Krita Atelier")) else set()
+        new = sorted(after - before)
+        saves[str(answer)] = {
+            "folders": [name.split(" · ")[1] if " · " in name else name for name in new],
+            "dated": all(len(name) > 16 and name[4] == "-" and name[13] == "-" for name in new),
+            "files": sorted(os.listdir(os.path.join(pictures, "Krita Atelier", new[0])))
+            if new else [],
+            "recipes": sorted(os.listdir(os.path.join(pictures, "Krita Atelier", new[0], "recipes")))
+            if new and os.path.isdir(os.path.join(pictures, "Krita Atelier", new[0], "recipes"))
+            else []}
+    res["save_dated"] = saves
+    rec_doc.close()
 
     # Change face: a reference image for every face, or only the selected ones.
     class SwapEngine(PanelEngine):
@@ -1319,6 +1406,175 @@ def build(out_dir):
     res["faceswap_missing"] = {"error": missing.error_label.text(),
                                "calls": len(face_ops.swap_faces.calls) - calls}
     face_doc.close()
+
+    # Reference roles: a style photo limited to the selection and the shared mood reach generate.
+    roles_doc = new_document("roles-ui", 200, 160)
+    roles_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection"
+                                   else v for k, v in vars(real_ops).items()})
+    rp = make_panel(roles_doc, PanelEngine(), ops=roles_ops)
+    rp._mood_describer = lambda paths, client=None: "golden hour light, warm earthy tones"
+    look = os.path.join(out_dir, "look.png")
+    look_img = QImage(16, 16, QImage.Format_ARGB32)
+    look_img.fill(QColor(9, 8, 7))
+    look_img.save(look)
+    rp.add_reference(look)
+    options = rp.reference_options[rp.reference_widgets[0][3]]
+    rp.reference_widgets[0][1].setValue(0.8)
+    options["role"].setCurrentIndex(options["role"].findData("style"))
+    options["region"].setChecked(True)  # no selection yet: refused
+    res["roles_no_selection"] = {"error": rp.error_label.text(),
+                                 "checked": options["region"].isChecked()}
+    sel = Selection()
+    sel.select(10, 10, 30, 20, 255)
+    roles_doc.setSelection(sel)
+    options["region"].setChecked(True)
+    rp.describe_mood_button.click()
+    res["mood_described"] = (process_events_until(lambda: rp.mood_edit.text() != ""),
+                             rp.mood_edit.text())
+    roles_doc.setSelection(Selection())  # the region was kept when ticked
+    rp.prompt_edit.setPlainText("a quiet harbour at dawn")
+    rp.generate_button.click()
+    process_events_until(lambda: bool(roles_ops.generate.calls))
+    call = roles_ops.generate.calls[-1] if roles_ops.generate.calls else {}
+    spec = call.get("references", [None])[0]
+    res["roles_generate"] = {
+        "role": getattr(spec, "role", None), "weight": getattr(spec, "weight", None),
+        "region_size": [spec.region.width(), spec.region.height()] if getattr(spec, "region", None)
+        else None,
+        "inside": spec.region.pixelColor(20, 15).red() if getattr(spec, "region", None) else None,
+        "outside": spec.region.pixelColor(150, 120).red() if getattr(spec, "region", None) else None,
+        "mood": call.get("mood"), "error": rp.error_label.text()}
+    options["role"].setCurrentIndex(options["role"].findData("structure"))
+    res["structure_region"] = [options["region"].isChecked(), options["region"].isEnabled()]
+    options["role"].setCurrentIndex(options["role"].findData("general"))
+    rp.mood_edit.clear()
+    res["general_again"] = [list(r) if isinstance(r, tuple) else r for r in
+                            __import__("krita_atelier.ui.payload", fromlist=["x"]).reference_payload(
+                                rp.reference_entries())]
+
+    # Dropping image files: the References tab adds a row per image, the face field takes one;
+    # a dropped text file is refused.
+    from PyQt5.QtCore import QMimeData, QPoint, QUrl
+    from PyQt5.QtGui import QDropEvent, QDragEnterEvent
+    from PyQt5.QtWidgets import QApplication
+    from PyQt5.QtCore import Qt as QtNs
+    notes = os.path.join(out_dir, "notes.txt")
+    with open(notes, "w") as handle:
+        handle.write("not an image")
+
+    def drop(widget, paths):
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
+        enter = QDragEnterEvent(QPoint(5, 5), QtNs.CopyAction, mime, QtNs.LeftButton, QtNs.NoModifier)
+        QApplication.sendEvent(widget, enter)
+        accepted = enter.isAccepted()
+        if accepted:
+            QApplication.sendEvent(widget, QDropEvent(QPoint(5, 5), QtNs.CopyAction, mime,
+                                                      QtNs.LeftButton, QtNs.NoModifier))
+        return accepted
+
+    before_rows = len(rp.reference_widgets)
+    res["drop_references"] = {
+        "accepted": drop(rp.tab_pages["references"].widget(), [look, notes, ref_red_path(out_dir)]),
+        "added": [os.path.basename(p) for p, _ in rp.reference_rows()[before_rows:]],
+        "text_refused": drop(rp.tab_pages["references"].widget(), [notes]),
+        "rows_after_text": len(rp.reference_widgets) - before_rows}
+    res["drop_face"] = {"page": drop(rp.tab_pages["faceswap"].widget(), [look, notes]),
+                        "page_text": os.path.basename(rp.faceswap_reference_edit.text())}
+    rp.faceswap_reference_edit.clear()
+    res["drop_face"]["field"] = drop(rp.faceswap_reference_edit, [ref_red_path(out_dir)])
+    res["drop_face"]["field_text"] = os.path.basename(rp.faceswap_reference_edit.text())
+
+    # Model menus: SDXL by default, fixed in Expand and Enhance details, Klein disabled while the
+    # server lacks its files; with Klein each tab calls the Klein operation.
+    order = list(rp.model_menus)
+    res["model_menus"] = {"tabs": order,
+                          "defaults": [rp.model_menus[k].currentData() for k in order],
+                          "fixed": [k for k in order if not rp.model_menus[k].isEnabled()]}
+    rp._models_listed((["a.safetensors"], [], [], ["flux-2-klein-4b-Q4_K_M.gguf",
+                                                   "qwen_3_4b_fp4_flux2.safetensors",
+                                                   "flux2-vae.safetensors"]), None)
+    item = rp.model_menus["create"].model().item(1)
+    res["model_menus"]["klein_item_missing"] = item.isEnabled()
+    res["model_menus"]["klein_tooltip_missing"] = item.toolTip()
+    rp._models_listed((["a.safetensors"], [], [], []), None)
+    res["model_menus"]["klein_item_ready"] = rp.model_menus["create"].model().item(1).isEnabled()
+
+    klein_ops = SimpleNamespace(**{k: Recorder(v) for k, v in vars(real_ops.klein).items()})
+    roles_ops.klein = klein_ops
+    from krita_atelier.workbench import nodes as wb_nodes
+    photo = QImage(200, 160, QImage.Format_ARGB32)
+    photo.fill(QColor(20, 120, 60))
+    for yy in range(40, 120):
+        for xx in range(50, 150):
+            photo.setPixelColor(xx, yy, QColor(220, 200, 40))
+    wb_nodes.add_paint_layer(roles_doc, roles_doc.rootNode(), "Photo", photo)
+    roles_doc.refreshProjection()
+    klein = {}
+    sdxl_calls = len(roles_ops.generate.calls)
+    rp.model_menus["create"].setCurrentIndex(1)
+    rp.prompt_edit.setPlainText("un zorro en la nieve")
+    rp.generate_button.click()
+    process_events_until(lambda: bool(klein_ops.generate.calls))
+    call = klein_ops.generate.calls[-1] if klein_ops.generate.calls else {}
+    klein["generate"] = {"args": call.get("args", [])[:2],
+                         "references": len(call.get("references", [])),
+                         "error": rp.error_label.text()}
+    klein["sdxl_generate_calls"] = len(roles_ops.generate.calls) - sdxl_calls
+    rp.model_menus["modify"].setCurrentIndex(1)
+    rp.modify_edit.setText("hazlo acuarela")
+    rp.modify_button.click()
+    process_events_until(lambda: bool(klein_ops.edit.calls))
+    klein["modify_without_mark"] = {"call": "edit" if klein_ops.edit.calls else None,
+                                    "args": (klein_ops.edit.calls[-1]["args"][:1]
+                                             if klein_ops.edit.calls else [])}
+    sel = Selection()
+    sel.select(60, 50, 40, 30, 255)
+    roles_doc.setSelection(sel)
+    klein["remove_field_sdxl"] = rp.remove_what_edit.isEnabled()
+    rp.model_menus["remove"].setCurrentIndex(1)
+    klein["remove_field_klein"] = rp.remove_what_edit.isEnabled()
+    rp.remove_button.click()
+    klein["remove_empty"] = {"error": rp.error_label.text(),
+                             "calls": len(klein_ops.edit_marked.calls)}
+    klein["describe_button_klein"] = rp.describe_marked_button.isEnabled()
+    rp.llm_toggle.setChecked(True)
+    seen = []
+    rp._marked_describer = lambda png, client=None: seen.append(png[:8]) or "the yellow square"
+    rp.remove_button.click()  # empty "What to remove" with the local model: named, then removed
+    process_events_until(lambda: bool(klein_ops.edit_marked.calls))
+    klein["auto_described"] = {"text": rp.remove_what_edit.text(),
+                               "png": bool(seen) and seen[0] == b"\x89PNG\r\n\x1a\n",
+                               "calls": len(klein_ops.edit_marked.calls)}
+    rp.remove_what_edit.clear()
+    rp._marked_describer = lambda png, client=None: "the green bush"
+    calls = len(klein_ops.edit_marked.calls)
+    rp.describe_marked_button.click()  # the button only names it: nothing is removed
+    process_events_until(lambda: rp.remove_what_edit.text() != "")
+    klein["describe_button_click"] = {"text": rp.remove_what_edit.text(),
+                                      "error": rp.error_label.text(),
+                                      "calls": len(klein_ops.edit_marked.calls) - calls}
+    rp.remove_what_edit.setText("the yellow square")
+    rp.remove_button.click()
+    process_events_until(lambda: bool(klein_ops.edit_marked.calls))
+    marked = klein_ops.edit_marked.calls[-1] if klein_ops.edit_marked.calls else {"args": []}
+    klein["remove"] = {"call": "edit_marked" if klein_ops.edit_marked.calls else None,
+                       "kind": marked["args"][0] if marked["args"] else None,
+                       "text": marked["args"][1] if len(marked["args"]) > 1 else None}
+    roles_doc.setSelection(Selection())
+    rp.model_menus["techniques"].setCurrentIndex(1)
+    rp.model_menus["faceswap"].setCurrentIndex(1)
+    klein["strength_with_klein"] = {"enabled": rp.technique_strength.isEnabled(),
+                                    "max": rp.technique_strength.maximum()}
+    klein["sdxl_only_disabled"] = {"techniques": rp.technique_fidelity.isEnabled(),
+                                   "modify": rp.modify_strength.isEnabled(),
+                                   "faceswap": rp.faceswap_restore_check.isEnabled()}
+    rp.model_menus["techniques"].setCurrentIndex(0)
+    klein["sdxl_again_enabled"] = rp.technique_fidelity.isEnabled()
+    klein["strength_max_sdxl"] = rp.technique_strength.maximum()
+    klein["people_model_after_toggle"] = rp.technique_people_model.isEnabled()
+    res["klein_calls"] = klein
+    roles_doc.close()
 
     # The docker wraps the panel.
     from krita_atelier.ui import docker

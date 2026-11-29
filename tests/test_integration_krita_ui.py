@@ -58,6 +58,10 @@ class KritaPanelTest(unittest.TestCase):
         self.assertIn("Settings saved to", saved["text"])
         self.assertIn("8", saved["estimate"])
         self.assertEqual(self.r["settings_job_steps"], 8)
+        # recipes: on by default; turned off, saved to the file and passed to the job
+        self.assertTrue(self.r["settings_recipes_default"])
+        self.assertIs(self.r["settings_recipes_file"], False)
+        self.assertIs(self.r["settings_recipes_job"], False)
         self.assertEqual(self.r["settings_bad_url"], tr("settings_bad_url", "en"))
         self.assertEqual(self.r["settings_url_kept"], "ftp://example.com")
 
@@ -329,6 +333,14 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["llm_started"]["label"], tr("llm_ready", "en", model="gemma3:4b"))
         self.assertTrue(self.r["llm_started"]["checked"])
 
+    def test_the_local_model_starts_with_krita_once(self):
+        self.assertTrue(self.r["llm_auto_ready"])
+        self.assertEqual(self.r["llm_auto"], {"calls": 1, "checked": True, "start_visible": False,
+                                              "label": tr("llm_ready", "en", model="gemma3:4b")})
+        # a failed start leaves the manual button and the usual label, and is not retried
+        self.assertEqual(self.r["llm_auto_failed"], {"calls": 1, "start_visible": True,
+                                                     "label": tr("llm_down", "en")})
+
     def test_generate_translates_the_prompt_before_the_job(self):
         self.assertTrue(self.r["gen_llm_ready"])
         self.assertTrue(self.r["gen_ready"])
@@ -440,7 +452,19 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(s["error"], "")
         self.assertEqual(self.r["save_without_final"], ["save-ui_01_generated-2.png",
                                                         "save-ui_02_andy-warhol-2.png"])
-        self.assertTrue(self.r["save_default_folder"].endswith("Krita Atelier"))
+        self.assertTrue(self.r["save_default_folder"].startswith("/pictures/Krita Atelier/"))
+        self.assertTrue(self.r["save_default_folder"].endswith(" · save-ui"))
+
+    def test_save_without_a_folder_makes_a_dated_folder_and_asks_about_recipes(self):
+        d = self.r["save_dated"]
+        self.assertEqual(d["recipes"]["folders"], ["rec-ui"])
+        self.assertTrue(d["recipes"]["dated"])
+        self.assertEqual(d["recipes"]["files"], ["rec-ui_01_generated.png", "rec-ui_final.png",
+                                                 "recipes"])
+        self.assertEqual(d["recipes"]["recipes"], ["20261121-101010-generate.json"])
+        self.assertEqual(d["images"]["folders"], ["rec-ui-2"])  # same minute: its own folder
+        self.assertEqual(d["images"]["files"], ["rec-ui_01_generated.png", "rec-ui_final.png"])
+        self.assertEqual(d["None"]["folders"], [])  # Cancel saves nothing
 
     def test_one_tab_per_operation_with_its_own_run_button(self):
         self.assertEqual(self.r["tabs"], [tr("tab_" + key, "en") for key in (
@@ -521,6 +545,61 @@ class KritaPanelTest(unittest.TestCase):
         self.assertIn("ui.atelier", g["result"])
         self.assertEqual(g["error"], "")
         self.assertEqual(g["job"], tr("job_done", "en", job=tr("generate", "en")))
+
+    def test_reference_role_region_and_mood_reach_generate(self):
+        self.assertEqual(self.r["roles_no_selection"],
+                         {"error": tr("error_no_reference_region", "en"), "checked": False})
+        self.assertEqual(self.r["mood_described"], [True, "golden hour light, warm earthy tones"])
+        g = self.r["roles_generate"]
+        self.assertEqual((g["role"], g["weight"], g["error"]), ("style", 0.8, ""))
+        self.assertEqual(g["region_size"], [200, 160])
+        self.assertEqual((g["inside"], g["outside"]), (255, 0))
+        self.assertEqual(g["mood"], "golden hour light, warm earthy tones")
+        self.assertEqual(self.r["structure_region"], [False, False])
+        # back on "everything" without a region (unticked by the structure role): today's pair
+        self.assertEqual(len(self.r["general_again"]), 1)
+        self.assertEqual(self.r["general_again"][0][1:], [0.8])
+
+    def test_dropped_image_files_fill_references_and_the_face_field(self):
+        d = self.r["drop_references"]
+        self.assertEqual((d["accepted"], d["added"]), (True, ["look.png", "dropped_red.png"]))
+        self.assertEqual((d["text_refused"], d["rows_after_text"]), (False, 2))
+        self.assertEqual(self.r["drop_face"], {"page": True, "page_text": "look.png",
+                                               "field": True, "field_text": "dropped_red.png"})
+
+    def test_model_menus_choose_klein_per_tab(self):
+        m = self.r["model_menus"]
+        self.assertEqual(m["tabs"], ["create", "techniques", "remove", "replace", "modify", "add",
+                                     "expand", "details", "faceswap"])
+        self.assertEqual(m["defaults"], ["sdxl"] * 9)
+        self.assertEqual(m["fixed"], ["expand", "details"])
+        self.assertEqual(m["klein_item_missing"], False)
+        self.assertEqual(m["klein_tooltip_missing"], tr("model_klein_missing", "en", files=(
+            "flux-2-klein-4b-Q4_K_M.gguf, qwen_3_4b_fp4_flux2.safetensors, flux2-vae.safetensors")))
+        self.assertEqual(m["klein_item_ready"], True)
+        k = self.r["klein_calls"]
+        self.assertEqual(k["generate"], {"args": ["un zorro en la nieve", []],
+                                         "references": 3, "error": ""})
+        self.assertEqual(k["sdxl_generate_calls"], 0)
+        self.assertEqual(k["modify_without_mark"], {"call": "edit", "args": ["hazlo acuarela"]})
+        self.assertEqual((k["remove_field_sdxl"], k["remove_field_klein"]), (False, True))
+        self.assertTrue(k["describe_button_klein"])
+        self.assertEqual(k["auto_described"], {"text": "the yellow square", "png": True,
+                                               "calls": 1})
+        self.assertEqual(k["describe_button_click"], {"text": "the green bush", "error": "",
+                                                      "calls": 0})
+        self.assertEqual(k["remove_empty"], {"error": tr("error_empty_remove_klein", "en"),
+                                             "calls": 0})
+        self.assertEqual(k["remove"], {"call": "edit_marked", "kind": "remove",
+                                       "text": "the yellow square"})
+        self.assertEqual(k["sdxl_only_disabled"], {"techniques": False, "modify": False,
+                                                   "faceswap": False})
+        self.assertEqual(k["sdxl_again_enabled"], True)
+        # Intensity stays usable with Klein (the opacity of its repaint) and reaches 1 there only
+        self.assertEqual(k["strength_with_klein"], {"enabled": True, "max": 1.0})
+        self.assertEqual(k["strength_max_sdxl"], 0.95)
+        # back on SDXL the people model option follows its install state again (not installed here)
+        self.assertEqual(k["people_model_after_toggle"], False)
 
     def test_buttons_reenabled_and_engine_runs_off_the_gui_thread(self):
         g = self.r["generate"]

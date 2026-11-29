@@ -4,12 +4,13 @@ The engine port is anything with `upload(path, name)`, `run(graph, timeout)` ret
 dicts (optionally `run(graph, timeout, progress=callback)` reporting sampler steps) and `download(image)` returning PNG bytes: `comfyui.client.ComfyClient`, or a fake in tests.
 """
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from ..comfyui.client import ComfyError
-from ..comfyui.workflows import Sampler
+from ..comfyui.workflows import DepthGuide, Reference, Sampler
+from ..prompting import palette
 from ..recipes.recipe import Recipe
 
 DEFAULT_CHECKPOINT = "RealVisXL_V5.0_fp16.safetensors"
@@ -25,6 +26,7 @@ class OperationSettings:
     sampler_name: str = "dpmpp_2m"
     scheduler: str = "karras"
     timeout: int = 600
+    save_recipes: bool = True  # write a recipe next to the document after each job
 
     def sampler(self, seed):
         return Sampler(self.checkpoint, seed=seed, steps=self.steps, cfg=self.cfg,
@@ -52,6 +54,89 @@ def normalize_references(references, default_weight=DEFAULT_REFERENCE_WEIGHT):
         else:
             out.append((str(ref), default_weight))
     return out
+
+
+ROLES = ("general", "style", "composition", "structure", "palette")
+ADAPTER_ROLES = ("general", "style", "composition")  # the roles IP-Adapter carries
+_ADAPTER_WEIGHT_TYPES = {"general": "", "style": "style transfer", "composition": "composition"}
+
+
+class ReferenceSpec(NamedTuple):
+    """A reference photo with what it lends: `role` is one of ROLES and `region` an optional
+    document-sized mask (QImage) where an IP-Adapter role acts. A general reference without a
+    region is today's plain (path, weight) reference."""
+    path: str
+    weight: float
+    role: str = "general"
+    region: Any = None
+
+
+def normalize_reference_specs(references, default_weight=DEFAULT_REFERENCE_WEIGHT):
+    """ReferenceSpec for each reference: plain paths, (path, weight) pairs or ReferenceSpec."""
+    out = []
+    for ref in references or ():
+        if isinstance(ref, ReferenceSpec):
+            if ref.role not in ROLES:
+                raise ValueError(f"unknown reference role {ref.role!r}; expected one of {ROLES}")
+            out.append(ref._replace(path=str(ref.path), weight=float(ref.weight)))
+        else:
+            path, weight = normalize_references([ref], default_weight)[0]
+            out.append(ReferenceSpec(path, weight))
+    return out
+
+
+def adapter_weight_type(role):
+    """The IPAdapterAdvanced weight type of an IP-Adapter role ("" keeps the default)."""
+    return _ADAPTER_WEIGHT_TYPES[role]
+
+
+def reference_entry(spec, uploaded):
+    """The recipe entry of a reference; a general one without region keeps today's three keys."""
+    entry = {"path": spec.path, "weight": spec.weight, "uploaded": uploaded}
+    if spec.role != "general":
+        entry["role"] = spec.role
+    if spec.region is not None and spec.role in ADAPTER_ROLES:  # elsewhere a region does nothing
+        entry["region"] = True
+    return entry
+
+
+@dataclass
+class ReferenceInputs:
+    adapters: list  # workflows.Reference, for IP-Adapter
+    guides: list  # workflows.DepthGuide
+    phrases: list  # prompt phrases (colour palettes)
+    entries: list  # recipe entries, in the order of the references
+
+
+def reference_inputs(specs, upload, upload_region, palette_of):
+    """Split ReferenceSpec by role. `upload(path)` returns the engine's name of a photo,
+    `upload_region(mask)` the name of an uploaded region mask, `palette_of(path)` the dominant
+    (r, g, b) colours of a photo. A palette photo is never uploaded; a region only shapes an
+    IP-Adapter role."""
+    out = ReferenceInputs([], [], [], [])
+    for spec in specs:
+        name = None
+        if spec.role == "palette":
+            out.phrases.append(palette.palette_phrase(palette_of(spec.path), spec.weight))
+        elif spec.role != "structure" or spec.weight > 0:  # a zero-strength depth guide is unused
+            name = upload(spec.path)
+        if spec.role in ADAPTER_ROLES:
+            mask = upload_region(spec.region) if spec.region is not None else None
+            out.adapters.append(Reference(name, spec.weight, mask=mask,
+                                          weight_type=adapter_weight_type(spec.role)))
+        elif spec.role == "structure" and spec.weight > 0:
+            out.guides.append(DepthGuide(name, strength=spec.weight))
+        out.entries.append(reference_entry(spec, name))
+    out.phrases = [phrase for phrase in out.phrases if phrase]
+    return out
+
+
+def with_phrases(enhanced, phrases):
+    """`enhanced` with the non-empty phrases added to its positive prompt; itself when none."""
+    phrases = [p for p in phrases if p and p.strip()]
+    if not phrases:
+        return enhanced
+    return replace(enhanced, positive=palette.with_phrases(enhanced.positive, phrases))
 
 
 def run_single(engine, graph, timeout, progress=None):
@@ -88,8 +173,11 @@ def build_recipe(operation, user_prompt, enhanced, settings, seed, params, refer
     )
 
 
-def save_recipe(recipe, document_path):
-    """Save next to the document; without a file name return (None, [NO_FILE_WARNING])."""
+def save_recipe(recipe, document_path, settings=None):
+    """Save next to the document; without a file name return (None, [NO_FILE_WARNING]). With
+    `settings.save_recipes` off nothing is written and nothing is warned: (None, [])."""
+    if settings is not None and not getattr(settings, "save_recipes", True):
+        return None, []
     if not document_path:
         return None, [NO_FILE_WARNING]
     return recipe.save_next_to(Path(document_path)), []

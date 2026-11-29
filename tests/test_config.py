@@ -42,6 +42,22 @@ class ConfigTest(unittest.TestCase):
         self.write({"auto_model": "no"})
         self.assertTrue(config.load(self.path).auto_model)
 
+    def test_recipes_are_saved_unless_turned_off(self):
+        self.assertTrue(config.load(self.path).save_recipes)
+        self.assertTrue(config.load(self.path).operation_settings().save_recipes)
+        self.write({"save_recipes": False})
+        self.assertFalse(config.load(self.path).save_recipes)
+        self.assertFalse(config.load(self.path).operation_settings().save_recipes)
+        self.write({"save_recipes": "no"})
+        self.assertTrue(config.load(self.path).save_recipes)
+
+    def test_the_local_model_starts_with_krita_unless_turned_off(self):
+        self.assertTrue(config.load(self.path).start_llm)
+        self.write({"start_llm": False})
+        self.assertFalse(config.load(self.path).start_llm)
+        self.write({"start_llm": 1})
+        self.assertTrue(config.load(self.path).start_llm)
+
     def test_save_and_load_round_trip(self):
         wanted = config.Settings(checkpoint="model.safetensors", auto_model=False, steps=12, cfg=6.5,
                                  sampler_name="euler", scheduler="normal", timeout=900,

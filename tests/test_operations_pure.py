@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from krita_atelier.comfyui import workflows as wf
 from krita_atelier.comfyui.client import ComfyError
 from krita_atelier.operations import jobs, plan
 from krita_atelier.prompting.enhancer import enhance
@@ -25,6 +26,20 @@ class GenerationSizeTest(unittest.TestCase):
     def test_rejects_empty_size(self):
         with self.assertRaises(ValueError):
             plan.generation_size(0, 10)
+
+
+class KleinSizeTest(unittest.TestCase):
+    def test_about_one_megapixel_in_multiples_of_16_keeping_the_shape(self):
+        self.assertEqual(plan.klein_size(1024, 1024), (1024, 1024))
+        self.assertEqual(plan.klein_size(4000, 3000), (1184, 880))
+        self.assertEqual(plan.klein_size(200, 160), (1152, 912))
+        w, h = plan.klein_size(1920, 1080)
+        self.assertEqual((w % 16, h % 16), (0, 0))
+        self.assertAlmostEqual(w / h, 1920 / 1080, delta=0.03)
+
+    def test_invalid_size_raises(self):
+        with self.assertRaises(ValueError):
+            plan.klein_size(0, 10)
 
 
 class FitLongSideTest(unittest.TestCase):
@@ -252,6 +267,16 @@ class SettingsAndRecipesTest(unittest.TestCase):
         self.assertEqual(path.parent, self.tmp / "art.atelier")
         self.assertEqual(json.loads(path.read_text())["operation"], "remove")
 
+    def test_save_recipe_writes_nothing_when_recipes_are_off(self):
+        doc = self.tmp / "art.kra"
+        recipe = jobs.build_recipe("remove", "", None, jobs.OperationSettings(), 1, {})
+        off = jobs.OperationSettings(save_recipes=False)
+        self.assertEqual(jobs.save_recipe(recipe, str(doc), off), (None, []))
+        self.assertFalse((self.tmp / "art.atelier").exists())
+        self.assertEqual(jobs.save_recipe(recipe, "", off), (None, []))  # no unsaved-file warning
+        path, warnings = jobs.save_recipe(recipe, str(doc), jobs.OperationSettings())
+        self.assertEqual((path.parent, warnings), (self.tmp / "art.atelier", []))
+
     def test_save_recipe_without_file_name_warns(self):
         recipe = jobs.build_recipe("remove", "", None, jobs.OperationSettings(), 1, {})
         self.assertEqual(jobs.save_recipe(recipe, ""), (None, [jobs.NO_FILE_WARNING]))
@@ -259,6 +284,90 @@ class SettingsAndRecipesTest(unittest.TestCase):
     def test_normalize_references_accepts_paths_and_weighted_pairs(self):
         self.assertEqual(jobs.normalize_references(["/a.png", ("/b.png", 0.3)]),
                          [("/a.png", 0.6), ("/b.png", 0.3)])
+
+    def test_reference_specs_keep_plain_references_general(self):
+        region = object()
+        specs = jobs.normalize_reference_specs(
+            ["/a.png", ("/b.png", 0.3),
+             jobs.ReferenceSpec("/c.png", 0.8, role="style", region=region)])
+        self.assertEqual(specs, [jobs.ReferenceSpec("/a.png", 0.6), jobs.ReferenceSpec("/b.png", 0.3),
+                                 jobs.ReferenceSpec("/c.png", 0.8, "style", region)])
+        self.assertEqual([s.role for s in specs], ["general", "general", "style"])
+
+    def test_reference_specs_reject_an_unknown_role(self):
+        with self.assertRaises(ValueError):
+            jobs.normalize_reference_specs([jobs.ReferenceSpec("/a.png", 0.5, role="mood")])
+
+    def test_reference_weight_types_by_role(self):
+        self.assertEqual({role: jobs.adapter_weight_type(role) for role in jobs.ADAPTER_ROLES},
+                         {"general": "", "style": "style transfer", "composition": "composition"})
+
+    def test_reference_inputs_split_the_references_by_role(self):
+        region = object()
+        uploads, regions = [], []
+
+        def upload(path):
+            uploads.append(path)
+            return "up" + path
+
+        def upload_region(mask):
+            regions.append(mask)
+            return "mask.png"
+
+        specs = [jobs.ReferenceSpec("/a.png", 0.6),
+                 jobs.ReferenceSpec("/s.png", 0.9, "style", region),
+                 jobs.ReferenceSpec("/c.png", 0.5, "composition"),
+                 jobs.ReferenceSpec("/d.png", 0.7, "structure", region),
+                 jobs.ReferenceSpec("/p.png", 1.2, "palette", region)]
+        inputs = jobs.reference_inputs(specs, upload, upload_region,
+                                       palette_of=lambda path: [(200, 30, 35), (30, 70, 200)])
+        self.assertEqual(inputs.adapters, [
+            wf.Reference("up/a.png", 0.6),
+            wf.Reference("up/s.png", 0.9, mask="mask.png", weight_type="style transfer"),
+            wf.Reference("up/c.png", 0.5, weight_type="composition")])
+        self.assertEqual(inputs.guides, [wf.DepthGuide("up/d.png", strength=0.7)])
+        self.assertEqual(inputs.phrases, ["(color palette of red, blue:1.2)"])
+        self.assertEqual(uploads, ["/a.png", "/s.png", "/c.png", "/d.png"])
+        self.assertEqual(regions, [region])  # a region only shapes an IP-Adapter role
+        self.assertEqual([e.get("role") for e in inputs.entries],
+                         [None, "style", "composition", "structure", "palette"])
+        self.assertEqual(inputs.entries[4]["uploaded"], None)
+
+    def test_plain_references_give_todays_adapters_and_entries(self):
+        inputs = jobs.reference_inputs(jobs.normalize_reference_specs([("/a.png", 0.4)]),
+                                       lambda path: "up_a.png", None, None)
+        self.assertEqual(inputs.adapters, [wf.Reference("up_a.png", 0.4)])
+        self.assertEqual((inputs.guides, inputs.phrases), ([], []))
+        self.assertEqual(inputs.entries, [{"path": "/a.png", "weight": 0.4, "uploaded": "up_a.png"}])
+
+    def test_with_phrases_adds_to_the_positive_prompt_only_when_there_are_phrases(self):
+        enhanced = enhance("a cat", "photo", [])
+        self.assertIs(jobs.with_phrases(enhanced, ["", "  "]), enhanced)
+        added = jobs.with_phrases(enhanced, ["color palette of blue", "misty dawn"])
+        self.assertEqual(added.positive, enhanced.positive + ", color palette of blue, misty dawn")
+        self.assertEqual(added.negative, enhanced.negative)
+
+    def test_a_zero_weight_structure_reference_adds_no_guide_and_no_upload(self):
+        uploads = []
+        inputs = jobs.reference_inputs([jobs.ReferenceSpec("/d.png", 0.0, "structure")],
+                                       lambda path: uploads.append(path) or "up_d.png", None, None)
+        self.assertEqual((inputs.guides, uploads), ([], []))
+        self.assertEqual(inputs.entries[0]["uploaded"], None)
+
+    def test_a_region_is_recorded_only_where_it_acts(self):
+        region = object()
+        self.assertNotIn("region", jobs.reference_entry(
+            jobs.ReferenceSpec("/d.png", 0.5, "structure", region), "up_d.png"))
+        self.assertNotIn("region", jobs.reference_entry(
+            jobs.ReferenceSpec("/p.png", 1.0, "palette", region), None))
+
+    def test_a_general_reference_recipe_entry_is_unchanged(self):
+        self.assertEqual(jobs.reference_entry(jobs.ReferenceSpec("/a.png", 0.6), "up_a.png"),
+                         {"path": "/a.png", "weight": 0.6, "uploaded": "up_a.png"})
+        self.assertEqual(jobs.reference_entry(jobs.ReferenceSpec("/b.png", 0.4, "composition", object()),
+                                              "up_b.png"),
+                         {"path": "/b.png", "weight": 0.4, "uploaded": "up_b.png",
+                          "role": "composition", "region": True})
 
 
 class FakeEngine:

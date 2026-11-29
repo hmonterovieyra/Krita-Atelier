@@ -90,6 +90,113 @@ class ReferencesTest(unittest.TestCase):
         g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024)
         self.assertEqual(by_type(g, "IPAdapterAdvanced"), [])
 
+    def test_a_weight_type_chooses_what_the_reference_lends(self):
+        g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024,
+                             references=[wf.Reference("look.png", 0.8, weight_type="style transfer"),
+                                         wf.Reference("layout.png", 0.5, weight_type="composition"),
+                                         wf.Reference("ref.png", 0.6)])
+        kinds = {g[n["inputs"]["image"][0]]["inputs"]["image"]: n["inputs"]["weight_type"]
+                 for _, n in by_type(g, "IPAdapterAdvanced")}
+        self.assertEqual(kinds, {"look.png": "style transfer", "layout.png": "composition",
+                                 "ref.png": "linear"})
+
+
+class DepthGuideTest(unittest.TestCase):
+    def test_a_depth_guide_conditions_text_to_image_on_the_depth_of_its_photo(self):
+        g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024,
+                             guides=[wf.DepthGuide("room.png", strength=0.7)])
+        _, depth = one(g, "DepthAnythingV2Preprocessor")
+        self.assertEqual(depth["inputs"]["ckpt_name"], "depth_anything_v2_vits.pth")
+        self.assertEqual(g[depth["inputs"]["image"][0]]["inputs"]["image"], "room.png")
+        _, typed = one(g, "SetUnionControlNetType")
+        self.assertEqual(typed["inputs"]["type"], "depth")
+        _, loader = one(g, "ControlNetLoader")
+        self.assertEqual(loader["inputs"]["control_net_name"], wf.CONTROLNET_UNION_SDXL)
+        _, applied = one(g, "ControlNetApplyAdvanced")
+        self.assertEqual(applied["inputs"]["strength"], 0.7)
+        self.assertEqual(source(g, applied["inputs"]["image"]), "DepthAnythingV2Preprocessor")
+        _, ks = one(g, "KSampler")
+        self.assertEqual(ks["inputs"]["positive"], [one(g, "ControlNetApplyAdvanced")[0], 0])
+        self.assertEqual(ks["inputs"]["negative"], [one(g, "ControlNetApplyAdvanced")[0], 1])
+
+    def test_without_guides_text_to_image_has_no_controlnet(self):
+        g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024)
+        self.assertEqual(by_type(g, "ControlNetApplyAdvanced"), [])
+
+    def test_image_to_image_chains_the_canvas_edges_and_the_depth_guide(self):
+        g = wf.image_to_image(wf.Sampler(CKPT, seed=2), "canvas.png", "p", "n", 0.8,
+                              structure=wf.Structure(strength=0.5),
+                              guides=[wf.DepthGuide("room.png", strength=0.6)])
+        applied = by_type(g, "ControlNetApplyAdvanced")
+        self.assertEqual(sorted(n["inputs"]["strength"] for _, n in applied), [0.5, 0.6])
+        types = sorted(n["inputs"]["type"] for _, n in by_type(g, "SetUnionControlNetType"))
+        self.assertEqual(types, ["canny/lineart/anime_lineart/mlsd", "depth"])
+        _, ks = one(g, "KSampler")
+        last = g[ks["inputs"]["positive"][0]]
+        self.assertEqual(last["class_type"], "ControlNetApplyAdvanced")
+        self.assertEqual(source(g, last["inputs"]["positive"]), "ControlNetApplyAdvanced")
+
+    def test_a_depth_guide_strength_must_be_in_range(self):
+        for strength in (0, 2.5):
+            with self.assertRaises(ValueError):
+                wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024,
+                                 guides=[wf.DepthGuide("room.png", strength=strength)])
+
+
+class KleinEditTest(unittest.TestCase):
+    def setUp(self):
+        self.g = wf.klein_edit(wf.Klein(seed=5), "make it a watercolor", 1024, 768,
+                               ["canvas.png", "ref_a.png", "ref_b.png"], prefix="atelier_edit")
+
+    def test_loads_the_klein_files(self):
+        self.assertEqual(one(self.g, "UnetLoaderGGUF")[1]["inputs"]["unet_name"],
+                         "flux-2-klein-4b-Q4_K_M.gguf")
+        clip = one(self.g, "CLIPLoader")[1]["inputs"]
+        self.assertEqual((clip["clip_name"], clip["type"]),
+                         ("qwen_3_4b_fp4_flux2.safetensors", "flux2"))
+        self.assertEqual(one(self.g, "VAELoader")[1]["inputs"]["vae_name"], "flux2-vae.safetensors")
+
+    def test_every_image_is_a_reference_latent_on_both_conditionings_canvas_first(self):
+        refs = by_type(self.g, "ReferenceLatent")
+        self.assertEqual(len(refs), 6)
+        _, guider = one(self.g, "CFGGuider")
+        for key in ("positive", "negative"):
+            chain, link = [], guider["inputs"][key]
+            while self.g[link[0]]["class_type"] == "ReferenceLatent":
+                node = self.g[link[0]]
+                encoded = self.g[node["inputs"]["latent"][0]]
+                scaled = self.g[encoded["inputs"]["pixels"][0]]
+                chain.append(self.g[scaled["inputs"]["image"][0]]["inputs"]["image"])
+                link = node["inputs"]["conditioning"]
+            self.assertEqual(source(self.g, link), "CLIPTextEncode")
+            self.assertEqual(list(reversed(chain)), ["canvas.png", "ref_a.png", "ref_b.png"])
+        texts = sorted(n["inputs"]["text"] for _, n in by_type(self.g, "CLIPTextEncode"))
+        self.assertEqual(texts, ["", "make it a watercolor"])
+
+    def test_distilled_sampling_at_the_requested_size(self):
+        _, guider = one(self.g, "CFGGuider")
+        self.assertEqual(guider["inputs"]["cfg"], 1.0)
+        self.assertEqual(one(self.g, "RandomNoise")[1]["inputs"]["noise_seed"], 5)
+        self.assertEqual(one(self.g, "KSamplerSelect")[1]["inputs"]["sampler_name"], "euler")
+        sigmas = one(self.g, "Flux2Scheduler")[1]["inputs"]
+        self.assertEqual((sigmas["steps"], sigmas["width"], sigmas["height"]), (4, 1024, 768))
+        latent = one(self.g, "EmptyFlux2LatentImage")[1]["inputs"]
+        self.assertEqual((latent["width"], latent["height"]), (1024, 768))
+        _, save = one(self.g, "SaveImage")
+        self.assertEqual(save["inputs"]["filename_prefix"], "atelier_edit")
+        self.assertEqual(source(self.g, save["inputs"]["images"]), "VAEDecode")
+
+    def test_size_must_be_a_multiple_of_16(self):
+        with self.assertRaises(ValueError):
+            wf.klein_edit(wf.Klein(seed=1), "x", 1000, 768, ["canvas.png"])
+
+    def test_without_images_it_is_text_to_image(self):
+        g = wf.klein_edit(wf.Klein(seed=2), "a red fox", 1024, 1024, [])
+        self.assertEqual(by_type(g, "ReferenceLatent"), [])
+        self.assertEqual(by_type(g, "LoadImage"), [])
+        _, guider = one(g, "CFGGuider")
+        self.assertEqual(source(g, guider["inputs"]["positive"]), "CLIPTextEncode")
+
 
 class InpaintTest(unittest.TestCase):
     def test_full_inpaint_uses_fooocus_patch_and_composites_only_the_mask(self):

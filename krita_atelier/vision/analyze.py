@@ -139,3 +139,57 @@ def analyze_references(sources, client=None):
     """One analysis per reference image, in the order the user added them."""
     client = client or OllamaClient()
     return [analyze_image(source, client=client) for source in sources]
+
+
+_MOOD_SYSTEM = (
+    "These images are a mood board for a new picture. Describe the look they share as short "
+    "English visual phrases for an image prompt, comma-separated, at most 25 words: light, "
+    "colour, atmosphere, texture and finish. Never name people, subjects or objects. Answer only "
+    'with a JSON object: {"mood": "..."}'
+)
+
+
+def describe_mood(sources, client=None):
+    """The look the reference images share, as English prompt phrases, from one request with
+    every image; VisionError when the model fails or answers nothing."""
+    client = client or OllamaClient()
+    images = [base64.b64encode(_read(source)[0]).decode() for source in sources]
+    message = {"role": "user", "content": "Describe the shared look of these images.",
+               "images": images}
+    try:
+        content = client.chat([{"role": "system", "content": _MOOD_SYSTEM}, message], json_mode=True)
+        mood = _text(parse_json_object(content).get("mood"))
+    except LlmError as exc:
+        raise VisionError(f"vision model failed: {exc}") from exc
+    mood = ", ".join(part.strip() for part in mood.split(",") if part.strip())
+    if not mood:
+        raise VisionError("the vision model described no mood")
+    return mood
+
+
+_MARKED_SYSTEM = (
+    "The image is a crop centred on something the user marked to remove from a picture. Name "
+    "the main object, person or animal in the centre with a short, specific English noun phrase "
+    "(at most 12 words: kind, colour, material, what it is doing), e.g. 'the red metal lamp post' "
+    "or 'the man in a blue jacket sitting on the bench'. Do not describe the background. Answer "
+    'only with a JSON object: {"object": "..."}'
+)
+
+
+def describe_marked(source, client=None):
+    """What the user marked, as a short English noun phrase for FLUX.2 Klein's Remove (it needs
+    the thing named); VisionError when the model fails or names nothing."""
+    client = client or OllamaClient()
+    raw, _ = _read(source)
+    message = {"role": "user", "content": "Name the main thing in the centre of this crop.",
+               "images": [base64.b64encode(raw).decode()]}
+    try:
+        content = client.chat([{"role": "system", "content": _MARKED_SYSTEM}, message],
+                              json_mode=True)
+        name = _text(parse_json_object(content).get("object"))
+    except LlmError as exc:
+        raise VisionError(f"vision model failed: {exc}") from exc
+    name = " ".join(name.split()).rstrip(".")
+    if not name:
+        raise VisionError("the vision model named nothing in the marked area")
+    return name

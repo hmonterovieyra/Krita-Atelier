@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import websocket
+from .workflows import KLEIN_FILES
 
 DEFAULT_URL = "http://127.0.0.1:8188"
 
@@ -178,6 +179,19 @@ class ComfyClient:
             return self._choices("ReActorFaceSwap", "swap_model")
         except ComfyError:
             return []
+
+    def klein_missing(self):
+        """The FLUX.2 Klein files (workflows.KLEIN_FILES) the server cannot load; [] when it can
+        edit with Klein. A missing loader node (ComfyUI-GGUF not installed) counts as missing."""
+        missing = []
+        for node, (field, name) in KLEIN_FILES.items():
+            try:
+                listed = self._choices(node, field)
+            except ComfyError:
+                listed = []
+            if name not in listed:
+                missing.append(name)
+        return missing
 
     def upload(self, path, name=None):
         name = name or Path(path).name

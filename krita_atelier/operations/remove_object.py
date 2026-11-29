@@ -20,4 +20,4 @@ def remove(doc, selection, prompt="", seed=None, engine=None, settings=None, on_
     layer, params = masked.inpaint_selection(doc, selection, enhanced, seed, 1.0, engine, settings,
                                              "remove", LAYER_NAME, MASK_NAME, on_progress)
     recipe = jobs.build_recipe("remove", prompt, enhanced, settings, seed, params)
-    return _krita.finish(doc, layer, recipe, enhanced.warnings)
+    return _krita.finish(doc, layer, recipe, enhanced.warnings, settings)

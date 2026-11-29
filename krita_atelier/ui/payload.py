@@ -1,7 +1,10 @@
 """Pure helpers for the docker panel: read widget values into operation arguments and turn
 results and errors into readable, localized messages (no Krita or PyQt5)."""
+import os
+
 from ..comfyui.client import ComfyError
-from ..operations.jobs import DEFAULT_REFERENCE_WEIGHT, NO_FILE_WARNING
+from ..operations.jobs import (ADAPTER_ROLES, DEFAULT_REFERENCE_WEIGHT, NO_FILE_WARNING, ROLES,
+                               ReferenceSpec)
 from ..prompting.enhancer import TECHNIQUES
 from .i18n import tr
 
@@ -12,6 +15,10 @@ __all__ = ["DEFAULT_REFERENCE_WEIGHT", "parse_seed", "technique_rows", "selected
 MAX_SEED = 2 ** 31 - 1
 TECHNIQUE_WEIGHT_RANGE = (0.1, 2.0)
 REFERENCE_WEIGHT_RANGE = (0.0, 2.0)
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+IMAGE_FILTER = "Images (" + " ".join("*" + ext for ext in IMAGE_EXTENSIONS) + ")"
+REFERENCE_ROLES = ROLES  # offered in each reference row, the first one by default
+REGION_ROLES = ADAPTER_ROLES  # the roles a row can limit to the selection
 NOT_ENGLISH_WARNING = "prompt_not_english"
 SECONDS_PER_STEP = 1.3  # measured on the RTX 3060 at 1216x832 (about 40 s for 30 steps)
 
@@ -43,9 +50,32 @@ def selected_techniques(rows):
     return [(key, _weight(w, TECHNIQUE_WEIGHT_RANGE, key)) for key, checked, w in rows if checked]
 
 
+def dropped_images(paths):
+    """The dropped local paths that are image files the plugin reads (IMAGE_EXTENSIONS, any
+    case), in order and without repeats; folders, missing files and other types are skipped."""
+    out = []
+    for path in paths:
+        path = str(path)
+        if path in out or not path.lower().endswith(IMAGE_EXTENSIONS):
+            continue
+        if os.path.isfile(path):
+            out.append(path)
+    return out
+
+
 def reference_payload(rows):
-    """rows: (path, weight) -> [(path, weight)] as `generate` takes for its references."""
-    return [(str(path), _weight(w, REFERENCE_WEIGHT_RANGE, "reference")) for path, w in rows]
+    """rows: (path, weight) or (path, weight, role, region) -> the references `generate` and
+    `mix` take: a plain (path, weight) pair for a general row without region, as before, and a
+    ReferenceSpec for any other role or a region."""
+    out = []
+    for row in rows:
+        path, weight = str(row[0]), _weight(row[1], REFERENCE_WEIGHT_RANGE, "reference")
+        role, region = (row[2], row[3]) if len(row) > 2 else ("general", None)
+        if role == "general" and region is None:
+            out.append((path, weight))
+        else:
+            out.append(ReferenceSpec(path, weight, role, region))
+    return out
 
 
 def estimate_seconds(steps, images=1):

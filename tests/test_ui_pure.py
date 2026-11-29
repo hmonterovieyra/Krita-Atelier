@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from krita_atelier.comfyui.client import ComfyError
+from krita_atelier.operations.jobs import ReferenceSpec
 from krita_atelier.prompting.enhancer import TECHNIQUES
 from krita_atelier.ui import i18n, payload
 
@@ -77,6 +78,44 @@ class ReferenceTest(unittest.TestCase):
     def test_negative_weight_raises(self):
         with self.assertRaises(ValueError):
             payload.reference_payload([("/a.png", -0.1)])
+
+    def test_a_general_row_without_region_stays_a_plain_pair(self):
+        self.assertEqual(payload.reference_payload([("/a.png", 0.6, "general", None)]),
+                         [("/a.png", 0.6)])
+
+    def test_a_role_or_a_region_gives_a_reference_spec(self):
+        region = object()
+        self.assertEqual(
+            payload.reference_payload([("/s.png", 0.80000001, "style", None),
+                                       ("/g.png", 0.5, "general", region)]),
+            [ReferenceSpec("/s.png", 0.8, "style"), ReferenceSpec("/g.png", 0.5, "general", region)])
+
+    def test_dropped_images_keep_existing_image_files_in_order(self):
+        import tempfile
+        folder = Path(tempfile.mkdtemp(prefix="atelier-drop-"))
+        try:
+            files = {}
+            for name in ("b.JPG", "a.png", "notes.txt", "c.webp"):
+                files[name] = folder / name
+                files[name].write_bytes(b"x")
+            (folder / "dir.png").mkdir()
+            dropped = [str(files["b.JPG"]), str(files["notes.txt"]), str(folder / "missing.png"),
+                       str(folder / "dir.png"), str(files["a.png"]), str(files["a.png"]),
+                       str(files["c.webp"])]
+            self.assertEqual(payload.dropped_images(dropped),
+                             [str(files["b.JPG"]), str(files["a.png"]), str(files["c.webp"])])
+            self.assertEqual(payload.dropped_images([]), [])
+        finally:
+            import shutil
+            shutil.rmtree(folder)
+
+    def test_the_image_filter_lists_every_accepted_extension(self):
+        self.assertEqual(payload.IMAGE_FILTER, "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+
+    def test_roles_offered_in_the_references_tab(self):
+        self.assertEqual(payload.REFERENCE_ROLES,
+                         ("general", "style", "composition", "structure", "palette"))
+        self.assertEqual(payload.REGION_ROLES, ("general", "style", "composition"))
 
 
 class MessageTest(unittest.TestCase):

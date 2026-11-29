@@ -62,6 +62,9 @@ class FakeEngine:
             target = next(n for n in graph.values() if n["class_type"] == "ReActorFaceSwap")
             w, h = self._sizes[graph[target["inputs"]["input_image"][0]]["inputs"]["image"]]
             kind = "refine"
+        elif "EmptyFlux2LatentImage" in types:  # a Klein edit
+            w, h = types["EmptyFlux2LatentImage"]["width"], types["EmptyFlux2LatentImage"]["height"]
+            kind = "generate"
         elif "EmptyLatentImage" in types:
             w, h = types["EmptyLatentImage"]["width"], types["EmptyLatentImage"]["height"]
             kind = "object" if "grey background" in prompts[0] else "generate"
@@ -288,6 +291,137 @@ def build(out_dir):
     res["big"] = {"latent": big_engine.graphs[0]["inputs"]["EmptyLatentImage"],
                   "layer_bounds": _bounds(result.layer)}
     big.close()
+
+    # Reference roles: a style photo limited to a region, a depth photo and a colour palette.
+    from krita_atelier.operations.jobs import ReferenceSpec
+    roles_doc = new_document("roles", 200, 160)
+    red = os.path.join(out_dir, "red.png")
+    red_img = QImage(16, 16, QImage.Format_ARGB32)
+    red_img.fill(QColor(200, 30, 35))
+    red_img.save(red)
+    region = QImage(200, 160, QImage.Format_Grayscale8)
+    region.fill(QColor(255, 255, 255))
+    roles_engine = FakeEngine()
+    result = generate(roles_doc, "a quiet harbour at dawn", seed=2, engine=roles_engine,
+                      settings=settings, mood="misty nostalgic light",
+                      references=[ReferenceSpec(ref, 0.8, "style", region),
+                                  ReferenceSpec(ref, 0.7, "structure"),
+                                  ReferenceSpec(red, 1.0, "palette")])
+    graph = roles_engine.graphs[0]
+    res["roles"] = {"types": graph["types"], "prompts": graph["prompts"],
+                    "adapter": graph["inputs"]["IPAdapterAdvanced"],
+                    "control": graph["inputs"]["ControlNetApplyAdvanced"],
+                    "uploads": roles_engine.uploads,
+                    "references": result.recipe.references}
+    roles_doc.close()
+
+    # Klein edit: the visible canvas plus up to three references; an empty canvas is refused.
+    from krita_atelier.operations.klein_edit import edit
+    edit_doc = new_document("edit", 300, 200)
+    edit_kra = os.path.join(out_dir, "edit.kra")
+    edit_doc.saveAs(edit_kra)
+    edit_doc.waitForDone()
+    edit_engine = FakeEngine()
+    from krita import Krita
+    blank = Krita.instance().createDocument(64, 48, "blank", "RGBA", "U8", "", 300.0)
+    empty = capture(lambda: edit(blank, "make it a watercolor", engine=edit_engine,
+                                 settings=settings))
+    blank.close()
+    from krita_atelier.workbench import nodes as wb_nodes
+    canvas_img = QImage(300, 200, QImage.Format_ARGB32)
+    canvas_img.fill(QColor(20, 120, 60))
+    for yy in range(50, 150):
+        for xx in range(100, 200):
+            canvas_img.setPixelColor(xx, yy, QColor(220, 200, 40))
+    wb_nodes.add_paint_layer(edit_doc, edit_doc.rootNode(), "Photo", canvas_img)
+    edit_doc.refreshProjection()
+    result = edit(edit_doc, "  make it   a watercolor ", references=[ref, (red, 0.5), ref, red],
+                  seed=4, engine=edit_engine, settings=settings)
+    graph = edit_engine.graphs[-1]
+    res["edit"] = {"empty_error": empty, "layer": result.layer.name(),
+                   "top_level": [n.name() for n in edit_doc.rootNode().childNodes()],
+                   "types": graph["types"], "prompts": graph["prompts"],
+                   "latent": graph["inputs"]["EmptyFlux2LatentImage"],
+                   "uploads": [u["size"] for u in edit_engine.uploads],
+                   "warnings": result.warnings, "bounds": _bounds(result.layer),
+                   "pixel": pixel(result.layer, 150, 100),
+                   "recipe": {"operation": result.recipe.operation, "seed": result.recipe.seed,
+                              "references": len(result.recipe.references),
+                              "path": bool(result.recipe_path)}}
+
+    # The other Klein operations on the same picture.
+    from types import SimpleNamespace
+    from krita_atelier.operations import klein_edit as kl
+    klein_engine = FakeEngine()
+
+    def klein_step(name, call):
+        before = snapshot(edit_doc)
+        n_graphs, n_uploads = len(klein_engine.graphs), len(klein_engine.uploads)
+        result = call()
+        layers = getattr(result, "layers", None) or [result.layer]
+        res["klein"][name] = {
+            "layers": [l.name() for l in layers],
+            "children": [[c.name() for c in l.childNodes()] for l in layers],
+            "bounds": [_bounds(l) for l in layers],
+            "graphs": len(klein_engine.graphs) - n_graphs,
+            "prompts": [g["prompts"][0] for g in klein_engine.graphs[n_graphs:]],
+            "uploads": [u["size"] for u in klein_engine.uploads[n_uploads:]],
+            "models": [g["inputs"].get("UnetLoaderGGUF", {}).get("unet_name")
+                       for g in klein_engine.graphs[n_graphs:]],
+            "recipe": [result.recipe.operation, result.recipe.checkpoint],
+            "unchanged": all(snapshot(edit_doc)[k] == v for k, v in before.items())}
+
+    res["klein"] = {}
+    klein_step("generate", lambda: kl.generate(edit_doc, "un zorro en la nieve", ["watercolor"],
+                                               references=[ref], seed=1, engine=klein_engine,
+                                               settings=settings))
+    mark_sel = Selection()
+    mark_sel.select(100, 50, 60, 40, 255)
+    res["klein"]["remove_without_text"] = capture(lambda: kl.edit_marked(
+        edit_doc, mark_sel, "remove", "", engine=klein_engine, settings=settings))
+    klein_step("remove", lambda: kl.edit_marked(edit_doc, mark_sel, "remove", "the yellow square", seed=2,
+                                                engine=klein_engine, settings=settings))
+    klein_step("replace", lambda: kl.edit_marked(edit_doc, mark_sel, "replace", "a blue vase",
+                                                 references=[red], seed=2, engine=klein_engine,
+                                                 settings=settings))
+    for covering in ("Edited", "Generated"):  # the fake engine paints them in one flat colour
+        _named(edit_doc, covering).setVisible(False)
+    edit_doc.refreshProjection()
+    klein_step("mix", lambda: kl.mix(edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0,
+                                                                region=""),
+                                                SimpleNamespace(technique="pop_art", weight=0.5,
+                                                                region="")],
+                                     description="a garden", seed=3, engine=klein_engine,
+                                     settings=settings))
+    for node in edit_doc.rootNode().childNodes():  # the full technique layers cover the photo
+        if node.name().startswith("Technique: "):
+            node.setVisible(False)
+    edit_doc.refreshProjection()
+    soft = kl.mix(edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0, region="")],
+                  seed=3, engine=klein_engine, settings=settings, strength=0.6)
+    group = soft.layers[0].parentNode()
+    res["klein"]["mix_strength"] = {
+        "group": group.name(), "group_type": group.type(), "opacity": group.opacity(),
+        "children": [c.name() for c in group.childNodes()],
+        "layer_opacity": soft.layers[0].opacity(),
+        "recipe_strength": soft.recipe.params.get("strength")}
+    group.setVisible(False)
+    res["klein"]["bad_strength"] = capture(lambda: kl.mix(
+        edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0, region="")],
+        engine=klein_engine, settings=settings, strength=0))
+    for node in edit_doc.rootNode().childNodes():  # the flat technique layers cover the photo
+        if node.name().startswith("Technique: "):
+            node.setVisible(False)
+    edit_doc.refreshProjection()
+    klein_step("face", lambda: kl.swap_faces(edit_doc, ref, selection=mark_sel, seed=4,
+                                             engine=klein_engine, settings=settings))
+    res["klein"]["bad_kind"] = capture(lambda: kl.edit_marked(edit_doc, mark_sel, "paint", "x",
+                                                              engine=klein_engine,
+                                                              settings=settings))
+    res["klein"]["no_selection"] = capture(lambda: kl.edit_marked(edit_doc, None, "modify", "x",
+                                                                  engine=klein_engine,
+                                                                  settings=settings))
+    edit_doc.close()
     return res
 
 

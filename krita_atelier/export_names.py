@@ -100,3 +100,27 @@ def unique_path(folder, file_name):
         path = folder / f"{name.stem}-{number}{name.suffix}"
         number += 1
     return path
+
+
+SAVE_ROOT = "Krita Atelier"  # inside the user's Pictures folder
+SAVE_STAMP = "%Y-%m-%d %H-%M"  # sorts by date in any file manager
+
+
+def save_folder(pictures, document_name, when):
+    """Where Save puts a document's images when no folder is chosen: one folder per save,
+    "<Pictures>/Krita Atelier/<date time> · <document>", "-2", "-3"... when it already exists."""
+    base = Path(pictures) / SAVE_ROOT
+    name = f"{when.strftime(SAVE_STAMP)}{TAG}{slug(Path(document_name or '').stem, DEFAULT_BASE)}"
+    folder, number = base / name, 2
+    while folder.exists():
+        folder = base / f"{name}-{number}"
+        number += 1
+    return folder
+
+
+def recipe_folder(document_name):
+    """The `<document>.atelier` folder the operations write their recipes to; None unsaved."""
+    if not document_name:
+        return None
+    path = Path(document_name)
+    return path.with_name(path.stem + ".atelier")

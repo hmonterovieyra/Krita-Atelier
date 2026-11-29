@@ -70,6 +70,76 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(recipe["interview"]["color"], "bw")
         self.assertEqual(recipe["version"], 2)
 
+    def test_generate_with_reference_roles(self):
+        roles = self.result["roles"]
+        for node in ("DepthAnythingV2Preprocessor", "LoadImageMask", "ControlNetApplyAdvanced"):
+            self.assertIn(node, roles["types"])
+        self.assertEqual(roles["adapter"]["weight_type"], "style transfer")
+        self.assertEqual(roles["control"]["strength"], 0.7)
+        positive = roles["prompts"][0]
+        self.assertTrue(positive.endswith(", color palette of red, misty nostalgic light"), positive)
+        # the style photo and the depth photo are uploaded, the palette photo is only read; the
+        # region mask goes at the generation size
+        self.assertEqual([u["size"] for u in roles["uploads"]], [[16, 16], [200, 160], [16, 16]])
+        self.assertEqual([(r.get("role"), r.get("region")) for r in roles["references"]],
+                         [("style", True), ("structure", None), ("palette", None)])
+
+    def test_klein_edit_adds_an_edited_layer_from_the_canvas_and_three_references(self):
+        e = self.result["edit"]
+        self.assertTrue(e["empty_error"].startswith("EmptyCanvasError"), e["empty_error"])
+        self.assertEqual((e["layer"], e["top_level"]), ("Edited", ["Background", "Photo", "Edited"]))
+        for node in ("UnetLoaderGGUF", "ReferenceLatent", "SamplerCustomAdvanced"):
+            self.assertIn(node, e["types"])
+        self.assertEqual(e["prompts"], ["make it a watercolor", ""])
+        self.assertEqual((e["latent"]["width"], e["latent"]["height"]), (1248, 832))
+        # the canvas at the edit size, then the first three references (16 px test images)
+        self.assertEqual(e["uploads"], [[1248, 832], [16, 16], [16, 16], [16, 16]])
+        self.assertEqual(e["warnings"], ["references_limited"])
+        self.assertEqual(e["bounds"], [0, 0, 300, 200])
+        self.assertEqual(e["pixel"], [30, 90, 200, 255])
+        self.assertEqual(e["recipe"], {"operation": "edit", "seed": 4, "references": 3, "path": True})
+
+    def test_klein_versions_of_the_operations(self):
+        k, model = self.result["klein"], "flux-2-klein-4b-Q4_K_M.gguf"
+        for name in ("generate", "remove", "replace", "mix", "face"):
+            self.assertEqual(set(k[name]["models"]), {model}, name)
+            self.assertEqual(k[name]["recipe"][1], model, name)
+            self.assertTrue(k[name]["unchanged"], name)
+        g = k["generate"]
+        self.assertEqual((g["layers"], g["bounds"]), (["Generated"], [[0, 0, 300, 200]]))
+        self.assertEqual(g["prompts"], ["un zorro en la nieve, watercolor"])
+        self.assertEqual(g["uploads"], [[16, 16]])  # only the reference: no canvas
+        # remove and replace: the crop at the Klein size, then the references; the patch stays
+        # inside the crop, limited by the softened mark
+        for name, layer, mask, uploads in (
+                ("remove", "Removed object", "Removed area", [[1120, 944]]),
+                ("replace", "Replaced object", "Replaced area", [[1120, 944], [16, 16]])):
+            step = k[name]
+            self.assertEqual((step["layers"], step["children"]), ([layer], [[mask]]), name)
+            self.assertEqual(step["bounds"], [[68, 18, 124, 104]], name)
+            self.assertEqual(step["uploads"], uploads, name)
+        self.assertTrue(k["remove"]["prompts"][0].startswith("Remove the yellow square from"))
+        self.assertIn("with a blue vase", k["replace"]["prompts"][0])
+        self.assertEqual(k["remove_without_text"],
+                         "ValueError: remove with FLUX.2 Klein needs a description")
+        m = k["mix"]
+        self.assertEqual(m["layers"], ["Technique: Watercolor", "Technique: Pop Art"])
+        self.assertEqual((m["graphs"], m["uploads"]), (2, [[1248, 832]]))  # one canvas upload
+        self.assertTrue(all("Description of the picture: a garden" in p for p in m["prompts"]))
+        self.assertEqual(m["recipe"][0], "technique_mix")
+        # Intensity with Klein: the technique layers go in a group whose opacity is the strength
+        self.assertEqual(k["mix_strength"], {"group": "Klein techniques", "group_type": "grouplayer",
+                                             "opacity": 153, "children": ["Technique: Watercolor"],
+                                             "layer_opacity": 255, "recipe_strength": 0.6})
+        self.assertTrue(k["bad_strength"].startswith("ValueError: "), k["bad_strength"])
+        self.assertNotIn("Klein techniques", [n for n in k["mix"]["layers"]])
+        f = k["face"]
+        self.assertEqual((f["layers"], f["children"]), (["Swapped face"], [["Swapped face area"]]))
+        self.assertEqual(f["uploads"], [[1248, 832], [16, 16]])
+        self.assertTrue(k["bad_kind"].startswith("ValueError: unknown marked operation"))
+        self.assertEqual(k["no_selection"],
+                         "ValueError: modify needs a brush mark or a selection around the area")
+
     def test_generate_large_document_scales_down_then_up(self):
         big = self.result["big"]
         self.assertEqual((big["latent"]["width"], big["latent"]["height"]), (1536, 768))
@@ -171,6 +241,23 @@ class KritaGenerateRealEngineTest(unittest.TestCase):
         self.assertEqual(result["layer"], "Generated")
         self.assertIn("Generated", result["top_level"])
         self.assertEqual(result["opaque_pixels"], 512 * 512)
+        self.assertGreater(result["distinct_colors"], 10)
+
+
+@unittest.skipUnless(KRITA and COMFY, "needs ATELIER_KRITA_IT=1, ATELIER_COMFY_IT=1 and ComfyUI with "
+                                      "the FLUX.2 Klein files")
+class KritaEditRealEngineTest(unittest.TestCase):
+    def test_klein_edit_adds_a_non_empty_layer(self):
+        out_dir = Path(tempfile.mkdtemp(prefix="atelier-krita-edit-real-"))
+        try:
+            result = run_krita_module("edit_real", out_dir)
+        finally:
+            if not os.environ.get("ATELIER_KEEP_OUT"):
+                shutil.rmtree(out_dir, ignore_errors=True)
+        self.assertTrue(result["ok"], result.get("error"))
+        self.assertEqual((result["layer"], result["recipe"]), ("Edited", "edit"))
+        self.assertEqual(result["top_level"], ["Background", "Drawing", "Edited"])
+        self.assertEqual(result["opaque_pixels"], 640 * 480)
         self.assertGreater(result["distinct_colors"], 10)
 
 

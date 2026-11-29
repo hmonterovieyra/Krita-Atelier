@@ -29,6 +29,17 @@ def generation_size(width, height, max_side=MAX_SIDE, multiple=8):
     return _round8(width, multiple), _round8(height, multiple)
 
 
+KLEIN_PIXELS = 1024 * 1024  # FLUX.2 Klein works at about one megapixel
+
+
+def klein_size(width, height, pixels=KLEIN_PIXELS):
+    """Size to edit a width x height picture with Klein: about `pixels`, the same shape,
+    multiples of 16 (its latent)."""
+    _check_size(width, height)
+    scale = (pixels / (width * height)) ** 0.5
+    return _round8(width * scale, 16), _round8(height * scale, 16)
+
+
 def crop_box(bbox, canvas_width, canvas_height, margin_ratio=0.5, min_margin=32):
     """Crop (x, y, w, h) around bbox with a margin of max(min_margin, ratio * long side),
     clamped to the canvas, so the model sees enough context."""

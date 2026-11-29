@@ -15,6 +15,10 @@ limits.
 - Krita AI Diffusion with its local managed server, `http://127.0.0.1:8188`.
 - Optional: Ollama with `gemma3:4b` for translation, prompt rewriting, reference analysis and the
   canvas description. Without it the rule-based enhancer runs and nothing is translated.
+- Optional: FLUX.2 Klein 4B for the **Model** menu of the tabs, in the ComfyUI models folder:
+  `diffusion_models/flux-2-klein-4b-Q4_K_M.gguf` (unsloth/FLUX.2-klein-4B-GGUF),
+  `text_encoders/qwen_3_4b_fp4_flux2.safetensors` and `vae/flux2-vae.safetensors`
+  (Comfy-Org/Flux-2-Klein-4B), plus the ComfyUI-GGUF node. Apache 2.0.
 
 ## Install
 
@@ -69,7 +73,8 @@ part's prompt, and the details mark is discarded afterwards.
 
 ## Changing a face
 
-The **Change face** tab puts the face of a **Reference face** image on **Every face** in the canvas,
+The **Change face** tab puts the face of a **Reference face** image (chosen, or dragged onto the
+tab) on **Every face** in the canvas,
 on **The faces picked**, or on **Only the selection** (draw it, or use **Detect → Make it the
 selection** on a person). **Find faces** lists every face left to right ("Face 1", "Face 2"...);
 clicking one colours it on the canvas and picks it, and only the picked faces change (a face
@@ -91,6 +96,42 @@ change slightly. It needs the `ComfyUI-ReActor` custom node in ComfyUI, `inswapp
 `ComfyUI/models/insightface` and `codeformer-v0.1.0.pth` in `ComfyUI/models/facerestore_models`;
 without them the tab says what is missing. Use it with faces of people who agree to it.
 
+## Choosing the model: SDXL or FLUX.2 Klein
+
+Every tab that generates starts with a **Model** menu: **SDXL** (the default, the pipeline
+described in this README with all its options) or **FLUX.2 Klein** (needs its files, see
+Requirements). **Expand** and **Enhance details** only work with SDXL, so their menu shows SDXL
+and cannot change; Upscale, Detect, Finish, Save, References and Settings have no menu. While
+the server lacks the Klein files, Klein is disabled in the menus and its tooltip names the
+missing ones.
+
+With Klein the text goes as written, in any language (Klein's Qwen3 text encoder reads it, nothing
+is translated), and up to three images of the **References** tab guide the result (their role,
+weight and the shared mood are SDXL options). Options that only exist in SDXL are disabled while
+Klein is chosen (fidelity, people and faces in Painters and styles; strength in Modify; restore,
+detail, tone and texture in Change face).
+
+- **Create**: text to image at the document size, the chosen painters and styles after the prompt.
+- **Painters and styles**: each technique repaints the visible canvas, one layer each, mixed at
+  their weights and per region like with SDXL. **Strength** (0.1–1) is how much of the repaint
+  shows: Klein's distilled model cannot repaint part way (a partial denoise gives the photo back,
+  checked on real images), so below 1 the layers go in a **Klein techniques** group at that
+  opacity, which you can still change in Krita.
+- **Remove, Replace, Modify, Add object**: the same crop around the mark and the same softened
+  mask as SDXL; Klein edits the crop, centred on the mark, from a plain instruction, and only the
+  marked area is kept. Klein needs the name of what to remove (**What to remove**, enabled with
+  Klein): it ignores a mark it is shown, so the words say what and the mark says where.
+  **Describe the mark** asks the local vision model to name what the mark covers (e.g. "the red
+  fox sitting in snow"), editable before removing; with the local model on, **Remove** with an
+  empty field names it first and then removes.
+  **Modify** without a mark edits the whole visible canvas from the instruction.
+- **Change face**: the reference face on the person of the canvas, limited by the selection or the
+  faces picked.
+
+On an RTX 3060 Laptop (6 GB) a Klein image takes about 12 seconds and an edit about 25 seconds,
+peaking at 4.4 GB of VRAM. A rough drawing is reinterpreted freely; a photo keeps its layout more
+closely.
+
 ## Saving everything
 
 The **Save** tab writes every layer the plugin painted (hidden alternatives too) and, optionally,
@@ -103,7 +144,10 @@ the painters and the styles:
 | Technique: Vincent van Gogh — Saint-Rémy period | `mi-perro_02_vincent-van-gogh-saint-remy-period.png` |
 | Final image (visible techniques) | `mi-perro_final_andy-warhol+vincent-van-gogh.png` |
 
-The folder defaults to `<document>_atelier` next to a saved document, or `Pictures/Krita Atelier`.
+Without a folder, each save gets its own dated folder, `Pictures/Krita Atelier/2026-11-21 10-30 ·
+mi-perro` (a `-2`, `-3`... suffix when two saves fall in the same minute), so the saves sort by date.
+When the document has recipes, Save asks **Images only** or **Images and recipes**; the recipes are
+copied to a `recipes` folder inside the save folder (Cancel saves nothing).
 Your own layers, the marks and the finishing adjustments are not saved alone (the finishing is in
 the final image), and an existing file is never overwritten: a `-2`, `-3`... suffix is added.
 
@@ -135,6 +179,8 @@ The **Settings** tab holds the parameters every operation shares:
 | Scheduler | `karras` | `normal`, `karras`, `exponential`, … |
 | Timeout | 600 s | 30–3600; how long one ComfyUI job may take |
 | ComfyUI URL | `http://127.0.0.1:8188` | loopback lets the plugin start the server itself |
+| Save recipes | on | after each job, how it was made (prompt, model, seed, settings) goes to a `<document>.atelier` folder next to the document; off, no folder is created |
+| Start the local model with Krita | on | when Krita opens and Ollama is not running, the plugin starts it once, so prompts are translated from the first job; if it cannot, the **Start** button stays |
 
 **Save settings** writes `~/.config/krita-atelier/settings.json` (or `$XDG_CONFIG_HOME/krita-atelier/`)
 atomically and applies the values immediately; a new URL rebuilds the client and the thumbnails.
@@ -164,8 +210,18 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    **Drawing or painting** (the artistic model, ZavyChroma XL; Nova Anime XL for anime or manga).
    With a drawing or painting, tick **Use the chosen painters and styles** to generate with the
    painters and styles chosen in their tab.
-2. **References**: add images (weight 0.6 by default) that guide generation and the painters and
-   styles through IP-Adapter, and analyze them to answer the creative interview.
+2. **References**: add images (with the button, or by dragging image files onto the tab; weight 0.6
+   by default) that guide generation and the painters and
+   styles, and analyze them to answer the creative interview. Each row says what its photo lends:
+   **Everything** (the default, IP-Adapter as before), **Style** (IP-Adapter style transfer: the
+   look, not the content), **Composition** (IP-Adapter composition: the layout), **Structure
+   (depth)** (the 3D layout of the photo, read by Depth Anything V2 and followed through the SDXL
+   union ControlNet; the weight is its strength) or **Colour palette** (its dominant colours are
+   named and added to the prompt; the weight is their emphasis). **Only in selection** keeps the
+   current selection as the area an Everything, Style or Composition photo guides. **Describe the
+   set** asks the local vision model for the look the references share; the **Shared mood** field
+   (editable, English phrases) is added to the prompt of Create and Painters and styles when it is
+   not empty.
 3. **Painters and styles**: browse **By style** (movements and techniques with their painters) or
    **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia), or type in the
    search box (accent- and typo-tolerant, English or Spanish names). Add items with double-click or
@@ -197,8 +253,9 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    at its weight, and **Per region** puts the first technique on the subject and the second on the
    background. The subject is the active selection (drawn by hand, or **Detect → Make it the
    selection** for several people or objects); without a selection, the subject found in **Finish**. The **Description** says what the canvas shows, so the subjects are kept. **Describe** asks the local vision model to write it (only when you press it; read and edit the sentence before applying). Under it, **Techniques** lists each chosen painter or style with its share of the image in percent and what it brings. A description you write is translated like the other texts. With **Keep the image** on, the description may stay empty; otherwise you are asked to write it or press Describe. An empty canvas is refused. **Show technique examples** renders a thumbnail per
-   technique. The catalog has 295 painters, 48 periods and 107 styles
-   (`krita_atelier/catalog/catalog.json`).
+   technique. The catalog has 320 painters and graphic artists, 48 periods and 120 styles, among them
+   manga, anime, comics, science-fiction concept art, cyberpunk and graphic techniques such as pixel
+   art, cel shading and halftone (`krita_atelier/catalog/catalog.json`).
 4. **Remove**, **Replace**, **Modify** and **Add object** each have their own **Mark with brush** and
    **Clear mark**, with their own mark layer and colour: remove red (`Atelier mark: remove`), replace
    blue (`Atelier mark: replace`), modify green (`Atelier mark: modify`) and add-object yellow

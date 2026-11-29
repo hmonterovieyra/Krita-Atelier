@@ -745,6 +745,18 @@ def _cleanup(settings):
     out["lama"] = {"graph": engine.graphs[-1]["fill_model"], "recipe": lama.recipe.checkpoint,
                    "filled": pixel(lama.layer, 30, 30)[:3], "default_recipe": default.recipe.checkpoint}
     engine.fills = []
+    # Remove with Klein, "Cover and fill" and nothing named: Clean up's fill on the remove mark
+    # (Klein kept the flat grey patch as an object on a real photo)
+    doc.setSelection(corner)
+    mk.mark_from_selection(doc, "remove")
+    removed = cleanup.clean(doc, mk.mask_selection(doc, "remove"), engine=engine,
+                            settings=settings, operation="remove",
+                            layer=("Removed object", "Removed area"))
+    out["as_remove"] = {"layer": removed.layer.name(),
+                        "children": [c.name() for c in removed.layer.childNodes()],
+                        "operation": removed.recipe.operation,
+                        "filled": pixel(removed.layer, 30, 30)[:3],
+                        "remove_mark_left": mk.find_mark(doc, "remove") is not None}
     doc.close()
     wide = new_document("cleanup-wide", 2200, 300)
     wb_nodes.add_paint_layer(wide, wide.rootNode(), "Photo", photo.scaled(2200, 300))

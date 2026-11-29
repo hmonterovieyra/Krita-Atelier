@@ -94,6 +94,7 @@ PORTRAIT_MASK_COLOURS = {"eyes": "cyan", "eyebrows": "green", "nose": "yellow", 
                          "teeth": "purple", "skin": "orange", "heal": "white",
                          "under_eyes": "blue"}  # workbench.face_parts.MASK_COLOURS, by name
 TONE_STRENGTH = 50  # Skin tone's intensity at first: half a big jump still looks like skin
+REMOVED_LAYER = ("Removed object", "Removed area")  # klein_edit.MARKED_LAYERS["remove"]
 DEVELOP_DELAY_MS = 150  # Develop redraws this long after a slider stops: not on every step
 
 
@@ -3818,8 +3819,17 @@ class AtelierPanel(QWidget):
             pass
 
     def on_remove(self):
+        if (self._klein("remove") and self.remove_fill_check.isChecked()
+                and not self.remove_fill_with_edit.text().strip()):
+            # nothing named: Clean up's MAT/LaMa fill continues the surroundings (Klein kept the
+            # flat grey patch as an object on a real photo)
+            return self._run("remove_object", lambda doc, engine, progress: self._ops.cleanup(
+                doc, self._mask(doc, "error_no_selection_remove", "remove"), seed=self._seed(),
+                engine=engine, settings=self._settings, on_progress=progress,
+                fill=self.cleanup_fill_combo.currentData(), operation="remove",
+                layer=REMOVED_LAYER))
         if self._klein("remove") and self.remove_fill_check.isChecked():
-            self._clear_error()  # nothing to name: the mark is covered and filled
+            self._clear_error()  # what goes there is named: the mark is covered and Klein fills it
             return self._klein_run("remove_object", lambda doc, engine, progress:
                                    self._ops.klein.edit_marked(
                                        doc, self._mask(doc, "error_no_selection_remove", "remove"),

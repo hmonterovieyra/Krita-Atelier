@@ -153,6 +153,9 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(c["lama"], {"graph": "big-lama.pt", "recipe": "big-lama.pt",
                                      "filled": [90, 200, 120],
                                      "default_recipe": "MAT_Places512_G_fp16.safetensors"})
+        self.assertEqual(c["as_remove"], {"layer": "Removed object", "children": ["Removed area"],
+                                          "operation": "remove", "filled": [90, 200, 120],
+                                          "remove_mark_left": False})
         w = c["wide"]  # a large photo is filled at 2048 px and scaled back
         self.assertEqual(w["working_size"], [2048, 280])
         self.assertEqual(w["filled"], [90, 200, 120])

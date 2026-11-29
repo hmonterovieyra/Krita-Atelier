@@ -29,6 +29,13 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Remove with Klein and "Cover and fill" left a grey band: the mark was covered by a flat grey
+  patch and Klein kept it as an object (on a real photo). With nothing named in "Fill with" the
+  mark is now filled by Clean up's MAT/LaMa fill, which continues the surroundings; Klein paints
+  only what is named there.
+- Polygon left an empty live selection after each polygon: the brush stopped painting and jobs
+  could take it as their area. It now deselects, and stops watching while a job runs.
+
 - Finish: **Focus blurred the subject instead of sharpening it**, whatever its strength: Krita's
   Unsharp filter, applied from a script, ignores its amount and blurs. Focus now sharpens by
   unsharp masking built from Krita's Gaussian blur and the Grain extract / Grain merge blend

@@ -58,13 +58,14 @@ STRINGS = {
                                "from its surroundings without it",
         "error_empty_remove_klein": "With FLUX.2 Klein, write what to remove.",
         "remove_fill": "Fill without naming",
-        "remove_fill_tooltip": "FLUX.2 Klein: the mark is covered by a grey patch and filled with "
-                               "the background around it, so nothing has to be named. For what is "
-                               "hard to describe, like an arm cut by the edge of the photo.",
+        "remove_fill_tooltip": "Nothing has to be named: the mark is filled with the background "
+                               "around it (Clean up's MAT or LaMa fill). For what is hard to "
+                               "describe, like an arm cut by the edge of the photo.",
         "remove_fill_with": "Fill with",
         "remove_fill_with_placeholder": "optional, e.g. the beige wall",
-        "remove_fill_with_tooltip": "Fill without naming: what should be there instead. Without "
-                                    "it Klein continues what surrounds the mark, people included.",
+        "remove_fill_with_tooltip": "Optional: what should be there instead, e.g. \"the beige "
+                                    "wall\"; then Klein paints it. Empty, the surroundings are "
+                                    "continued (leave it empty for that, do not write it).",
         "describe_marked": "Describe the mark",
         "describe_marked_tooltip": "The local vision model names what the mark covers; you can "
                                    "correct it before running.",
@@ -1077,13 +1078,14 @@ STRINGS = {
                                "rellena la marca con su entorno sin él",
         "error_empty_remove_klein": "Con FLUX.2 Klein, escriba qué quitar.",
         "remove_fill": "Rellenar sin nombrar",
-        "remove_fill_tooltip": "FLUX.2 Klein: lo marcado se tapa con un parche gris y se rellena con "
-                               "el fondo que lo rodea, sin tener que nombrarlo. Para lo que es "
+        "remove_fill_tooltip": "Sin tener que nombrarlo: lo marcado se rellena con el fondo que lo "
+                               "rodea (el relleno MAT o LaMa de Limpiar escena). Para lo que es "
                                "difícil de describir, como un brazo cortado por el borde de la foto.",
         "remove_fill_with": "Rellenar con",
         "remove_fill_with_placeholder": "opcional, p. ej. la pared beige",
-        "remove_fill_with_tooltip": "Rellenar sin nombrar: lo que debería verse en su lugar. Sin "
-                                    "esto Klein continúa lo que rodea la marca, personas incluidas.",
+        "remove_fill_with_tooltip": "Opcional: lo que debería verse en su lugar, p. ej. \"la pared "
+                                    "beige\"; entonces lo pinta Klein. Vacío, se continúa el "
+                                    "entorno (déjelo vacío para eso, no lo escriba).",
         "describe_marked": "Describir lo marcado",
         "describe_marked_tooltip": "El modelo de visión local nombra lo que cubre la marca; puede "
                                    "corregirlo antes de ejecutar.",

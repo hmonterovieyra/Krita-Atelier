@@ -1008,8 +1008,12 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(k["remove"], {"call": "edit_marked", "kind": "remove",
                                        "text": "the yellow square"})
         self.assertFalse(k["remove_fill_sdxl"])  # SDXL never needs a name
-        self.assertEqual(k["remove_fill"], {"enabled": True, "text": "", "fill": True,
-                                            "described": 0, "error": ""})
+        # nothing named: Clean up's MAT fill on the remove mark, not Klein (which kept the flat
+        # grey patch as an object on a real photo)
+        self.assertEqual(k["remove_fill"], {"enabled": True, "klein_calls": 0, "described": 0,
+                                            "cleaned": {"operation": "remove", "fill": "mat",
+                                                        "layer": ["Removed object",
+                                                                  "Removed area"]}})
         self.assertTrue(k["remove_fill_with_enabled"])
         self.assertEqual(k["remove_fill_with"], {"text": "la pared beige", "fill": True})
         self.assertEqual(k["sdxl_only_disabled"], {"techniques": False, "modify": False,

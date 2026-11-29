@@ -1735,13 +1735,18 @@ def build(out_dir):
     rp.remove_fill_check.setChecked(True)
     rp.remove_what_edit.clear()
     calls = len(klein_ops.edit_marked.calls)
+    cleaned = []
+    real_cleanup = rp._ops.cleanup
+    rp._ops.cleanup = lambda doc, selection, **kw: cleaned.append(
+        {k: v for k, v in kw.items() if k in ("operation", "layer", "fill")}) or real_cleanup(
+        doc, selection, **{k: v for k, v in kw.items()})
     rp.remove_button.click()
-    process_events_until(lambda: len(klein_ops.edit_marked.calls) > calls)
-    filled = klein_ops.edit_marked.calls[-1] if len(klein_ops.edit_marked.calls) > calls else {}
+    process_events_until(lambda: rp._job is None)
+    rp._ops.cleanup = real_cleanup
     klein["remove_fill"] = {"enabled": rp.remove_fill_check.isEnabled(),
-                            "text": filled.get("args", [None, None])[1],
-                            "fill": filled.get("fill"), "described": len(described),
-                            "error": rp.error_label.text()}
+                            "klein_calls": len(klein_ops.edit_marked.calls) - calls,
+                            "cleaned": cleaned[-1] if cleaned else None,
+                            "described": len(described)}
     rp.remove_fill_with_edit.setText("  la pared beige ")
     calls = len(klein_ops.edit_marked.calls)
     rp.remove_button.click()

@@ -124,9 +124,12 @@ def _covers(mask, box):
     return any(value >= 128 for value in nodes._packed(mask.copy(x, y, w, h), 1))
 
 
-def clean(doc, selection, seed=None, engine=None, settings=None, on_progress=None, fill="mat"):
+def clean(doc, selection, seed=None, engine=None, settings=None, on_progress=None, fill="mat",
+          operation=OPERATION, layer=LAYER):
     """Fill the cleanup mark (or the selection) on a "Cleaned" layer with the `fill` model
-    ("mat" or "lama", workflows.FILLS); the mark is consumed."""
+    ("mat" or "lama", workflows.FILLS); the mark is consumed. `operation` and `layer` (its layer
+    and mask names) let another mark use the same fill: Remove with Klein and "Cover and fill"
+    with nothing named (Klein kept the flat grey patch as an object on a real photo)."""
     masked.check_selection(selection, "clean up needs a mark or a selection over what to remove")
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
@@ -142,14 +145,14 @@ def clean(doc, selection, seed=None, engine=None, settings=None, on_progress=Non
                   ).convertToFormat(QImage.Format_Grayscale8)
     tiles = [box for box in plan.tile_boxes(*size) if _covers(small_mask, box)]
 
-    with mark.hidden_marks(doc, OPERATION):
+    with mark.hidden_marks(doc, operation):
         stages.start("upload")
         canvas = _krita.projection(doc)
         small = canvas if size == (width, height) else _krita.scaled(canvas, *size)
         with _krita.scratch() as folder:
-            uploads = [(_krita.upload(engine, small.copy(*box), folder, OPERATION, "tile"),
+            uploads = [(_krita.upload(engine, small.copy(*box), folder, operation, "tile"),
                         _krita.upload(engine, _krita.engine_mask(small_mask.copy(*box)), folder,
-                                      OPERATION, "mask")) for box in tiles]
+                                      operation, "mask")) for box in tiles]
         graph, saves = wf.mat_fill(uploads, seed=seed, model=model)
         stages.start("fill")
         result = engine.run_nodes(graph, timeout=settings.timeout)
@@ -164,11 +167,12 @@ def clean(doc, selection, seed=None, engine=None, settings=None, on_progress=Non
         if size != (width, height):
             filled = _krita.scaled(filled, width, height)
         stages.start("layers")
-        layer = add_refine_layer(doc, filled, _krita.softened_mask(selection, full, grow, 1),
-                                 name=LAYER[0], mask_name=LAYER[1])
-    mark.discard_mark(doc, OPERATION)
+        result_layer = add_refine_layer(doc, filled,
+                                        _krita.softened_mask(selection, full, grow, 1),
+                                        name=layer[0], mask_name=layer[1])
+    mark.discard_mark(doc, operation)
     bbox = (selection.x(), selection.y(), selection.width(), selection.height())
-    recipe = jobs.build_recipe(OPERATION, "", None, settings, seed,
+    recipe = jobs.build_recipe(operation, "", None, settings, seed,
                                {"selection": list(bbox), "grow": grow, "working_size": list(size),
                                 "tiles": [list(box) for box in tiles]}, model=model)
-    return _krita.finish(doc, layer, recipe, [], settings)
+    return _krita.finish(doc, result_layer, recipe, [], settings)

@@ -749,7 +749,7 @@ class AtelierPanel(QWidget):
 
     def _build_cleanup(self, page, layout):
         """Clean up the photo: tick what to look for, Find paints it into the cyan cleanup mark,
-        retouch it, Clean up fills it (no prompt, no model menu)."""
+        retouch it, Clean up fills it with the Fill with model (no prompt)."""
         box = QGroupBox(self._t("cleanup_title"), page)
         column = QVBoxLayout(box)
         hint = QLabel(self._t("hint_cleanup"), box)
@@ -767,6 +767,13 @@ class AtelierPanel(QWidget):
         self.cleanup_find_button.setToolTip(self._t("cleanup_find_tooltip"))
         column.addWidget(self.cleanup_find_button)
         column.addLayout(self._mark_row("cleanup"))
+        fill_row = QFormLayout()
+        self.cleanup_fill_combo = QComboBox(box)
+        for fill in wf.FILLS:
+            self.cleanup_fill_combo.addItem(self._t("fill." + fill), fill)
+        self.cleanup_fill_combo.setToolTip(self._t("cleanup_fill_tooltip"))
+        fill_row.addRow(self._t("cleanup_fill"), self.cleanup_fill_combo)
+        column.addLayout(fill_row)
         self.cleanup_button = self._primary(self._button("cleanup", self.on_cleanup))
         self.cleanup_button.setToolTip(self._t("cleanup_tooltip"))
         column.addWidget(self.cleanup_button)
@@ -3747,7 +3754,8 @@ class AtelierPanel(QWidget):
             return
         self._run("cleanup", lambda doc, engine, progress: self._ops.cleanup(
             doc, self._mask(doc, "error_no_mask_cleanup", "cleanup"), seed=self._seed(),
-            engine=engine, settings=self._settings, on_progress=progress))
+            engine=engine, settings=self._settings, on_progress=progress,
+            fill=self.cleanup_fill_combo.currentData()))
         doc = self._krita().activeDocument()
         if doc is not None and self._ops.find_mark(doc, "cleanup") is None:
             self._forget_mark_pieces("cleanup")

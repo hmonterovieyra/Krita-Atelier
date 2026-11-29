@@ -1884,9 +1884,12 @@ def build(out_dir):
     process_events_until(lambda: len(roles_ops.cleanup_find.calls) > calls + 1)
     process_events_until(lambda: rp._job is None)
     clean["model_off"] = {"args": roles_ops.cleanup_find.calls[-1].get("args"), "asked": len(asked)}
+    clean["fills"] = [rp.cleanup_fill_combo.itemData(i) for i in range(rp.cleanup_fill_combo.count())]
+    clean["fill_default"] = rp.cleanup_fill_combo.currentData()
     rp.cleanup_button.click()
     process_events_until(lambda: bool(roles_ops.cleanup.calls))
     process_events_until(lambda: rp._job is None)
+    clean["fill_sent"] = roles_ops.cleanup.calls[-1].get("fill")
     clean["clean"] = {"error": rp.error_label.text(),
                       "layers": [n for n in top_level(roles_doc) if n.startswith("Cleaned")],
                       "mark_left": mark_ops.find_mark(roles_doc, "cleanup") is not None}

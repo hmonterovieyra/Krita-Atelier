@@ -834,6 +834,11 @@ STRINGS = {
         "cleanup_find_tooltip": "SAM 3.1 looks for every ticked kind and paints what it finds into "
                                 "the cyan mark, added to what is painted.",
         "cleanup": "Clean up",
+        "cleanup_fill": "Fill with",
+        "cleanup_fill_tooltip": "MAT did better on thin cables, LaMa on large holes such as a pole. "
+                                "LaMa needs big-lama.pt in ComfyUI's models/inpaint.",
+        "fill.mat": "MAT",
+        "fill.lama": "LaMa",
         "cleanup_tooltip": "Fills the cyan mark (or the selection) from what surrounds it, with no "
                            "description, on a new Cleaned layer.",
         "cleanup_found": "Marked {count} pieces in cyan: retouch the mark, then Clean up.",
@@ -1816,6 +1821,11 @@ STRINGS = {
         "cleanup_find_tooltip": "SAM 3.1 busca cada tipo marcado y pinta lo que encuentra en la "
                                 "marca cian, sumado a lo ya pintado.",
         "cleanup": "Limpiar",
+        "cleanup_fill": "Rellenar con",
+        "cleanup_fill_tooltip": "MAT rindió mejor con cables finos y LaMa con huecos grandes, como "
+                                "un poste. LaMa necesita big-lama.pt en models/inpaint de ComfyUI.",
+        "fill.mat": "MAT",
+        "fill.lama": "LaMa",
         "cleanup_tooltip": "Rellena la marca cian (o la selección) con lo que la rodea, sin "
                            "descripción, en una capa nueva Cleaned.",
         "cleanup_found": "Se marcaron {count} elementos en cian: retoque la marca y luego Limpiar.",

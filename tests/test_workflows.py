@@ -449,6 +449,26 @@ class Sam3Test(unittest.TestCase):
         with self.assertRaises(ValueError):
             wf.mat_fill([])
 
+    def test_fill_is_mat_unless_lama_is_chosen(self):
+        both = ["MAT_Places512_G_fp16.safetensors", "big-lama.pt"]
+        self.assertEqual(wf.FILLS, ("mat", "lama"))
+        self.assertEqual(wf.fill_model("mat", both), "MAT_Places512_G_fp16.safetensors")
+        self.assertEqual(wf.fill_model("lama", both), "big-lama.pt")
+        self.assertEqual(wf.fill_model("mat", []), "MAT_Places512_G_fp16.safetensors")
+
+    def test_lama_chosen_but_not_installed_says_where_it_goes(self):
+        with self.assertRaises(ValueError) as caught:
+            wf.fill_model("lama", ["MAT_Places512_G_fp16.safetensors"])
+        self.assertEqual(str(caught.exception),
+                         "LaMa is not installed: put big-lama.pt in ComfyUI's models/inpaint")
+        with self.assertRaises(ValueError):
+            wf.fill_model("sd", [])
+
+    def test_mat_fill_loads_the_model_it_is_given(self):
+        g, _ = wf.mat_fill([("t0.png", "m0.png")], model="big-lama.pt")
+        self.assertEqual(one(g, "INPAINT_LoadInpaintModel")[1]["inputs"]["model_name"],
+                         "big-lama.pt")
+
     def test_many_prompts_need_at_least_one(self):
         with self.assertRaises(ValueError):
             wf.sam3_detect_many("img.png", [])

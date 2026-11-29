@@ -27,6 +27,9 @@ class FakeEngine:
     def upscalers(self):
         return list(getattr(self, "installed", []))  # only the default upscale models
 
+    def inpaint_models(self):
+        return list(getattr(self, "fills", []))  # MAT only, unless a test installs LaMa
+
     def upload(self, path, name=None):
         from PyQt5.QtGui import QImage
         img = QImage(str(path))
@@ -146,7 +149,9 @@ class FakeEngine:
         self.graphs.append({"types": sorted({n["class_type"] for n in graph.values()}),
                             "prompts": [], "inputs": {}, "denoises": [],
                             "tiles": sum(n["class_type"] == "INPAINT_InpaintWithModel"
-                                         for n in graph.values())})
+                                         for n in graph.values()),
+                            "fill_model": next(n["inputs"]["model_name"] for n in graph.values()
+                                               if n["class_type"] == "INPAINT_LoadInpaintModel")})
         outputs = {}
         for nid, node in graph.items():
             if node["class_type"] != "SaveImage":
@@ -728,6 +733,15 @@ def _cleanup(settings):
     out["corner_tiles"] = engine.graphs[-1]["tiles"]
     out["corner_filled"] = pixel(small.layer, 30, 30)[:3]
     out["no_selection"] = capture(lambda: cleanup.clean(doc, None, engine=engine, settings=settings))
+    out["lama_missing"] = capture(lambda: cleanup.clean(doc, corner, fill="lama", engine=engine,
+                                                        settings=settings))
+    engine.fills = ["MAT_Places512_G_fp16.safetensors", "big-lama.pt"]
+    default = cleanup.clean(doc, corner, engine=engine, settings=settings)
+    out["installed_default"] = engine.graphs[-1]["fill_model"]
+    lama = cleanup.clean(doc, corner, fill="lama", engine=engine, settings=settings)
+    out["lama"] = {"graph": engine.graphs[-1]["fill_model"], "recipe": lama.recipe.checkpoint,
+                   "filled": pixel(lama.layer, 30, 30)[:3], "default_recipe": default.recipe.checkpoint}
+    engine.fills = []
     doc.close()
     wide = new_document("cleanup-wide", 2200, 300)
     wb_nodes.add_paint_layer(wide, wide.rootNode(), "Photo", photo.scaled(2200, 300))

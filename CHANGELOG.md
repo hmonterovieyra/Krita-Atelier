@@ -8,6 +8,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Clean up the scene: a **Fill with** menu, MAT (the default) or LaMa (`big-lama.pt`,
+  Apache-2.0, in `models/inpaint`). Measured on real crops: MAT is closer on thin cables, LaMa on
+  pole-sized holes. LaMa chosen but not installed says where the file goes.
+
 - `LICENSE` (GPL-3.0-or-later) and `CREDITS.md`: the software the plugin works with, every
   model it uses with its licence, and the attribution for the CC BY 4.0 models.
 

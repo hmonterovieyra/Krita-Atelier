@@ -19,6 +19,10 @@ limits.
   `diffusion_models/flux-2-klein-4b-Q4_K_M.gguf` (unsloth/FLUX.2-klein-4B-GGUF),
   `text_encoders/qwen_3_4b_fp4_flux2.safetensors` and `vae/flux2-vae.safetensors`
   (Comfy-Org/Flux-2-Klein-4B), plus the ComfyUI-GGUF node. Apache 2.0.
+- Optional: LaMa for **Fill with** in Clean up the scene (MAT is the default and comes with Krita
+  AI Diffusion): `big-lama.pt` (206 MB, Apache-2.0) from the
+  [comfyui-inpaint-nodes README](https://github.com/Acly/comfyui-inpaint-nodes) into
+  `models/inpaint`.
 - Optional: **Straighten** (Photo) needs GeoCalib in ComfyUI. Link
   `comfyui_nodes/atelier_geocalib` into `ComfyUI/custom_nodes`, run
   `pip install --no-deps git+https://github.com/cvg/GeoCalib` with ComfyUI's Python (torch,

@@ -145,6 +145,14 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(c["corner_filled"], [90, 200, 120])
         self.assertEqual(c["no_selection"],
                          "ValueError: clean up needs a mark or a selection over what to remove")
+        # MAT fills unless LaMa is chosen, even when LaMa is installed; LaMa chosen but missing
+        # says so instead of filling with another model
+        self.assertEqual(c["lama_missing"],
+                         "ValueError: LaMa is not installed: put big-lama.pt in ComfyUI's models/inpaint")
+        self.assertEqual(c["installed_default"], "MAT_Places512_G_fp16.safetensors")
+        self.assertEqual(c["lama"], {"graph": "big-lama.pt", "recipe": "big-lama.pt",
+                                     "filled": [90, 200, 120],
+                                     "default_recipe": "MAT_Places512_G_fp16.safetensors"})
         w = c["wide"]  # a large photo is filled at 2048 px and scaled back
         self.assertEqual(w["working_size"], [2048, 280])
         self.assertEqual(w["filled"], [90, 200, 120])

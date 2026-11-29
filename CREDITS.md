@@ -34,7 +34,8 @@ read the model's page before you use it.
 | Fooocus inpaint head | SDXL inpaint | Model card |
 | `xinsir-controlnet-union-sdxl-1.0-promax` | SDXL control | Model card |
 | IP-Adapter SDXL (`ip-adapter_sdxl_vit-h`, `ip-adapter-plus-face_sdxl_vit-h`) and `clip-vision_vit-h` | References, faces | Model card |
-| MAT Places512 | Fill | Model card |
+| MAT Places512 | Clean up (Fill with MAT) | Model card |
+| LaMa `big-lama.pt` | Clean up (Fill with LaMa) | Apache-2.0 (advimman/lama on GitHub) |
 | OmniSR X2/X4 | Upscale fallback | Model card |
 | Depth Anything V2 Small | Depth | Model card |
 | `inswapper_128`, `hyperswap_1a_256` | Change face (ReActor) | Model card; `inswapper_128` is commonly reported as non-commercial |

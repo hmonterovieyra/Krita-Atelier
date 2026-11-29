@@ -124,12 +124,14 @@ def _covers(mask, box):
     return any(value >= 128 for value in nodes._packed(mask.copy(x, y, w, h), 1))
 
 
-def clean(doc, selection, seed=None, engine=None, settings=None, on_progress=None):
-    """Fill the cleanup mark (or the selection) with MAT on a "Cleaned" layer; the mark is
-    consumed."""
+def clean(doc, selection, seed=None, engine=None, settings=None, on_progress=None, fill="mat"):
+    """Fill the cleanup mark (or the selection) on a "Cleaned" layer with the `fill` model
+    ("mat" or "lama", workflows.FILLS); the mark is consumed."""
     masked.check_selection(selection, "clean up needs a mark or a selection over what to remove")
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
+    listing = getattr(engine, "inpaint_models", None) if fill != "mat" else None
+    model = wf.fill_model(fill, listing() if listing is not None else [])
     stages = progress.Stages(on_progress, CLEAN_STAGES)
     width, height = doc.width(), doc.height()
     grow = plan.cleanup_grow(width, height)
@@ -148,7 +150,7 @@ def clean(doc, selection, seed=None, engine=None, settings=None, on_progress=Non
             uploads = [(_krita.upload(engine, small.copy(*box), folder, OPERATION, "tile"),
                         _krita.upload(engine, _krita.engine_mask(small_mask.copy(*box)), folder,
                                       OPERATION, "mask")) for box in tiles]
-        graph, saves = wf.mat_fill(uploads, seed=seed)
+        graph, saves = wf.mat_fill(uploads, seed=seed, model=model)
         stages.start("fill")
         result = engine.run_nodes(graph, timeout=settings.timeout)
         if result.error is not None:
@@ -168,5 +170,5 @@ def clean(doc, selection, seed=None, engine=None, settings=None, on_progress=Non
     bbox = (selection.x(), selection.y(), selection.width(), selection.height())
     recipe = jobs.build_recipe(OPERATION, "", None, settings, seed,
                                {"selection": list(bbox), "grow": grow, "working_size": list(size),
-                                "tiles": [list(box) for box in tiles]}, model=wf.MAT_MODEL)
+                                "tiles": [list(box) for box in tiles]}, model=model)
     return _krita.finish(doc, layer, recipe, [], settings)

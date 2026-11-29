@@ -247,18 +247,36 @@ def _fooocus_inpaint(g, sampler, ckpt, pos, neg, pixels, mask, denoise, referenc
 
 
 MAT_MODEL = "MAT_Places512_G_fp16.safetensors"  # comfyui-inpaint-nodes, installed with Krita AI
+LAMA_MODEL = "big-lama.pt"  # advimman/lama (Apache-2.0), downloaded into models/inpaint
 
 
-def mat_fill(tiles, seed=0, prefix="atelier_cleanup"):
-    """Fill the masked part of each (image, mask) tile with MAT, which needs no prompt (Clean up:
-    it removed poles, lamps and cables where Klein drew grey beams). The model loads once; returns
-    (graph, the SaveImage node id of each tile, in order). MAT works on a 512 square: tiles of
-    that size keep the fill sharp."""
+FILLS = ("mat", "lama")  # Clean up's Fill with menu, MAT first: it did better on thin cables
+
+
+def fill_model(choice, installed):
+    """The file of Clean up's fill model `choice` ("mat" or "lama"). Measured on real crops
+    (2026-11-28) neither wins: MAT is closer on thin cables, LaMa on pole-sized holes, so the
+    user picks. LaMa chosen but not in `installed` (the server's list) is an error, never a
+    silent switch to MAT."""
+    if choice == "mat":
+        return MAT_MODEL
+    if choice != "lama":
+        raise ValueError(f"unknown fill model: {choice!r}")
+    if LAMA_MODEL not in (installed or ()):
+        raise ValueError(f"LaMa is not installed: put {LAMA_MODEL} in ComfyUI's models/inpaint")
+    return LAMA_MODEL
+
+
+def mat_fill(tiles, seed=0, prefix="atelier_cleanup", model=MAT_MODEL):
+    """Fill the masked part of each (image, mask) tile with an inpaint model (MAT or LaMa), which
+    needs no prompt (Clean up: it removed poles, lamps and cables where Klein drew grey beams).
+    The model loads once; returns (graph, the SaveImage node id of each tile, in order). MAT
+    works on a 512 square: tiles of that size keep the fill sharp."""
     tiles = list(tiles)
     if not tiles:
         raise ValueError("mat_fill needs at least one tile")
     g = Graph()
-    model = g.add("INPAINT_LoadInpaintModel", model_name=MAT_MODEL)
+    model = g.add("INPAINT_LoadInpaintModel", model_name=model)
     saves = []
     for index, (image, mask) in enumerate(tiles):
         img = g.add("LoadImage", image=image)

@@ -633,6 +633,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(f["area"], tr("area.mark", "en"))
         self.assertEqual(f["remove_area"], tr("area.none", "en"))  # Remove keeps its own mark
         self.assertEqual(c["clean"], {"error": "", "layers": ["Cleaned"], "mark_left": False})
+        self.assertEqual((c["fills"], c["fill_default"], c["fill_sent"]), (["mat", "lama"], "mat", "mat"))
         p = c["pieces"]  # the pole found is one piece in the mark's panel, named by its kind
         self.assertEqual(p["names"], [tr("clutter.poles", "en")])
         self.assertEqual((p["listed"], p["shown"]), (1, True))

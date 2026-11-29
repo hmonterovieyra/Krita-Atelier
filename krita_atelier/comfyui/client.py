@@ -200,6 +200,14 @@ class ComfyClient:
         except ComfyError:
             return []
 
+    def inpaint_models(self):
+        """The fill models comfyui-inpaint-nodes can load (MAT, LaMa), or [] when it cannot list
+        them."""
+        try:
+            return self._choices("INPAINT_LoadInpaintModel", "model_name")
+        except ComfyError:
+            return []
+
     def loras(self):
         """The LoRA files the server can load, or [] when it cannot list them."""
         try:

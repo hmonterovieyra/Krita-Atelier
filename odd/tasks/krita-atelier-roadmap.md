@@ -1,6 +1,6 @@
 # Krita Atelier: the research roadmap, items that need no download
 
-Objective: the roadmap items of reports/Modelos ComfyUI para Krita Atelier.md that need no new model, one by one; items that need a download are listed for the user to approve.
+Objective: the roadmap items of docs/research/Modelos ComfyUI para Krita Atelier.md that need no new model, one by one; items that need a download are listed for the user to approve.
 Branch: feat/roadmap (worktree .claude/worktrees/roadmap), merged into feat/model-choice at 4bd2b61; later units committed on feat/model-choice. Delivery: ask-on-risk. Test runner: stdlib unittest; Krita IT with ATELIER_KRITA_IT=1.
 
 ## Specs

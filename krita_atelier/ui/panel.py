@@ -10,13 +10,15 @@ with their engine calls moved to a worker thread by `worker.ThreadedEngine` (see
 
 Requires PyQt5; import only from code running inside Krita.
 """
+from dataclasses import replace
 from types import SimpleNamespace
 
 from PyQt5.QtCore import QLocale, Qt
 from PyQt5.QtGui import QImage
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                              QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                             QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
+                             QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
+                             QScrollArea, QSpinBox,
                              QTabWidget, QVBoxLayout, QWidget)
 
 from .. import config as settings_file
@@ -24,8 +26,11 @@ from ..comfyui import workflows as wf
 from ..comfyui.client import ComfyClient
 from ..comfyui.server import ensure_server as ensure_comfy_server
 from ..comfyui.server import is_startable as can_start_comfy_server
-from ..operations.plan import (DEFAULT_MODIFY_STRENGTH, DEFAULT_TECHNIQUE_STRENGTH,
-                               MODIFY_STRENGTH_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size)
+from ..operations import models as model_choice
+from ..operations.plan import (DEFAULT_FIDELITY, DEFAULT_MODIFY_STRENGTH, DEFAULT_STYLE_REFERENCE,
+                               DEFAULT_TECHNIQUE_STRENGTH, FIDELITY_RANGE, MODIFY_STRENGTH_RANGE,
+                               STYLE_REFERENCE_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size,
+                               technique_shares)
 from ..prompting.enhancer import EnhancedPrompt, detect_language, enhance
 from ..interview.questions import build_interview, interview_section
 from ..prompting.llm import OllamaClient, enhance_with_llm, ensure_server
@@ -34,6 +39,8 @@ from .catalog_picker import CatalogPicker
 from .thumbnail_grid import ThumbnailGrid
 from .i18n import pick_language, tr
 from .worker import ThreadedEngine, start_async
+
+MARK_COLOUR_NAMES = {"remove": "red", "replace": "blue", "modify": "green", "add": "yellow"}
 
 EXPAND_SIDES = ("left", "top", "right", "bottom")
 MAX_EXPAND = 4096
@@ -49,6 +56,7 @@ def default_operations():
     from ..operations.technique_mix import canvas_png, mix
     from ..vision import segment
     from ..operations.expand_canvas import expand
+    from ..operations.export import export_all
     from ..operations.generate import generate
     from ..operations.modify_area import modify
     from ..operations.remove_object import remove
@@ -62,7 +70,7 @@ def default_operations():
                            mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
                            activate_brush=mark.activate_brush, apply_color=apply_color,
                            apply_finishing=apply_finishing, find_subject=segment.find, mix=mix,
-                           canvas_png=canvas_png)
+                           canvas_png=canvas_png, export_all=export_all)
 
 
 def _describe_canvas(png, client):
@@ -115,6 +123,11 @@ class AtelierPanel(QWidget):
         self._analyses = []
         self._krita = krita_instance
         self._job = None  # ThreadedEngine of the running job
+        self._prep_token = 0  # bumped by Cancel: a late answer of a cancelled preparation is dropped
+        self._prep_job = self._last_prep_job = None  # job being prepared, shown in the job line
+        self._checkpoints = []  # checkpoint files the server lists, read after each server check
+        self._controlnets = []  # ControlNet files the server lists, read with the checkpoints
+        self._doc_family = {}  # document key -> model family of its last generation or technique
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
         self.tab_pages = {}  # tab key -> page widget
         self._build()
@@ -136,7 +149,6 @@ class AtelierPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.addLayout(self._build_llm_row())
-        layout.addWidget(self._build_translation_box())
         self.notice_label = QLabel(self._t("notice_not_english"), self)
         self.notice_label.setWordWrap(True)
         self.notice_label.setStyleSheet("color: #b8860b;")
@@ -158,6 +170,7 @@ class AtelierPanel(QWidget):
                            ("expand", self._build_expand_tab),
                            ("upscale", self._build_upscale_tab),
                            ("finish", self._build_finish_tab),
+                           ("save", self._build_save_tab),
                            ("settings", self._build_settings_tab)):
             page, page_layout = self._tab_page(key)
             build(page, page_layout)
@@ -167,6 +180,7 @@ class AtelierPanel(QWidget):
         # One mark per operation; the remove one keeps the old attribute names for callers/tests.
         self.mark_button, self.clear_mark_button = self.mark_buttons["remove"], self.clear_mark_buttons["remove"]
         layout.addWidget(self.tabs, 1)
+        layout.addWidget(self._build_translation_box())
 
         layout.addWidget(self._build_job_box())
         self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
@@ -175,11 +189,13 @@ class AtelierPanel(QWidget):
                                self.mix_button, self.find_subject_button,
                                self.colour_button, self.finish_button, self.analyze_button,
                                self.apply_interview_button, self.examples_button,
+                               self.describe_button,
                                *self.mark_buttons.values(), *self.clear_mark_buttons.values(),
                                self.remove_button, self.replace_button, self.modify_button,
                                self.add_object_button, self.expand_button, self.upscale2_button,
                                self.upscale4_button, self.check_server_button,
-                               self.server_start_button, self.settings_save_button]
+                               self.server_start_button, self.settings_save_button,
+                               self.save_browse_button, self.save_all_button]
         self._update_estimate()
 
     def _tab_page(self, key):
@@ -275,9 +291,21 @@ class AtelierPanel(QWidget):
         self.prompt_edit.setPlaceholderText(self._t("prompt_placeholder"))
         self.prompt_edit.setMaximumHeight(90)
         layout.addWidget(self.prompt_edit)
+        kind = QHBoxLayout()
+        self.photo_radio = QRadioButton(self._t("create_photo"), page)
+        self.photo_radio.setToolTip(self._t("create_photo_tooltip"))
+        self.painting_radio = QRadioButton(self._t("create_painting"), page)
+        self.painting_radio.setToolTip(self._t("create_painting_tooltip"))
+        self.photo_radio.setChecked(True)
+        kind.addWidget(self.photo_radio)
+        kind.addWidget(self.painting_radio)
+        kind.addStretch(1)
+        layout.addLayout(kind)
         self.use_techniques_check = QCheckBox(self._t("use_techniques"), page)
         self.use_techniques_check.setToolTip(self._t("use_techniques_tooltip"))
+        self.use_techniques_check.setEnabled(False)
         self.use_techniques_check.toggled.connect(self._update_style)
+        self.painting_radio.toggled.connect(self._update_style)
         layout.addWidget(self.use_techniques_check)
         self.enhance_button = self._button("enhance", self.on_enhance)
         layout.addWidget(self.enhance_button)
@@ -309,12 +337,19 @@ class AtelierPanel(QWidget):
 
     def _build_techniques_tab(self, page, layout):
         self.catalog_picker = CatalogPicker(self.lang, page)
-        self.catalog_picker.selection_changed = self._update_estimate
+        self.catalog_picker.selection_changed = self._techniques_changed
         layout.addWidget(self.catalog_picker)
         form = QFormLayout()
         self.technique_description_edit = QLineEdit(page)
         self.technique_description_edit.setPlaceholderText(self._t("technique_description_placeholder"))
-        form.addRow(self._t("technique_description"), self.technique_description_edit)
+        self.describe_button = self._button("describe_canvas", self.on_describe_canvas)
+        self.describe_button.setToolTip(self._t("describe_canvas_tooltip"))
+        form.addRow(self._t("technique_description"),
+                    self._field_row(page, self.technique_description_edit, self.describe_button))
+        self.technique_summary = QLabel(self._t("technique_summary_none"), page)
+        self.technique_summary.setWordWrap(True)
+        self.technique_summary.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        form.addRow(self._t("technique_summary"), self.technique_summary)
         self.technique_strength = QDoubleSpinBox(page)
         self.technique_strength.setRange(*TECHNIQUE_STRENGTH_RANGE)
         self.technique_strength.setSingleStep(0.05)
@@ -322,6 +357,22 @@ class AtelierPanel(QWidget):
         self.technique_strength.setValue(DEFAULT_TECHNIQUE_STRENGTH)
         self.technique_strength.setToolTip(self._t("technique_strength_tooltip"))
         form.addRow(self._t("technique_strength"), self.technique_strength)
+        self.technique_fidelity = QDoubleSpinBox(page)
+        self.technique_fidelity.setRange(*FIDELITY_RANGE)
+        self.technique_fidelity.setSingleStep(0.05)
+        self.technique_fidelity.setDecimals(2)
+        self.technique_fidelity.setValue(DEFAULT_FIDELITY)
+        self.technique_fidelity.setSpecialValueText(self._t("technique_fidelity_off"))
+        self.technique_fidelity.setToolTip(self._t("technique_fidelity_tooltip"))
+        form.addRow(self._t("technique_fidelity"), self.technique_fidelity)
+        self.technique_style_reference = QDoubleSpinBox(page)
+        self.technique_style_reference.setRange(*STYLE_REFERENCE_RANGE)
+        self.technique_style_reference.setSingleStep(0.1)
+        self.technique_style_reference.setDecimals(2)
+        self.technique_style_reference.setValue(DEFAULT_STYLE_REFERENCE)
+        self.technique_style_reference.setSpecialValueText(self._t("technique_style_reference_off"))
+        self.technique_style_reference.setToolTip(self._t("technique_style_reference_tooltip"))
+        form.addRow(self._t("technique_style_reference"), self.technique_style_reference)
         layout.addLayout(form)
         self.mix_regions_check = QCheckBox(self._t("mix_regions"), page)
         self.mix_regions_check.setToolTip(self._t("mix_regions_tooltip"))
@@ -450,12 +501,67 @@ class AtelierPanel(QWidget):
         for check in self.finish_checks.values():
             check.toggled.connect(self._update_confirm)
 
+    def _build_save_tab(self, page, layout):
+        """Save every generated layer and the final image with automatic names."""
+        form = QFormLayout()
+        self.save_folder_edit = QLineEdit(page)
+        self.save_folder_edit.setPlaceholderText(self._t("save_folder_placeholder"))
+        self.save_browse_button = self._button("choose_folder", self.on_choose_save_folder)
+        form.addRow(self._t("save_folder"),
+                    self._field_row(page, self.save_folder_edit, self.save_browse_button))
+        layout.addLayout(form)
+        self.save_final_check = QCheckBox(self._t("save_final"), page)
+        self.save_final_check.setChecked(True)
+        layout.addWidget(self.save_final_check)
+        self.save_all_button = self._primary(self._button("save_all", self.on_save_all))
+        layout.addWidget(self.save_all_button)
+
+    @staticmethod
+    def default_save_folder(doc):
+        """Next to a saved document ("<name>_atelier"), else Pictures/Krita Atelier."""
+        from pathlib import Path
+        from PyQt5.QtCore import QStandardPaths
+        if doc.fileName():
+            path = Path(doc.fileName())
+            return str(path.parent / f"{path.stem}_atelier")
+        pictures = QStandardPaths.writableLocation(QStandardPaths.PicturesLocation)
+        return str(Path(pictures or Path.home() / "Pictures") / "Krita Atelier")
+
+    def on_choose_save_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, self._t("choose_folder"),
+                                                  self.save_folder_edit.text().strip())
+        if folder:
+            self.save_folder_edit.setText(folder)
+
+    def on_save_all(self):
+        """Write each generated layer and the final image as PNG with automatic names."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        try:
+            doc = self._document()
+            folder = self.save_folder_edit.text().strip() or self.default_save_folder(doc)
+            paths = self._ops.export_all(doc, folder, include_final=self.save_final_check.isChecked())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        if not paths:
+            return self.result_label.setText(self._t("saved_nothing"))
+        names = "\n".join(str(path).replace("\\", "/").rsplit("/", 1)[-1] for path in paths)
+        self.result_label.setText(self._t("saved_files", count=len(paths), folder=folder) + "\n" + names)
+        self._reveal(self.result_label)
+
     def _build_settings_tab(self, page, layout):
         """The generation parameters shared by every operation, saved to the settings file."""
         form = QFormLayout()
         self.settings_checkpoint = QLineEdit(self._config.checkpoint, page)
         self.settings_checkpoint.setToolTip(self._t("settings_checkpoint_tooltip"))
         form.addRow(self._t("settings_checkpoint"), self.settings_checkpoint)
+        self.settings_auto_model = QCheckBox(self._t("settings_auto_model"), page)
+        self.settings_auto_model.setToolTip(self._t("settings_auto_model_tooltip"))
+        self.settings_auto_model.setChecked(self._config.auto_model)
+        form.addRow("", self.settings_auto_model)
         self.settings_steps = QSpinBox(page)
         self.settings_steps.setRange(*settings_file.STEPS_RANGE)
         self.settings_steps.setValue(self._config.steps)
@@ -489,6 +595,10 @@ class AtelierPanel(QWidget):
         self.settings_status = QLabel("", page)
         self.settings_status.setWordWrap(True)
         layout.addWidget(self.settings_status)
+        self.models_label = QLabel(self._t("models_unknown"), page)
+        self.models_label.setWordWrap(True)
+        self.models_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        layout.addWidget(self.models_label)
 
     def on_save_settings(self):
         """Validate, persist and apply the settings; the engine follows the new URL."""
@@ -498,6 +608,7 @@ class AtelierPanel(QWidget):
             return
         candidate = settings_file.Settings(
             checkpoint=self.settings_checkpoint.text().strip() or self._config.checkpoint,
+            auto_model=self.settings_auto_model.isChecked(),
             steps=self.settings_steps.value(), cfg=round(self.settings_cfg.value(), 2),
             sampler_name=self.settings_sampler.currentText(),
             scheduler=self.settings_scheduler.currentText(),
@@ -514,7 +625,69 @@ class AtelierPanel(QWidget):
             self.thumbnail_grid.use_engine(self._engine)
             self.check_server()
         self._update_estimate()
+        self._show_models()
         self.settings_status.setText(self._t("settings_saved", path=str(written)))
+
+    # ----- model per style -----
+    def _list_models(self):
+        controlnets = self._engine.controlnets() if hasattr(self._engine, "controlnets") else []
+        return self._engine.checkpoints(), controlnets
+
+    def _models_listed(self, listed, error):
+        try:
+            if error is None and listed and listed[0]:
+                self._checkpoints, self._controlnets = list(listed[0]), list(listed[1])
+            self._show_models()
+        except RuntimeError:  # the panel was deleted while the server answered
+            pass
+
+    def _show_models(self):
+        """Which checkpoint each kind of request uses now (Settings tab)."""
+        if not self._config.auto_model:
+            return self.models_label.setText(self._t("models_off", model=self._settings.checkpoint))
+        if not self._checkpoints:
+            return self.models_label.setText(self._t("models_unknown"))
+        chosen = {family: model_choice.choose_checkpoint(family, self._checkpoints,
+                                                          self._settings.checkpoint)
+                  for family in model_choice.FAMILIES}
+        self.models_label.setText(self._t("models_by_style", **chosen))
+
+    def _fidelity(self):
+        """The canvas-edge strength for a technique, or None when it is off or the SDXL union
+        ControlNet is not installed (the technique then repaints without it)."""
+        value = round(self.technique_fidelity.value(), 2)
+        if not value or wf.CONTROLNET_UNION_SDXL not in self._controlnets:
+            return None
+        return value
+
+    @staticmethod
+    def _doc_key(doc):
+        try:
+            return doc.fileName() or doc.name()
+        except Exception:  # noqa: BLE001 - a document without a name gets no memory
+            return None
+
+    def _settings_for(self, family, doc=None):
+        """The settings of a job of `family`: its installed checkpoint when the model is chosen by
+        style (Settings tab), else the configured one. The family is remembered for `doc`, so later
+        edits of a painted canvas keep its model."""
+        if doc is not None:
+            self._doc_family[self._doc_key(doc)] = family
+        if not self._config.auto_model:
+            return self._settings
+        checkpoint = model_choice.choose_checkpoint(family, self._checkpoints,
+                                                    self._settings.checkpoint)
+        # a turbo model brings its own steps, CFG and sampler (the Settings tab's would burn it)
+        return replace(self._settings, checkpoint=checkpoint,
+                       **model_choice.sampler_profile(checkpoint))
+
+    def _edit_settings(self, doc, text=""):
+        """Settings for an edit of the canvas: anime or painting words in its text decide, else the
+        family of the document's last generation or technique, else photo."""
+        family = model_choice.family_for((), text)
+        if family == "photo":
+            family = self._doc_family.get(self._doc_key(doc), "photo")
+        return self._settings_for(family)
 
     @staticmethod
     def _primary(button):
@@ -551,6 +724,7 @@ class AtelierPanel(QWidget):
         self.tabs.setCurrentWidget(self.tab_pages[key])
 
     def _update_style(self, *args):
+        self.use_techniques_check.setEnabled(self.painting_radio.isChecked())
         self._update_estimate()
 
     # ----- references -----
@@ -590,16 +764,18 @@ class AtelierPanel(QWidget):
 
     # ----- inputs -----
     def _style(self):
-        """Generation style: painting only when the create tab uses the chosen painters/styles."""
-        return "painting" if self.use_techniques_check.isChecked() and self._chosen() else "photo"
+        """Generation style of the create tab: photorealism or a drawing or painting."""
+        return "painting" if self.painting_radio.isChecked() else "photo"
 
     def _chosen(self):
         """The painters and styles chosen in their tab, as (catalog id, weight)."""
         return [(item_id, weight) for item_id, weight in self.catalog_picker.chosen()]
 
     def _techniques(self):
-        """The techniques generation uses: the chosen ones when the create tab asks for them."""
-        return self._chosen() if self._style() == "painting" else []
+        """The techniques generation uses: the chosen ones when a drawing or painting asks for them."""
+        if self._style() == "painting" and self.use_techniques_check.isChecked():
+            return self._chosen()
+        return []
 
     def _prompt(self, required=True):
         text = self.prompt_edit.toPlainText().strip()
@@ -625,6 +801,34 @@ class AtelierPanel(QWidget):
         if selection is None:
             raise _InputError(missing_key)
         return selection
+
+    def _has_text(self, field, empty_key):
+        if field.text().strip():
+            return True
+        self._show_error(self._t(empty_key))
+        return False
+
+    def _has_mask(self, missing_key, operation):
+        """Say at once that a mark or selection is missing, before any slow translation."""
+        self._clear_error()
+        try:
+            self._mask(self._document(), missing_key, operation)
+        except _InputError as exc:
+            self._show_error(self._t(exc.key))
+            return False
+        return True
+
+    def _has_place(self):
+        """Add object needs its mark or a selection; said before any slow translation."""
+        self._clear_error()
+        try:
+            doc = self._document()
+            if self._ops.mark_bbox(doc, "add") is None:
+                self._selection(doc, "error_no_selection_add")
+        except _InputError as exc:
+            self._show_error(self._t(exc.key))
+            return False
+        return True
 
     @staticmethod
     def _selection(doc, missing_key):
@@ -703,13 +907,13 @@ class AtelierPanel(QWidget):
         field.setText(enhanced.positive)
         setattr(self, store, (enhanced.positive, enhanced, original))
         fallback = self.llm_toggle.isChecked() and enhanced.source != "llm"
-        untranslated = detect_language(original) != "en"
+        untranslated = enhanced.source != "llm" and detect_language(original) != "en"
         self.notice_label.setText(self._t("notice_llm_fallback" if fallback else "notice_not_english"))
         self.notice_label.setVisible(fallback or untranslated)
         self.result_label.setText(self._t("enhanced_with",
                                           engine="llm" if enhanced.source == "llm" else "rules"))
 
-    def _prepare_modifier(self, field, store, empty_key, then, style="photo"):
+    def _prepare_modifier(self, field, store, empty_key, then, style="photo", job_key=None):
         """Translate/improve a modifier text before its job when the user did not press Improve.
 
         With the local model on this runs off the GUI thread; without it the rules improve the text
@@ -722,10 +926,10 @@ class AtelierPanel(QWidget):
             return then()
         if self.llm_toggle.isChecked():
             client = self._llm_client() if callable(self._llm_client) else self._llm_client
-            self._set_preparing(True)
+            self._set_preparing(True, "prepare.translate", job_key)
             start_async(lambda: enhance_with_llm(text, style, client=client),
-                        lambda enhanced, error: self._after_prepare(field, store, then, text,
-                                                                    enhanced, error))
+                        self._guarded(lambda enhanced, error: self._after_prepare(
+                            field, store, then, text, enhanced, error)))
             return
         try:
             enhanced = self._enhance(text, style, ())
@@ -750,11 +954,13 @@ class AtelierPanel(QWidget):
         user the first time (a non-English text that the model translated)."""
         if enhanced.source != "llm" or detect_language(original) == "en":
             return False
+        job = self._last_prep_job
         self._pending_translation = (kind, field, store, original, enhanced, then)
         self.translation_original.setText(self._t("translation_original", text=original))
         self.translation_text.setText(self._t("translation_text", text=enhanced.positive))
         self.translation_box.show()
-        self._set_preparing(True)
+        self._set_preparing(True, "prepare.confirm", job)
+        self._reveal(self.translation_box)
         return True
 
     def on_use_translation(self):
@@ -782,10 +988,45 @@ class AtelierPanel(QWidget):
             setattr(self, store, (field.text().strip(), enhanced, original))
         field.setFocus()
 
-    def _set_preparing(self, flag):
+    def _set_preparing(self, flag, stage=None, job_key=None):
+        """Lock the actions while the local model prepares a job. With a `stage` the progress bar
+        runs from the click (busy, with what is being prepared) and Cancel drops the preparation."""
         for button in self.action_buttons:
             button.setEnabled(not flag)
-        self.cancel_button.setEnabled(False)
+        self.cancel_button.setEnabled(bool(flag and stage))
+        if flag and stage:
+            self._stage_index = -1
+            waiting = stage == "prepare.confirm"  # the user's turn: nothing runs, so no moving bar
+            self.progress_bar.setRange(0, 0)
+            self.progress_bar.setVisible(not waiting)
+            self.progress_label.setStyleSheet("color: #d35400; font-weight: bold;" if waiting else "")
+            self.progress_label.setText(self._t(stage))
+            self.progress_label.show()
+            self._prep_job = job_key or getattr(self, "_prep_job", None)
+            self._last_prep_job = self._prep_job
+            if self._prep_job:
+                self.job_label.setText(self._t("job_preparing", job=self._t(self._prep_job)))
+        elif not flag and self._job is None:
+            self._prep_job = None
+            self._reset_progress()
+            self.job_label.setText(self._t("job_idle"))
+
+    def _guarded(self, callback):
+        """`callback` for an async answer, dropped when Cancel ran since it was asked."""
+        token = self._prep_token
+
+        def deliver(*args):
+            if token == self._prep_token:
+                callback(*args)
+        return deliver
+
+    def _reveal(self, widget):
+        """Scroll every enclosing scroll area (the docker's) so `widget` is on screen."""
+        parent = widget.parentWidget()
+        while parent is not None:
+            if isinstance(parent, QScrollArea):
+                parent.ensureWidgetVisible(widget)
+            parent = parent.parentWidget()
 
     def _improved_text(self, field, store):
         entry = getattr(self, store, None)
@@ -834,10 +1075,15 @@ class AtelierPanel(QWidget):
     def on_generate(self):
         def job(enhanced):
             def run(doc, engine, progress):
+                prompt, techniques = self._prompt(), self._techniques()
+                family = model_choice.family_for(techniques, prompt)
+                if family == "photo" and self._style() == "painting":
+                    family = "art"  # a drawing or painting never takes the photographic model
+                settings = self._settings_for(family, doc)
                 return self._ops.generate(
-                    doc, self._prompt(), style=self._style(), techniques=self._techniques(),
+                    doc, prompt, style=self._style(), techniques=techniques,
                     references=payload.reference_payload(self.reference_rows()), seed=self._seed(),
-                    enhanced=enhanced, engine=engine, settings=self._settings,
+                    enhanced=enhanced, engine=engine, settings=settings,
                     on_progress=progress,
                     analysis=self._analysis_payload(), interview=self._interview_section)
             self._run("generate", run)
@@ -858,9 +1104,10 @@ class AtelierPanel(QWidget):
                                        source="user"))
         if self.llm_toggle.isChecked():
             client = self._llm_client() if callable(self._llm_client) else self._llm_client
-            self._set_preparing(True)
+            self._set_preparing(True, "prepare.translate", "generate")
             start_async(lambda: enhance_with_llm(prompt, style, techniques, client=client),
-                        lambda enhanced, error: self._prompt_ready(enhanced, error, then, prompt))
+                        self._guarded(lambda enhanced, error: self._prompt_ready(
+                            enhanced, error, then, prompt)))
             return
         try:
             enhanced = self._enhance(prompt, style, techniques)
@@ -883,7 +1130,7 @@ class AtelierPanel(QWidget):
     def on_remove(self):
         self._run("remove_object", lambda doc, engine, progress: self._ops.remove(
             doc, self._mask(doc, "error_no_selection_remove", "remove"), seed=self._seed(),
-            engine=engine, settings=self._settings, on_progress=progress))
+            engine=engine, settings=self._edit_settings(doc), on_progress=progress))
 
     def on_replace(self):
         def job(doc, engine, progress):
@@ -891,13 +1138,15 @@ class AtelierPanel(QWidget):
             if not prompt:
                 raise _InputError("error_empty_replace")
             return self._ops.replace(doc, self._mask(doc, "error_no_mask_replace", "replace"), prompt,
-                                     seed=self._seed(), engine=engine, settings=self._settings,
+                                     seed=self._seed(), engine=engine,
+                                     settings=self._edit_settings(doc, prompt),
                                      on_progress=progress,
                                      enhanced=self._improved_text(self.replace_edit, "_replace_enhanced"),
                                      original_prompt=self._original_text(self.replace_edit,
                                                                          "_replace_enhanced"))
-        self._prepare_modifier(self.replace_edit, "_replace_enhanced", "error_empty_replace",
-                               lambda: self._run("replace", job))
+        if self._has_text(self.replace_edit, "error_empty_replace") and self._has_mask("error_no_mask_replace", "replace"):
+            self._prepare_modifier(self.replace_edit, "_replace_enhanced", "error_empty_replace",
+                                   lambda: self._run("replace", job), job_key="replace")
 
     def on_modify(self):
         def job(doc, engine, progress):
@@ -906,12 +1155,14 @@ class AtelierPanel(QWidget):
                 raise _InputError("error_empty_modify")
             return self._ops.modify(doc, self._mask(doc, "error_no_mask_modify", "modify"), prompt,
                                     strength=round(self.modify_strength.value(), 2), seed=self._seed(),
-                                    engine=engine, settings=self._settings, on_progress=progress,
+                                    engine=engine, settings=self._edit_settings(doc, prompt),
+                                    on_progress=progress,
                                     enhanced=self._improved_text(self.modify_edit, "_modify_enhanced"),
                                     original_prompt=self._original_text(self.modify_edit,
                                                                         "_modify_enhanced"))
-        self._prepare_modifier(self.modify_edit, "_modify_enhanced", "error_empty_modify",
-                               lambda: self._run("modify", job))
+        if self._has_text(self.modify_edit, "error_empty_modify") and self._has_mask("error_no_mask_modify", "modify"):
+            self._prepare_modifier(self.modify_edit, "_modify_enhanced", "error_empty_modify",
+                                   lambda: self._run("modify", job), job_key="modify")
 
     def on_mark(self, operation="remove"):
         """Create or show this operation's mark, make it active and switch to its brush colour."""
@@ -926,11 +1177,15 @@ class AtelierPanel(QWidget):
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
+        colour = self._t("colour." + MARK_COLOUR_NAMES[operation])
         if info.get("tool") and info.get("view"):  # a real window: the brush is active with its color
             key = "mark_ready_add" if operation == "add" else "mark_ready_brush"
-            self.result_label.setText(self._t(key, size=mark_brush_size(doc.width(), doc.height())))
+            self.result_label.setText(self._t(key, size=mark_brush_size(doc.width(), doc.height()),
+                                              colour=colour))
         else:  # no view (headless) or no brush action: say what to paint and leave the brush alone
-            self.result_label.setText(self._t("mark_ready_add" if operation == "add" else "mark_ready"))
+            self.result_label.setText(self._t("mark_ready_place" if operation == "add" else "mark_ready",
+                                              colour=colour))
+        self._reveal(self.result_label)
 
     def on_clear_mark(self, operation="remove"):
         if self._job is not None:
@@ -956,12 +1211,14 @@ class AtelierPanel(QWidget):
                     sel.x(), sel.y(), sel.width(), sel.height())
             return self._ops.add_object(doc, prompt, feet_x=feet_x, feet_y=feet_y, height=height,
                                         light_from=self.light_combo.currentData(), seed=self._seed(),
-                                        engine=engine, settings=self._settings, on_progress=progress,
+                                        engine=engine, settings=self._edit_settings(doc, prompt),
+                                        on_progress=progress,
                                         enhanced=self._improved_text(self.object_edit, "_object_enhanced"),
                                         original_prompt=self._original_text(self.object_edit,
                                                                             "_object_enhanced"))
-        self._prepare_modifier(self.object_edit, "_object_enhanced", "error_empty_object",
-                               lambda: self._run("add_object", job))
+        if self._has_text(self.object_edit, "error_empty_object") and self._has_place():
+            self._prepare_modifier(self.object_edit, "_object_enhanced", "error_empty_object",
+                                   lambda: self._run("add_object", job), job_key="add_object")
 
     def _inverted_subject(self):
         from ..operations.plan import invert_mask
@@ -1078,6 +1335,7 @@ class AtelierPanel(QWidget):
             return self._show_error(self._t("error_empty_prompt"))
         self._set_preparing(True)
         self.result_label.setText(self._t("rendering_examples"))
+        self.thumbnail_grid.use_settings(self._settings_for(model_choice.family_for(techniques)))
         self.thumbnail_grid.render(prompt, techniques, on_done=self._examples_done)
 
     def _examples_done(self, results):
@@ -1094,16 +1352,22 @@ class AtelierPanel(QWidget):
         if not self._chosen():
             return self._show_error(self._t("error_no_techniques"))
         if not self.technique_description_edit.text().strip():
-            return self._describe_canvas_then_mix()
+            # Without a description only the kept edges hold the subjects; without them the model
+            # would invent another scene, so the user describes the canvas (or presses Describe).
+            if self._fidelity() is None:
+                return self._show_error(self._t("error_describe_canvas"))
+            return self._mix_job()
         self._prepare_modifier(self.technique_description_edit, "_technique_enhanced",
-                               "error_empty_prompt", self._mix_job, style="painting")
+                               "error_empty_prompt", self._mix_job, style="painting", job_key="mix")
 
-    def _describe_canvas_then_mix(self):
-        """Without a description the model cannot tell what to keep (it invents a new scene):
-        the local vision model describes the canvas, the user sees and may edit the sentence,
-        and the job runs with it. With the model off the user is asked to write it."""
+    def on_describe_canvas(self):
+        """Describe button: the local vision model writes what the canvas shows into the
+        description, where the user can read and edit it. It never applies anything."""
+        if self._job is not None:
+            return
+        self._clear_error()
         if not self.llm_toggle.isChecked():
-            return self._show_error(self._t("error_describe_canvas"))
+            return self._show_error(self._t("error_describe_needs_model"))
         try:
             png = self._ops.canvas_png(self._document())
         except _InputError as exc:
@@ -1111,21 +1375,41 @@ class AtelierPanel(QWidget):
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
         client = self._llm_client() if callable(self._llm_client) else self._llm_client
-        self._set_preparing(True)
-        self.result_label.setText(self._t("describing_canvas"))
-        start_async(lambda: self._canvas_describer(png, client), self._canvas_described)
+        self._set_preparing(True, "prepare.describe", "describe_canvas")
+        start_async(lambda: self._canvas_describer(png, client), self._guarded(self._canvas_described))
 
     def _canvas_described(self, caption, error):
         try:
             self._set_preparing(False)
             caption = (caption or "").strip() if error is None else ""
             if not caption:
-                return self._show_error(self._t("error_describe_canvas"))
+                return self._show_error(self._t("error_describe_failed"))
             self.technique_description_edit.setText(caption)
-            self.result_label.setText(self._t("canvas_described", text=caption))
-            self._mix_job()
+            # the vision model writes English: Apply uses the sentence as it is, untranslated
+            self._technique_enhanced = (caption, EnhancedPrompt(
+                positive=caption, negative="", language="en", source="user"), caption)
+            self.result_label.setText("\n".join([self._t("canvas_described", text=caption),
+                                                 self.technique_summary.text()]))
         except RuntimeError:  # the panel was deleted while the model answered
             pass
+
+    def _techniques_changed(self):
+        self._update_estimate()
+        self._update_technique_summary()
+
+    def _update_technique_summary(self):
+        """What each chosen painter or style brings and its share of the image, in percent."""
+        chosen = self._chosen()
+        if not chosen:
+            return self.technique_summary.setText(self._t("technique_summary_none"))
+        from ..catalog import search as catalog_search
+        shares = technique_shares([weight for _, weight in chosen])
+        parts = []
+        for (key, _), share in zip(chosen, shares):
+            entry = catalog_search.get(key)
+            parts.append(self._t("technique_share", share=share, name=entry.display_name(self.lang),
+                                 phrase=entry.phrase))
+        self.technique_summary.setText("\n".join(parts))
 
     def _technique_text(self):
         """The description as the techniques read it: translated and improved as a painting
@@ -1152,17 +1436,29 @@ class AtelierPanel(QWidget):
                 choices.append(SimpleNamespace(technique=key, weight=weight, region=name))
             if region:
                 masks = {"subject": self._subject_mask, "background": self._inverted_subject()}
+            settings = self._settings_for(model_choice.family_for(techniques), doc)
             return self._ops.mix(doc, prompt, choices, masks=masks, seed=self._seed(), engine=engine,
-                                 settings=self._settings,
+                                 settings=settings,
                                  references=payload.reference_payload(self.reference_rows()),
                                  on_progress=progress, analysis=self._analysis_payload(),
                                  interview=self._interview_section, source="canvas",
-                                 strength=round(self.technique_strength.value(), 2))
+                                 strength=round(self.technique_strength.value(), 2),
+                                 fidelity=self._fidelity(),
+                                 style_reference=round(self.technique_style_reference.value(), 2)
+                                 or None)
         self._run("mix", job, done=self._mix_done)
 
     def _mix_done(self, result):
         names = ", ".join(layer.name() for layer in result.layers)
-        self.result_label.setText(self._t("mix_done", layers=names))
+        self.result_label.setText("\n".join([self._t("mix_done", layers=names)]
+                                             + self._model_line(result)))
+
+    def _model_line(self, result):
+        """The checkpoint a sampled job used, as one result line (none for upscale)."""
+        recipe = getattr(result, "recipe", None)
+        if recipe is None or recipe.operation.startswith("upscale") or not recipe.checkpoint:
+            return []
+        return [self._t("result_model", model=recipe.checkpoint)]
         if result.recipe_path:
             self.result_label.setText(self.result_label.text() + "\n" +
                                       self._t("result_recipe", path=str(result.recipe_path)))
@@ -1249,7 +1545,7 @@ class AtelierPanel(QWidget):
         if not self.expand_edit.text().strip():
             return self._expand_job()
         self._prepare_modifier(self.expand_edit, "_expand_enhanced", "error_empty_prompt",
-                               self._expand_job)
+                               self._expand_job, job_key="expand")
 
     def _expand_job(self):
         sides = {side: spin.value() for side, spin in self.expand_spins.items()}
@@ -1258,8 +1554,8 @@ class AtelierPanel(QWidget):
         original = self._original_text(self.expand_edit, "_expand_enhanced") if text else None
         self._run("expand", lambda doc, engine, progress: self._ops.expand(
             doc, prompt=text, enhanced=enhanced, original_prompt=original or text,
-            seed=self._seed(), engine=engine, settings=self._settings, on_progress=progress,
-            **sides))
+            seed=self._seed(), engine=engine, settings=self._edit_settings(doc, text),
+            on_progress=progress, **sides))
 
     def on_upscale(self, factor):
         self._run(f"upscale_x{factor}", lambda doc, engine, progress: self._ops.upscale(
@@ -1269,6 +1565,12 @@ class AtelierPanel(QWidget):
         if self._job is not None:
             self._job.cancel()
             self.cancel_button.setEnabled(False)
+            return
+        self._prep_token += 1  # a preparation: its pending answer or confirmation is dropped
+        self._pending_translation = None
+        self.translation_box.hide()
+        self._set_preparing(False)
+        self.result_label.setText(self._t("cancelled"))
 
     def check_server(self):
         self.server_label.setText(self._t("server_unknown"))
@@ -1319,6 +1621,8 @@ class AtelierPanel(QWidget):
             key = "server_ok" if reachable and error is None else "server_down"
             self.server_label.setText(self._t(key, url=self._server_url))
             self.server_start_button.setVisible(not (reachable and error is None) and self._can_start())
+            if reachable and error is None and hasattr(self._engine, "checkpoints"):
+                start_async(self._list_models, self._models_listed)
         except RuntimeError:  # the panel was deleted while the check ran
             pass
 
@@ -1383,8 +1687,9 @@ class AtelierPanel(QWidget):
             elif result is not None and done is not None:
                 done(result)
             elif result is not None:
-                self.result_label.setText("\n".join(payload.result_lines(
-                    result.layer.name(), result.recipe_path, result.warnings, self.lang)))
+                lines = payload.result_lines(result.layer.name(), result.recipe_path,
+                                             result.warnings, self.lang)
+                self.result_label.setText("\n".join(lines + self._model_line(result)))
                 self.notice_label.setVisible(payload.NOT_ENGLISH_WARNING in result.warnings)
             self._set_busy(None)
             self.job_label.setText(self._t(outcome, job=name))
@@ -1410,6 +1715,7 @@ class AtelierPanel(QWidget):
 
     def _reset_progress(self):
         self._stage_index = -1
+        self.progress_label.setStyleSheet("")
         self.progress_bar.setRange(0, PROGRESS_SCALE)
         self.progress_bar.setValue(0)
         self.progress_bar.hide()

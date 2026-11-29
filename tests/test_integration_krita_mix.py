@@ -72,16 +72,46 @@ class KritaTechniqueMixTest(unittest.TestCase):
     def test_canvas_source_repaints_the_visible_image_once_per_technique(self):
         c = self.r["canvas"]
         self.assertEqual(c["layers"], [["Technique: Oil impasto", 255], ["Technique: Watercolor", 77]])
-        self.assertEqual([u["size"] for u in c["uploads"]], [[200, 160]])  # the canvas, uploaded once
+        self.assertEqual(c["uploads"], [[200, 160]])  # the canvas once; no style image by default
         for types in c["types"]:
             self.assertIn("VAEEncode", types)
             self.assertNotIn("EmptyLatentImage", types)
         self.assertEqual(c["denoise"], [0.4, 0.4])
-        self.assertTrue(all("same composition" in p for p in c["prompts"]), c["prompts"])
-        self.assertIn("thick oil paint impasto", c["prompts"][0])
         self.assertEqual(c["params"], {"source": "canvas", "strength": 0.4})
         self.assertTrue(c["mark_visible"])  # hidden while the canvas is read, shown again
         self.assertTrue(c["unchanged"])
+
+    def test_by_default_each_painter_keeps_its_own_technique(self):
+        # a generated example as style image made every painter the same flat illustration
+        c = self.r["canvas"]
+        self.assertEqual(c["style"], [None, None])
+        self.assertEqual(c["examples"], [])
+        self.assertEqual(c["recipe_styles"], [False, False])
+
+    def test_a_style_image_is_an_option_for_graphic_styles(self):
+        k = self.r["canvas_kept"]
+        self.assertEqual(k["style"], ["strong style transfer", 0.6])
+        self.assertEqual((k["examples"], k["style_param"]), (1, 0.6))
+        self.assertEqual(self.r["canvas_cached_examples"], 0)
+        self.assertIn("style", self.r["canvas_bad_style"])
+
+    def test_the_repaint_prompt_names_the_style_and_what_the_canvas_shows(self):
+        # the painter or style comes first, with its own technique, then what the canvas shows
+        prompts = self.r["canvas"]["prompts"]
+        self.assertTrue(prompts[0].startswith("Oil impasto painting, thick oil paint impasto"), prompts)
+        self.assertTrue(prompts[1].startswith("Watercolor painting, loose watercolor washes"), prompts)
+        self.assertEqual(self.r["canvas_kept"]["prompt"],
+                         "painting by Vincent van Gogh, swirling impasto brushstrokes, vibrant "
+                         "complementary colors, expressive rhythmic lines, a cat on a sofa")
+
+    def test_fidelity_keeps_the_canvas_edges_at_a_high_strength(self):
+        k = self.r["canvas_kept"]
+        self.assertIn("ControlNetApplyAdvanced", k["types"])
+        self.assertIn("Canny", k["types"])
+        self.assertEqual((k["control"], k["denoise"], k["fidelity"]), (0.7, 0.85, 0.7))
+        self.assertEqual(k["canny"], [0.1, 0.3])  # dark, smoky areas keep their edges too
+        self.assertIsNone(k["plain_fidelity"])
+        self.assertIn("fidelity", self.r["canvas_bad_fidelity"])
 
     def test_canvas_source_rejects_an_empty_canvas_and_a_bad_strength(self):
         self.assertIn("empty", self.r["canvas_blank"])

@@ -15,11 +15,18 @@ ENABLED = os.environ.get("ATELIER_KRITA_IT") == "1"
 
 
 def run_krita_module(module, out_dir):
+    """Run tests/krita/<module>.py in Krita through atelier_runner; an exception anywhere in it,
+    a button's slot included, fails the caller."""
     result_path = Path(out_dir) / "result.json"
+    errors_path = Path(out_dir) / "errors.txt"
     env = dict(os.environ, KRITA_EXTRA_PATH=str(REPO / "tests" / "krita"),
-               ATELIER_RESULT=str(result_path), ATELIER_OUT_DIR=str(out_dir))
-    proc = subprocess.run(["bash", str(REPO / "scripts" / "krita-headless.sh"), module],
+               ATELIER_RESULT=str(result_path), ATELIER_OUT_DIR=str(out_dir),
+               ATELIER_MODULE=module, ATELIER_ERRORS=str(errors_path))
+    proc = subprocess.run(["bash", str(REPO / "scripts" / "krita-headless.sh"), "atelier_runner"],
                           env=env, capture_output=True, text=True, timeout=300)
+    errors = errors_path.read_text() if errors_path.exists() else ""
+    if errors.strip():
+        raise AssertionError(f"uncaught exception in {module}:\n{errors}")
     if not result_path.exists():
         raise AssertionError(f"no result from {module} (exit {proc.returncode}): {proc.stderr}")
     return json.loads(result_path.read_text())

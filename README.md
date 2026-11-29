@@ -35,13 +35,30 @@ scripts/install.sh --uninstall
 That deletes the two symlinks and sets `enable_krita_atelier=false` in `kritarc`; other plugins and
 your documents are untouched. The repository itself is never modified.
 
+## Saving everything
+
+The **Save** tab writes every layer the plugin painted (hidden alternatives too) and, optionally,
+the final image (what the canvas shows, without the marks) as PNG files, named after the document,
+the painters and the styles:
+
+| Layer | File |
+|-------|------|
+| Generated | `mi-perro_01_generated.png` |
+| Technique: Vincent van Gogh — Saint-Rémy period | `mi-perro_02_vincent-van-gogh-saint-remy-period.png` |
+| Final image (visible techniques) | `mi-perro_final_andy-warhol+vincent-van-gogh.png` |
+
+The folder defaults to `<document>_atelier` next to a saved document, or `Pictures/Krita Atelier`.
+Your own layers, the marks and the finishing adjustments are not saved alone (the finishing is in
+the final image), and an existing file is never overwritten: a `-2`, `-3`... suffix is added.
+
 ## Settings
 
 The **Settings** tab holds the parameters every operation shares:
 
 | Field | Default | Notes |
 |-------|---------|-------|
-| Checkpoint | `RealVisXL_V5.0_fp16.safetensors` | the diffusion model file in ComfyUI |
+| Checkpoint | `RealVisXL_V5.0_fp16.safetensors` | the diffusion model file in ComfyUI; with the next switch on, used only when no installed model fits |
+| Choose the model by style | on | photos use RealVisXL, painters and styles ZavyChroma XL, anime or manga Nova Anime XL (Illustrious, Animagine also match), among the checkpoints ComfyUI lists; edits keep the model of the document's last generation or technique; the tab shows the model of each kind |
 | Steps | 30 | 1–150; the time estimate uses this value |
 | CFG | 5.0 | 0–30 |
 | Sampler | `dpmpp_2m` | the usual ComfyUI samplers |
@@ -55,6 +72,10 @@ The file is optional and validated field by field: an unknown key, a wrong type,
 number, an unknown sampler or a malformed URL falls back to its default instead of failing a job.
 Edit it by hand if you prefer, then reopen Krita.
 
+Only SDXL checkpoints are chosen: the operations use SDXL IP-Adapter, Fooocus inpaint and ControlNet
+models, so SD 1.5 files (DreamShaper 8, Serenity) and v-prediction files (NoobAI-XL Vpred) installed
+for Krita AI Diffusion are left alone. Every result line and recipe names the checkpoint it used.
+
 ## Using the docker
 
 Open **Settings > Dockers > Krita Atelier** with a document open. The panel follows Krita's
@@ -62,28 +83,34 @@ language (English or Spanish).
 
 The panel has one tab per operation, each with its own inputs and its own run button: **Create**,
 **References**, **Painters and styles**, **Remove**, **Replace**, **Modify**, **Add object**,
-**Expand**, **Upscale**, **Finish** and **Settings**. Above the tabs sit the local-model switch and
+**Expand**, **Upscale**, **Finish**, **Save** and **Settings**. Above the tabs sit the local-model switch and
 the translation check; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
-bar and the status lines, shared by every tab.
+bar and the status lines, shared by every tab. The progress bar starts at the click: while the local model translates a text or describes the canvas it says so, Cancel drops that preparation, and a translation to confirm appears under the tabs, scrolled into view.
 
 1. **Create**: write a prompt and press **Enhance**: the positive and negative prompts appear and can
    be edited. With **Use the local LLM (Ollama)** ticked the local model translates and rewrites it
    (off the GUI thread) and a notice says which engine wrote the prompts; without it, a prompt that
-   is not in English is kept as written. Tick **Use the chosen painters and styles** to generate with
-   the painters and styles chosen in their tab; otherwise **Generate** makes a photo.
+   is not in English is kept as written. Choose **Photorealism** (the photographic model, RealVisXL) or
+   **Drawing or painting** (the artistic model, ZavyChroma XL; Nova Anime XL for anime or manga).
+   With a drawing or painting, tick **Use the chosen painters and styles** to generate with the
+   painters and styles chosen in their tab.
 2. **References**: add images (weight 0.6 by default) that guide generation and the painters and
    styles through IP-Adapter, and analyze them to answer the creative interview.
 3. **Painters and styles**: browse **By style** (movements and techniques with their painters) or
    **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia), or type in the
    search box (accent- and typo-tolerant, English or Spanish names). Add items with double-click or
    **Add selected** and set each weight (0.1–2.0). **Apply to canvas** repaints what the canvas shows
-   with every chosen technique (image-to-image at **Strength** 0.1–0.95, default 0.7: low keeps the
-   picture, high lets the technique repaint it); each technique becomes a "Technique: …" layer mixed
+   with every chosen technique (image-to-image at **Strength** 0.1–0.95, default 0.8: low keeps the
+   picture, high lets the technique repaint it). The prompt leads with the painter or style and its
+   own technique, then the description, so each painter keeps their look. **Style image** (0–1,
+   off by default) adds the technique's example image as an IP-Adapter style guide: flatter and more
+   graphic, useful for pop art, but painters then look more alike. **Keep the image** (0–1, default 0.45; 0 is off)
+   holds the outlines of the canvas with the SDXL union ControlNet
+   (`xinsir-controlnet-union-sdxl-1.0-promax`, installed by Krita AI Diffusion), so a high strength
+   changes the painting technique without redrawing the scene; without that file the technique
+   repaints without it. Each technique becomes a "Technique: …" layer mixed
    at its weight, and **Per region** puts the first technique on the subject found in **Finish** and
-   the second on the background. The **Description** says what the canvas shows, so the subjects are
-   kept: it is translated like the other texts, and when it is empty the local model describes the
-   canvas (the sentence appears in the field, editable); with the local model off you are asked to
-   write it. An empty canvas is refused. **Show technique examples** renders a thumbnail per
+   the second on the background. The **Description** says what the canvas shows, so the subjects are kept. **Describe** asks the local vision model to write it (only when you press it; read and edit the sentence before applying). Under it, **Techniques** lists each chosen painter or style with its share of the image in percent and what it brings. A description you write is translated like the other texts. With **Keep the image** on, the description may stay empty; otherwise you are asked to write it or press Describe. An empty canvas is refused. **Show technique examples** renders a thumbnail per
    technique. The catalog has 295 painters, 48 periods and 107 styles
    (`krita_atelier/catalog/catalog.json`).
 4. **Remove**, **Replace**, **Modify** and **Add object** each have their own **Mark with brush** and
@@ -151,7 +178,7 @@ next to the `.kra`; an unsaved document gets the `document_not_saved` warning in
 | `add_object(doc, prompt, feet_x, feet_y, height, light_from)` | `add_object` | "Added object" group (shadows, filter masks, rim light) plus an "AI refine" layer |
 | `replace(doc, selection, prompt)` | `replace_object` | "Replaced object" layer (inpaint at denoise 1.0 with the prompt) with a "Replaced area" transparency mask |
 | `modify(doc, selection, prompt, strength=0.55)` | `modify_area` | "Modified area" layer (inpaint at denoise = strength, 0.2–0.9, guided by the existing content) with a "Modified area mask" |
-| `mix(doc, prompt, choices, masks, source="prompt", strength=0.55)` | `technique_mix` | one "Technique: …" layer per chosen technique, mixed at its weight; `source="canvas"` repaints the visible canvas (image-to-image) instead of generating from the prompt |
+| `mix(doc, prompt, choices, masks, source="prompt", strength=0.7, fidelity=None)` | `technique_mix` | one "Technique: …" layer per chosen technique, mixed at its weight; `source="canvas"` repaints the visible canvas (image-to-image) instead of generating from the prompt, and `fidelity` (0–1) keeps its edges through the SDXL union ControlNet |
 
 `mark.mask_selection(doc, operation)` gives the selection for remove / replace / modify: the painted
 pixels of that operation's visible mark (`mark.ensure_mark(doc, operation)`,

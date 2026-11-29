@@ -301,6 +301,38 @@ def build(out_dir):
                        "error": auto.error_label.text()}
     improve_doc.setSelection(Selection())
 
+    # Feedback from the click: a missing mark is said before translating; while the model works the
+    # progress shows it; the confirmation sits under the tabs and Cancel drops it.
+    prep_llm = FakeLlm(status="ready")
+    prep = make_panel(improve_doc, PanelEngine(), ops=mod_ops, llm_client=lambda: prep_llm)
+    process_events_until(lambda: prep.llm_toggle.isChecked())
+    prep.replace_edit.setText("una lámpara verde")
+    llm_calls, calls = len(prep_llm.calls), len(mod_ops.replace.calls)
+    prep.replace_button.click()
+    res["prep_no_mark"] = {"error": prep.error_label.text(), "llm": len(prep_llm.calls) - llm_calls,
+                           "box_hidden": prep.translation_box.isHidden(),
+                           "buttons": all(b.isEnabled() for b in prep.action_buttons)}
+    improve_doc.setSelection(sel)
+    prep.replace_button.click()
+    res["prep_running"] = {"bar": not prep.progress_bar.isHidden(), "label": prep.progress_label.text(),
+                           "cancel": prep.cancel_button.isEnabled(), "job": prep.job_label.text()}
+    process_events_until(lambda: not prep.translation_box.isHidden())
+    res["prep_confirm"] = {"label": prep.progress_label.text(), "job": prep.job_label.text(),
+                           "bar_busy": not prep.progress_bar.isHidden() and prep.progress_bar.maximum() == 0,
+                           "notice": not prep.notice_label.isHidden(),
+                           "below_tabs": prep.layout().indexOf(prep.translation_box)
+                           > prep.layout().indexOf(prep.tabs),
+                           "cancel": prep.cancel_button.isEnabled()}
+    prep.cancel_button.click()
+    res["prep_cancelled"] = {"box_hidden": prep.translation_box.isHidden(),
+                             "bar_hidden": prep.progress_bar.isHidden(),
+                             "buttons": all(b.isEnabled() for b in prep.action_buttons),
+                             "calls": len(mod_ops.replace.calls) - calls,
+                             "job": prep.job_label.text()}
+    prep.mark_buttons["replace"].click()
+    res["prep_mark_replace"] = prep.result_label.text()
+    improve_doc.setSelection(Selection())
+
     rules_auto = make_panel(improve_doc, PanelEngine(), ops=mod_ops)
     rules_auto.replace_edit.setText("un jarrón azul")
     improve_doc.setSelection(sel)
@@ -481,7 +513,7 @@ def build(out_dir):
             self.calls.append({"regions": [choice.region for choice in args[2]],
                                "masks": sorted(kwargs.get("masks", {})),
                                "source": kwargs.get("source"), "strength": kwargs.get("strength"),
-                               "prompt": args[1]})
+                               "prompt": args[1], "fidelity": kwargs.get("fidelity")})
             return self.fn(*args, **kwargs)
 
     finish_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
@@ -532,7 +564,8 @@ def build(out_dir):
                   "strength": mix_call["strength"], "prompt": mix_call["prompt"]}
     finish_doc.close()
 
-    # With the local model on, an empty description is written by the vision model from the canvas.
+    # The description is written on request (Describe), never on Apply; the chosen techniques are
+    # described with their share of the image.
     described_doc = new_document("described-ui", 120, 80)
     seen = []
 
@@ -544,13 +577,29 @@ def build(out_dir):
     dp = make_panel(described_doc, PanelEngine(), ops=described_ops,
                     llm_client=lambda: FakeLlm(status="ready"), canvas_describer=describer)
     process_events_until(lambda: dp.llm_toggle.isChecked())
-    dp.catalog_picker.choose("vincent_van_gogh")
-    dp.mix_button.click()
-    res["mix_described_ready"] = process_events_until(lambda: len(described_ops.mix.calls) == 1)
+    dp.catalog_picker.choose("vincent_van_gogh", 0.7)
+    dp.catalog_picker.choose("watercolor", 0.3)
+    res["technique_summary"] = dp.technique_summary.text()
+    dp.mix_button.click()  # empty description, no ControlNet: asks for one, describes nothing
+    res["mix_not_described"] = {"error": dp.error_label.text(), "described": len(seen),
+                                "calls": len(described_ops.mix.calls)}
+    dp.describe_button.click()
+    res["describe_running"] = {"label": dp.progress_label.text(), "bar": not dp.progress_bar.isHidden(),
+                               "job": dp.job_label.text()}
+    res["describe_ready"] = process_events_until(lambda: bool(dp.technique_description_edit.text()))
     res["mix_described"] = {"field": dp.technique_description_edit.text(),
-                            "prompt": described_ops.mix.calls[-1]["prompt"] if described_ops.mix.calls else None,
+                            "result": dp.result_label.text(), "calls": len(described_ops.mix.calls),
                             "png": [bytes(head) == b"\x89PNG\r\n\x1a\n" for head in seen],
-                            "error": dp.error_label.text(), "default_strength": dp.technique_strength.value()}
+                            "bar_hidden": dp.progress_bar.isHidden(),
+                            "default_strength": dp.technique_strength.value()}
+    dp.mix_button.click()
+    res["mix_after_describe"] = process_events_until(lambda: len(described_ops.mix.calls) == 1)
+    res["mix_without_controlnet"] = described_ops.mix.calls[-1].get("fidelity") if described_ops.mix.calls else "none"
+    res["mix_described"]["prompt"] = described_ops.mix.calls[-1]["prompt"] if described_ops.mix.calls else None
+    res["mix_described"]["error"] = dp.error_label.text()
+    off = make_panel(described_doc, PanelEngine(), ops=described_ops, canvas_describer=describer)
+    off.describe_button.click()
+    res["describe_needs_model"] = off.error_label.text()
     described_doc.close()
 
     blank_doc = new_document("blank-ui", 64, 48)
@@ -574,6 +623,12 @@ def build(out_dir):
     panel.catalog_picker.choose("sfumato", 1.0)
     panel.enhance_button.click()
     res["enhance_without_use"] = enhancer.calls[-1]["args"][1:]
+    res["create_defaults"] = {"photo": panel.photo_radio.isChecked(),
+                              "use_enabled": panel.use_techniques_check.isEnabled()}
+    panel.painting_radio.setChecked(True)
+    res["create_painting_use_enabled"] = panel.use_techniques_check.isEnabled()
+    panel.enhance_button.click()
+    res["enhance_painting_plain"] = enhancer.calls[-1]["args"][1:]
     panel.use_techniques_check.setChecked(True)
     panel.enhance_button.click()
     call = enhancer.calls[-1]
@@ -598,8 +653,9 @@ def build(out_dir):
     picker.unchoose("pablo_picasso:tauromaquia")
     res["picker_cleared"] = picker.chosen()
 
-    panel.use_techniques_check.setChecked(False)
+    panel.photo_radio.setChecked(True)
     res["photo_without_techniques"] = [panel._style(), panel._techniques()]
+    panel.use_techniques_check.setChecked(False)
 
     # References: add two, remove the first, change the weight of the other; Generate.
     refs = []
@@ -805,10 +861,23 @@ def build(out_dir):
     res["stale_prompts"] = {"texts": clip_texts(ed_engine.graphs[-1]),
                             "positive_field": ed.positive_edit.toPlainText()}
 
-    # "Mark with brush" with a window and a view: the status confirms the brush color and size.
+    # "Mark with brush" with a window and a view: the status confirms the brush color and size, and
+    # whatever brush the user had (an eraser preset, the eraser mode) becomes a plain solid brush.
+    view_calls = {}
+
     class FakeAction:
+        def __init__(self, name, checked=False):
+            self.name, self.checked = name, checked
+
         def trigger(self):
-            pass
+            view_calls.setdefault("triggered", []).append(self.name)
+            if self.name == "erase_action":
+                self.checked = not self.checked
+
+        def isChecked(self):
+            return self.checked
+
+    erase = FakeAction("erase_action", checked=True)  # the user left Krita in eraser mode
 
     class FakeView:
         def canvas(self):
@@ -819,6 +888,15 @@ def build(out_dir):
 
         def setBrushSize(self, size):
             pass
+
+        def setCurrentBrushPreset(self, preset):
+            view_calls["preset"] = preset
+
+        def setCurrentBlendingMode(self, mode):
+            view_calls["blend"] = mode
+
+        def setPaintingOpacity(self, opacity):
+            view_calls["opacity"] = opacity
 
     class FakeWindow:
         def activeView(self):
@@ -832,12 +910,17 @@ def build(out_dir):
             return FakeWindow()
 
         def action(self, name):
-            return FakeAction()
+            return erase if name == "erase_action" else FakeAction(name)
+
+        def resources(self, kind):
+            return {"a) Eraser Soft": "ERASER", "b) Basic-1": "BASIC-1"} if kind == "preset" else {}
 
     brush_panel = make_panel(doc, PanelEngine(), krita=lambda: FakeBrushKrita())
     brush_panel.mark_button.click()
     res["brush_status"] = {"text": brush_panel.result_label.text(),
                            "top": top_level(doc)[-1]}
+    res["brush_reset"] = {"preset": view_calls.get("preset"), "blend": view_calls.get("blend"),
+                          "opacity": view_calls.get("opacity"), "eraser_on": erase.isChecked()}
 
     # Settings: saved to a file, shown in the estimate and passed to the operation.
     settings_path = os.path.join(out_dir, "settings.json")
@@ -864,6 +947,97 @@ def build(out_dir):
     res["settings_bad_url"] = sp.settings_status.text()
     res["settings_url_kept"] = sp.settings_url.text()
     settings_doc.close()
+
+    # The model follows the request: photo, painting or anime, among the server's checkpoints.
+    class ModelEngine(PanelEngine):
+        def checkpoints(self):
+            return ["NoobAI-XL-Vpred-v1.0.safetensors", "RealVisXL_V5.0_fp16.safetensors",
+                    "dreamshaper_8.safetensors", "novaAnimeXL_ilV125.safetensors",
+                    "zavychromaxl_v80.safetensors", "DreamShaperXL_Turbo_v2_1.safetensors"]
+
+        def controlnets(self):
+            return ["control_v11p_sd15_canny_fp16.safetensors",
+                    "xinsir-controlnet-union-sdxl-1.0-promax.safetensors"]
+
+    model_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                   for k, v in vars(real_ops).items()})
+    model_doc = new_document("models-ui", 120, 80)
+    mp = make_panel(model_doc, ModelEngine(), ops=model_ops,
+                    config_path=os.path.join(out_dir, "models-settings.json"))
+    res["models_listed"] = process_events_until(lambda: "zavychromaxl" in mp.models_label.text())
+    res["models_label"] = mp.models_label.text()
+    used = lambda op: getattr(getattr(model_ops, op).calls[-1].get("settings"), "checkpoint", None)
+    mp.prompt_edit.setPlainText("a cat on a sofa")
+    mp.generate_button.click()
+    res["model_photo"] = used("generate")
+    res["model_result"] = mp.result_label.text()
+    mp.painting_radio.setChecked(True)  # Drawing or painting: the artistic model, no painter needed
+    mp.generate_button.click()
+    res["model_painting"] = used("generate")
+    mp.photo_radio.setChecked(True)
+    mp.prompt_edit.setPlainText("an anime girl with a sword")
+    mp.generate_button.click()
+    res["model_anime"] = used("generate")
+    mp.catalog_picker.choose("vincent_van_gogh")
+    mp.technique_description_edit.setText("a cat on a sofa")
+    mp.mix_button.click()
+    res["model_mix"] = used("mix")
+    mix_settings = model_ops.mix.calls[-1]["settings"]
+    res["model_mix_sampler"] = [mix_settings.steps, mix_settings.cfg, mix_settings.sampler_name]
+    photo_settings = model_ops.generate.calls[0]["settings"]
+    res["model_photo_sampler"] = [photo_settings.steps, photo_settings.cfg]
+    mp.technique_description_edit.setText("")
+    mp.mix_button.click()  # with the edges kept, an empty description is enough
+    res["mix_empty_kept"] = {"prompt": model_ops.mix.calls[-1]["args"][0],
+                             "error": mp.error_label.text()}
+    mp.technique_description_edit.setText("a cat on a sofa")
+    res["mix_fidelity"] = {"default": mp.technique_fidelity.value(),
+                           "sent": model_ops.mix.calls[-1].get("fidelity")}
+    mp.technique_fidelity.setValue(0)
+    mp.mix_button.click()
+    res["mix_fidelity"]["off"] = model_ops.mix.calls[-1].get("fidelity")
+    res["mix_style_reference"] = {"default": mp.technique_style_reference.value(),
+                                  "sent_default": model_ops.mix.calls[-1].get("style_reference")}
+    mp.technique_style_reference.setValue(0.7)
+    mp.mix_button.click()
+    res["mix_style_reference"]["sent"] = model_ops.mix.calls[-1].get("style_reference")
+    mp.technique_style_reference.setValue(0)
+    mp.technique_fidelity.setValue(0.8)
+    model_selection = Selection()
+    model_selection.select(10, 10, 20, 20, 255)
+    model_doc.setSelection(model_selection)
+    mp.remove_button.click()  # after a painting technique the canvas is a painting
+    res["model_after_mix"] = used("remove")
+    # with ZavyChroma gone the turbo model paints, with its own sampler settings
+    mp._checkpoints = [n for n in mp._checkpoints if not n.startswith("zavychroma")]
+    mp.mix_button.click()
+    turbo = model_ops.mix.calls[-1]["settings"]
+    res["model_turbo"] = [turbo.checkpoint, turbo.steps, turbo.cfg, turbo.sampler_name]
+    mp.settings_auto_model.setChecked(False)
+    mp.settings_save_button.click()
+    mp.mix_button.click()
+    res["model_off"] = used("mix")
+    model_doc.close()
+
+    # Save everything: the generated layers and the final image, named automatically.
+    from krita_atelier.workbench import nodes as wb_nodes
+    save_doc = new_document("save-ui", 40, 30)
+    flat = QImage(40, 30, QImage.Format_ARGB32)
+    flat.fill(QColor(0, 180, 0))
+    wb_nodes.add_paint_layer(save_doc, save_doc.rootNode(), "Generated", flat)
+    wb_nodes.add_paint_layer(save_doc, save_doc.rootNode(), "Technique: Andy Warhol", flat)
+    sv = make_panel(save_doc, PanelEngine())
+    res["save_default_folder"] = sv.default_save_folder(save_doc)
+    save_folder = os.path.join(out_dir, "saved-ui")
+    sv.save_folder_edit.setText(save_folder)
+    sv.save_all_button.click()
+    res["save_all"] = {"files": sorted(os.listdir(save_folder)), "result": sv.result_label.text(),
+                       "error": sv.error_label.text(), "folder": save_folder}
+    sv.save_final_check.setChecked(False)
+    before_files = set(os.listdir(save_folder))
+    sv.save_all_button.click()
+    res["save_without_final"] = sorted(set(os.listdir(save_folder)) - before_files)
+    save_doc.close()
 
     # The docker wraps the panel.
     from krita_atelier.ui import docker

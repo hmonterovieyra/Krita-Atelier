@@ -111,6 +111,32 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(self.r["gen_translation_shown"])
         self.assertTrue(self.r["expand_translation_shown"])
 
+    def test_a_missing_mark_is_reported_before_the_model_translates(self):
+        p = self.r["prep_no_mark"]
+        self.assertEqual(p["error"], tr("error_no_mask_replace", "en"))
+        self.assertEqual((p["llm"], p["box_hidden"], p["buttons"]), (0, True, True))
+
+    def test_the_progress_starts_at_the_click_and_cancel_drops_the_preparation(self):
+        r = self.r["prep_running"]
+        self.assertTrue(r["bar"])
+        self.assertEqual(r["label"], tr("prepare.translate", "en"))
+        self.assertTrue(r["cancel"])
+        self.assertEqual(r["job"], tr("job_preparing", "en", job=tr("replace", "en")))
+        c = self.r["prep_confirm"]
+        self.assertEqual(c["label"], tr("prepare.confirm", "en"))
+        self.assertEqual(c["job"], tr("job_preparing", "en", job=tr("replace", "en")))
+        self.assertFalse(c["bar_busy"])  # waiting for the user is not work: no running bar
+        self.assertFalse(c["notice"])  # the model translated: no "kept as written" notice
+        self.assertTrue(c["below_tabs"])
+        self.assertTrue(c["cancel"])
+        x = self.r["prep_cancelled"]
+        self.assertEqual((x["box_hidden"], x["bar_hidden"], x["buttons"], x["calls"]),
+                         (True, True, True, 0))
+        self.assertEqual(x["job"], tr("job_idle", "en"))
+
+    def test_the_mark_message_names_the_operation_colour(self):
+        self.assertIn(tr("colour.blue", "en"), self.r["prep_mark_replace"])
+
     def test_editing_the_translation_keeps_it_in_the_field_without_running(self):
         e = self.r["translation_edit"]
         self.assertTrue(e["box_hidden"])
@@ -178,14 +204,60 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(n["error"], tr("error_describe_canvas", "en"))
         self.assertEqual(n["calls"], 0)
 
-    def test_the_local_model_describes_the_canvas_when_the_description_is_empty(self):
-        self.assertTrue(self.r["mix_described_ready"])
+    def test_the_techniques_are_described_with_their_share_of_the_image(self):
+        text = self.r["technique_summary"]
+        self.assertIn("70 % Vincent van Gogh", text)
+        self.assertIn("30 % Watercolor", text)
+        self.assertIn("swirling", text)  # each technique's own description
+
+    def test_describe_runs_only_on_request(self):
+        n = self.r["mix_not_described"]
+        self.assertEqual(n["error"], tr("error_describe_canvas", "en"))
+        self.assertEqual((n["described"], n["calls"]), (0, 0))
+        r = self.r["describe_running"]
+        self.assertTrue(r["bar"])
+        self.assertEqual(r["label"], tr("prepare.describe", "en"))
+        self.assertEqual(r["job"], tr("job_preparing", "en", job=tr("describe_canvas", "en")))
+        self.assertTrue(self.r["describe_ready"])
         d = self.r["mix_described"]
         self.assertEqual(d["field"], "a cat and a dog playing cards")
-        self.assertEqual(d["prompt"], "a cat and a dog playing cards")
+        self.assertIn(tr("canvas_described", "en", text="a cat and a dog playing cards"), d["result"])
+        self.assertEqual(d["calls"], 0)  # describing never applies
         self.assertEqual(d["png"], [True])
+        self.assertTrue(d["bar_hidden"])
+        self.assertEqual(d["default_strength"], 0.8)
+        self.assertTrue(self.r["mix_after_describe"])
+        self.assertEqual(d["prompt"], "a cat and a dog playing cards")  # not translated again
         self.assertEqual(d["error"], "")
-        self.assertEqual(d["default_strength"], 0.7)
+        self.assertEqual(self.r["describe_needs_model"], tr("error_describe_needs_model", "en"))
+
+    def test_with_the_edges_kept_an_empty_description_is_enough(self):
+        kept = self.r["mix_empty_kept"]
+        self.assertEqual(kept["prompt"], "")  # the job ran with no description
+        self.assertNotEqual(kept["error"], tr("error_describe_canvas", "en"))
+
+    def test_the_model_follows_the_requested_style(self):
+        self.assertTrue(self.r["models_listed"])
+        self.assertIn("RealVisXL_V5.0_fp16.safetensors", self.r["models_label"])
+        self.assertIn("novaAnimeXL_ilV125.safetensors", self.r["models_label"])
+        self.assertEqual(self.r["model_photo"], "RealVisXL_V5.0_fp16.safetensors")
+        self.assertIn(tr("result_model", "en", model="RealVisXL_V5.0_fp16.safetensors"),
+                      self.r["model_result"])
+        self.assertEqual(self.r["model_anime"], "novaAnimeXL_ilV125.safetensors")
+        self.assertEqual(self.r["model_mix"], "zavychromaxl_v80.safetensors")
+        self.assertEqual(self.r["model_mix_sampler"], [30, 5.0, "dpmpp_2m"])  # the Settings tab's
+        self.assertEqual(self.r["model_photo_sampler"], [30, 5.0])
+        self.assertEqual(self.r["model_turbo"],  # a turbo model brings its own sampler settings
+                         ["DreamShaperXL_Turbo_v2_1.safetensors", 8, 2.0, "dpmpp_sde"])
+        self.assertEqual(self.r["model_after_mix"], "zavychromaxl_v80.safetensors")
+        self.assertEqual(self.r["model_off"], "RealVisXL_V5.0_fp16.safetensors")
+
+    def test_the_canvas_edges_are_kept_when_the_controlnet_is_installed(self):
+        f = self.r["mix_fidelity"]
+        self.assertEqual((f["default"], f["sent"], f["off"]), (0.45, 0.45, None))
+        self.assertEqual(self.r["mix_style_reference"], {"default": 0.0, "sent_default": None,
+                                                         "sent": 0.7})
+        self.assertIsNone(self.r["mix_without_controlnet"])
 
     def test_applying_techniques_needs_a_choice_and_something_on_the_canvas(self):
         self.assertEqual(self.r["mix_no_techniques"], tr("error_no_techniques", "en"))
@@ -284,10 +356,20 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(e["result"], tr("examples_done", "en", count=2))
         self.assertTrue(all(e["buttons"].values()))
 
+    def test_save_everything_writes_the_generated_layers_with_automatic_names(self):
+        s = self.r["save_all"]
+        self.assertEqual(s["files"], ["save-ui_01_generated.png", "save-ui_02_andy-warhol.png",
+                                      "save-ui_final_andy-warhol.png"])
+        self.assertIn(tr("saved_files", "en", count=3, folder=s["folder"]), s["result"])
+        self.assertEqual(s["error"], "")
+        self.assertEqual(self.r["save_without_final"], ["save-ui_01_generated-2.png",
+                                                        "save-ui_02_andy-warhol-2.png"])
+        self.assertTrue(self.r["save_default_folder"].endswith("Krita Atelier"))
+
     def test_one_tab_per_operation_with_its_own_run_button(self):
         self.assertEqual(self.r["tabs"], [tr("tab_" + key, "en") for key in (
             "create", "references", "techniques", "remove", "replace", "modify", "add", "expand",
-            "upscale", "finish", "settings")])
+            "upscale", "finish", "save", "settings")])
         buttons = self.r["tab_buttons"]
         for tab, run in (("create", "generate"), ("techniques", "mix"), ("remove", "remove_object"),
                          ("replace", "replace"), ("modify", "modify"), ("add", "add_object"),
@@ -298,6 +380,12 @@ class KritaPanelTest(unittest.TestCase):
             self.assertEqual(buttons[tab].count("mark_brush"), 1, tab)
             self.assertEqual(buttons[tab].count("clear_mark"), 1, tab)
         self.assertNotIn("mark_brush", buttons["create"])
+
+    def test_create_offers_photorealism_or_drawing_and_painting(self):
+        self.assertEqual(self.r["create_defaults"], {"photo": True, "use_enabled": False})
+        self.assertTrue(self.r["create_painting_use_enabled"])
+        self.assertEqual(self.r["enhance_painting_plain"], ["painting", []])
+        self.assertEqual(self.r["model_painting"], "zavychromaxl_v80.safetensors")
 
     def test_painting_techniques_with_weights_reach_the_enhancer(self):
         self.assertEqual(self.r["enhance_without_use"], ["photo", []])
@@ -422,8 +510,13 @@ class KritaPanelTest(unittest.TestCase):
 
     def test_mark_with_brush_reports_the_brush_color_and_size(self):
         b = self.r["brush_status"]
-        self.assertEqual(b["text"], tr("mark_ready_brush", "en", size=mark_brush_size(480, 320)))
+        self.assertEqual(b["text"], tr("mark_ready_brush", "en", size=mark_brush_size(480, 320),
+                                             colour=tr("colour.red", "en")))
         self.assertEqual(b["top"], "Atelier mark: remove")
+
+    def test_mark_with_brush_paints_even_after_the_eraser(self):
+        self.assertEqual(self.r["brush_reset"], {"preset": "BASIC-1", "blend": "normal",
+                                                 "opacity": 1.0, "eraser_on": False})
 
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})

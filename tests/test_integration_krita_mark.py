@@ -141,7 +141,8 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual((model, alpha), ("RGBA", 255))
         self.assertTrue(green > red and green > blue and green > 80, (blue, green, red))  # "modify" green
         self.assertEqual(fake, {"result": {"tool": True, "view": True}, "action": "KritaShape/KisToolBrush",
-                                "triggered": True, "size": 8.0})  # 4 % of the 160 px short side
+                                "triggered": True, "size": 8.0,  # 4 % of the 160 px short side
+                                "preset": "BASIC-1", "blend": "normal", "opacity": 1.0})
 
     def test_the_phase_1_single_mark_becomes_the_operation_mark(self):
         legacy = self.ops["legacy"]
@@ -155,11 +156,15 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         self.assertEqual(b["clear"], ["Clear mark"] * 4)
         self.assertEqual(b["aliases"], [True, True])  # the old attributes point at the remove mark
 
+    def test_the_add_mark_without_a_view_says_where_to_paint(self):
+        self.assertEqual(self.ui["add_mark_message"],
+                         tr("mark_ready_place", "en", colour=tr("colour.yellow", "en")))
+
     def test_mark_button_creates_and_activates_the_mark(self):
         b = self.ui["mark_button"]
         self.assertEqual((b["top"], b["error"]), ("Atelier mark: remove", ""))
         self.assertIn(b["active"], ("Atelier mark: remove", None))  # None: headless Krita has no view
-        self.assertEqual(b["result"], tr("mark_ready", "en"))
+        self.assertEqual(b["result"], tr("mark_ready", "en", colour=tr("colour.red", "en")))
         self.assertEqual(b["names"], ["Atelier mark: remove"])
 
     def test_panel_jobs_use_their_own_mark_shape(self):

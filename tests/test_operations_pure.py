@@ -273,7 +273,39 @@ class RunSingleTest(unittest.TestCase):
             jobs.run_single(FakeEngine([]), {}, timeout=1)
 
 
+class TechniqueSharesTest(unittest.TestCase):
+    def test_weights_become_whole_percentages_that_add_up_to_100(self):
+        self.assertEqual(plan.technique_shares([1.0]), [100])
+        self.assertEqual(plan.technique_shares([0.7, 0.3]), [70, 30])
+        self.assertEqual(plan.technique_shares([1.0, 1.0, 1.0]), [34, 33, 33])
+        self.assertEqual(plan.technique_shares([2.0, 0.5]), [80, 20])
+
+    def test_shares_match_the_layer_mix(self):
+        weights = [0.7, 0.2, 0.1]
+        opacities = plan.layer_opacities(weights)
+        remaining, visible = 1.0, []
+        for opacity in reversed(opacities):  # what each layer contributes, top to bottom
+            visible.append(remaining * opacity)
+            remaining -= remaining * opacity
+        self.assertEqual(plan.technique_shares(weights),
+                         [round(100 * v) for v in reversed(visible)])
+
+    def test_no_or_bad_weights_are_refused(self):
+        for bad in ([], [0, 0], [-1, 2]):
+            with self.assertRaises(ValueError):
+                plan.technique_shares(bad)
+
+
 class CanvasPlanTest(unittest.TestCase):
+    def test_fidelity_is_off_or_a_controlnet_strength(self):
+        self.assertIsNone(plan.check_fidelity(0))
+        self.assertIsNone(plan.check_fidelity(None))
+        self.assertEqual(plan.check_fidelity(0.654), 0.65)
+        self.assertEqual(plan.check_fidelity(1), 1.0)
+        for bad in (-0.1, 1.01):
+            with self.assertRaises(ValueError):
+                plan.check_fidelity(bad)
+
     def test_a_single_colour_canvas_is_blank(self):
         self.assertTrue(plan.canvas_is_blank(bytes([255, 255, 255, 255]) * 64))
         self.assertTrue(plan.canvas_is_blank(b""))
@@ -283,7 +315,13 @@ class CanvasPlanTest(unittest.TestCase):
         self.assertFalse(plan.canvas_is_blank(pixels))
 
     def test_technique_strength_range(self):
-        self.assertEqual(plan.DEFAULT_TECHNIQUE_STRENGTH, 0.7)
+        self.assertEqual(plan.DEFAULT_TECHNIQUE_STRENGTH, 0.8)
+        self.assertEqual(plan.DEFAULT_FIDELITY, 0.45)
+        self.assertEqual(plan.DEFAULT_STYLE_REFERENCE, 0.0)
+        self.assertIsNone(plan.check_style_reference(0))
+        self.assertEqual(plan.check_style_reference(0.66), 0.66)
+        with self.assertRaises(ValueError):
+            plan.check_style_reference(1.5)
         self.assertEqual(plan.check_technique_strength(0.3), 0.3)
         for value in (0.05, 0.96):
             with self.assertRaises(ValueError, msg=value):

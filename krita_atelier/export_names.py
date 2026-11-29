@@ -1,0 +1,78 @@
+"""Automatic file names for "Save everything" (pure Python: no Krita or PyQt5).
+
+Every layer the plugin paints is saved as its own PNG, numbered in stack order and named after
+its painter or style ("perro_02_vincent-van-gogh-saint-remy-period.png"), and the final image
+names the visible techniques ("perro_final_andy-warhol+vincent-van-gogh.png"). Existing files are
+never overwritten: a free "-2", "-3"... suffix is chosen instead.
+"""
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .catalog.search import normalize
+
+MAX_SLUG = 60
+FINAL_TECHNIQUES = 3  # techniques named in the final file; the rest become "+N-more"
+DEFAULT_BASE = "atelier"
+TECHNIQUE_PREFIX = "Technique: "  # operations.technique_mix.LAYER_PREFIX
+# The image layers the operations add (their LAYER_NAME / GROUP_NAME); checked against the
+# operation modules by the Krita integration test.
+GENERATED_LAYERS = ("Generated", "Removed object", "Replaced object", "Modified area",
+                    "Expanded area", "Added object", "AI upscale")
+
+
+def slug(text, fallback=DEFAULT_BASE):
+    """Lowercase ASCII words joined by hyphens, cut at a word to MAX_SLUG characters."""
+    words = normalize(text or "").replace("_", " ").split()
+    out = ""
+    for word in words:
+        candidate = f"{out}-{word}" if out else word
+        if len(candidate) > MAX_SLUG:
+            break
+        out = candidate
+    return out or (words[0][:MAX_SLUG] if words else fallback)
+
+
+def is_generated(layer_name):
+    """True for the layers the plugin paints (never the user's own layers, marks or finishing)."""
+    return layer_name in GENERATED_LAYERS or layer_name.startswith(TECHNIQUE_PREFIX)
+
+
+def layer_slug(layer_name):
+    """A technique layer is named after its painter or style, any other after the operation."""
+    if layer_name.startswith(TECHNIQUE_PREFIX):
+        layer_name = layer_name[len(TECHNIQUE_PREFIX):]
+    return slug(layer_name, fallback="layer")
+
+
+@dataclass
+class ExportPlan:
+    layers: list = field(default_factory=list)  # (layer name, file name), bottom to top
+    final: str = ""
+
+
+def plan_export(document_name, layer_names, visible=()):
+    """File names for `layer_names` (bottom to top) and for the final image, whose name lists the
+    visible technique layers."""
+    base = slug(Path(document_name or "").stem, fallback=DEFAULT_BASE)
+    plan = ExportPlan()
+    for index, name in enumerate(layer_names, start=1):
+        plan.layers.append((name, f"{base}_{index:02d}_{layer_slug(name)}.png"))
+    techniques = []
+    for name in visible:
+        if name.startswith(TECHNIQUE_PREFIX) and layer_slug(name) not in techniques:
+            techniques.append(layer_slug(name))
+    shown = techniques[:FINAL_TECHNIQUES]
+    if len(techniques) > FINAL_TECHNIQUES:
+        shown.append(f"{len(techniques) - FINAL_TECHNIQUES}-more")
+    plan.final = f"{base}_final_{'+'.join(shown)}.png" if shown else f"{base}_final.png"
+    return plan
+
+
+def unique_path(folder, file_name):
+    """`folder/file_name`, or the first free "-2", "-3"... variant: nothing is overwritten."""
+    folder, name = Path(folder), Path(file_name)
+    path, number = folder / name, 2
+    while path.exists():
+        path = folder / f"{name.stem}-{number}{name.suffix}"
+        number += 1
+    return path

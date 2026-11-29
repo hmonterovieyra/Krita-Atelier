@@ -68,20 +68,55 @@ def build(out_dir):
     mark = doc.createNode("Atelier mark: remove", "paintlayer")  # a visible mark never reaches it
     doc.rootNode().addChildNode(mark, None)
     before = snapshot(doc)
+    cache = os.path.join(out_dir, "style-cache")
     canvas = mix(doc, "", [Choice("oil_impasto", 0.7), Choice("watercolor", 0.3)],
-                 seed=8, engine=canvas_engine, source="canvas", strength=0.4)
+                 seed=8, engine=canvas_engine, source="canvas", strength=0.4, cache_dir=cache)
+    repaints = [g for g in canvas_engine.graphs if "VAEEncode" in g["types"]]
+    examples = [g for g in canvas_engine.graphs if "EmptyLatentImage" in g["types"]]
     res["canvas"] = {
         "layers": [[layer.name(), layer.opacity()] for layer in canvas.layers],
-        "uploads": canvas_engine.uploads,
-        "types": [graph["types"] for graph in canvas_engine.graphs],
-        "denoise": [graph["inputs"]["KSampler"]["denoise"] for graph in canvas_engine.graphs],
-        "prompts": [graph["prompts"][0] for graph in canvas_engine.graphs],
+        "uploads": [u["size"] for u in canvas_engine.uploads],
+        "types": [graph["types"] for graph in repaints],
+        "denoise": [graph["inputs"]["KSampler"]["denoise"] for graph in repaints],
+        "prompts": [graph["prompts"][0] for graph in repaints],
+        "style": [graph["inputs"].get("IPAdapterAdvanced", {}).get("weight_type") for graph in repaints],
+        "examples": [graph["prompts"][0] for graph in examples],
+        "recipe_styles": [bool(t.get("style_reference")) for t in canvas.recipe.params["techniques"]],
         "params": {k: canvas.recipe.params[k] for k in ("source", "strength")},
         "mark_visible": mark.visible(),
         "unchanged": all(snapshot(doc).get(k) == v for k, v in before.items()),
     }
     mark.remove()
     clear_mix(doc)
+
+    kept_engine = FakeEngine()
+    kept = mix(doc, "a cat on a sofa", [Choice("vincent_van_gogh")], seed=8, engine=kept_engine,
+               source="canvas", strength=0.85, fidelity=0.7, style_reference=0.6, cache_dir=cache)
+    repaint = next(g for g in kept_engine.graphs if "VAEEncode" in g["types"])
+    res["canvas_kept"] = {
+        "types": repaint["types"],
+        "control": repaint["inputs"].get("ControlNetApplyAdvanced", {}).get("strength"),
+        "canny": [repaint["inputs"]["Canny"][k] for k in ("low_threshold", "high_threshold")],
+        "denoise": repaint["inputs"]["KSampler"]["denoise"],
+        "prompt": repaint["prompts"][0],
+        "style": [repaint["inputs"]["IPAdapterAdvanced"][k] for k in ("weight_type", "weight")],
+        "examples": sum("EmptyLatentImage" in g["types"] for g in kept_engine.graphs),
+        "style_param": kept.recipe.params.get("style_reference"),
+        "fidelity": kept.recipe.params.get("fidelity"),
+        "plain_fidelity": canvas.recipe.params.get("fidelity", "missing"),
+    }
+    clear_mix(doc)
+    again = FakeEngine()  # the style example is cached: a second run renders no example
+    mix(doc, "a cat on a sofa", [Choice("vincent_van_gogh")], seed=8, engine=again, source="canvas",
+        style_reference=0.6, cache_dir=cache)
+    res["canvas_cached_examples"] = sum("EmptyLatentImage" in g["types"] for g in again.graphs)
+    clear_mix(doc)
+    res["canvas_bad_fidelity"] = _error(lambda: mix(doc, "", [Choice("oil_impasto")],
+                                                    engine=FakeEngine(), source="canvas",
+                                                    fidelity=2.0, cache_dir=cache))
+    res["canvas_bad_style"] = _error(lambda: mix(doc, "", [Choice("oil_impasto")],
+                                                 engine=FakeEngine(), source="canvas",
+                                                 style_reference=1.5, cache_dir=cache))
 
     blank = new_document("blank-it", 64, 48)
     for node in blank.rootNode().childNodes():

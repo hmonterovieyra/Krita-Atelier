@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from PyQt5.QtGui import QImage
 
-from .. import catalog
+from .. import catalog, thumbnails
 from ..comfyui import workflows as wf
 from ..prompting.enhancer import enhance
 from ..workbench import nodes
@@ -21,7 +21,6 @@ from . import _krita, jobs, mark, plan, progress
 LAYER_PREFIX = "Technique: "
 MIX_OPERATION = "technique_mix"
 SOURCES = ("prompt", "canvas")
-CANVAS_PROMPT = "the same image, same composition and subjects"
 
 
 class EmptyCanvasError(ValueError):
@@ -46,6 +45,17 @@ class MixResult:
 
 def layer_name(technique, lang="en"):
     return LAYER_PREFIX + catalog.load().get(technique).display_name(lang)
+
+
+def style_prompt(technique, description=""):
+    """The repaint prompt of a technique: the painter or style first, with its own technique
+    (the catalog phrase), then what the canvas shows. Leading with the style is what makes the
+    model paint instead of keeping the photo."""
+    entry = catalog.load().get(technique)
+    name = entry.display_name("en")
+    head = f"{name} painting" if isinstance(entry, catalog.Style) else f"painting by {name}"
+    parts = [head, entry.phrase, description]
+    return ", ".join(part for part in parts if part)
 
 
 def clear_mix(doc):
@@ -96,11 +106,16 @@ def canvas_png(doc, max_side=768):
 
 def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None, references=(),
         on_progress=None, lang="en", analysis=None, interview=None, source="prompt",
-        strength=plan.DEFAULT_TECHNIQUE_STRENGTH):
+        strength=plan.DEFAULT_TECHNIQUE_STRENGTH, fidelity=None, style_reference=None,
+        cache_dir=None):
     """Render each technique and stack the layers mixed at their weights; returns a MixResult.
 
     `source="prompt"` generates every technique from the prompt. `source="canvas"` repaints what
-    the canvas shows (image-to-image at `strength`; the prompt is optional and only describes it).
+    the canvas shows (image-to-image at `strength`; the prompt is optional and only describes it);
+    `fidelity` (0..1, needs the SDXL union ControlNet) keeps the canvas edges, so a high strength
+    changes the painting technique without redrawing the image. `style_reference` (0..1, off by
+    default) adds each technique's example (`thumbnails`, cached in `cache_dir`) through IP-Adapter
+    strong style transfer: flatter and more graphic, useful for pop art, but it makes painters alike.
     `masks` maps region names to document-sized grayscale images (from `vision.segment`)."""
     if source not in SOURCES:
         raise ValueError(f"unknown technique source {source!r}; expected one of {SOURCES}")
@@ -108,8 +123,9 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
     from_canvas = source == "canvas"
     if from_canvas:
         strength = plan.check_technique_strength(strength)
-        text = f"{text}, {CANVAS_PROMPT}" if text else CANVAS_PROMPT
-    if not text:
+        fidelity = plan.check_fidelity(fidelity)
+        style_reference = plan.check_style_reference(style_reference)
+    if not text and not from_canvas:
         raise ValueError("technique mixing needs a prompt")
     choices = list(choices)
     if not choices:
@@ -152,13 +168,23 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
     layers, per_choice = [], []
     for index, choice in enumerate(choices):
         report("generate", index)
-        enhanced = enhance(text, "painting", [(choice.technique, 1.0)])
+        enhanced = enhance(text or names[index], "painting", [(choice.technique, 1.0)])
         guides = [wf.Reference(name, weight) for name, weight in uploaded]
+        style_name = None
         # the same seed keeps the composition aligned between techniques, so blending does not ghost
         if from_canvas:
+            if style_reference:
+                example = thumbnails.thumbnail(text or "a portrait", choice.technique, engine,
+                                               settings=settings, cache_dir=cache_dir)
+                style_name = engine.upload(str(example), _krita.unique_name("mix", "style", example))
+                guides.append(wf.Reference(style_name, style_reference, style=True))
+            enhanced = type(enhanced)(positive=style_prompt(choice.technique, text),
+                                      negative=enhanced.negative, language=enhanced.language,
+                                      warnings=list(enhanced.warnings), source=enhanced.source)
             graph = wf.image_to_image(settings.sampler(seed), canvas_name, enhanced.positive,
                                       enhanced.negative, strength, references=guides,
-                                      prefix="atelier_mix")
+                                      prefix="atelier_mix",
+                                      structure=wf.Structure(strength=fidelity) if fidelity else None)
         else:
             graph = wf.text_to_image(settings.sampler(seed), enhanced.positive, enhanced.negative,
                                      gen_w, gen_h, prefix="atelier_mix", references=guides)
@@ -173,15 +199,17 @@ def mix(doc, prompt, choices, masks=None, seed=None, engine=None, settings=None,
         per_choice.append({"technique": choice.technique, "weight": choice.weight,
                            "region": choice.region, "opacity": opacities[index],
                            "positive": enhanced.positive, "negative": enhanced.negative,
-                           "seed": seed})
+                           "seed": seed, "style_reference": style_name})
     report("layers", len(choices))
     doc.refreshProjection()
-    base = enhance(text, "painting", [])
+    base = enhance(text or ", ".join(names), "painting", [])
     recipe = jobs.build_recipe(
         MIX_OPERATION, text, base, settings, seed,
         {"techniques": per_choice, "width": width, "height": height,
          "generation_width": gen_w, "generation_height": gen_h, "source": source,
-         "strength": strength if from_canvas else None},
+         "strength": strength if from_canvas else None,
+         "fidelity": fidelity if from_canvas else None,
+         "style_reference": style_reference if from_canvas else None},
         [{"path": path, "weight": weight, "uploaded": name} for (name, weight), (path, _) in
          zip(uploaded, refs)], analysis=analysis, interview=interview)
     path, warnings = jobs.save_recipe(recipe, doc.fileName())

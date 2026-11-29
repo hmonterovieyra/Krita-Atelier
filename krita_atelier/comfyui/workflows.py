@@ -13,6 +13,7 @@ CLIP_VISION = "clip-vision_vit-h.safetensors"
 UPSCALE_MODELS = {2: "OmniSR_X2_DIV2K.safetensors", 4: "OmniSR_X4_DIV2K.safetensors"}
 SAM3_MODEL = "sam3.1_multiplex_fp16.safetensors"
 SAM3_DEFAULT_THRESHOLD = 0.35
+CONTROLNET_UNION_SDXL = "xinsir-controlnet-union-sdxl-1.0-promax.safetensors"
 
 # The KSampler names ComfyUI accepts, offered in the Settings tab (an unknown name in a hand-edited
 # settings file falls back to the default instead of failing the job).
@@ -39,6 +40,18 @@ class Reference:
     image: str  # name of an image already uploaded to ComfyUI
     weight: float = 0.6
     face: bool = False  # a cropped face: use the plus-face adapter instead of the generic one
+    style: bool = False  # pass on only the look (colours, brushwork), never the content
+
+
+@dataclass
+class Structure:
+    """Keep the edges of an image-to-image source: the SDXL union ControlNet in its canny mode
+    follows ComfyUI's Canny of the source, so a high denoise restyles without redrawing it."""
+    strength: float = 0.65  # how strictly the edges are followed (0 < s <= 1.5)
+    end: float = 0.8  # the last steps are free, so the brushwork is not traced
+    model: str = CONTROLNET_UNION_SDXL
+    low_threshold: float = 0.1  # low enough that dark, smoky areas keep their edges
+    high_threshold: float = 0.3
 
 
 class Graph:
@@ -74,7 +87,8 @@ def _with_references(g, model, references):
         image = g.add("LoadImage", image=ref.image)
         adapted = g.add(
             "IPAdapterAdvanced", model=model, ipadapter=g.out(loaders[file]), image=g.out(image),
-            clip_vision=g.out(vision), weight=ref.weight, weight_type="linear",
+            clip_vision=g.out(vision), weight=ref.weight,
+            weight_type="strong style transfer" if ref.style else "linear",
             combine_embeds="concat", start_at=0.0, end_at=1.0, embeds_scaling="V only",
         )
         model = g.out(adapted)
@@ -100,17 +114,37 @@ def text_to_image(sampler, positive, negative, width, height, references=(), pre
     return g.nodes
 
 
-def image_to_image(sampler, image, positive, negative, denoise, references=(), prefix="atelier"):
+def _with_structure(g, structure, pixels, positive, negative, vae):
+    loader = g.add("ControlNetLoader", control_net_name=structure.model)
+    typed = g.add("SetUnionControlNetType", control_net=g.out(loader),
+                  type="canny/lineart/anime_lineart/mlsd")
+    edges = g.add("Canny", image=pixels, low_threshold=structure.low_threshold,
+                  high_threshold=structure.high_threshold)
+    applied = g.add("ControlNetApplyAdvanced", positive=positive, negative=negative,
+                    control_net=g.out(typed), image=g.out(edges), strength=structure.strength,
+                    start_percent=0.0, end_percent=structure.end, vae=vae)
+    return g.out(applied, 0), g.out(applied, 1)
+
+
+def image_to_image(sampler, image, positive, negative, denoise, references=(), prefix="atelier",
+                   structure=None):
     """Repaint a whole uploaded image: `denoise` (0 < d <= 1) is how far the result may move away
-    from it (low keeps the composition, high follows the prompt)."""
+    from it (low keeps the composition, high follows the prompt). A `Structure` keeps the source's
+    edges, so a high denoise changes the style without changing what is drawn."""
     if not 0 < denoise <= 1:
         raise ValueError(f"image_to_image needs 0 < denoise <= 1, got {denoise}")
+    if structure is not None and not 0 < structure.strength <= 1.5:
+        raise ValueError(f"structure strength must be 0 < s <= 1.5, got {structure.strength}")
     g = Graph()
     ckpt, pos, neg = _base(g, sampler, positive, negative)
     model = _with_references(g, g.out(ckpt, 0), references)
     img = g.add("LoadImage", image=image)
     latent = g.add("VAEEncode", pixels=g.out(img), vae=g.out(ckpt, 2))
-    ks = _ksampler(g, sampler, model, g.out(pos), g.out(neg), g.out(latent), denoise)
+    positive, negative = g.out(pos), g.out(neg)
+    if structure is not None:
+        positive, negative = _with_structure(g, structure, g.out(img), positive, negative,
+                                             g.out(ckpt, 2))
+    ks = _ksampler(g, sampler, model, positive, negative, g.out(latent), denoise)
     decoded = g.add("VAEDecode", samples=g.out(ks), vae=g.out(ckpt, 2))
     g.add("SaveImage", images=g.out(decoded), filename_prefix=prefix)
     return g.nodes

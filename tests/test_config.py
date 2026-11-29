@@ -35,8 +35,15 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(defaults.scheduler, operations.scheduler)
         self.assertEqual(defaults.timeout, operations.timeout)
 
+    def test_the_model_is_chosen_by_style_unless_turned_off(self):
+        self.assertTrue(config.load(self.path).auto_model)
+        self.write({"auto_model": False})
+        self.assertFalse(config.load(self.path).auto_model)
+        self.write({"auto_model": "no"})
+        self.assertTrue(config.load(self.path).auto_model)
+
     def test_save_and_load_round_trip(self):
-        wanted = config.Settings(checkpoint="model.safetensors", steps=12, cfg=6.5,
+        wanted = config.Settings(checkpoint="model.safetensors", auto_model=False, steps=12, cfg=6.5,
                                  sampler_name="euler", scheduler="normal", timeout=900,
                                  server_url="http://127.0.0.1:8190")
         written = config.save(wanted, self.path)

@@ -88,6 +88,21 @@ class ComfyClient:
             return False
         return True
 
+    def _choices(self, node, field):
+        info = self._json("GET", f"/object_info/{node}")
+        try:
+            return list(info[node]["input"]["required"][field][0])
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ComfyError(f"ComfyUI did not list the {field} of {node}") from exc
+
+    def checkpoints(self):
+        """The checkpoint files the server can load, as CheckpointLoaderSimple lists them."""
+        return self._choices("CheckpointLoaderSimple", "ckpt_name")
+
+    def controlnets(self):
+        """The ControlNet files the server can load, as ControlNetLoader lists them."""
+        return self._choices("ControlNetLoader", "control_net_name")
+
     def upload(self, path, name=None):
         name = name or Path(path).name
         boundary = uuid.uuid4().hex

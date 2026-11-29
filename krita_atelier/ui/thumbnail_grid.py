@@ -33,6 +33,10 @@ class ThumbnailGrid(QWidget):
         """Render later thumbnails with another client (the user changed the server URL)."""
         self._engine = engine
 
+    def use_settings(self, settings):
+        """Render later thumbnails with these settings (the model chosen for the techniques)."""
+        self._settings = settings
+
     def name_of(self, technique):
         return catalog.load().get(technique).display_name(self._lang)
 

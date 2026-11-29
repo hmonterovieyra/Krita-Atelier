@@ -61,6 +61,13 @@ class ReferencesTest(unittest.TestCase):
         _, vision = one(g, "CLIPVisionLoader")
         self.assertEqual(vision["inputs"]["clip_name"], "clip-vision_vit-h.safetensors")
 
+    def test_a_style_reference_passes_on_its_look_not_its_content(self):
+        g = wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", 0.9,
+                              references=[wf.Reference("look.png", 1.0, style=True),
+                                          wf.Reference("ref.png", 0.4)])
+        kinds = [n["inputs"]["weight_type"] for _, n in by_type(g, "IPAdapterAdvanced")]
+        self.assertEqual(sorted(kinds), ["linear", "strong style transfer"])
+
     def test_no_references_means_no_ip_adapter_nodes(self):
         g = wf.text_to_image(wf.Sampler(CKPT, seed=1), "x", "y", 1024, 1024)
         self.assertEqual(by_type(g, "IPAdapterAdvanced"), [])
@@ -135,6 +142,35 @@ class ImageToImageTest(unittest.TestCase):
                               references=[wf.Reference("ref.png", 0.4)])
         _, ks = one(g, "KSampler")
         self.assertEqual(source(g, ks["inputs"]["model"]), "IPAdapterAdvanced")
+
+    def test_without_structure_there_is_no_controlnet(self):
+        g = wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", 0.5)
+        self.assertEqual(by_type(g, "ControlNetLoader"), [])
+
+    def test_structure_holds_the_edges_of_the_source_image(self):
+        g = wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", 0.85,
+                              structure=wf.Structure(strength=0.6))
+        _, loader = one(g, "ControlNetLoader")
+        self.assertEqual(loader["inputs"]["control_net_name"], wf.CONTROLNET_UNION_SDXL)
+        _, typed = one(g, "SetUnionControlNetType")
+        self.assertEqual(typed["inputs"]["type"], "canny/lineart/anime_lineart/mlsd")
+        _, edges = one(g, "Canny")
+        self.assertEqual(source(g, edges["inputs"]["image"]), "LoadImage")
+        _, apply = one(g, "ControlNetApplyAdvanced")
+        self.assertEqual(source(g, apply["inputs"]["control_net"]), "SetUnionControlNetType")
+        self.assertEqual(source(g, apply["inputs"]["image"]), "Canny")
+        self.assertEqual((apply["inputs"]["strength"], apply["inputs"]["start_percent"],
+                          apply["inputs"]["end_percent"]), (0.6, 0.0, wf.Structure().end))
+        _, ks = one(g, "KSampler")
+        self.assertEqual(ks["inputs"]["positive"], [one(g, "ControlNetApplyAdvanced")[0], 0])
+        self.assertEqual(ks["inputs"]["negative"], [one(g, "ControlNetApplyAdvanced")[0], 1])
+        self.assertEqual(ks["inputs"]["denoise"], 0.85)
+
+    def test_structure_strength_is_checked(self):
+        for value in (0, 1.6):
+            with self.assertRaises(ValueError, msg=value):
+                wf.image_to_image(wf.Sampler(CKPT, seed=9), "canvas.png", "p", "n", 0.5,
+                                  structure=wf.Structure(strength=value))
 
     def test_strength_must_be_a_partial_denoise(self):
         for value in (0, -0.1, 1.2):

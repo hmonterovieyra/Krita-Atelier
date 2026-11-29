@@ -518,7 +518,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["tabs"], [tr("group_" + g, "en") for g in groups])
         sections = {"create": ("create", "references", "techniques", "expand"),
                     "photo": ("straighten", "develop", "denoise", "sharpen", "finish",
-                              "upscale"),
+                              "photoreal", "upscale"),
                     "people": ("portrait", "details", "faceswap"),
                     "landscape": ("landscape", "scene_cleanup"),
                     "objects": ("detect", "remove", "replace", "modify", "add", "integrate"),
@@ -985,8 +985,8 @@ class KritaPanelTest(unittest.TestCase):
     def test_model_menus_choose_klein_per_tab(self):
         m = self.r["model_menus"]
         self.assertEqual(m["tabs"], ["create", "techniques", "remove", "replace", "modify", "add",
-                                     "integrate", "expand", "details", "faceswap"])
-        self.assertEqual(m["defaults"], ["sdxl"] * 10)
+                                     "integrate", "expand", "photoreal", "details", "faceswap"])
+        self.assertEqual(m["defaults"], ["sdxl"] * 11)
         self.assertEqual(m["fixed"], ["expand", "details"])
         self.assertEqual(m["klein_item_missing"], False)
         self.assertEqual(m["klein_tooltip_missing"], tr("model_klein_missing", "en", files=(
@@ -1157,6 +1157,22 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(p["line_status"], tr("mask_lining", "en", part=tr("tab_remove", "en")))
         self.assertEqual(p["after_line"], 0)  # Line chosen: a new selection is left alone
         self.assertTrue(p["kept_selection"])
+
+    def test_back_to_photo_on_the_whole_picture_or_the_selection(self):
+        b = self.r["back_to_photo"]
+        self.assertEqual((b["group"], b["button"]), ("photo", tr("back_to_photo", "en")))
+        self.assertEqual(b["strength"], [0.1, 1.0, 0.5])
+        self.assertEqual(b["no_selection"], {"error": tr("error_no_selection_zone", "en"),
+                                             "calls": 0})
+        s = b["sdxl"]
+        self.assertEqual(s["error"], "")
+        self.assertEqual(s["call"], {"klein": False, "strength": 0.7, "zone": [120, 80, 255, 0],
+                                     "description": "", "has_settings": True})
+        self.assertIn("Back to photo", s["layers"])
+        k = b["klein"]
+        self.assertEqual(k["error"], "")
+        self.assertEqual((k["call"]["klein"], k["call"]["zone"]), (True, None))
+        self.assertFalse(k["improve_enabled"])  # Klein reads the user's words as written
 
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})

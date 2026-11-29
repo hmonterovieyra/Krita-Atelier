@@ -2525,6 +2525,59 @@ def build(out_dir):
     res["mask_polygon"] = poly
     poly_doc.close()
 
+    # Back to photo: a tab of its own in Photo; "Only in the selection" needs a selection and
+    # sends it as the zone; SDXL gets the photo settings, Klein its own operation
+    from krita import Selection as _BSel
+    from krita_atelier.operations import _krita as _bk, jobs as _bj
+    from PyQt5.QtGui import QColor, QImage
+    back_doc = new_document("back-to-photo-ui", 120, 80)
+    photo_calls = []
+
+    def fake_photo(doc, klein=None, **kwargs):
+        photo_calls.append({"klein": klein is not None, "strength": kwargs.get("strength"),
+                            "zone": None if kwargs.get("zone") is None
+                            else [kwargs["zone"].width(), kwargs["zone"].height(),
+                                  kwargs["zone"].pixelColor(10, 10).red(),
+                                  kwargs["zone"].pixelColor(100, 70).red()],
+                            "description": kwargs.get("description"),
+                            "has_settings": kwargs.get("settings") is not None})
+        image = QImage(120, 80, QImage.Format_ARGB32)
+        image.fill(QColor(30, 200, 40))
+        return _bj.OperationResult(layer=_bk.add_top_layer(doc, "Back to photo", image),
+                                   recipe=None, recipe_path=None, warnings=[])
+
+    back_ops = SimpleNamespace(**vars(real_ops))
+    back_ops.to_photo = lambda doc, **kw: fake_photo(doc, **kw)
+    back_ops.to_photo_klein = lambda doc, klein, **kw: fake_photo(doc, klein=klein, **kw)
+    bp = make_panel(back_doc, PanelEngine(), ops=back_ops)
+    bp.show_tab("photoreal")
+    back = {"group": bp._group_of["photoreal"], "button": bp.photo_button.text(),
+            "strength": [bp.photo_strength.minimum(), bp.photo_strength.maximum(),
+                         bp.photo_strength.value()]}
+    back_doc.setSelection(None)
+    bp.photo_zone_check.setChecked(True)
+    bp.photo_button.click()
+    process_events_until(lambda: bp._job is None)
+    back["no_selection"] = {"error": bp.error_label.text(), "calls": len(photo_calls)}
+    corner = _BSel()
+    corner.select(0, 0, 60, 40, 255)
+    back_doc.setSelection(corner)
+    bp.photo_strength.setValue(0.7)
+    bp.photo_button.click()
+    process_events_until(lambda: bp._job is None)
+    back["sdxl"] = {"call": photo_calls[-1], "error": bp.error_label.text(),
+                    "layers": top_level(back_doc)}
+    bp.photo_zone_check.setChecked(False)
+    bp.model_menus["photoreal"].setCurrentIndex(bp.model_menus["photoreal"].findData("klein"))
+    bp._klein_missing = False
+    bp.photo_button.click()
+    process_events_until(lambda: bp._job is None)
+    back["klein"] = {"call": photo_calls[-1], "error": bp.error_label.text(),
+                     "improve_enabled": bp.photo_improve_button.isEnabled()}
+    res["back_to_photo"] = back
+    back_doc.setSelection(None)
+    back_doc.close()
+
     # The docker wraps the panel.
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()

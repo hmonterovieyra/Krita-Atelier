@@ -31,7 +31,8 @@ from ..comfyui.server import ensure_server as ensure_comfy_server
 from ..comfyui.server import is_startable as can_start_comfy_server
 from ..operations import models as model_choice
 from ..operations.plan import (DEFAULT_DETAIL_STRENGTH, DETAIL_KINDS, DETAIL_STRENGTH_RANGE,
-                               FINISHING_STRENGTH_RANGE,
+                               FINISHING_STRENGTH_RANGE, PHOTO_STRENGTH_RANGE,
+                               DEFAULT_PHOTO_STRENGTH,
                                DEFAULT_FIDELITY, DEFAULT_MODIFY_STRENGTH, DEFAULT_STYLE_REFERENCE,
                                DEFAULT_FACE_IDENTITY, DEFAULT_PEOPLE_STRENGTH, FACE_IDENTITY_RANGE, DEFAULT_TECHNIQUE_STRENGTH, FIDELITY_RANGE,
                                MODIFY_STRENGTH_RANGE, PEOPLE_STRENGTH_RANGE, STYLE_REFERENCE_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size,
@@ -67,7 +68,8 @@ MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "ta
 # The tabs grouped by subject, each group's sections in the order of work (a group of one section
 # shows its page with no second row of tabs).
 GROUPS = (("create", ("create", "references", "techniques", "expand")),
-          ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "upscale")),
+          ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "photoreal",
+                     "upscale")),
           ("people", ("portrait", "details", "faceswap")),
           ("landscape", ("landscape", "scene_cleanup")),
           ("objects", ("detect", "remove", "replace", "modify", "add", "integrate")),
@@ -78,7 +80,7 @@ MAX_EXPAND = 4096
 # Tabs with a model menu (SDXL or FLUX.2 Klein), and tabs whose function exists only in SDXL
 # (their menu shows SDXL and cannot change).
 MODEL_TABS = ("create", "techniques", "remove", "replace", "modify", "add", "integrate",
-              "faceswap")
+              "faceswap", "photoreal")
 SDXL_ONLY_TABS = ("expand", "details")
 KLEIN_STRENGTH_RANGE = (0.1, 1.0)  # operations.klein_edit.mix: the opacity of its repaint
 PROGRESS_SCALE = 1000  # progress bar range: overall advance of the job in thousandths
@@ -128,10 +130,12 @@ def default_operations():
     from ..operations import sharpen as sharpening
     from ..operations import denoise as denoising
     from ..operations import mask_points
+    from ..operations import photoreal
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
                             swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png)
     return SimpleNamespace(generate=generate, klein=klein, remove=remove, add_object=add_object,
+                           to_photo=photoreal.to_photo, to_photo_klein=photoreal.to_photo_klein,
                            expand=expand,
                            upscale=upscale, replace=replace, modify=modify,
                            placement_from_selection=plan.placement_from_selection,
@@ -329,6 +333,7 @@ class AtelierPanel(QWidget):
                            ("denoise", self._build_denoise_tab),
                            ("sharpen", self._build_sharpen_tab),
                            ("finish", self._build_finish_tab),
+                           ("photoreal", self._build_photoreal_tab),
                            ("detect", self._build_detect_tab),
                            ("details", self._build_details_tab),
                            ("faceswap", self._build_faceswap_tab),
@@ -2381,6 +2386,71 @@ class AtelierPanel(QWidget):
             key, roll=f"{p['roll']:+.1f}", pitch=f"{p['pitch']:+.1f}",
             zoom=round(100 * (p["zoom"] - 1)))]))
 
+    PHOTO_FIDELITY = 0.6  # Back to photo keeps the canvas edges this strongly (SDXL union)
+
+    def _build_photoreal_tab(self, page, layout):
+        """Back to photo: the whole canvas, or the selection, repainted as one real photograph
+        (operations.photoreal), so what was added or painted belongs to the photo again."""
+        intro = QLabel(self._t("photoreal_intro"), page)
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        form = QFormLayout()
+        self.photo_edit, self.photo_improve_button = self._modifier_field(
+            page, form, "photo", "photoreal_description", "photoreal_description_placeholder")
+        self.photo_strength = QDoubleSpinBox(page)
+        self.photo_strength.setRange(*PHOTO_STRENGTH_RANGE)
+        self.photo_strength.setSingleStep(0.05)
+        self.photo_strength.setDecimals(2)
+        self.photo_strength.setValue(DEFAULT_PHOTO_STRENGTH)
+        self.photo_strength.setToolTip(self._t("photoreal_strength_tooltip"))
+        form.addRow(self._t("photoreal_strength"), self.photo_strength)
+        layout.addLayout(form)
+        self.photo_zone_check = QCheckBox(self._t("photoreal_zone"), page)
+        self.photo_zone_check.setToolTip(self._t("photoreal_zone_tooltip"))
+        layout.addWidget(self.photo_zone_check)
+        self._sdxl_only["photoreal"] = [self.photo_improve_button]
+        self.photo_button = self._primary(self._button("back_to_photo", self.on_back_to_photo))
+        layout.addWidget(self.photo_button)
+
+    def _photo_zone(self, doc):
+        """The selection as the zone when "Only in the selection" is ticked, else None."""
+        if not self.photo_zone_check.isChecked():
+            return None
+        data = self._selection_bytes(doc)
+        if data is None:
+            raise _InputError("error_no_selection_zone")
+        return QImage(data, doc.width(), doc.height(), doc.width(),
+                      QImage.Format_Grayscale8).copy()
+
+    def on_back_to_photo(self):
+        strength = round(self.photo_strength.value(), 2)
+        if self._klein("photoreal"):
+            self._clear_error()
+            text = self.photo_edit.text().strip()  # Klein reads any language
+            return self._klein_run("back_to_photo", lambda doc, engine, progress:
+                                   self._ops.to_photo_klein(
+                                       doc, self._ops.klein, strength=strength,
+                                       zone=self._photo_zone(doc), description=text,
+                                       seed=self._seed(), engine=engine, settings=self._settings,
+                                       on_progress=progress))
+
+        def job(doc, engine, progress):
+            text = self.photo_edit.text().strip()
+            enhanced = self._improved_text(self.photo_edit, "_photo_enhanced") if text else None
+            fidelity = (self.PHOTO_FIDELITY if wf.CONTROLNET_UNION_SDXL in self._controlnets
+                        else None)
+            return self._ops.to_photo(doc, strength=strength, zone=self._photo_zone(doc),
+                                      description=enhanced.positive if enhanced else text,
+                                      fidelity=fidelity, seed=self._seed(), engine=engine,
+                                      settings=self._settings_for("photo", doc),
+                                      on_progress=progress)
+        if self.photo_edit.text().strip():  # a description goes to SDXL in English
+            return self._prepare_modifier(self.photo_edit, "_photo_enhanced",
+                                          "error_empty_prompt",
+                                          lambda: self._run("back_to_photo", job),
+                                          job_key="back_to_photo")
+        self._run("back_to_photo", job)
+
     def _build_upscale_tab(self, page, layout):
         row = QHBoxLayout()
         self.upscale2_button = self._primary(self._button("upscale_x2", lambda: self.on_upscale(2)))
@@ -3486,6 +3556,8 @@ class AtelierPanel(QWidget):
                     "_object_enhanced"),
             "expand": (self.expand_edit, self.expand_improve_button, "error_empty_prompt",
                        "_expand_enhanced"),
+            "photo": (self.photo_edit, self.photo_improve_button, "error_empty_prompt",
+                      "_photo_enhanced"),
         }[key]
 
     def on_improve(self, key):

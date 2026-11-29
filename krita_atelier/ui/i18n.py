@@ -390,6 +390,22 @@ STRINGS = {
         "upscale_clean_tooltip": "Removes the blocks and halos of JPEG compression before "
                                  "upscaling (1xDeJPG; about 10 s more on a 2.6 MP photo).",
         "tab_finish": "Finish",
+        "tab_photoreal": "Back to photo",
+        "photoreal_intro": "Repaint the picture, or the selected part, as one real photograph: "
+                           "what was added, drawn or changed takes the photo's light, shadows, "
+                           "colour, grain and focus, and stops looking painted or pasted. The "
+                           "result is a new \"Back to photo\" layer.",
+        "photoreal_description": "What it shows",
+        "photoreal_description_placeholder": "Optional, e.g. a woman on a beach at sunset",
+        "photoreal_strength": "Strength",
+        "photoreal_strength_tooltip": "Low only evens out what was added; high makes everything "
+                                      "a photograph but changes more details (faces too). With "
+                                      "Klein it is the result layer's opacity.",
+        "photoreal_zone": "Only in the selection",
+        "photoreal_zone_tooltip": "Only the selected part becomes a photo, the rest stays as it "
+                                  "is. Select it first: Find → Make it the selection, or Krita's "
+                                  "selection tools (Shift adds, Alt takes away).",
+        "back_to_photo": "Back to photo",
         "tab_portrait": "Portrait",
         "tab_landscape": "Landscape",
         "hint_landscape": "The sky, the vegetation and the water of the photo: their colour, and "
@@ -1397,6 +1413,23 @@ STRINGS = {
         "upscale_clean_tooltip": "Quita los bloques y halos de la compresión JPEG antes de "
                                  "escalar (1xDeJPG; unos 10 s más en una foto de 2,6 MP).",
         "tab_finish": "Acabado",
+        "tab_photoreal": "Volver a foto",
+        "photoreal_intro": "Repinta la imagen, o la parte seleccionada, como una sola fotografía "
+                           "real: lo agregado, dibujado o cambiado toma la luz, las sombras, el "
+                           "color, el grano y el foco de la foto, y deja de verse pintado o "
+                           "pegado. El resultado es una capa nueva \"Back to photo\".",
+        "photoreal_description": "Qué muestra",
+        "photoreal_description_placeholder": "Opcional, p. ej. una mujer en una playa al atardecer",
+        "photoreal_strength": "Fuerza",
+        "photoreal_strength_tooltip": "Baja solo empareja lo agregado; alta vuelve todo una "
+                                      "fotografía pero cambia más detalles (también las caras). "
+                                      "Con Klein es la opacidad de la capa del resultado.",
+        "photoreal_zone": "Solo en la selección",
+        "photoreal_zone_tooltip": "Solo la parte seleccionada pasa a ser foto, el resto queda "
+                                  "como está. Selecciónela primero: Detectar → Convertir en "
+                                  "selección, o las herramientas de selección de Krita (Mayús "
+                                  "agrega, Alt quita).",
+        "back_to_photo": "Volver a foto",
         "tab_portrait": "Retrato",
         "tab_landscape": "Paisaje",
         "hint_landscape": "El cielo, la vegetación y el agua de la foto: su color y un cielo "

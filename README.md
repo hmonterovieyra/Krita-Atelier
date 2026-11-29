@@ -309,6 +309,11 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    with **Only in the selection**, on the selected part only: select it with **Detect → Make it the
    selection** or by hand, add (Shift) or take away (Alt) parts with Krita's selection tools. The
    next slider move follows a new or edited selection (**Use the selection again** redraws at once).
+   **Back to photo** repaints the whole picture, or only the selection, as one real camera
+   photograph, so what was added, drawn or changed takes the photo's light, shadows, colour, grain
+   and focus. SDXL repaints at a denoise from the **Strength** (0.2–0.65) keeping the canvas edges
+   with the union ControlNet when installed; FLUX.2 Klein edits the canvas into a photo and the
+   strength is its layer's opacity. The result is a "Back to photo" layer.
 7. While a job runs, the progress bar shows its stage (Uploading, Generating 12/30, Refining 5/30,
    Adding layers) and the step of the operation (e.g. "step 2 of 3"); the sampler steps come from
    ComfyUI's websocket, and the bar stays busy when the websocket is not available. The status lines

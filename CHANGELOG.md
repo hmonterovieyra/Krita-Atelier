@@ -23,6 +23,9 @@ All notable changes to Krita Atelier are documented here. The format follows
 - Masks: **Line** and **Polygon** in every mask panel (marks, Portrait, Landscape). Line takes
   Krita's polyline in the mask's colour and brush (straight lines for cables and wires); Polygon
   takes the polygonal selection tool and paints each closed polygon into the mask.
+- Photo: **Back to photo** repaints the whole picture or the selection as one real photograph
+  (SDXL image-to-image with a photo prompt and the canvas edges kept, or FLUX.2 Klein), so added,
+  drawn or changed parts stop looking painted or pasted; a strength and a "Back to photo" layer.
 
 ### Fixed
 

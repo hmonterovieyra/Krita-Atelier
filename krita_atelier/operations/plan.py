@@ -669,3 +669,18 @@ def finishing_settings(effect, strength=100):
     if effect == "grain":
         return {"opacity": min(255, round(90 * s))}
     raise ValueError(f"unknown finishing effect {effect!r}")
+
+
+PHOTO_STRENGTH_RANGE = (0.1, 1.0)  # Back to photo: how far the canvas is repainted as a photo
+DEFAULT_PHOTO_STRENGTH = 0.5
+PHOTO_DENOISE = (0.2, 0.65)  # SDXL's denoise at the lowest and highest strength: above, the
+# repaint stops following the picture
+
+
+def photo_denoise(strength):
+    """SDXL's denoise for Back to photo at `strength` (PHOTO_STRENGTH_RANGE, linear)."""
+    low, high = PHOTO_STRENGTH_RANGE
+    if not low <= strength <= high:
+        raise ValueError(f"photo strength must be within {low}..{high}, got {strength}")
+    first, last = PHOTO_DENOISE
+    return round(first + (last - first) * (strength - low) / (high - low), 3)

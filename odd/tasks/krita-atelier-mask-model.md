@@ -23,7 +23,7 @@ Branch: feat/mask-model (from feat/region-edits). Delivery: ask-on-risk, work-un
 | T4 | S4 | inline | done (RED: Touch to remove not applied by Remove; GREEN; full suite OK) | 2b56c00 |
 | T5 | S5 | inline | done (tests written with the code, run after it; full suite OK) | 5082027 |
 | T6 | S6, S7 | inline | done (RED: no Details panel, chips off; GREEN; full suite OK) | 5198daa |
-| T7 | S8 | inline | pending | - |
+| T7 | S8 | inline | done (RED: stale "Uses: the painted mark"; GREEN; full suite OK) | a36c4f7 |
 | T8 | S9 | inline | pending | - |
 
 Route evidence: one understood behaviour per task, done in sequence by the parent (no writer trigger: tasks share panel.py and mark.py).

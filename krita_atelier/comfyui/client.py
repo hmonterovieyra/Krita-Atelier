@@ -1,11 +1,14 @@
 """Minimal HTTP client for the ComfyUI API (stdlib only, so it runs inside Krita)."""
 import json
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
+
+from . import websocket
 
 DEFAULT_URL = "http://127.0.0.1:8188"
 
@@ -58,8 +61,21 @@ class ComfyClient:
             time.sleep(self.poll_interval)
         raise ComfyError(f"ComfyUI job {prompt_id} did not finish within {timeout}s")
 
-    def run(self, graph, timeout=600):
-        return self.wait(self.queue(graph), timeout)
+    def run(self, graph, timeout=600, progress=None):
+        """Queue a graph and wait for its images. `progress(value, maximum)` receives the sampler
+        steps from ComfyUI's websocket (called on a listener thread); when the websocket cannot
+        connect, the job still finishes by polling and `progress` is never called."""
+        if progress is None:
+            return self.wait(self.queue(graph), timeout)
+        listener = _ProgressListener.start(self, progress)
+        try:
+            prompt_id = self.queue(graph)
+            if listener is not None:
+                listener.set_prompt_id(prompt_id)
+            return self.wait(prompt_id, timeout)
+        finally:
+            if listener is not None:
+                listener.stop()
 
     def interrupt(self):
         """Stop the job ComfyUI is running now; a waiting `run` then raises ComfyError."""
@@ -88,3 +104,72 @@ class ComfyClient:
     def download(self, image):
         query = urllib.parse.urlencode({k: image.get(k, "") for k in ("filename", "subfolder", "type")})
         return self._request("GET", f"/view?{query}")
+
+
+class _ProgressListener(threading.Thread):
+    """Reads ComfyUI's websocket for one job and forwards its `progress` messages.
+
+    The websocket is open before the prompt is queued, so progress of other clients can arrive
+    while our prompt id is still unknown: those events are buffered and only the ones of our
+    prompt are delivered once `set_prompt_id` is called."""
+
+    MAX_PENDING = 64
+
+    def __init__(self, sock, callback):
+        super().__init__(daemon=True, name="atelier-comfy-progress")
+        self._sock, self._callback = sock, callback
+        self._lock = threading.Lock()
+        self._prompt_id = None
+        self._pending = []  # (prompt_id, value, maximum) seen before our id was known
+
+    @classmethod
+    def start(cls, client, callback):
+        url = websocket.progress_url(client.base_url, client.client_id)
+        try:
+            sock = websocket.WebSocket.connect(url, timeout=min(5, client.request_timeout))
+        except websocket.WebSocketError:
+            return None
+        listener = cls(sock, callback)
+        threading.Thread.start(listener)
+        return listener
+
+    def set_prompt_id(self, prompt_id):
+        """Our prompt id is known: deliver the buffered events of this prompt, drop the rest."""
+        with self._lock:
+            self._prompt_id = prompt_id
+            pending, self._pending = self._pending, []
+        for other, value, maximum in pending:
+            if other == prompt_id:
+                self._callback(value, maximum)
+
+    def _progress(self, data):
+        prompt_id = data.get("prompt_id")
+        value, maximum = int(data["value"]), int(data["max"])
+        with self._lock:
+            known = self._prompt_id
+            if known is None:
+                self._pending.append((prompt_id, value, maximum))
+                del self._pending[:-self.MAX_PENDING]
+                return
+        if prompt_id is None or prompt_id == known:
+            self._callback(value, maximum)
+
+    def run(self):
+        while True:
+            message = self._sock.recv()
+            if message is None:
+                return
+            opcode, payload = message
+            if opcode != websocket.OP_TEXT:
+                continue  # binary frames are previews
+            try:
+                event = json.loads(payload)
+                if event.get("type") != "progress":
+                    continue
+                self._progress(event.get("data") or {})
+            except Exception:  # noqa: BLE001 - progress is best effort, never breaks the job
+                continue
+
+    def stop(self):
+        self._sock.close()
+        self.join(2)

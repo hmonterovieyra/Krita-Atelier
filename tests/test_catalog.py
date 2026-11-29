@@ -1,11 +1,20 @@
 import json
 import os
+import re
 import unittest
 
 from krita_atelier import catalog
 from krita_atelier.prompting.enhancer import TECHNIQUES
 
 CATALOG_PATH = os.path.join(os.path.dirname(catalog.__file__), "catalog.json")
+
+
+def year_span(text):
+    """(first, last) year in a catalog date string such as 'c. 1881–1973', '1960s–1973' or
+    '1814–1849 (volumes published to 1878)'; parenthetical notes are ignored."""
+    main = text.split("(")[0]
+    years = [int(value) for value in re.findall(r"\d{3,4}", main)]
+    return min(years), max(years)
 
 SURREALISTS = [
     "rene_magritte", "max_ernst", "yves_tanguy", "leonora_carrington", "remedios_varo", "kay_sage",
@@ -79,6 +88,14 @@ class CatalogSchemaTest(unittest.TestCase):
                 self.assertTrue(facet.keywords, facet.id)
                 self.assertEqual(facet.id, f"{artist.id}:{facet.facet_id}")
                 self.assertEqual(facet.artist_id, artist.id)
+
+    def test_every_facet_span_falls_inside_its_artist_lifespan(self):
+        for artist in self.cat.artists.values():
+            life_start, life_end = year_span(artist.years)
+            for facet in artist.facets:
+                start, end = year_span(facet.years)
+                self.assertGreaterEqual(start, life_start, facet.id)
+                self.assertLessEqual(end, life_end, facet.id)
 
     def test_ids_are_unique_across_kinds(self):
         with open(CATALOG_PATH, encoding="utf-8") as handle:

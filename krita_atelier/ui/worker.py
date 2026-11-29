@@ -11,16 +11,22 @@ calls raise ComfyError without running) and interrupts ComfyUI from a short-live
 so a slow or unreachable server never blocks the GUI. Note: ComfyUI's /interrupt stops whatever
 job the server runs now, including one queued by another client.
 
+Progress: the engine reports sampler steps from a worker or websocket thread; `ThreadedEngine`
+hands them to the GUI thread through a queued signal (`_ProgressRelay`), so the callback that
+updates widgets always runs on the GUI thread (during the local event loop).
+
 `start_async` runs a call in a worker thread without blocking and hands the outcome to a
 callback on the GUI thread (used for the server reachability check).
 """
 import threading
 
-from PyQt5.QtCore import QEventLoop, QObject, QThread, pyqtSlot
+from PyQt5.QtCore import QEventLoop, QObject, Qt, QThread, pyqtSignal, pyqtSlot
 
 from ..comfyui.client import ComfyError
 
 _RUNNING = set()  # async calls alive; kept referenced so Qt never destroys a running QThread
+_ABANDONED = set()  # calls still running after Krita quit, kept referenced until they end
+WAIT_ON_EXIT_MS = 200  # a quit must not freeze Krita for the whole in-flight engine call
 
 
 class _Call(QThread):
@@ -50,15 +56,41 @@ class _Relay(QObject):
         self._callback(self._thread.result, self._thread.error)
 
 
+class _ProgressRelay(QObject):
+    """Created on the GUI thread; `report` may be called from any thread, `callback` runs on
+    the GUI thread. Pending reports are dropped if the relay is deleted first."""
+    reported = pyqtSignal(int, int)
+
+    def __init__(self, callback, active):
+        super().__init__()
+        self._callback, self._active = callback, active
+        self.reported.connect(self._deliver, Qt.QueuedConnection)
+
+    def report(self, value, maximum):
+        self.reported.emit(int(value), int(maximum))
+
+    @pyqtSlot(int, int)
+    def _deliver(self, value, maximum):
+        if self._active():
+            self._callback(value, maximum)
+
+
 def call_in_thread(fn, *args, **kwargs):
-    """Run fn in a worker QThread; the caller's thread runs a local event loop until it ends."""
+    """Run fn in a worker QThread; the caller's thread runs a local event loop until it ends.
+
+    `QCoreApplication.quit()` (closing Krita) also ends that loop while fn still runs: rather than
+    blocking the GUI thread until the engine call returns, the call is abandoned (its thread is
+    kept referenced until it ends) and reported as interrupted."""
     thread = _Call(fn, args, kwargs)
     loop = QEventLoop()
     thread.finished.connect(loop.quit)
     thread.start()
     if not thread.isFinished():
         loop.exec_()
-    thread.wait()
+    if not thread.wait(WAIT_ON_EXIT_MS):
+        _ABANDONED.add(thread)
+        thread.finished.connect(lambda: _ABANDONED.discard(thread))
+        raise ComfyError("job interrupted: Krita is closing")
     if thread.error is not None:
         raise thread.error
     return thread.result
@@ -80,24 +112,40 @@ class ThreadedEngine:
     def __init__(self, engine, runner=call_in_thread):
         self._engine, self._runner = engine, runner
         self.cancelled = False
+        self._relays = []  # kept alive for the job, so queued progress reports are delivered
 
     def _call(self, fn, *args, **kwargs):
         if self.cancelled:
             raise ComfyError("job cancelled")
-        return self._runner(fn, *args, **kwargs)
+        result = self._runner(fn, *args, **kwargs)
+        if self.cancelled:  # cancelled during the last call: its result must not reach the document
+            raise ComfyError("job cancelled")
+        return result
 
     def upload(self, path, name=None):
         return self._call(self._engine.upload, path, name)
 
-    def run(self, graph, timeout=600):
-        return self._call(self._engine.run, graph, timeout=timeout)
+    def run(self, graph, timeout=600, progress=None):
+        """`progress(value, maximum)` is called on the GUI thread (never after cancel)."""
+        if progress is None:
+            return self._call(self._engine.run, graph, timeout=timeout)
+        relay = _ProgressRelay(progress, lambda: not self.cancelled)
+        self._relays.append(relay)
+        return self._call(self._engine.run, graph, timeout=timeout, progress=relay.report)
 
     def download(self, image):
         return self._call(self._engine.download, image)
 
     def cancel(self):
+        if self.cancelled:  # one interrupt per job: a second one could stop a later job
+            return
         self.cancelled = True
         threading.Thread(target=self._interrupt, daemon=True).start()
+
+    def close(self):
+        """Drop the progress relays on the GUI thread once the job ended, so their QObjects are
+        destroyed by their own thread and late queued reports are discarded."""
+        self._relays.clear()
 
     def _interrupt(self):
         try:

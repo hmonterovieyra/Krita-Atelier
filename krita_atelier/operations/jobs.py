@@ -1,7 +1,7 @@
 """Pure job plumbing for the Krita operations: settings, seeds, the engine port, recipes, results.
 
 The engine port is anything with `upload(path, name)`, `run(graph, timeout)` returning image
-dicts and `download(image)` returning PNG bytes: `comfyui.client.ComfyClient`, or a fake in tests.
+dicts (optionally `run(graph, timeout, progress=callback)` reporting sampler steps) and `download(image)` returning PNG bytes: `comfyui.client.ComfyClient`, or a fake in tests.
 """
 import random
 from dataclasses import dataclass, field
@@ -54,9 +54,13 @@ def normalize_references(references):
     return out
 
 
-def run_single(engine, graph, timeout):
-    """Run a graph and return the PNG bytes of its first image."""
-    images = engine.run(graph, timeout=timeout)
+def run_single(engine, graph, timeout, progress=None):
+    """Run a graph and return the PNG bytes of its first image. `progress(value, maximum)` is
+    passed to the engine only when given, so engines without progress support keep working."""
+    if progress is None:
+        images = engine.run(graph, timeout=timeout)
+    else:
+        images = engine.run(graph, timeout=timeout, progress=progress)
     if not images:
         raise ComfyError("ComfyUI finished without returning an image")
     return engine.download(images[0])

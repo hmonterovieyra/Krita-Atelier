@@ -52,9 +52,9 @@ def upload(engine, image, folder, operation, role):
     return engine.upload(path, name)
 
 
-def run_image(engine, graph, settings, width=None, height=None):
+def run_image(engine, graph, settings, width=None, height=None, progress=None):
     """Run a graph and return its first image, smoothly scaled to width x height if given."""
-    img = QImage.fromData(jobs.run_single(engine, graph, settings.timeout), "PNG")
+    img = QImage.fromData(jobs.run_single(engine, graph, settings.timeout, progress), "PNG")
     if img.isNull():
         raise ComfyError("ComfyUI returned an image Krita cannot read")
     if width and (img.width(), img.height()) != (width, height):

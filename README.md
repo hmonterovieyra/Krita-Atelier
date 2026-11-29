@@ -22,10 +22,12 @@ The script symlinks the plugin into `~/.local/share/krita/pykrita/` and enables 
 Open **Settings > Dockers > Krita Atelier** with a document open. The panel follows Krita's language (English or Spanish).
 
 1. Write a prompt and press **Enhance**: the positive and negative prompts appear and can be edited. A prompt that is not in English is kept as written and a notice says it works best in English.
-2. Pick **Photo** or **Painting**; for Painting, tick techniques (each shows its reference painter) and set their weights (0.1–2.0).
+2. Pick **Photo** or **Painting**. For Painting, tick the quick techniques or use **Painters and styles**: browse **By style** (movements and techniques with their painters) or **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia), or type in the search box (accent- and typo-tolerant, English or Spanish names). Add items with double-click or **Add selected** and set each weight (0.1–2.0). The catalog has 295 painters, 48 periods and 107 styles (`krita_atelier/catalog/catalog.json`).
 3. Add **References** (images, weight 0.6 by default) to guide **Generate** through IP-Adapter.
-4. Run an operation: **Generate**; **Remove object** (select it first); **Add object** (describe it, choose the light side, select where it should stand: its feet go at the bottom center of the selection); **Expand** (pixels per side); **Upscale ×2/×4**. Leave **Seed** empty for a random seed.
-5. The status area shows whether ComfyUI is reachable at `http://127.0.0.1:8188`, the running job, the last result (new layer, recipe path or the unsaved-document warning) and errors. **Cancel** interrupts the running ComfyUI job.
+4. Mark a target with **Mark with brush**: it creates (or shows again) a semi-transparent "Atelier mark" layer on top, makes it active and switches to Krita's freehand brush with a red color; paint over the object. **Remove object**, **Replace** and **Modify** use the painted area as their mask; without a visible mark they use the active selection. After a successful job the mark is hidden (kept for reuse: press **Mark with brush** to show it again); **Clear mark** deletes it.
+5. Run an operation: **Generate**; **Remove object** (mark or select it first); **Replace** (describe the new object: the marked object is replaced by it); **Modify** (describe the change and set **Strength** 0.2–0.9, default 0.55: low keeps the marked content close, high changes more); **Add object** (describe it, choose the light side, select where it should stand: its feet go at the bottom center of the selection); **Expand** (pixels per side); **Upscale ×2/×4**. Leave **Seed** empty for a random seed.
+6. While a job runs, the progress bar shows its stage (Uploading, Generating 12/30, Refining 5/30, Adding layers) and the step of the operation (e.g. "step 2 of 3"); the sampler steps come from ComfyUI's websocket, and the bar stays busy when the websocket is not available. The bar hides when the job ends.
+7. The status area shows whether ComfyUI is reachable at `http://127.0.0.1:8188`, the running job, the last result (new layer, recipe path or the unsaved-document warning) and errors. **Cancel** interrupts the running ComfyUI job.
 
 Note: **Generate** uses your edited positive/negative prompts as long as the prompt, style and techniques are unchanged since **Enhance**; otherwise it enhances again and refreshes both fields.
 
@@ -40,8 +42,20 @@ Note: **Generate** uses your edited positive/negative prompts as long as the pro
 | `expand(doc, left, top, right, bottom, prompt="")` | `expand_canvas` | canvas grown with Krita's resize; "Expanded area" layer masked to the new area |
 | `upscale(doc, factor)` | `upscale` | document scaled x2/x4 with Krita; "AI upscale" layer on top |
 | `add_object(doc, prompt, feet_x, feet_y, height, light_from)` | `add_object` | "Added object" group (shadows, filter masks, rim light) plus an "AI refine" layer |
+| `replace(doc, selection, prompt)` | `replace_object` | "Replaced object" layer (inpaint at denoise 1.0 with the prompt) with a "Replaced area" transparency mask |
+| `modify(doc, selection, prompt, strength=0.55)` | `modify_area` | "Modified area" layer (inpaint at denoise = strength, 0.2–0.9, guided by the existing content) with a "Modified area mask" |
 
-Every function also takes `engine` (anything with `upload`, `run`, `download`; default `ComfyClient()`) and `settings` (`jobs.OperationSettings`: checkpoint, steps, CFG, sampler, timeout). With a selection, `plan.placement_from_selection(x, y, w, h)` gives the feet and height for `add_object`. Operations are synchronous and call Krita, so they run on the GUI thread; the docker moves their engine calls to a worker thread (`krita_atelier/ui/worker.py`).
+`mark.mask_selection(doc)` gives the selection for remove / replace / modify: the painted pixels of a visible "Atelier mark" layer (`mark.ensure_mark`, `mark.clear_mark`), else the active selection. Each operation also takes `on_progress`, called with `progress.ProgressEvent` (stage, index, count, sampler value/maximum) for every stage and step.
+
+Every function also takes `engine` (anything with `upload`, `run`, `download`; default `ComfyClient()`; `run(graph, timeout, progress=callback)` is used only when progress is requested) and `settings` (`jobs.OperationSettings`: checkpoint, steps, CFG, sampler, timeout). With a selection, `plan.placement_from_selection(x, y, w, h)` gives the feet and height for `add_object`. Operations are synchronous and call Krita, so they run on the GUI thread; the docker moves their engine calls to a worker thread (`krita_atelier/ui/worker.py`).
+
+## Known limitations (Phase 1)
+
+- **Cancel** marks the job cancelled and sends ComfyUI `/interrupt`, but it cannot abort an HTTP request already in flight: the docker shows the cancellation when the request returns or reaches `request_timeout` (30 s by default).
+- ComfyUI's `/interrupt` is server-wide: it also stops whatever job the server is running, including one queued by another client.
+- Closing or switching the document while a job runs ends that job and shows an error; layers the job already added stay in the document it started on.
+- Sampler-step progress comes from ComfyUI's websocket. When `/ws` is not reachable the job still finishes by polling, but the bar stays busy with no step count until it ends.
+- "Mark with brush" switches Krita to the freehand brush, its color and size only when a real window with a view exists; headless Krita can only create the mark layer.
 
 ## Development
 
@@ -74,8 +88,14 @@ ATELIER_KRITA_IT=1 python3 -m unittest tests.test_integration_krita_ops -v
 ATELIER_KRITA_IT=1 ATELIER_COMFY_IT=1 python3 -m unittest tests.test_integration_krita_ops -v
 ```
 
-The docker panel is driven programmatically in Krita with a fake engine:
+The docker panel is driven programmatically in Krita with a fake engine; the progress bar, the brush mark and replace/modify have their own module:
 
 ```bash
-ATELIER_KRITA_IT=1 python3 -m unittest tests.test_integration_krita_ui -v
+ATELIER_KRITA_IT=1 python3 -m unittest tests.test_integration_krita_ui tests.test_integration_krita_mark -v
+```
+
+The real ComfyUI websocket progress (a 512x512, 4-step job) is checked with:
+
+```bash
+ATELIER_COMFY_IT=1 python3 -m unittest tests.test_integration_comfy_progress -v
 ```

@@ -4,16 +4,18 @@ Requires Krita and PyQt5; import only from code running inside Krita.
 """
 from ..comfyui import workflows as wf
 from ..prompting.enhancer import enhance
-from . import _krita, jobs, plan
+from . import _krita, jobs, plan, progress
 
 LAYER_NAME = "Generated"
 
 
 def generate(doc, prompt, style="photo", techniques=(), references=(), seed=None,
-             engine=None, settings=None, enhanced=None):
+             engine=None, settings=None, enhanced=None, on_progress=None):
     """txt2img at the document size (multiples of 8; long side capped at plan.MAX_SIDE and
     scaled back up smoothly) added as a new top layer. references: paths or (path, weight).
-    `enhanced` (an EnhancedPrompt, e.g. edited by the user) replaces automatic enhancement."""
+    `enhanced` (an EnhancedPrompt, e.g. edited by the user) replaces automatic enhancement.
+    `on_progress` receives progress.ProgressEvent for each stage and sampler step."""
+    stages = progress.Stages(on_progress, ("upload", "generate", "layers"))
     engine, settings = _krita.defaults(engine, settings)
     enhanced = enhanced or enhance(prompt, style, techniques)
     seed = jobs.resolve_seed(seed)
@@ -21,11 +23,13 @@ def generate(doc, prompt, style="photo", techniques=(), references=(), seed=None
     gen_w, gen_h = plan.generation_size(width, height)
     refs = jobs.normalize_references(references)
 
+    stages.start("upload")
     uploaded = [engine.upload(path, _krita.unique_name("generate", "reference", path)) for path, _ in refs]
     graph = wf.text_to_image(settings.sampler(seed), enhanced.positive, enhanced.negative, gen_w, gen_h,
                              [wf.Reference(name, w) for name, (_, w) in zip(uploaded, refs)])
-    image = _krita.run_image(engine, graph, settings, width, height)
+    image = _krita.run_image(engine, graph, settings, width, height, progress=stages.start("generate"))
 
+    stages.start("layers")
     layer = _krita.add_top_layer(doc, LAYER_NAME, image)
     recipe = jobs.build_recipe(
         "generate", prompt, enhanced, settings, seed,

@@ -19,7 +19,7 @@ Branch: feat/mask-model (from feat/region-edits). Delivery: ask-on-risk, work-un
 |---|---|---|---|---|
 | T1 | S1 | inline | done (RED: SAM points reached the read; GREEN; full suite 1064 OK) | 4658dee |
 | T2 | S2 | inline | done (behaviour kept: full suite with Krita OK) | 69089c5 |
-| T3 | S3 | inline | pending | - |
+| T3 | S3 | inline | done (RED: hidden mark deleted, selection left; GREEN; full suite OK) | 444e41b |
 | T4 | S4 | inline | pending | - |
 | T5 | S5 | inline | pending | - |
 | T6 | S6, S7 | inline | pending | - |

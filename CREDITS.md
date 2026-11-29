@@ -37,7 +37,8 @@ read the model's page before you use it.
 | MAT Places512 | Clean up (Fill with MAT) | Model card |
 | LaMa `big-lama.pt` | Clean up (Fill with LaMa) | Apache-2.0 (advimman/lama on GitHub) |
 | OmniSR X2/X4 | Upscale fallback | Model card |
-| Depth Anything V2 Small | Depth | Model card |
+| Depth Anything V2 Small | Depth guide for SDXL | Model card |
+| Depth Anything 3 Small (`depth_anything_3_small.safetensors`) | Depth of field | Apache-2.0 (DA3-Small model card) |
 | `inswapper_128`, `hyperswap_1a_256` | Change face (ReActor) | Model card; `inswapper_128` is commonly reported as non-commercial |
 | CodeFormer v0.1.0 | Change face restore | Model card; commonly reported as non-commercial |
 | Gemma 3 4B (`gemma3:4b`) by Google | Local LLM | Gemma Terms of Use (model card) |

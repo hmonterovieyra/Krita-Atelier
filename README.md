@@ -350,6 +350,10 @@ The colour and finishing use cases add or remove only their own named layers:
 per-object colour; `finishing.apply_finishing(doc, options, subject_mask)` adds "Atelier tone",
 "Atelier focus", "Atelier depth of field", "Atelier vignette" and "Atelier grain". Focus and depth of
 field need the subject mask from `vision.segment`; `clear_colour`/`clear_finishing` remove them.
+With DA3-Small in ComfyUI (`models/geometry_estimation/depth_anything_3_small.safetensors`,
+Apache-2.0) `finishing.depth_area` measures the photo's depth and SAM's sky, and depth of field
+blurs more the further a place is from the subject's depth; without it, everything outside the
+subject is blurred alike.
 
 Every function also takes `engine` (anything with `upload`, `run`, `download`; default
 `ComfyClient()`; `run(graph, timeout, progress=callback)` is used only when progress is requested) and

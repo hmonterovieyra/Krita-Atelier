@@ -568,7 +568,8 @@ def build(out_dir):
     finish_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
                                     for k, v in vars(real_ops).items()})
     finish_ops.mix = MixRecorder(real_ops.mix)
-    fp = make_panel(finish_doc, PanelEngine(), ops=finish_ops)
+    finish_engine = PanelEngine()
+    fp = make_panel(finish_doc, finish_engine, ops=finish_ops)
     res["estimate"] = fp.estimate_label.text()
     fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("bw"))
     fp.colour_button.click()
@@ -594,6 +595,24 @@ def build(out_dir):
     fp.finish_button.click()
     res["finishing"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
                         "result": fp.result_label.text()}
+    # Depth of field: by the subject alone without DA3 on the server, by DA3's depth with it
+    for key in ("tone", "vignette", "focus"):
+        fp.finish_checks[key].setChecked(False)
+    fp.finish_checks["depth_of_field"].setChecked(True)
+    depth_calls = []
+    finish_ops.depth_area = lambda doc, mask, engine=None, settings=None: (
+        depth_calls.append(mask.width()), bytes(doc.width() * doc.height()))[1]
+    fp.finish_button.click()
+    process_events_until(lambda: fp._job is None)
+    res["dof_plain"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
+                        "result": fp.result_label.text(), "depth_calls": len(depth_calls)}
+    finish_engine.depth3 = ["depth_anything_3_small.safetensors"]
+    fp.finish_button.click()
+    process_events_until(lambda: fp._job is None)
+    res["dof_da3"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
+                      "result": fp.result_label.text(), "depth_calls": depth_calls}
+    finish_engine.depth3 = []
+    fp.finish_checks["depth_of_field"].setChecked(False)
     fp.catalog_picker.choose("oil_impasto")
     fp.catalog_picker.choose("watercolor")
     fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("sepia"))

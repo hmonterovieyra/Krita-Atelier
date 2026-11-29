@@ -661,3 +661,38 @@ class IntegratePromptTest(unittest.TestCase):
     def test_integrate_keeps_a_margin_for_contact_shadows(self):
         self.assertEqual(plan.mask_softening((0, 0, 400, 100), "integrate"), (32, 16))
         self.assertEqual(plan.mask_softening((0, 0, 50, 20), "integrate"), (8, 4))
+
+
+class DepthBlurAreaTest(unittest.TestCase):
+    """Depth of field from DA3: 0 (sharp) at the subject's depth, 255 (full blur) at `span` grey
+    levels of depth away or more; near is bright in the depth map, the sky counts as farthest."""
+
+    def test_blur_grows_with_the_distance_from_the_subject_depth(self):
+        depth = bytes([200, 200, 200, 150, 100, 0])
+        subject = bytes([255, 255, 0, 0, 0, 0])
+        area = plan.depth_blur_area(depth, subject, None, span=100)
+        self.assertEqual(list(area), [0, 0, 0, 127, 255, 255])
+
+    def test_the_subject_stays_sharp_even_where_its_depth_differs(self):
+        depth = bytes([200, 60, 200, 60])
+        subject = bytes([255, 255, 255, 0])
+        self.assertEqual(list(plan.depth_blur_area(depth, subject, None, span=100))[:3], [0, 0, 0])
+
+    def test_nearer_than_the_subject_blurs_too(self):
+        area = plan.depth_blur_area(bytes([100, 150]), bytes([255, 0]), None, span=100)
+        self.assertEqual(list(area), [0, 127])
+
+    def test_the_sky_is_the_farthest_whatever_its_depth_says(self):
+        # DA3-Small has no sky head: a clear sky came out lighter (nearer) than the far city
+        depth = bytes([220, 200, 200])
+        subject = bytes([255, 0, 0])
+        sky = bytes([0, 255, 0])
+        self.assertEqual(list(plan.depth_blur_area(depth, subject, sky, span=100)), [0, 255, 51])
+
+    def test_it_needs_a_subject_and_matching_sizes(self):
+        with self.assertRaises(ValueError):
+            plan.depth_blur_area(bytes([1, 2]), bytes([0, 0]), None)
+        with self.assertRaises(ValueError):
+            plan.depth_blur_area(bytes([1, 2]), bytes([255]), None)
+        with self.assertRaises(ValueError):
+            plan.depth_blur_area(bytes([1, 2]), bytes([255, 0]), bytes([0]))

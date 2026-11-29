@@ -214,6 +214,7 @@ STRINGS = {
         "finish_grain": "Grain",
         "apply_finishing": "Apply finishing",
         "finishing_done": "Finishing layers: {count}",
+        "finishing_depth": "Depth of field followed the photo's depth (Depth Anything 3).",
         "mix": "Mix techniques",
         "mix_regions": "Per region: first technique on the subject, second on the background",
         "show_examples": "Show technique examples",
@@ -1175,6 +1176,8 @@ STRINGS = {
         "finish_grain": "Grano",
         "apply_finishing": "Aplicar acabado",
         "finishing_done": "Capas de acabado: {count}",
+        "finishing_depth": "La profundidad de campo siguió la profundidad de la foto "
+                           "(Depth Anything 3).",
         "mix": "Mezclar técnicas",
         "mix_regions": "Por región: la primera técnica en el sujeto, la segunda en el fondo",
         "show_examples": "Ver ejemplos de técnicas",

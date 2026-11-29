@@ -214,6 +214,27 @@ def invert_mask(mask):
     return bytes(255 - value for value in mask)
 
 
+DEPTH_SPAN = 96  # grey levels of depth from the subject's to full blur (min-max depth map)
+
+
+def depth_blur_area(depth, subject, sky=None, span=DEPTH_SPAN):
+    """Depth of field's blur mask from a depth map (gray bytes, near is bright, min-max
+    normalised): 0 at the subject's depth (the median under `subject`, gray bytes, >= 128 is the
+    subject), rising to 255 at `span` levels nearer or farther. The subject itself stays 0. Where
+    `sky` (gray bytes) is >= 128 the depth counts as 0, the farthest: DA3-Small has no sky head
+    and put a clear sky nearer than a far city."""
+    if len(subject) != len(depth) or (sky is not None and len(sky) != len(depth)):
+        raise ValueError("depth, subject and sky masks must be the same size")
+    if sky is not None:
+        depth = bytes(0 if s >= 128 else d for d, s in zip(depth, sky))
+    under = sorted(d for d, s in zip(depth, subject) if s >= 128)
+    if not under:
+        raise ValueError("depth of field needs a subject in the mask")
+    centre = under[len(under) // 2]
+    return bytes(0 if s >= 128 else min(255, abs(d - centre) * 255 // span)
+                 for d, s in zip(depth, subject))
+
+
 def radial_mask(width, height, inner=0.45, feather=0.25):
     """Vignette mask: 0 in the centre, 255 at the edges, ramping over `feather`.
 

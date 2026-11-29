@@ -514,6 +514,32 @@ def sam3_detect(image, text=None, boxes=(), threshold=SAM3_DEFAULT_THRESHOLD, re
     return g.nodes
 
 
+DEPTH3_MODEL = "depth_anything_3_small.safetensors"  # Apache-2.0, ComfyUI core nodes
+DEPTH3_RESOLUTION = 504  # DA3's default (a multiple of 14): 2 s on a 4310 px photo, upsampled back
+
+
+def depth_map(image, prefix="atelier_depth", resolution=DEPTH3_RESOLUTION, checkpoint=SAM3_MODEL):
+    """One graph: DA3-Small's depth of `image` (min-max grey, near is bright) and SAM 3.1's sky
+    in one mask, which the depth map lacks (DA3-Small has no sky head). Returns (graph,
+    {"depth": SaveImage id, "sky": SaveImage id})."""
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    model = g.add("LoadDA3Model", model_name=DEPTH3_MODEL, weight_dtype="fp16")
+    geometry = g.add("DA3Inference", da3_model=g.out(model), image=g.out(img),
+                     resolution=int(resolution), resize_method="upper_bound_resize", mode="mono")
+    render = g.add("DA3Render", da3_geometry=g.out(geometry), output="depth",
+                   **{"output.normalization": "min_max", "output.apply_sky_clip": False})
+    saves = {"depth": g.add("SaveImage", images=g.out(render), filename_prefix=f"{prefix}_depth")}
+    ckpt = g.add("CheckpointLoaderSimple", ckpt_name=checkpoint)
+    encoded = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=sam3_prompt("sky"))
+    detected = g.add("SAM3_Detect", model=g.out(ckpt, 0), image=g.out(img),
+                     conditioning=g.out(encoded), threshold=SAM3_DEFAULT_THRESHOLD,
+                     refine_iterations=2, individual_masks=False)
+    sky = g.add("MaskToImage", mask=g.out(detected, 0))
+    saves["sky"] = g.add("SaveImage", images=g.out(sky), filename_prefix=f"{prefix}_sky")
+    return g.nodes, saves
+
+
 def sam3_detect_many(image, texts, threshold=SAM3_DEFAULT_THRESHOLD, refine_iterations=2,
                      prefix="atelier_detect", checkpoint=SAM3_MODEL, limit=SAM3_MAX_DETECTIONS,
                      individual=True):

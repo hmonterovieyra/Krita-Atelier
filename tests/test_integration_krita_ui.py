@@ -179,6 +179,14 @@ class KritaPanelTest(unittest.TestCase):
         self.assertIn("Atelier tone", f["layers"])
         self.assertIn("Atelier vignette", f["layers"])
         self.assertIn("Atelier focus", f["layers"])
+        plain, da3 = self.r["dof_plain"], self.r["dof_da3"]
+        self.assertEqual((plain["error"], plain["depth_calls"]), ("", 0))
+        self.assertEqual(plain["result"], tr("finishing_done", "en", count=1))
+        self.assertIn("Atelier depth of field", plain["layers"])
+        self.assertEqual(da3["error"], "")
+        self.assertEqual(len(da3["depth_calls"]), 1)  # DA3 measured once, with the subject mask
+        self.assertEqual(da3["result"], tr("finishing_done", "en", count=1) + "\n" +
+                         tr("finishing_depth", "en"))
 
     def test_the_confirm_summary_shows_the_recipe_and_the_estimate(self):
         c = self.r["confirm"]

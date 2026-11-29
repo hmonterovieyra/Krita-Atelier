@@ -98,7 +98,7 @@ def default_operations():
     """The real use cases (imported here: they need Krita)."""
     from ..operations import mark, plan
     from ..operations.add_object import add_object
-    from ..operations.finishing import apply_finishing
+    from ..operations.finishing import apply_finishing, depth_area, depth_ready
     from ..operations.selective_color import apply_color
     from ..operations.technique_mix import canvas_png, mix
     from ..vision import segment
@@ -139,7 +139,8 @@ def default_operations():
                            find_mark=mark.find_mark, mark_color=mark.mark_color,
                            mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
                            activate_brush=mark.activate_brush, apply_color=apply_color,
-                           apply_finishing=apply_finishing, find_subject=segment.find, mix=mix,
+                           apply_finishing=apply_finishing, depth_area=depth_area,
+                           depth_ready=depth_ready, find_subject=segment.find, mix=mix,
                            canvas_png=canvas_png, export_all=export_all,
                            export_recipes=export_recipes, detect=detect.detect,
                            mark_from_masks=mark.mark_from_masks,
@@ -4397,13 +4398,30 @@ class AtelierPanel(QWidget):
             if (flags["focus"] or flags["depth_of_field"]) and self._subject_mask is None:
                 raise _InputError("error_no_subject")
             options = SimpleNamespace(**flags)
-            layers = self._ops.apply_finishing(self._document(), options,
-                                               subject_mask=self._subject_mask)
+            if not flags["depth_of_field"]:
+                layers = self._ops.apply_finishing(self._document(), options,
+                                                   subject_mask=self._subject_mask)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
-        self.result_label.setText(self._t("finishing_done", count=len(layers)))
+        if not flags["depth_of_field"]:
+            return self.result_label.setText(self._t("finishing_done", count=len(layers)))
+        mask = self._subject_mask
+
+        def job(doc, engine, progress):  # DA3's depth when the server has it (a ComfyUI job)
+            area = (self._ops.depth_area(doc, mask, engine=engine, settings=self._settings)
+                    if self._ops.depth_ready(engine) else None)
+            return self._ops.apply_finishing(doc, options, subject_mask=mask,
+                                             depth_area=area), area is not None
+
+        def done(result):
+            layers, by_depth = result
+            lines = [self._t("finishing_done", count=len(layers))]
+            self.result_label.setText("\n".join(lines + ([self._t("finishing_depth")]
+                                                         if by_depth else [])))
+
+        self._run("apply_finishing", job, done=done)
 
     def _update_estimate(self):
         try:

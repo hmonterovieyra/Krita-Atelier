@@ -30,6 +30,9 @@ class FakeEngine:
     def inpaint_models(self):
         return list(getattr(self, "fills", []))  # MAT only, unless a test installs LaMa
 
+    def depth3_models(self):
+        return list(getattr(self, "depth3", []))  # no DA3, unless a test installs it
+
     def upload(self, path, name=None):
         from PyQt5.QtGui import QImage
         img = QImage(str(path))

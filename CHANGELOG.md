@@ -8,6 +8,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Depth of field follows the photo's depth when ComfyUI has DA3-Small: sharp at the subject's
+  depth, more blur the further away, the sky (found by SAM, as DA3-Small has no sky head) as the
+  farthest. Without the model it blurs everything outside the subject, as before.
+
 - Clean up the scene: a **Fill with** menu, MAT (the default) or LaMa (`big-lama.pt`,
   Apache-2.0, in `models/inpaint`). Measured on real crops: MAT is closer on thin cables, LaMa on
   pole-sized holes. LaMa chosen but not installed says where the file goes.

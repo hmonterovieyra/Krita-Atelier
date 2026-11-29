@@ -406,6 +406,14 @@ STRINGS = {
         "photoreal_zone_tooltip": "Only the selected part becomes a photo, the rest stays as it "
                                   "is. Select it first: Find → Make it the selection, or Krita's "
                                   "selection tools (Shift adds, Alt takes away).",
+        "photoreal_passes": "Passes",
+        "photoreal_passes_tooltip": "How many times it runs, each pass on the previous result: a "
+                                    "drawing gets closer to a photo each time. Each pass leaves "
+                                    "its own layer.",
+        "photoreal_alternate": "Alternate SDXL and Klein",
+        "photoreal_alternate_tooltip": "From the model chosen above, the passes alternate with the "
+                                       "other one (SDXL, Klein, SDXL…): in trials it got to a photo "
+                                       "fastest.",
         "back_to_photo": "Back to photo",
         "tab_portrait": "Portrait",
         "tab_landscape": "Landscape",
@@ -1437,6 +1445,14 @@ STRINGS = {
                                   "como está. Selecciónela primero: Detectar → Convertir en "
                                   "selección, o las herramientas de selección de Krita (Mayús "
                                   "agrega, Alt quita).",
+        "photoreal_passes": "Pasadas",
+        "photoreal_passes_tooltip": "Cuántas veces se corre, cada pasada sobre el resultado "
+                                    "anterior: un dibujo se acerca más a una foto cada vez. Cada "
+                                    "pasada deja su propia capa.",
+        "photoreal_alternate": "Alternar SDXL y Klein",
+        "photoreal_alternate_tooltip": "Desde el modelo elegido arriba, las pasadas se alternan con "
+                                       "el otro (SDXL, Klein, SDXL…): en las pruebas fue lo que más "
+                                       "rápido llegó a una foto.",
         "back_to_photo": "Volver a foto",
         "tab_portrait": "Retrato",
         "tab_landscape": "Paisaje",

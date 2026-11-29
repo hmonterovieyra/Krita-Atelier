@@ -43,5 +43,24 @@ class PhotoStrengthTest(unittest.TestCase):
                 plan.photo_denoise(bad)
 
 
+class PhotoPassesTest(unittest.TestCase):
+    def test_passes_repeat_the_chosen_model_or_alternate_from_it(self):
+        self.assertEqual(plan.photo_passes("sdxl", 1, alternate=False), ["sdxl"])
+        self.assertEqual(plan.photo_passes("klein", 3, alternate=False), ["klein"] * 3)
+        self.assertEqual(plan.photo_passes("sdxl", 4, alternate=True),
+                         ["sdxl", "klein", "sdxl", "klein"])
+        self.assertEqual(plan.photo_passes("klein", 3, alternate=True),
+                         ["klein", "sdxl", "klein"])
+
+    def test_the_count_and_the_model_are_checked(self):
+        low, high = plan.PHOTO_PASSES_RANGE
+        self.assertEqual((low, high), (1, 5))
+        for bad in (0, 6):
+            with self.assertRaises(ValueError):
+                plan.photo_passes("sdxl", bad)
+        with self.assertRaises(ValueError):
+            plan.photo_passes("flux", 2)
+
+
 if __name__ == "__main__":
     unittest.main()

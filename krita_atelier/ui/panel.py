@@ -32,6 +32,7 @@ from ..comfyui.server import is_startable as can_start_comfy_server
 from ..operations import models as model_choice
 from ..operations.plan import (DEFAULT_DETAIL_STRENGTH, DETAIL_KINDS, DETAIL_STRENGTH_RANGE,
                                FINISHING_STRENGTH_RANGE, PHOTO_STRENGTH_RANGE,
+                               PHOTO_PASSES_RANGE, photo_passes,
                                DEFAULT_PHOTO_STRENGTH,
                                DEFAULT_FIDELITY, DEFAULT_MODIFY_STRENGTH, DEFAULT_STYLE_REFERENCE,
                                DEFAULT_FACE_IDENTITY, DEFAULT_PEOPLE_STRENGTH, FACE_IDENTITY_RANGE, DEFAULT_TECHNIQUE_STRENGTH, FIDELITY_RANGE,
@@ -2431,7 +2432,18 @@ class AtelierPanel(QWidget):
         self.photo_strength.setValue(DEFAULT_PHOTO_STRENGTH)
         self.photo_strength.setToolTip(self._t("photoreal_strength_tooltip"))
         form.addRow(self._t("photoreal_strength"), self.photo_strength)
+        self.photo_passes = QSpinBox(page)
+        self.photo_passes.setRange(*PHOTO_PASSES_RANGE)
+        self.photo_passes.setValue(1)
+        self.photo_passes.setToolTip(self._t("photoreal_passes_tooltip"))
+        form.addRow(self._t("photoreal_passes"), self.photo_passes)
+        self.photo_alternate_check = QCheckBox(self._t("photoreal_alternate"), page)
+        self.photo_alternate_check.setToolTip(self._t("photoreal_alternate_tooltip"))
+        self.photo_alternate_check.setEnabled(False)  # with one pass there is nothing to alternate
+        self.photo_passes.valueChanged.connect(
+            lambda value: self.photo_alternate_check.setEnabled(value > 1))
         layout.addLayout(form)
+        layout.addWidget(self.photo_alternate_check)
         self.photo_zone_check = QCheckBox(self._t("photoreal_zone"), page)
         self.photo_zone_check.setToolTip(self._t("photoreal_zone_tooltip"))
         layout.addWidget(self.photo_zone_check)
@@ -2450,28 +2462,39 @@ class AtelierPanel(QWidget):
                       QImage.Format_Grayscale8).copy()
 
     def on_back_to_photo(self):
+        """Back to photo, once or several passes (each on the previous result), with the tab's
+        model or alternating SDXL and Klein from it: a drawing gets closer to a photo each time."""
         strength = round(self.photo_strength.value(), 2)
-        if self._klein("photoreal"):
-            self._clear_error()
-            text = self.photo_edit.text().strip()  # Klein reads any language
-            return self._klein_run("back_to_photo", lambda doc, engine, progress:
-                                   self._ops.to_photo_klein(
-                                       doc, self._ops.klein, strength=strength,
-                                       zone=self._photo_zone(doc), description=text,
-                                       seed=self._seed(), engine=engine, settings=self._settings,
-                                       on_progress=progress))
+        first = "klein" if self._klein("photoreal") else "sdxl"
+        families = photo_passes(first, self.photo_passes.value(),
+                                alternate=self.photo_alternate_check.isChecked())
+        self._clear_error()
+        if "klein" in families and self._klein_missing:
+            return self._show_error(self._t("error_klein_missing"))
 
         def job(doc, engine, progress):
+            zone = self._photo_zone(doc)  # read once: every pass works on the same area
             text = self.photo_edit.text().strip()
             enhanced = self._improved_text(self.photo_edit, "_photo_enhanced") if text else None
             fidelity = (self.PHOTO_FIDELITY if wf.CONTROLNET_UNION_SDXL in self._controlnets
                         else None)
-            return self._ops.to_photo(doc, strength=strength, zone=self._photo_zone(doc),
-                                      description=enhanced.positive if enhanced else text,
-                                      fidelity=fidelity, seed=self._seed(), engine=engine,
-                                      settings=self._settings_for("photo", doc),
-                                      on_progress=progress)
-        if self.photo_edit.text().strip():  # a description goes to SDXL in English
+            result = None
+            for index, family in enumerate(families):
+                if family == "klein":  # Klein reads any language: the user's words
+                    result = self._ops.to_photo_klein(
+                        doc, self._ops.klein, strength=strength, zone=zone, description=text,
+                        seed=self._seed(), engine=engine, settings=self._settings,
+                        on_progress=progress)
+                else:
+                    result = self._ops.to_photo(
+                        doc, strength=strength, zone=zone,
+                        description=enhanced.positive if enhanced else text, fidelity=fidelity,
+                        seed=self._seed(), engine=engine,
+                        settings=self._settings_for("photo", doc), on_progress=progress)
+                if len(families) > 1:
+                    result.layer.setName(f"Back to photo (pass {index + 1} of {len(families)})")
+            return result
+        if "sdxl" in families and self.photo_edit.text().strip():  # SDXL reads English
             return self._prepare_modifier(self.photo_edit, "_photo_enhanced",
                                           "error_empty_prompt",
                                           lambda: self._run("back_to_photo", job),

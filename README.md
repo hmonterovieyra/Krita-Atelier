@@ -315,7 +315,9 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    photograph, so what was added, drawn or changed takes the photo's light, shadows, colour, grain
    and focus. SDXL repaints at a denoise from the **Strength** (0.2–0.65) keeping the canvas edges
    with the union ControlNet when installed; FLUX.2 Klein edits the canvas into a photo and the
-   strength is its layer's opacity. The result is a "Back to photo" layer.
+   strength is its layer's opacity. The result is a "Back to photo" layer. **Passes** (1–5) run
+   it again on its own result, a layer each; **Alternate SDXL and Klein** switches model every
+   pass from the one chosen (a drawing gets to a photo fastest that way).
 7. While a job runs, the progress bar shows its stage (Uploading, Generating 12/30, Refining 5/30,
    Adding layers) and the step of the operation (e.g. "step 2 of 3"); the sampler steps come from
    ComfyUI's websocket, and the bar stays busy when the websocket is not available. The status lines

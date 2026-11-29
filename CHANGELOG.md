@@ -8,6 +8,9 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Back to photo: **Passes** (1–5) run it again on its own result, a layer each, and **Alternate
+  SDXL and Klein** switches model every pass from the one chosen.
+
 - Finish: **Find subjects** lists every person and object in the picture with their parts, the
   same search as Detect; click one or several and their union is the subject of Focus, Depth of
   field and per-object colour, coloured on the canvas. Find subject by name still works and

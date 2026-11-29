@@ -2616,6 +2616,17 @@ def build(out_dir):
     process_events_until(lambda: bp._job is None)
     back["klein"] = {"call": photo_calls[-1], "error": bp.error_label.text(),
                      "improve_enabled": bp.photo_improve_button.isEnabled()}
+    # three passes alternating from SDXL: SDXL, Klein, SDXL, a layer each
+    back["alternate_off_at_one"] = bp.photo_alternate_check.isEnabled()
+    bp.model_menus["photoreal"].setCurrentIndex(bp.model_menus["photoreal"].findData("sdxl"))
+    bp.photo_passes.setValue(3)
+    bp.photo_alternate_check.setChecked(True)
+    calls = len(photo_calls)
+    bp.photo_button.click()
+    process_events_until(lambda: bp._job is None)
+    back["passes"] = {"models": ["klein" if c["klein"] else "sdxl" for c in photo_calls[calls:]],
+                      "layers": [n for n in top_level(back_doc) if n.startswith("Back to photo")],
+                      "error": bp.error_label.text()}
     res["back_to_photo"] = back
     back_doc.setSelection(None)
     back_doc.close()

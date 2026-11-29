@@ -684,3 +684,20 @@ def photo_denoise(strength):
         raise ValueError(f"photo strength must be within {low}..{high}, got {strength}")
     first, last = PHOTO_DENOISE
     return round(first + (last - first) * (strength - low) / (high - low), 3)
+
+
+PHOTO_PASSES_RANGE = (1, 5)  # Back to photo run again on its own result: a drawing gets closer
+# to a photo each time, alternating SDXL and Klein worked best (the user's trials)
+
+
+def photo_passes(first, count, alternate=False):
+    """The model of each Back to photo pass: `first` ("sdxl" or "klein") every time, or
+    alternating with the other one from `first`."""
+    low, high = PHOTO_PASSES_RANGE
+    if not low <= count <= high:
+        raise ValueError(f"passes must be within {low}..{high}, got {count}")
+    families = ("sdxl", "klein")
+    if first not in families:
+        raise ValueError(f"model must be one of {families}, got {first!r}")
+    other = families[1 - families.index(first)]
+    return [other if alternate and i % 2 else first for i in range(count)]

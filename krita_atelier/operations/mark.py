@@ -13,7 +13,7 @@ from contextlib import contextmanager
 
 from krita import ManagedColor, Selection
 from PyQt5.QtCore import QByteArray
-from PyQt5.QtGui import QColor, QImage
+from PyQt5.QtGui import QColor, QImage, QPainter
 
 from ..workbench import nodes
 from . import plan
@@ -205,7 +205,9 @@ def activate_mark_tool(app, doc, operation, mode="add"):
     return activate_colour(app, doc, mark_color(operation), mode)
 
 
-MASK_MODES = ("add", "erase", "soften")
+MASK_MODES = ("add", "erase", "soften", "line", "polygon")
+LINE_TOOL = "KisToolPolyline"  # straight lines in the brush: click, click, double-click ends
+POLYGON_TOOL = "KisToolSelectPolygonal"  # a polygon outline, painted in by fill_selection
 SOFTEN_PRESETS = ("x) Filter Blur", "k) Blender Blur")  # Krita's brushes that blur what they
 # pass over (the pixels and their alpha): a mask's edge becomes soft where it is brushed
 
@@ -213,10 +215,12 @@ SOFTEN_PRESETS = ("x) Filter Blur", "k) Blender Blur")  # Krita's brushes that b
 def activate_colour(app, doc, color, mode="add"):
     """The freehand brush in `color` (r, g, b), plain and sized for the document; `mode` "erase"
     puts it in Krita's eraser mode (what it paints over is taken out), "soften" takes a blur
-    brush (what it passes over is blurred)."""
+    brush (what it passes over is blurred), "line" Krita's polyline tool with that brush (straight
+    lines, e.g. a cable) and "polygon" its polygonal selection tool (the caller paints each
+    closed polygon into the mask: fill_selection)."""
     if mode not in MASK_MODES:
         raise ValueError(f"mode must be one of {MASK_MODES}, got {mode!r}")
-    action = app.action(BRUSH_TOOL)
+    action = app.action({"line": LINE_TOOL, "polygon": POLYGON_TOOL}.get(mode, BRUSH_TOOL))
     if action is not None:
         action.trigger()
     window = app.activeWindow()
@@ -302,3 +306,32 @@ def mark_from_selection(doc, operation):
     doc.setSelection(None)  # Selection() would leave an empty live selection: nothing paints
     doc.refreshProjection()
     return node
+
+
+def fill_selection(doc, node, color):
+    """Paint the active selection into `node` in `color` (r, g, b), over what it holds, then
+    clear the selection (ready for the next polygon). False, and nothing done, without one."""
+    selection = doc.selection()
+    if selection is None or selection.width() <= 0 or selection.height() <= 0:
+        return False
+    x, y, w, h = selection.x(), selection.y(), selection.width(), selection.height()
+    alpha = QImage(bytes(selection.pixelData(x, y, w, h)), w, h, w, QImage.Format_Grayscale8)
+    patch = QImage(w, h, QImage.Format_ARGB32)
+    patch.fill(QColor(*color))
+    patch.setAlphaChannel(alpha)
+    if node.colorDepth() != "U8":  # the plugin's mask layers are 8-bit (nodes.new_paint_layer)
+        raise ValueError(f"mask layer must be 8-bit, got {node.colorDepth()}")
+    base = _node_patch(node, x, y, w, h)
+    painter = QPainter(base)
+    painter.drawImage(0, 0, patch)
+    painter.end()
+    node.setPixelData(QByteArray(nodes.bgra_bytes(base)), x, y, w, h)
+    doc.setSelection(Selection())
+    doc.refreshProjection()
+    return True
+
+
+def _node_patch(node, x, y, w, h):
+    """The node's pixels in that rect as an ARGB32 image (8-bit BGRA, as the plugin's layers)."""
+    data = bytes(node.pixelData(x, y, w, h))
+    return QImage(data, w, h, w * 4, QImage.Format_ARGB32).copy()

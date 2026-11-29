@@ -141,12 +141,29 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         # blur brush after the plain one
         e = self.ops["eraser_fake_view"]
         result = lambda mode: {"tool": True, "view": True, "mode": mode}  # noqa: E731
-        self.assertEqual(e["add"], {"eraser_mode": False, "presets": ["BASIC"],
-                                    "result": result("add")})
-        self.assertEqual(e["erase"], {"eraser_mode": True, "presets": ["BASIC"],
-                                      "result": result("erase")})
-        self.assertEqual(e["soften"], {"eraser_mode": False, "presets": ["BASIC", "BLUR"],
-                                       "result": result("soften")})
+        for mode, eraser in (("add", False), ("erase", True)):
+            self.assertEqual((e[mode]["eraser_mode"], e[mode]["presets"], e[mode]["result"]),
+                             (eraser, ["BASIC"], result(mode)))
+        self.assertEqual(e["soften"]["presets"], ["BASIC", "BLUR"])
+        self.assertEqual((e["soften"]["eraser_mode"], e["soften"]["result"]), (False, result("soften")))
+        self.assertEqual(e["add"]["tools"], ["KritaShape/KisToolBrush"])
+
+    def test_mask_line_and_polygon_take_krita_s_own_tools(self):
+        # Line: Krita's polyline in the mask's colour and plain brush (click, click, double-click
+        # ends); Polygon: the polygonal selection tool, the polygon then painted into the mask
+        e = self.ops["eraser_fake_view"]
+        self.assertEqual(e["line"]["tools"], ["KisToolPolyline"])
+        self.assertEqual((e["line"]["eraser_mode"], e["line"]["presets"]), (False, ["BASIC"]))
+        self.assertEqual(e["polygon"]["tools"], ["KisToolSelectPolygonal"])
+        self.assertFalse(e["polygon"]["eraser_mode"])
+
+    def test_a_polygon_selection_is_painted_into_the_mask(self):
+        f = self.ops["fill_selection"]
+        self.assertEqual((f["empty"], f["painted"]), (False, True))
+        self.assertEqual(f["inside"], [0, 0, 255, 255])  # BGRA: red, opaque
+        self.assertEqual(f["outside"][3], 0)
+        self.assertEqual(f["kept"], [0, 0, 255, 255])
+        self.assertFalse(f["selection_left"])  # cleared for the next polygon
 
     def test_brush_uses_the_operation_colour(self):
         brush = self.ops["brush"]

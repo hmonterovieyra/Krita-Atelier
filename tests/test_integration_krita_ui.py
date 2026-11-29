@@ -1147,6 +1147,17 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["brush_reset"], {"preset": "BASIC-1", "blend": "normal",
                                                  "opacity": 1.0, "eraser_on": False})
 
+    def test_every_mask_panel_has_line_and_polygon(self):
+        p = self.r["mask_polygon"]
+        self.assertEqual(p["buttons"], [tr("mask_line", "en"), tr("mask_polygon", "en")])
+        self.assertTrue(p["portrait"])
+        self.assertEqual(p["status"], tr("mask_polygoning", "en", part=tr("tab_remove", "en")))
+        self.assertEqual((p["painted"], p["outside"]), (255, 0))  # the polygon is in the mark
+        self.assertFalse(p["selection_left"])  # cleared for the next polygon
+        self.assertEqual(p["line_status"], tr("mask_lining", "en", part=tr("tab_remove", "en")))
+        self.assertEqual(p["after_line"], 0)  # Line chosen: a new selection is left alone
+        self.assertTrue(p["kept_selection"])
+
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})
 

@@ -239,7 +239,8 @@ def operations(out_dir):
     res["brush_action_checked"] = action.isChecked() if action is not None else None
     res["brush_fake_view"] = _brush_with_fake_view(doc, MODIFY)
     res["eraser_fake_view"] = {mode: _eraser_with_fake_view(doc, True, mode)
-                               for mode in ("add", "erase", "soften")}
+                               for mode in ("add", "erase", "soften", "line", "polygon")}
+    res["fill_selection"] = _fill_selection()
     from krita import ManagedColor, View
     res["brush_api"] = {"setBrushSize": hasattr(View, "setBrushSize"),
                         "setForeGroundColor": hasattr(View, "setForeGroundColor"),
@@ -270,7 +271,7 @@ def _eraser_with_fake_view(doc, checked, mode):
     turns it off, then Erase turns it on; Soften takes the blur preset. Returns the eraser mode
     at the end, the presets the view got and the result."""
     from krita_atelier.operations import mark
-    state = {"checked": checked, "presets": []}
+    state = {"checked": checked, "presets": [], "tools": []}
 
     class Action:
         def __init__(self, name):
@@ -279,6 +280,8 @@ def _eraser_with_fake_view(doc, checked, mode):
         def trigger(self):
             if self.name == mark.ERASE_MODE:
                 state["checked"] = not state["checked"]
+            else:
+                state["tools"].append(self.name)
 
         def isChecked(self):
             return state["checked"] if self.name == mark.ERASE_MODE else False
@@ -308,7 +311,36 @@ def _eraser_with_fake_view(doc, checked, mode):
             return Window()
 
     result = mark.activate_colour(App(), doc, (255, 255, 255), mode=mode)
-    return {"eraser_mode": state["checked"], "presets": state["presets"], "result": result}
+    return {"eraser_mode": state["checked"], "presets": state["presets"], "result": result,
+            "tools": state["tools"]}
+
+
+def _fill_selection():
+    """A polygon drawn with the polygonal selection tool becomes part of a mask: the selection is
+    painted on the mask layer in its colour, what was there is kept, and the selection goes."""
+    from krita import Krita, Selection
+    from krita_atelier.operations import mark
+    from krita_atelier.workbench import nodes
+    from PyQt5.QtGui import QColor, QImage
+    doc = Krita.instance().createDocument(40, 30, "fill-selection", "RGBA", "U8", "", 72.0)
+    try:
+        image = QImage(40, 30, QImage.Format_ARGB32)
+        image.fill(QColor(0, 0, 0, 0))
+        image.setPixelColor(35, 25, QColor(255, 0, 0, 255))  # painted before: kept
+        layer = nodes.add_paint_layer(doc, doc.rootNode(), "Mask", image)
+        empty = mark.fill_selection(doc, layer, (255, 0, 0))  # no selection: nothing done
+        sel = Selection()
+        sel.select(5, 5, 10, 8, 255)
+        doc.setSelection(sel)
+        painted = mark.fill_selection(doc, layer, (255, 0, 0))
+        def at(x, y):
+            return list(bytes(layer.pixelData(x, y, 1, 1)))  # BGRA
+        selection = doc.selection()
+        return {"empty": empty, "painted": painted, "inside": at(8, 8), "outside": at(20, 20),
+                "kept": at(35, 25),
+                "selection_left": selection is not None and selection.width() > 0}
+    finally:
+        doc.close()
 
 
 def _brush_with_fake_view(doc, operation):

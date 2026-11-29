@@ -279,6 +279,10 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    blue (`Atelier mark: replace`), modify green (`Atelier mark: modify`) and add-object yellow
    (`Atelier mark: add`). The button creates (or shows again) that semi-transparent layer, makes it
    active and switches to Krita's freehand brush with the operation's colour; paint over the target.
+   Every mask panel (marks, Portrait, Landscape) also has **Line** (Krita's polyline in the mask's
+   colour and brush: click the start, each bend, double-click the end; for cables and wires) and
+   **Polygon** (Krita's polygonal selection tool: each closed polygon is painted into the mask,
+   until another tool is chosen or the tab changes).
    Remove, Replace and Modify use the painted pixels of their own mark as their mask (without a
    visible mark they use the active selection); Add object takes the feet (bottom centre) and height
    of the object from the yellow mark. Every mark is hidden while a job reads the image; after a

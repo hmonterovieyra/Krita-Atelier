@@ -137,6 +137,7 @@ def default_operations():
                            placement_from_selection=plan.placement_from_selection,
                            placement_from_bbox=plan.placement_from_bbox,
                            ensure_mark=mark.ensure_mark, clear_mark=mark.clear_mark,
+                           fill_selection=mark.fill_selection,
                            find_mark=mark.find_mark, mark_color=mark.mark_color,
                            mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
                            activate_brush=mark.activate_brush, apply_color=apply_color,
@@ -350,6 +351,8 @@ class AtelierPanel(QWidget):
             tabs.currentChanged.connect(lambda _index: self._update_preview())
             tabs.currentChanged.connect(lambda _index: self._refresh_images())
             tabs.currentChanged.connect(lambda _index: self._update_area())
+            # Polygon paints every new selection into its mask: never a selection made elsewhere
+            tabs.currentChanged.connect(lambda _index: self._stop_polygon())
         layout.addWidget(self._build_translation_box())
 
         layout.addWidget(self._build_job_box())
@@ -1352,10 +1355,7 @@ class AtelierPanel(QWidget):
         panel = MaskPanel(self._t, items, page, show_tooltip, show_toggle)
         self.mask_panels[kind] = panel
         panel.on_show, panel.on_compare = on_show, on_compare
-        panel.on_edit = lambda key, mode: (
-            self._mask_pick(kind, key) if mode == "pick"
-            else self._mask_points(kind, key, mode) if mode.startswith("point_")
-            else on_edit(key, mode))
+        panel.on_edit = lambda key, mode: self._mask_edit(kind, key, mode, on_edit)
         panel.on_refine = lambda key, values: self._refine_mask(kind, key, values)
         panel.on_refine_done = lambda key: self._refine_bases.pop((kind, key), None)
         panel.on_piece = lambda key, index, included: self._mask_piece(kind, key, index, included)
@@ -1363,6 +1363,49 @@ class AtelierPanel(QWidget):
         return panel
 
     # -- what the mask panel does, the same in every tab ---------------------------------------
+
+    POLYGON_POLL_MS = 250
+
+    def _mask_edit(self, kind, key, mode, on_edit):
+        """One of the panel's tools on a mask: Polygon keeps watching the selection (each closed
+        polygon is painted into this mask) until another tool is chosen."""
+        self._stop_polygon()
+        if mode == "pick":
+            return self._mask_pick(kind, key)
+        if mode.startswith("point_"):
+            return self._mask_points(kind, key, mode)
+        on_edit(key, mode)
+        if mode == "polygon" and not self.error_label.text():
+            self._polygon_watch = (kind, key)
+            if getattr(self, "_polygon_timer", None) is None:
+                self._polygon_timer = QTimer(self)
+                self._polygon_timer.setInterval(self.POLYGON_POLL_MS)
+                self._polygon_timer.timeout.connect(self._polygon_tick)
+            self._polygon_timer.start()
+
+    def _stop_polygon(self):
+        self._polygon_watch = None
+        timer = getattr(self, "_polygon_timer", None)
+        if timer is not None:
+            timer.stop()
+
+    def _polygon_tick(self):
+        """A polygon was closed (the selection appeared): paint it into the watched mask. Watching
+        stops when another mask tool is chosen, the tab changes or the document is closed."""
+        watch = getattr(self, "_polygon_watch", None)
+        if watch is None:
+            return self._stop_polygon()
+        doc = self._krita().activeDocument()
+        if doc is None:
+            return self._stop_polygon()
+        kind, key = watch
+        try:
+            _doc, layer, _rect, colour = self._mask_target(kind, key)
+            if self._ops.fill_selection(doc, layer, colour) and kind.startswith("mark:"):
+                self._update_area()
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            self._stop_polygon()
+            self._show_error(payload.error_message(exc, self.lang))
 
     def _mask_panel_of(self, kind):
         return self.mask_panels[kind]
@@ -1580,6 +1623,10 @@ class AtelierPanel(QWidget):
             self._show_error(payload.error_message(exc, self.lang))
 
     def _editing_text(self, name, colour, mode):
+        if mode == "line":
+            return self._t("mask_lining", part=name)
+        if mode == "polygon":
+            return self._t("mask_polygoning", part=name)
         if mode == "erase":
             return self._t("mask_erasing", part=name)
         if mode == "soften":

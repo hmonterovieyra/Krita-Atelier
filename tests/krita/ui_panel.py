@@ -2493,6 +2493,38 @@ def build(out_dir):
     res["landscape_tab"] = land
     ls_doc.close()
 
+    # Line and Polygon in every mask panel; Polygon paints each closed polygon (a selection)
+    # into the mark, until another tool is chosen
+    from krita import Selection as _PSel
+    poly_doc = new_document("polygon-ui", 120, 80)
+    pp = make_panel(poly_doc, PanelEngine())
+    pp.show_tab("remove")
+    panel = pp.mask_panels["mark:remove"]
+    poly = {"buttons": [panel.line_buttons["remove"].text(), panel.polygon_buttons["remove"].text()],
+            "portrait": sorted(pp.mask_panels["portrait"].polygon_buttons) != []}
+    panel.polygon_buttons["remove"].click()
+    poly["status"] = pp.result_label.text()
+    corner = _PSel()
+    corner.select(10, 10, 20, 15, 255)
+    poly_doc.setSelection(corner)
+    process_events_until(lambda: False, 600)
+    mark_layer = next(n for n in poly_doc.rootNode().childNodes() if n.name().startswith("Atelier mark"))
+    poly["painted"] = bytes(mark_layer.pixelData(15, 15, 1, 1))[3]
+    poly["outside"] = bytes(mark_layer.pixelData(60, 60, 1, 1))[3]
+    left = poly_doc.selection()
+    poly["selection_left"] = left is not None and left.width() > 0
+    panel.line_buttons["remove"].click()  # another tool: a selection now is the user's own
+    poly["line_status"] = pp.result_label.text()
+    other = _PSel()
+    other.select(70, 50, 10, 10, 255)
+    poly_doc.setSelection(other)
+    process_events_until(lambda: False, 600)
+    poly["after_line"] = bytes(mark_layer.pixelData(75, 55, 1, 1))[3]
+    kept = poly_doc.selection()
+    poly["kept_selection"] = kept is not None and kept.width() > 0
+    res["mask_polygon"] = poly
+    poly_doc.close()
+
     # The docker wraps the panel.
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()

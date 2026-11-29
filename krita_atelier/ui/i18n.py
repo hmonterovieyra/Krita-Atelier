@@ -600,6 +600,18 @@ STRINGS = {
                                  "of an object or of what surrounds it.",
         "refine_followed": "The {part} mask follows the photo's edge. Hide the masks to see "
                            "the result.",
+        "mask_line": "Line",
+        "mask_line_tooltip": "Straight lines on this mask (a cable, a wire, an edge): click where "
+                             "it starts, click at each bend, double-click where it ends. As wide "
+                             "as the brush.",
+        "mask_lining": "Lines on the {part} mask: click the start, each bend, double-click the "
+                       "end. Hide the masks to see the result.",
+        "mask_polygon": "Polygon",
+        "mask_polygon_tooltip": "An exact outline on this mask: click each corner and "
+                                "double-click to close; the polygon is painted into the mask. "
+                                "Draw as many as you need.",
+        "mask_polygoning": "Polygons on the {part} mask: click each corner, double-click to "
+                           "close; each one is painted into the mask.",
         "mask_soften": "Soften edge",
         "mask_soften_tooltip": "A blur brush on this mask: pass it along the edge and the mask "
                                "fades there instead of stopping sharply.",
@@ -1614,6 +1626,18 @@ STRINGS = {
                                  "máscara de un objeto o de lo que lo rodea.",
         "refine_followed": "La máscara de {part} sigue el borde de la foto. Oculte las máscaras "
                            "para ver el resultado.",
+        "mask_line": "Línea",
+        "mask_line_tooltip": "Líneas rectas en esta máscara (un cable, un alambre, un borde): "
+                             "clic donde empieza, clic en cada quiebre, doble clic donde termina. "
+                             "Del ancho del pincel.",
+        "mask_lining": "Líneas en la máscara de {part}: clic en el inicio, en cada quiebre y "
+                       "doble clic en el final. Oculte las máscaras para ver el resultado.",
+        "mask_polygon": "Polígono",
+        "mask_polygon_tooltip": "Un contorno exacto en esta máscara: clic en cada esquina y doble "
+                                "clic para cerrar; el polígono se pinta en la máscara. Dibuje "
+                                "todos los que necesite.",
+        "mask_polygoning": "Polígonos en la máscara de {part}: clic en cada esquina y doble clic "
+                           "para cerrar; cada uno se pinta en la máscara.",
         "mask_soften": "Suavizar borde",
         "mask_soften_tooltip": "Un pincel que difumina esta máscara: páselo por el borde y la "
                                "máscara se desvanece ahí en vez de cortar en seco.",

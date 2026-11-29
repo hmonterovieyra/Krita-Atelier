@@ -20,6 +20,9 @@ All notable changes to Krita Atelier are documented here. The format follows
   slider move follows a new or edited selection; unticked, the whole photo again.
 - Painters and styles: **Per region** with one technique paints only the selection and keeps the
   rest of the picture; its label and help now say so.
+- Masks: **Line** and **Polygon** in every mask panel (marks, Portrait, Landscape). Line takes
+  Krita's polyline in the mask's colour and brush (straight lines for cables and wires); Polygon
+  takes the polygonal selection tool and paints each closed polygon into the mask.
 
 ### Fixed
 

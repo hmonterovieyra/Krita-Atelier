@@ -16,7 +16,7 @@ from PyQt5.QtCore import QByteArray, Qt
 
 from ..imaging import tone
 from ..workbench import nodes
-from . import _krita, mark
+from . import _krita, mark, plan
 
 GROUP = "Atelier develop"
 NAMES = {"brightness_contrast": "Brightness and contrast", "shadows": "Shadows",
@@ -52,17 +52,25 @@ def analyze(doc):
     return tone.auto(nodes.bgra_bytes(small))
 
 
-def _area_selection(image, area):
-    """Graded selection of the dark or bright areas of `image`."""
-    w, h = image.width(), image.height()
-    small = image.scaled(AREA_BLUR, AREA_BLUR, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-    blurred = small.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+def _selection(data, width, height):
     sel = Selection()
-    sel.setPixelData(QByteArray(tone.area_mask(nodes.gray_bytes(blurred), area)), 0, 0, w, h)
+    sel.setPixelData(QByteArray(data), 0, 0, width, height)
     return sel
 
 
-def _whole(doc):
+def _area_selection(image, area, zone=None):
+    """Graded selection of the dark or bright areas of `image`, inside `zone` when given."""
+    w, h = image.width(), image.height()
+    small = image.scaled(AREA_BLUR, AREA_BLUR, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    blurred = small.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    data = tone.area_mask(nodes.gray_bytes(blurred), area)
+    return _selection(plan.intersect_masks(data, zone) if zone is not None else data, w, h)
+
+
+def _whole(doc, zone=None):
+    """The whole picture, or only `zone` (document-sized gray bytes) when given."""
+    if zone is not None:
+        return _selection(zone, doc.width(), doc.height())
     sel = Selection()
     sel.select(0, 0, doc.width(), doc.height(), 255)
     return sel
@@ -76,34 +84,42 @@ def _layers(group):
     return {key: children[name] for key, name in NAMES.items()}
 
 
-def _build(doc, develop, above=None):
+def _build(doc, develop, above=None, zone=None):
     """The develop group with all six layers; the dark and bright areas are read from the
-    picture now (Reset builds them again after the photo changes)."""
+    picture now (Reset builds them again after the photo changes). With `zone` every layer's
+    selection is limited to it, so the controls reach only that part of the photo."""
     with _undeveloped(doc) as image:
         pass
     group = nodes.add_group(doc, doc.rootNode(), GROUP, above=above)
     group.setPassThroughMode(True)
     for key, filter_name, properties, area in tone.layers(
             develop, max(doc.width(), doc.height()), keep_neutral=True):
-        selection = _whole(doc) if area is None else _area_selection(image, area)
+        selection = _whole(doc, zone) if area is None else _area_selection(image, area, zone)
         layer = doc.createFilterLayer(NAMES[key], nodes.configured_filter(filter_name, properties),
                                       selection)
         group.addChildNode(layer, None)
     return group
 
 
-def apply(doc, develop):
+def apply(doc, develop, zone=None, rebuild=False):
     """Show these controls on the photo, live: the first time the group is built with all five
     layers; afterwards only each layer's filter and visibility change (no area is read again),
     so a slider can move the picture as it goes. A layer at zero is hidden. Returns the names of
-    the shown layers, bottom first; with every control at zero nothing is built."""
+    the shown layers, bottom first; with every control at zero nothing is built.
+
+    `zone` (document-sized gray bytes, e.g. the user's selection) limits every control to that
+    part of the photo; it is read when the group is built, so a new zone or none needs
+    `rebuild` (a slider move keeps the zone the group was built with)."""
     group = find_group(doc)
-    layers = _layers(group) if group is not None else None
+    layers = _layers(group) if group is not None and not rebuild else None
     if layers is None:
         if develop.is_neutral():
+            if group is not None:
+                group.remove()
+                doc.refreshProjection()
             return []
         stale = group
-        group = _build(doc, develop, above=stale)
+        group = _build(doc, develop, above=stale, zone=zone)
         if stale is not None:
             stale.remove()
         layers = _layers(group)

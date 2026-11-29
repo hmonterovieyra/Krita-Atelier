@@ -267,8 +267,9 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    (`xinsir-controlnet-union-sdxl-1.0-promax`, installed by Krita AI Diffusion), so a high strength
    changes the painting technique without redrawing the scene; without that file the technique
    repaints without it. Each technique becomes a "Technique: …" layer mixed
-   at its weight, and **Per region** puts the first technique on the subject and the second on the
-   background. The subject is the active selection (drawn by hand, or **Detect → Make it the
+   at its weight, and **Per region** puts the first technique only in the selection (the subject)
+   and a second one, if chosen, outside it; with one technique the rest of the picture stays as it
+   is. The subject is the active selection (drawn by hand, or **Detect → Make it the
    selection** for several people or objects); without a selection, the subject found in **Finish**. The **Description** says what the canvas shows, so the subjects are kept. **Describe** asks the local vision model to write it (only when you press it; read and edit the sentence before applying). Under it, **Techniques** lists each chosen painter or style with its share of the image in percent and what it brings. A description you write is translated like the other texts. With **Keep the image** on, the description may stay empty; otherwise you are asked to write it or press Describe. An empty canvas is refused. **Show technique examples** renders a thumbnail per
    technique. The catalog has 320 painters and graphic artists, 48 periods and 120 styles, among them
    manga, anime, comics, science-fiction concept art, cyberpunk and graphic techniques such as pixel
@@ -300,6 +301,10 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    the picture with their parts (Detect's own search; the subject field, when filled, says what to
    look for): click one or several and together they are the subject, coloured on the canvas.
    **Find subject** still finds one by name, and replaces the picks.
+   Each effect has a **strength** slider (10–200 %). **Develop** works on the whole photo or,
+   with **Only in the selection**, on the selected part only: select it with **Detect → Make it the
+   selection** or by hand, add (Shift) or take away (Alt) parts with Krita's selection tools, then
+   **Use the selection again** after editing it.
 7. While a job runs, the progress bar shows its stage (Uploading, Generating 12/30, Refining 5/30,
    Adding layers) and the step of the operation (e.g. "step 2 of 3"); the sampler steps come from
    ComfyUI's websocket, and the bar stays busy when the websocket is not available. The status lines

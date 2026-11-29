@@ -209,6 +209,14 @@ def union_masks(width, height, masks):
     return combined
 
 
+def intersect_masks(a, b):
+    """Per-pixel minimum of two same-sized masks: what both hold, keeping their grades (a graded
+    dark-areas mask limited to the user's selection)."""
+    if len(a) != len(b):
+        raise ValueError(f"masks differ in size: {len(a)} and {len(b)} bytes")
+    return bytes(map(min, a, b))
+
+
 def invert_mask(mask):
     """255 - value, so a white region becomes black (used to keep objects in colour)."""
     return bytes(255 - value for value in mask)

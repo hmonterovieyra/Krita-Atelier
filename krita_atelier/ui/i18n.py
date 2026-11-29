@@ -225,7 +225,7 @@ STRINGS = {
         "finishing_done": "Finishing layers: {count}",
         "finishing_depth": "Depth of field followed the photo's depth (Depth Anything 3).",
         "mix": "Mix techniques",
-        "mix_regions": "Per region: first technique on the subject, second on the background",
+        "mix_regions": "Per region: the first technique only in the selection (a second one, outside it)",
         "show_examples": "Show technique examples",
         "rendering_examples": "Rendering technique examples...",
         "examples_done": "Technique examples ready: {count}",
@@ -713,6 +713,16 @@ STRINGS = {
         "hdr.detail": "Gritty detail",
         "develop_vibrance": "Vibrance",
         "develop_vibrance_tooltip": "More or less colour saturation.",
+        "develop_zone": "Only in the selection",
+        "develop_zone_tooltip": "Develop only the selected part of the photo. Select it first: "
+                                "Find → pick the object → Make it the selection, or draw it; "
+                                "Krita's selection tools add (Shift) or take away (Alt) parts.",
+        "develop_zone_update": "Use the selection again",
+        "develop_zone_update_tooltip": "After editing the selection, read it again: the develop "
+                                       "follows the new outline.",
+        "develop_zone_done": "Develop limited to the selection.",
+        "error_no_selection_zone": "Select a part of the photo first (Find → Make it the "
+                                   "selection, or Krita's selection tools).",
         "develop_reset": "Reset",
         "develop_reset_tooltip": "Every control to zero and the develop layers removed. Use it "
                                  "after retouching the photo: the next move reads its dark and "
@@ -759,7 +769,7 @@ STRINGS = {
         "technique_people_model_tooltip": "The canvas is repainted a second time with Painter's Checkpoint and its people are kept over the first repaint: the people (faces too) look painted and stay recognisable, while the rest keeps the painter's look. Twice the time when the canvas has people.",
         "technique_people_model_missing": "Needs Painter's Checkpoint (PaintersCheckpoint_1.1.safetensors) in ComfyUI's checkpoints folder.",
         "apply_technique": "Apply to canvas",
-        "mix_regions_tooltip": "The subject is the active selection (draw it, or use Detect → Make it the selection); without a selection, the subject found in the Finish tab.",
+        "mix_regions_tooltip": "The first technique paints only the active selection (draw it, or use Detect → Make it the selection, then add with Shift or take away with Alt using Krita's selection tools); with one technique the rest of the picture stays as it is, a second one paints outside the selection. Without a selection, the subject found in the Finish tab.",
         "error_no_region_subject": "Per region needs a subject: select it (or use Detect → Make it the selection), or find it in the Finish tab.",
         "expand_prompt": "Description",
         "expand_placeholder": "what continues outside, e.g. more beach and sky",
@@ -1208,7 +1218,7 @@ STRINGS = {
         "finishing_depth": "La profundidad de campo siguió la profundidad de la foto "
                            "(Depth Anything 3).",
         "mix": "Mezclar técnicas",
-        "mix_regions": "Por región: la primera técnica en el sujeto, la segunda en el fondo",
+        "mix_regions": "Por región: la primera técnica solo en la selección (una segunda, fuera de ella)",
         "show_examples": "Ver ejemplos de técnicas",
         "rendering_examples": "Renderizando ejemplos de técnicas...",
         "examples_done": "Ejemplos de técnicas listos: {count}",
@@ -1721,6 +1731,18 @@ STRINGS = {
         "hdr.detail": "Detalle marcado",
         "develop_vibrance": "Viveza",
         "develop_vibrance_tooltip": "Más o menos saturación del color.",
+        "develop_zone": "Solo en la selección",
+        "develop_zone_tooltip": "Revela solo la parte seleccionada de la foto. Selecciónela "
+                                "primero: Detectar → elija el objeto → Convertir en selección, o "
+                                "dibújela; las herramientas de selección de Krita agregan "
+                                "(Mayús) o quitan (Alt) partes.",
+        "develop_zone_update": "Volver a tomar la selección",
+        "develop_zone_update_tooltip": "Después de editar la selección, léala otra vez: el "
+                                       "revelado sigue el nuevo contorno.",
+        "develop_zone_done": "Revelado limitado a la selección.",
+        "error_no_selection_zone": "Primero seleccione una parte de la foto (Detectar → "
+                                   "Convertir en selección, o las herramientas de selección de "
+                                   "Krita).",
         "develop_reset": "Restablecer",
         "develop_reset_tooltip": "Todos los controles a cero y las capas de revelado quitadas. "
                                  "Úselo después de retocar la foto: el próximo cambio vuelve a "
@@ -1768,7 +1790,7 @@ STRINGS = {
         "technique_people_model_tooltip": "El lienzo se repinta una segunda vez con Painter's Checkpoint y se toman de ahí las personas: quedan pintadas (caras incluidas) y reconocibles, mientras el resto conserva el estilo del pintor. Tarda el doble cuando hay personas.",
         "technique_people_model_missing": "Requiere Painter's Checkpoint (PaintersCheckpoint_1.1.safetensors) en la carpeta de checkpoints de ComfyUI.",
         "apply_technique": "Aplicar al lienzo",
-        "mix_regions_tooltip": "El sujeto es la selección activa (dibújela, o use Detectar → Convertir en selección); sin selección, el sujeto encontrado en la pestaña Acabado.",
+        "mix_regions_tooltip": "La primera técnica pinta solo la selección activa (dibújela, o use Detectar → Convertir en selección, y luego agregue con Mayús o quite con Alt con las herramientas de selección de Krita); con una sola técnica el resto de la imagen queda como está, una segunda pinta fuera de la selección. Sin selección, el sujeto encontrado en la pestaña Acabado.",
         "error_no_region_subject": "Por región necesita un sujeto: selecciónelo (o use Detectar → Convertir en selección), o búsquelo en la pestaña Acabado.",
         "expand_prompt": "Descripción",
         "expand_placeholder": "qué continúa afuera, p. ej. más playa y cielo",

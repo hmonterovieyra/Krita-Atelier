@@ -82,7 +82,29 @@ def _depth(depth):
     out["shadows"] = _single(depth, shadows=80)
     out["highlights"] = _single(depth, highlights=80)
     out["vibrance"] = _single(depth, vibrance=80)
+    out["zone"] = _zoned(depth)
     return out
+
+
+def _zoned(depth):
+    """Develop limited to a zone: the left half of the gradient (x < 128)."""
+    from krita_atelier.imaging import tone
+    from krita_atelier.operations import develop
+    doc = _gradient_doc(depth)
+    zone = bytes(255 if x < 128 else 0 for _y in range(8) for x in range(256))
+    try:
+        out = {"before": _row(doc)}
+        out["names"] = develop.apply(doc, tone.Develop(brightness=60, shadows=80), zone=zone,
+                                     rebuild=True)
+        out["zoned"] = _row(doc)
+        develop.apply(doc, tone.Develop(brightness=80, shadows=80))  # a slider moves: still zoned
+        out["live"] = _row(doc)
+        develop.apply(doc, tone.Develop(brightness=80, shadows=80), zone=None, rebuild=True)
+        out["whole"] = _row(doc)
+        out["groups"] = [n.name() for n in doc.rootNode().childNodes() if n.type() == "grouplayer"]
+        return out
+    finally:
+        doc.close()
 
 
 def __main__(args):

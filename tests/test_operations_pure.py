@@ -140,6 +140,13 @@ class MaskCombineTest(unittest.TestCase):
         self.assertEqual(plan.union_masks(2, 2, [a]), a)
         self.assertEqual(plan.union_masks(2, 2, []), b"\x00" * 4)
 
+    def test_intersect_keeps_only_what_both_masks_hold_graded(self):
+        area = bytes([255, 200, 0, 128])  # a graded dark-areas mask
+        zone = bytes([255, 0, 255, 255])  # the user's selection
+        self.assertEqual(plan.intersect_masks(area, zone), bytes([255, 0, 0, 128]))
+        with self.assertRaises(ValueError):
+            plan.intersect_masks(area, zone[:3])
+
     def test_invert(self):
         self.assertEqual(plan.invert_mask(bytes([0, 10, 128, 255])), bytes([255, 245, 127, 0]))
 

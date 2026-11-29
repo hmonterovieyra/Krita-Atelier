@@ -246,6 +246,8 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(m["subject"], [255, 0])
         self.assertNotEqual(m["found_subject"], m["subject"])
         self.assertEqual(m["missing"], {"error": tr("error_no_region_subject", "en"), "calls": 0})
+        # one technique per region: it paints only the selection, the rest stays as it is
+        self.assertEqual(m["one"], {"regions": ["subject"], "error": ""})
 
     def test_applying_techniques_needs_a_description_when_the_model_cannot_write_it(self):
         n = self.r["mix_needs_description"]
@@ -701,6 +703,16 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual((h["draws"], h["error"]), (1, ""))
         self.assertEqual(h["result"], tr("develop_hdr_done", "en", look=tr("hdr.dramatic", "en")))
         self.assertIn("Detail", h["group"])  # the gritty-detail layer shows
+
+    def test_develop_only_in_the_selection(self):
+        z = self.r["develop_tab"]["zone"]
+        self.assertEqual((z["no_selection"], z["checked"]), (tr("error_no_selection_zone", "en"), False))
+        self.assertEqual(z["error"], "")
+        self.assertTrue(z["button"])
+        self.assertGreater(sum(z["left"]), sum(z["left_before"]), z)  # inside: developed
+        self.assertEqual(z["right"], z["right_before"], z)  # outside: as it was
+        self.assertGreater(sum(z["whole_right"]), sum(z["right_before"]), z)  # unticked: all
+        self.assertFalse(z["button_off"])
 
     def test_develop_tab_is_live_automatic_and_reset(self):
         d = self.r["develop_tab"]

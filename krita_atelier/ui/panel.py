@@ -695,6 +695,19 @@ class AtelierPanel(QWidget):
             form.addRow(self._t("develop_" + key), row)
             self.develop_sliders[key], self.develop_values[key] = slider, value
         layout.addLayout(form)
+        # only in the selection: Detect's "Make it the selection" or a hand-drawn one, edited
+        # with Krita's own selection tools (Shift adds, Alt takes away)
+        zone_row = QHBoxLayout()
+        self.develop_zone_check = QCheckBox(self._t("develop_zone"), page)
+        self.develop_zone_check.setToolTip(self._t("develop_zone_tooltip"))
+        self.develop_zone_check.toggled.connect(self.on_develop_zone)
+        self.develop_zone_button = self._button("develop_zone_update", self.on_develop_zone_update)
+        self.develop_zone_button.setToolTip(self._t("develop_zone_update_tooltip"))
+        self.develop_zone_button.setEnabled(False)
+        zone_row.addWidget(self.develop_zone_check, 1)
+        zone_row.addWidget(self.develop_zone_button)
+        layout.addLayout(zone_row)
+        self._develop_zone = None
         self.develop_reset_button = self._button("develop_reset", self.on_develop_reset)
         self.develop_reset_button.setToolTip(self._t("develop_reset_tooltip"))
         layout.addWidget(self.develop_reset_button)
@@ -4049,13 +4062,20 @@ class AtelierPanel(QWidget):
         return QImage(bytes(data), mask.width(), mask.height(), mask.width(),
                       QImage.Format_Grayscale8).copy()
 
+    @staticmethod
+    def _selection_bytes(doc):
+        """The active selection as document-sized gray bytes, or None without one."""
+        selection = doc.selection()
+        if selection is None or selection.width() <= 0 or selection.height() <= 0:
+            return None
+        return bytes(selection.pixelData(0, 0, doc.width(), doc.height()))
+
     def _region_subject(self, doc):
         """The subject of "Per region": the active selection (drawn by hand, or Detect's "Make it
         the selection") as a document-sized mask, else the subject Find subject found."""
-        selection = doc.selection()
-        if selection is not None and selection.width() > 0 and selection.height() > 0:
+        data = self._selection_bytes(doc)
+        if data is not None:
             width, height = doc.width(), doc.height()
-            data = bytes(selection.pixelData(0, 0, width, height))
             return QImage(data, width, height, width, QImage.Format_Grayscale8).copy()
         if self._subject_mask is None:
             raise _InputError("error_no_region_subject")
@@ -4413,10 +4433,22 @@ class AtelierPanel(QWidget):
     def _develop_values(self):
         return tone.Develop(**{key: slider.value() for key, slider in self.develop_sliders.items()})
 
-    def _run_develop(self, develop):
-        """Replace the develop group with these controls and report what it holds."""
+    def _run_develop(self, develop, rebuild=False):
+        """Replace the develop group with these controls and report what it holds; `rebuild`
+        builds it again for a new zone (the selection) or none."""
         try:
-            names = self._ops.develop_apply(self._document(), develop)
+            doc = self._document()
+            if self._develop_zone is not None and \
+                    len(self._develop_zone) != doc.width() * doc.height():
+                # another photo (or a resized one): the zone no longer fits, the whole photo again
+                self._develop_zone = None
+                self.develop_zone_check.blockSignals(True)
+                self.develop_zone_check.setChecked(False)
+                self.develop_zone_check.blockSignals(False)
+                self.develop_zone_button.setEnabled(False)
+                rebuild = True
+            names = self._ops.develop_apply(doc, develop, zone=self._develop_zone,
+                                            rebuild=rebuild)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
@@ -4469,6 +4501,42 @@ class AtelierPanel(QWidget):
         self._run_develop(develop)
         if not self.error_label.text():
             self.result_label.setText(self._t("develop_hdr_done", look=self._t("hdr." + look)))
+
+    def _take_develop_zone(self):
+        """The active selection as the develop zone; False (and the error shown) without one."""
+        zone = self._selection_bytes(self._document())
+        if zone is None:
+            self._show_error(self._t("error_no_selection_zone"))
+            return False
+        self._develop_zone = zone
+        return True
+
+    def on_develop_zone(self, checked):
+        """Only in the selection, or the whole photo again: the develop group is built again."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        if checked and not self._take_develop_zone():
+            self.develop_zone_check.blockSignals(True)
+            self.develop_zone_check.setChecked(False)
+            self.develop_zone_check.blockSignals(False)
+            return
+        if not checked:
+            self._develop_zone = None
+        self.develop_zone_button.setEnabled(checked)
+        self._run_develop(self._develop_values(), rebuild=True)
+        if checked and not self.error_label.text():
+            self.result_label.setText(self._t("develop_zone_done"))
+
+    def on_develop_zone_update(self):
+        """The selection was edited (Krita's tools: Shift adds, Alt takes away): read it again."""
+        if self._job is not None or not self.develop_zone_check.isChecked():
+            return
+        self._clear_error()
+        if self._take_develop_zone():
+            self._run_develop(self._develop_values(), rebuild=True)
+            if not self.error_label.text():
+                self.result_label.setText(self._t("develop_zone_done"))
 
     def on_develop_reset(self):
         """Every control to zero and the develop group out (the next move reads the photo's

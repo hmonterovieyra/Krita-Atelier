@@ -650,6 +650,10 @@ def build(out_dir):
     fp.mix_button.click()
     res["mix_selection"] = {"subject": finish_ops.mix.calls[-1]["subject_px"],
                             "found_subject": mix_call["subject_px"], "error": fp.error_label.text()}
+    fp.catalog_picker.unchoose("watercolor")  # one technique: only the selection, the rest kept
+    fp.mix_button.click()
+    res["mix_selection"]["one"] = {"regions": finish_ops.mix.calls[-1]["regions"],
+                                   "error": fp.error_label.text()}
     finish_doc.setSelection(Selection())
     rp = make_panel(finish_doc, PanelEngine(), ops=finish_ops)  # no selection, no subject found
     rp.catalog_picker.choose("oil_impasto")
@@ -2095,9 +2099,9 @@ def build(out_dir):
                                  for k, v in vars(real_ops).items()})
     applied = []
 
-    def apply_recorder(doc, values):
+    def apply_recorder(doc, values, **kwargs):
         applied.append(dict(vars(values)))
-        return real_ops.develop_apply(doc, values)
+        return real_ops.develop_apply(doc, values, **kwargs)
 
     dev_ops.develop_apply = apply_recorder
     dp = make_panel(dev_doc, PanelEngine(), ops=dev_ops)
@@ -2152,6 +2156,34 @@ def build(out_dir):
                       "expected": {k: getattr(expected, k) for k in tone_mod.CONTROLS},
                       "draws": len(applied) - draws, "result": dp.result_label.text(),
                       "error": dp.error_label.text(), "group": develop_group()}
+    # only in the selection: no selection is refused; with one, the group is built for it and
+    # the right half of the photo stays as it was; unticked, the whole photo again
+    from krita import Selection as _Selection
+    def row_at(x):
+        dev_doc.refreshProjection()
+        dev_doc.waitForDone()
+        return list(dev_doc.projection(x, 40, 1, 1).pixelColor(0, 0).getRgb()[:3])
+    dp.develop_hdr_combo.setCurrentIndex(0)
+    dp.develop_reset_button.click()
+    process_events_until(lambda: False, 300)
+    plain, plain_left = row_at(100), row_at(20)
+    dev_doc.setSelection(None)
+    dp.develop_zone_check.setChecked(True)
+    zone = {"no_selection": dp.error_label.text(), "checked": dp.develop_zone_check.isChecked()}
+    left = _Selection()
+    left.select(0, 0, 60, 80, 255)
+    dev_doc.setSelection(left)
+    dp.develop_zone_check.setChecked(True)
+    dp.develop_sliders["brightness"].setValue(60)
+    process_events_until(lambda: False, 900)
+    zone.update({"error": dp.error_label.text(), "button": dp.develop_zone_button.isEnabled(),
+                 "left": row_at(20), "left_before": plain_left, "right": row_at(100),
+                 "right_before": plain})
+    dp.develop_zone_check.setChecked(False)
+    process_events_until(lambda: False, 300)
+    zone.update({"whole_right": row_at(100), "button_off": dp.develop_zone_button.isEnabled()})
+    dev_doc.setSelection(None)
+    develop["zone"] = zone
     res["develop_tab"] = develop
     dev_doc.close()
 

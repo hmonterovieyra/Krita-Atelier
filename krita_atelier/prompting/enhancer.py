@@ -8,6 +8,8 @@ later behind the same function signature).
 import re
 from dataclasses import dataclass, field
 
+from .. import catalog
+
 STYLES = ("photo", "painting")
 
 
@@ -17,7 +19,8 @@ class Technique:
     painter: str
 
 
-# Painting techniques with a public-domain master as reference. Phase 2 builds the visual menu on this.
+# Legacy painting techniques with a public-domain master as reference; their output never changes.
+# `enhance(techniques=...)` also accepts any catalog id: a style, an artist or an "artist:facet".
 TECHNIQUES = {
     "oil_impasto": Technique("thick oil paint impasto, visible expressive brush strokes", "Vincent van Gogh"),
     "chiaroscuro": Technique("dramatic chiaroscuro, deep shadows, single strong light source", "Caravaggio"),
@@ -66,12 +69,33 @@ def _append_missing(base, terms):
     return ", ".join(parts)
 
 
+def _weighted(phrase, weight):
+    return phrase if weight == 1.0 else f"({phrase}:{weight:g})"
+
+
+def _catalog_terms(key):
+    """(phrase, style reference or None) for a catalog style, artist or "artist:facet" id."""
+    cat = catalog.load()
+    if key in cat.styles:
+        return cat.styles[key].phrase, None
+    if key in cat.artists:
+        artist = cat.artists[key]
+        return artist.phrase, f"in the style of {artist.name}"
+    facet = cat.facets[key]  # KeyError for unknown ids is intended
+    return facet.phrase, f"in the style of {facet.artist_name}, {facet.name}"
+
+
 def _technique_terms(techniques):
     terms = []
     for key, weight in techniques:
-        technique = TECHNIQUES[key]  # KeyError for unknown techniques is intended
-        phrase = technique.phrase if weight == 1.0 else f"({technique.phrase}:{weight:g})"
-        terms.extend([phrase, f"in the style of {technique.painter}"])
+        if key in TECHNIQUES:  # legacy keys keep their exact historical output
+            technique = TECHNIQUES[key]
+            terms.extend([_weighted(technique.phrase, weight), f"in the style of {technique.painter}"])
+            continue
+        phrase, reference = _catalog_terms(key)
+        terms.append(_weighted(phrase, weight))
+        if reference:
+            terms.append(reference)
     return terms
 
 

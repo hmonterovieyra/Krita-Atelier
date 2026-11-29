@@ -1,0 +1,349 @@
+"""Headless check (run with scripts/krita-headless.sh): build the AtelierPanel with a fake engine
+and a headless document, drive it like a user (set text, click buttons) and write the observed
+effects as JSON to $ATELIER_RESULT."""
+import json
+import os
+import threading
+import traceback
+
+from operations_fake import FakeEngine, new_document, snapshot
+
+
+class PanelEngine(FakeEngine):
+    """FakeEngine plus what the panel needs: interrupt, is_reachable, failure and blocking modes,
+    and the thread each call ran on."""
+
+    def __init__(self, reachable=True):
+        super().__init__()
+        self.reachable = reachable
+        self.fail_with = None
+        self.block = False
+        self.interrupts = 0
+        self.call_threads = []
+        self._released = threading.Event()
+
+    def _record(self):
+        self.call_threads.append(threading.current_thread() is threading.main_thread())
+
+    def upload(self, path, name=None):
+        self._record()
+        return super().upload(path, name)
+
+    def run(self, graph, timeout=600):
+        from krita_atelier.comfyui.client import ComfyError
+        self._record()
+        if self.fail_with is not None:
+            raise self.fail_with
+        if self.block:
+            if not self._released.wait(10):
+                raise ComfyError("fake job never interrupted")
+            raise ComfyError("ComfyUI job failed: interrupted")
+        return super().run(graph, timeout)
+
+    def download(self, image):
+        self._record()
+        return super().download(image)
+
+    def interrupt(self):
+        self.interrupts += 1
+        self._released.set()
+
+    def is_reachable(self):
+        return self.reachable
+
+
+class FakeKrita:
+    def __init__(self, doc):
+        self.doc = doc
+
+    def activeDocument(self):
+        return self.doc
+
+
+class Recorder:
+    """Wraps a callable, records its keyword arguments and delegates to it."""
+
+    def __init__(self, fn):
+        self.fn, self.calls = fn, []
+
+    def __call__(self, *args, **kwargs):
+        self.calls.append({"args": [a for a in args if isinstance(a, (str, int, float, list, tuple))], **{
+            k: v for k, v in kwargs.items() if k != "engine"}})
+        return self.fn(*args, **kwargs)
+
+
+def top_level(doc):
+    return [n.name() for n in doc.rootNode().childNodes() if n.type() != "selectionmask"]
+
+
+def process_events_until(predicate, timeout_ms=3000):
+    from PyQt5.QtCore import QElapsedTimer
+    from PyQt5.QtWidgets import QApplication
+    timer = QElapsedTimer()
+    timer.start()
+    while not predicate() and timer.elapsed() < timeout_ms:
+        QApplication.processEvents()
+    return predicate()
+
+
+def buttons_enabled(panel):
+    return {b.objectName(): b.isEnabled() for b in panel.action_buttons}
+
+
+def make_panel(doc, engine, language="en", ops=None, enhancer=None):
+    from krita_atelier.ui.panel import AtelierPanel, default_operations
+    return AtelierPanel(engine_factory=lambda: engine, operations=ops or default_operations(),
+                        enhancer=enhancer, krita_instance=lambda: FakeKrita(doc), language=language)
+
+
+def build(out_dir):
+    from types import SimpleNamespace
+
+    from krita import Selection
+    from PyQt5.QtCore import QTimer
+    from PyQt5.QtGui import QColor, QImage
+
+    from krita_atelier.prompting.enhancer import enhance
+    from krita_atelier.ui import i18n
+    from krita_atelier.ui.panel import default_operations
+
+    res = {"ok": True}
+    doc = new_document("ui-it", 200, 160)
+    kra = os.path.join(out_dir, "ui.kra")
+    doc.saveAs(kra)
+    doc.waitForDone()
+
+    # Enhance in English: both fields filled, no notice.
+    engine = PanelEngine()
+    enhancer = Recorder(enhance)
+    real_ops = default_operations()
+    ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                             for k, v in vars(real_ops).items()})
+    panel = make_panel(doc, engine, ops=ops, enhancer=enhancer)
+    res["server_label"] = (process_events_until(lambda: "reachable" in panel.server_label.text()),
+                           panel.server_label.text())
+    panel.prompt_edit.setPlainText("a cat sleeping on a red sofa")
+    panel.enhance_button.click()
+    res["enhance_en"] = {"positive": panel.positive_edit.toPlainText(),
+                         "negative": panel.negative_edit.toPlainText(),
+                         "notice_hidden": panel.notice_label.isHidden(),
+                         "editable": not panel.positive_edit.isReadOnly() and not panel.negative_edit.isReadOnly()}
+
+    # Painting techniques with weights reach the enhancer.
+    panel.painting_radio.click()
+    res["techniques_shown"] = not panel.techniques_box.isHidden()
+    res["technique_labels"] = [cb.text() for cb, _ in panel.technique_widgets.values()]
+    for key, weight in (("oil_impasto", 0.7), ("sfumato", 1.0)):
+        checkbox, spin = panel.technique_widgets[key]
+        checkbox.setChecked(True)
+        spin.setValue(weight)
+    res["technique_spin_range"] = [panel.technique_widgets["oil_impasto"][1].minimum(),
+                                   panel.technique_widgets["oil_impasto"][1].maximum()]
+    panel.enhance_button.click()
+    call = enhancer.calls[-1]
+    res["enhance_painting"] = {"args": call["args"], "positive": panel.positive_edit.toPlainText()}
+    panel.photo_radio.click()
+    res["techniques_hidden_for_photo"] = panel.techniques_box.isHidden()
+
+    # References: add two, remove the first, change the weight of the other; Generate.
+    refs = []
+    for name in ("face.png", "style.png"):
+        path = os.path.join(out_dir, name)
+        img = QImage(16, 16, QImage.Format_ARGB32)
+        img.fill(QColor(1, 2, 3))
+        img.save(path)
+        refs.append(path)
+        panel.add_reference(path)
+    res["reference_default_weights"] = [w for _, w in panel.reference_rows()]
+    panel.reference_widgets[0][2].click()  # remove button of face.png
+    panel.reference_widgets[0][1].setValue(0.4)
+    panel.seed_edit.setText("11")
+    panel.prompt_edit.setPlainText("a quiet harbour at dawn")
+    before = snapshot(doc)
+    panel.generate_button.click()
+    gen = ops.generate.calls[-1]
+    res["generate"] = {"references": [[os.path.basename(p), w] for p, w in gen["references"]],
+                       "seed": gen["seed"], "style": gen["style"], "top_level": top_level(doc),
+                       "result": panel.result_label.text(), "error": panel.error_label.text(),
+                       "job": panel.job_label.text(), "buttons": buttons_enabled(panel),
+                       "cancel_enabled": panel.cancel_button.isEnabled(),
+                       "engine_on_main_thread": engine.call_threads,
+                       "existing_unchanged": all(snapshot(doc)[k] == v for k, v in before.items())}
+
+    # Remove without a selection: message and nothing changes.
+    graphs, before = len(engine.graphs), snapshot(doc)
+    panel.remove_button.click()
+    res["remove_no_selection"] = {"error": panel.error_label.text(), "graphs": len(engine.graphs) - graphs,
+                                  "unchanged": snapshot(doc) == before, "top_level": top_level(doc)}
+    panel.object_edit.setText("a small ferret")
+    panel.add_object_button.click()
+    res["add_no_selection"] = {"error": panel.error_label.text(), "graphs": len(engine.graphs) - graphs}
+
+    # With a selection: remove, then add object placed from the selection.
+    sel = Selection()
+    sel.select(60, 50, 40, 30, 255)
+    doc.setSelection(sel)
+    panel.remove_button.click()
+    res["remove"] = {"top_level": top_level(doc), "error": panel.error_label.text()}
+    panel.light_combo.setCurrentIndex(panel.light_combo.findData("right"))
+    panel.add_object_button.click()
+    add = ops.add_object.calls[-1]
+    res["add_object"] = {"top_level": top_level(doc), "error": panel.error_label.text(),
+                         "call": {k: add[k] for k in ("feet_x", "feet_y", "height", "light_from")},
+                         "prompt": add["args"]}
+    doc.setSelection(Selection())
+
+    # Expand and upscale.
+    panel.prompt_edit.setPlainText("")
+    panel.expand_spins["right"].setValue(40)
+    panel.expand_button.click()
+    res["expand"] = {"canvas": [doc.width(), doc.height()], "top": top_level(doc)[-1],
+                     "error": panel.error_label.text()}
+    panel.expand_spins["right"].setValue(0)
+    panel.expand_button.click()
+    res["expand_zero"] = {"error": panel.error_label.text(), "canvas": [doc.width(), doc.height()]}
+    panel.upscale2_button.click()
+    res["upscale"] = {"canvas": [doc.width(), doc.height()], "top": top_level(doc)[-1],
+                      "error": panel.error_label.text(), "factor": ops.upscale.calls[-1]["args"]}
+
+    # Errors as text, buttons re-enabled.
+    panel.prompt_edit.setPlainText("a red apple")
+    panel.seed_edit.setText("abc")
+    panel.generate_button.click()
+    res["invalid_seed"] = panel.error_label.text()
+    panel.seed_edit.setText("")
+    from krita_atelier.comfyui.client import ComfyError
+    engine.fail_with = ComfyError("ComfyUI not reachable at http://127.0.0.1:8188: refused")
+    layers = top_level(doc)
+    panel.generate_button.click()
+    res["comfy_error"] = {"error": panel.error_label.text(), "job": panel.job_label.text(),
+                          "buttons": buttons_enabled(panel), "layers_unchanged": top_level(doc) == layers}
+    engine.fail_with = None
+
+    # Cancel while a job runs: the GUI keeps processing events (the timer fires mid-job).
+    engine.block = True
+    during = {}
+
+    def press_cancel():
+        during["buttons"] = buttons_enabled(panel)
+        during["cancel_enabled"] = panel.cancel_button.isEnabled()
+        during["job"] = panel.job_label.text()
+        panel.cancel_button.click()
+
+    QTimer.singleShot(300, press_cancel)
+    panel.generate_button.click()
+    engine.block = False
+    res["cancel"] = {"during": during, "interrupts": engine.interrupts, "error": panel.error_label.text(),
+                     "job": panel.job_label.text(), "buttons": buttons_enabled(panel),
+                     "cancel_enabled": panel.cancel_button.isEnabled(), "layers_unchanged": top_level(doc) == layers}
+
+    # A second job requested while one runs is ignored; Cancel still reaches the first one.
+    import sys
+    from PyQt5.QtWidgets import QWidget
+    re_engine = PanelEngine()
+    re_engine.block = True
+    re_panel = make_panel(doc, re_engine)
+    re_panel.prompt_edit.setPlainText("a red apple")
+    reentry = {}
+
+    def second_job():
+        runs = len(re_engine.graphs)
+        re_panel.on_upscale(2)
+        reentry["extra_runs"] = len(re_engine.graphs) - runs
+        reentry["cancel_enabled"] = re_panel.cancel_button.isEnabled()
+        re_panel.cancel_button.click()
+
+    QTimer.singleShot(200, second_job)
+    re_panel.generate_button.click()
+    reentry["interrupts"] = re_engine.interrupts
+    reentry["buttons"] = buttons_enabled(re_panel)
+    res["reentry"] = reentry
+
+    # Destroying the panel during a job must not raise into Krita's excepthook.
+    hooked = []
+    old_hook = sys.excepthook
+    sys.excepthook = lambda *exc: hooked.append(f"{exc[0].__name__}: {exc[1]}")
+    try:
+        host = QWidget()
+        gone_engine = PanelEngine()
+        gone_engine.block = True
+        gone = make_panel(doc, gone_engine)
+        gone.setParent(host)
+        gone.prompt_edit.setPlainText("a red apple")
+
+        def destroy():
+            host.deleteLater()
+            gone_engine._released.set()
+
+        QTimer.singleShot(200, destroy)
+        try:
+            gone.generate_button.click()
+        except RuntimeError as exc:  # a raise here would also reach Krita's excepthook
+            hooked.append(f"RuntimeError: {exc}")
+        process_events_until(lambda: False, timeout_ms=300)
+    finally:
+        sys.excepthook = old_hook
+    res["destroyed_mid_job"] = hooked
+
+    # Spanish panel: Spanish labels and the visible non-English notice.
+    es = make_panel(doc, PanelEngine(reachable=False), language="es")
+    res["server_down_es"] = (process_events_until(lambda: "no disponible" in es.server_label.text()),
+                             es.server_label.text())
+    es.prompt_edit.setPlainText("un gato jugando con un perro")
+    es.enhance_button.click()
+    res["spanish"] = {"generate_text": es.generate_button.text(), "notice_hidden": es.notice_label.isHidden(),
+                      "notice": es.notice_label.text(), "positive": es.positive_edit.toPlainText(),
+                      "expected_notice": i18n.tr("notice_not_english", "es")}
+    es.prompt_edit.setPlainText("   ")
+    es.enhance_button.click()
+    res["spanish_empty"] = es.error_label.text()
+
+    # No active document.
+    lonely = make_panel(None, PanelEngine())
+    lonely.prompt_edit.setPlainText("a red apple")
+    lonely.generate_button.click()
+    res["no_document"] = lonely.error_label.text()
+
+    # Unsaved document: the warning reaches the result area.
+    unsaved = new_document("unsaved-ui", 64, 48)
+    un = make_panel(unsaved, PanelEngine())
+    un.prompt_edit.setPlainText("a red apple")
+    un.generate_button.click()
+    res["unsaved"] = {"result": un.result_label.text(), "top_level": top_level(unsaved)}
+    unsaved.close()
+
+    # Edited enhanced prompts reach the job; a prompt changed after Enhance is enhanced again.
+    def clip_texts(record):
+        return sorted(record["prompts"])
+
+    ed_engine = PanelEngine()
+    ed = make_panel(doc, ed_engine)
+    ed.prompt_edit.setPlainText("a lighthouse at dusk")
+    ed.enhance_button.click()
+    ed.positive_edit.setPlainText("EDITED POSITIVE lighthouse")
+    ed.negative_edit.setPlainText("EDITED NEGATIVE")
+    ed.generate_button.click()
+    process_events_until(lambda: all(buttons_enabled(ed).values()))
+    res["edited_prompts"] = clip_texts(ed_engine.graphs[-1])
+    ed.prompt_edit.setPlainText("a castle at dawn")
+    ed.generate_button.click()
+    process_events_until(lambda: all(buttons_enabled(ed).values()))
+    res["stale_prompts"] = {"texts": clip_texts(ed_engine.graphs[-1]),
+                            "positive_field": ed.positive_edit.toPlainText()}
+
+    # The docker wraps the panel.
+    from krita_atelier.ui import docker
+    dock = docker.AtelierDocker()
+    res["docker"] = {"title": dock.windowTitle(), "panel": type(docker.find_panel(dock)).__name__}
+    doc.close()
+    return res
+
+
+def __main__(args):
+    out = os.environ.get("ATELIER_RESULT", "/tmp/atelier_result.json")
+    try:
+        result = build(os.environ["ATELIER_OUT_DIR"])
+    except Exception:
+        result = {"ok": False, "error": traceback.format_exc()}
+    with open(out, "w") as f:
+        json.dump(result, f, default=str)

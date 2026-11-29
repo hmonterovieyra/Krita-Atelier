@@ -1,0 +1,162 @@
+"""The docker panel (AtelierPanel) inside the real Krita, driven programmatically with a fake engine.
+
+Skipped unless ATELIER_KRITA_IT=1 (needs a display, e.g. DISPLAY=:0).
+"""
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from krita_atelier.ui.i18n import tr
+from tests.test_integration_krita import run_krita_module
+
+KRITA = os.environ.get("ATELIER_KRITA_IT") == "1"
+
+
+@unittest.skipUnless(KRITA, "set ATELIER_KRITA_IT=1 to run against the real Krita")
+class KritaPanelTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.out_dir = Path(tempfile.mkdtemp(prefix="atelier-krita-ui-"))
+        cls.result = run_krita_module("ui_panel", cls.out_dir)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.out_dir, ignore_errors=True)
+
+    def setUp(self):
+        self.assertTrue(self.result["ok"], self.result.get("error"))
+        self.r = self.result
+
+    def assert_all_enabled(self, buttons):
+        self.assertTrue(buttons)
+        self.assertTrue(all(buttons.values()), buttons)
+
+    def test_server_status_is_shown(self):
+        self.assertEqual(self.r["server_label"], [True, tr("server_ok", "en", url="http://127.0.0.1:8188")])
+        self.assertEqual(self.r["server_down_es"],
+                         [True, tr("server_down", "es", url="http://127.0.0.1:8188")])
+
+    def test_enhance_fills_editable_positive_and_negative(self):
+        e = self.r["enhance_en"]
+        self.assertTrue(e["positive"].startswith("a cat sleeping on a red sofa, photorealistic"))
+        self.assertIn("blurry", e["negative"])
+        self.assertTrue(e["notice_hidden"])
+        self.assertTrue(e["editable"])
+
+    def test_spanish_prompt_shows_visible_notice(self):
+        s = self.r["spanish"]
+        self.assertFalse(s["notice_hidden"])
+        self.assertEqual(s["notice"], s["expected_notice"])
+        self.assertEqual(s["generate_text"], "Generar")
+        self.assertTrue(s["positive"].startswith("un gato jugando con un perro"))
+        self.assertEqual(self.r["spanish_empty"], tr("error_empty_prompt", "es"))
+
+    def test_painting_techniques_with_weights_reach_the_enhancer(self):
+        self.assertTrue(self.r["techniques_shown"])
+        self.assertTrue(self.r["techniques_hidden_for_photo"])
+        self.assertIn("Chiaroscuro (Caravaggio)", self.r["technique_labels"])
+        self.assertEqual(len(self.r["technique_labels"]), 8)
+        self.assertEqual(self.r["technique_spin_range"], [0.1, 2.0])
+        args = self.r["enhance_painting"]["args"]
+        self.assertEqual(args[1], "painting")
+        self.assertEqual(args[2], [["oil_impasto", 0.7], ["sfumato", 1.0]])
+        self.assertIn("(thick oil paint impasto, visible expressive brush strokes:0.7)",
+                      self.r["enhance_painting"]["positive"])
+
+    def test_references_reach_generate_and_layer_is_created(self):
+        self.assertEqual(self.r["reference_default_weights"], [0.6, 0.6])
+        g = self.r["generate"]
+        self.assertEqual(g["references"], [["style.png", 0.4]])
+        self.assertEqual((g["seed"], g["style"]), (11, "photo"))
+        self.assertEqual(g["top_level"], ["Background", "Generated"])
+        self.assertTrue(g["existing_unchanged"])
+        self.assertIn(tr("result_layer", "en", layer="Generated"), g["result"])
+        self.assertIn("ui.atelier", g["result"])
+        self.assertEqual(g["error"], "")
+        self.assertEqual(g["job"], tr("job_done", "en", job=tr("generate", "en")))
+
+    def test_buttons_reenabled_and_engine_runs_off_the_gui_thread(self):
+        g = self.r["generate"]
+        self.assert_all_enabled(g["buttons"])
+        self.assertFalse(g["cancel_enabled"])
+        self.assertTrue(g["engine_on_main_thread"])
+        self.assertFalse(any(g["engine_on_main_thread"]), "engine calls ran on the GUI thread")
+
+    def test_remove_without_selection_shows_message_and_changes_nothing(self):
+        r = self.r["remove_no_selection"]
+        self.assertEqual(r["error"], tr("error_no_selection_remove", "en"))
+        self.assertEqual(r["graphs"], 0)
+        self.assertTrue(r["unchanged"])
+        a = self.r["add_no_selection"]
+        self.assertEqual((a["error"], a["graphs"]), (tr("error_no_selection_add", "en"), 0))
+
+    def test_remove_and_add_object_with_selection(self):
+        self.assertEqual(self.r["remove"]["top_level"][-1], "Removed object")
+        self.assertEqual(self.r["remove"]["error"], "")
+        a = self.r["add_object"]
+        self.assertEqual(a["error"], "")
+        self.assertEqual(a["top_level"][-2:], ["Added object", "AI refine"])
+        self.assertEqual(a["call"], {"feet_x": 80, "feet_y": 80, "height": 30, "light_from": "right"})
+        self.assertEqual(a["prompt"], ["a small ferret"])
+
+    def test_expand_and_upscale(self):
+        self.assertEqual(self.r["expand"], {"canvas": [240, 160], "top": "Expanded area", "error": ""})
+        self.assertTrue(self.r["expand_zero"]["error"].startswith(tr("error_value", "en", detail="")))
+        self.assertEqual(self.r["expand_zero"]["canvas"], [240, 160])
+        u = self.r["upscale"]
+        self.assertEqual((u["canvas"], u["top"], u["error"], u["factor"]), ([480, 320], "AI upscale", "", [2]))
+
+    def test_errors_are_readable_text(self):
+        self.assertEqual(self.r["invalid_seed"], tr("error_invalid_seed", "en"))
+        c = self.r["comfy_error"]
+        self.assertEqual(c["error"], "ComfyUI error: ComfyUI not reachable at http://127.0.0.1:8188: refused")
+        self.assertNotIn("Traceback", c["error"])
+        self.assertEqual(c["job"], tr("job_failed", "en", job=tr("generate", "en")))
+        self.assert_all_enabled(c["buttons"])
+        self.assertTrue(c["layers_unchanged"])
+        self.assertEqual(self.r["no_document"], tr("error_no_document", "en"))
+
+    def test_cancel_interrupts_running_job(self):
+        c = self.r["cancel"]
+        self.assertFalse(any(c["during"]["buttons"].values()), c["during"])
+        self.assertTrue(c["during"]["cancel_enabled"])
+        self.assertEqual(c["during"]["job"], tr("job_running", "en", job=tr("generate", "en")))
+        self.assertEqual(c["interrupts"], 1)
+        self.assertEqual(c["error"], tr("cancelled", "en"))
+        self.assertEqual(c["job"], tr("job_cancelled", "en", job=tr("generate", "en")))
+        self.assert_all_enabled(c["buttons"])
+        self.assertFalse(c["cancel_enabled"])
+        self.assertTrue(c["layers_unchanged"])
+
+    def test_unsaved_document_warning_is_shown(self):
+        u = self.r["unsaved"]
+        self.assertIn(tr("warning_document_not_saved", "en"), u["result"])
+        self.assertEqual(u["top_level"], ["Background", "Generated"])
+
+    def test_edited_enhanced_prompts_are_used_by_generate(self):
+        self.assertEqual(self.r["edited_prompts"], ["EDITED NEGATIVE", "EDITED POSITIVE lighthouse"])
+
+    def test_prompt_changed_after_enhance_is_enhanced_again(self):
+        texts = self.r["stale_prompts"]["texts"]
+        self.assertFalse(any("EDITED" in t for t in texts), texts)
+        self.assertTrue(any(t.startswith("a castle at dawn") for t in texts), texts)
+        self.assertTrue(self.r["stale_prompts"]["positive_field"].startswith("a castle at dawn"))
+
+    def test_second_job_during_a_running_job_is_ignored(self):
+        r = self.r["reentry"]
+        self.assertEqual(r["extra_runs"], 0)
+        self.assertTrue(r["cancel_enabled"])
+        self.assertEqual(r["interrupts"], 1)
+        self.assert_all_enabled(r["buttons"])
+
+    def test_destroying_the_panel_mid_job_raises_nothing(self):
+        self.assertEqual(self.r["destroyed_mid_job"], [])
+
+    def test_docker_wraps_the_panel(self):
+        self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})
+
+
+if __name__ == "__main__":
+    unittest.main()

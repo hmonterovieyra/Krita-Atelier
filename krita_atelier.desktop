@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=Krita/PythonPlugin
+X-KDE-Library=krita_atelier
+X-Python-2-Compatible=false
+X-Krita-Manual=README.md
+Name=Krita Atelier
+Comment=AI creative director: enhanced prompts, references, add/remove/expand with Krita layers

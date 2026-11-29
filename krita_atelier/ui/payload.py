@@ -1,0 +1,66 @@
+"""Pure helpers for the docker panel: read widget values into operation arguments and turn
+results and errors into readable, localized messages (no Krita or PyQt5)."""
+from ..comfyui.client import ComfyError
+from ..operations.jobs import DEFAULT_REFERENCE_WEIGHT, NO_FILE_WARNING
+from ..prompting.enhancer import TECHNIQUES
+from .i18n import tr
+
+__all__ = ["DEFAULT_REFERENCE_WEIGHT", "parse_seed", "technique_rows", "selected_techniques",
+           "reference_payload", "result_lines", "error_message"]
+
+MAX_SEED = 2 ** 31 - 1
+TECHNIQUE_WEIGHT_RANGE = (0.1, 2.0)
+REFERENCE_WEIGHT_RANGE = (0.0, 2.0)
+NOT_ENGLISH_WARNING = "prompt_not_english"
+
+
+def parse_seed(text):
+    """None (random) for empty text, otherwise an int in 0..MAX_SEED; ValueError if invalid."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    if not text.isdigit() or int(text) > MAX_SEED:
+        raise ValueError(f"invalid seed {text!r}")
+    return int(text)
+
+
+def technique_rows(language):
+    """(key, "Name (Painter)") for every enhancer technique, in the enhancer's order."""
+    return [(key, f"{tr('tech.' + key, language)} ({t.painter})") for key, t in TECHNIQUES.items()]
+
+
+def _weight(value, bounds, what):
+    value = round(float(value), 2)
+    if not bounds[0] <= value <= bounds[1]:
+        raise ValueError(f"{what} weight {value} outside {bounds[0]}-{bounds[1]}")
+    return value
+
+
+def selected_techniques(rows):
+    """rows: (key, checked, weight) -> [(key, weight)] for the checked ones, as `enhance` takes."""
+    return [(key, _weight(w, TECHNIQUE_WEIGHT_RANGE, key)) for key, checked, w in rows if checked]
+
+
+def reference_payload(rows):
+    """rows: (path, weight) -> [(path, weight)] as `generate` takes for its references."""
+    return [(str(path), _weight(w, REFERENCE_WEIGHT_RANGE, "reference")) for path, w in rows]
+
+
+def result_lines(layer_name, recipe_path, warnings, language):
+    lines = [tr("result_layer", language, layer=layer_name)]
+    if recipe_path:
+        lines.append(tr("result_recipe", language, path=str(recipe_path)))
+    if NO_FILE_WARNING in warnings:
+        lines.append(tr("warning_document_not_saved", language))
+    if NOT_ENGLISH_WARNING in warnings:
+        lines.append(tr("notice_not_english", language))
+    return lines
+
+
+def error_message(exc, language):
+    """One readable line for a failed job; never a traceback."""
+    if isinstance(exc, ComfyError):
+        return tr("error_comfy", language, detail=str(exc))
+    if isinstance(exc, ValueError):
+        return tr("error_value", language, detail=str(exc))
+    return tr("error_other", language, kind=type(exc).__name__, detail=str(exc))

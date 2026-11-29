@@ -1,0 +1,95 @@
+"""Rule-based prompt enhancement.
+
+Turns a short user prompt into a detailed positive prompt plus a negative prompt for SDXL.
+It works without any language model: it cannot translate, so non-English prompts are kept
+and flagged with the `prompt_not_english` warning (an LLM-backed enhancer can replace this
+later behind the same function signature).
+"""
+import re
+from dataclasses import dataclass, field
+
+STYLES = ("photo", "painting")
+
+
+@dataclass(frozen=True)
+class Technique:
+    phrase: str
+    painter: str
+
+
+# Painting techniques with a public-domain master as reference. Phase 2 builds the visual menu on this.
+TECHNIQUES = {
+    "oil_impasto": Technique("thick oil paint impasto, visible expressive brush strokes", "Vincent van Gogh"),
+    "chiaroscuro": Technique("dramatic chiaroscuro, deep shadows, single strong light source", "Caravaggio"),
+    "sfumato": Technique("soft sfumato blending, hazy transitions, no hard outlines", "Leonardo da Vinci"),
+    "watercolor": Technique("loose watercolor washes, soft bleeding edges, paper texture", "J. M. W. Turner"),
+    "pointillism": Technique("pointillism, small distinct dots of pure color", "Georges Seurat"),
+    "ukiyo_e": Technique("ukiyo-e woodblock print, flat colors, bold outlines", "Katsushika Hokusai"),
+    "alla_prima": Technique("alla prima oil sketch, confident loose strokes", "John Singer Sargent"),
+    "glazing": Technique("old master oil glazing, warm luminous layers, rich shadows", "Rembrandt"),
+}
+
+_PHOTO_TERMS = ["photorealistic", "highly detailed", "sharp focus", "natural lighting", "high quality photo"]
+_PAINTING_TERMS = ["fine art painting", "masterpiece", "rich color harmony"]
+_NEGATIVE_BASE = ["blurry", "deformed", "bad anatomy", "extra limbs", "low quality", "text", "watermark", "signature"]
+_NEGATIVE_PAINTING = ["photo", "photorealistic", "3d render"]
+
+_SPANISH_HINTS = {
+    "el", "la", "los", "las", "un", "una", "unos", "unas", "con", "de", "del", "y", "en", "por",
+    "para", "que", "jugando", "sobre", "entre", "al", "es", "muy", "gato", "perro", "mujer", "hombre",
+}
+
+
+@dataclass
+class EnhancedPrompt:
+    positive: str
+    negative: str
+    language: str
+    warnings: list = field(default_factory=list)
+
+
+def detect_language(text):
+    words = re.findall(r"[a-záéíóúñü]+", text.lower())
+    if not words:
+        return "en"
+    hits = sum(1 for w in words if w in _SPANISH_HINTS) + sum(1 for w in words if re.search(r"[áéíóúñ]", w))
+    return "es" if hits / len(words) >= 0.25 else "en"
+
+
+def _append_missing(base, terms):
+    parts = [base]
+    lowered = base.lower()
+    for term in terms:
+        if term.lower() not in lowered:
+            parts.append(term)
+            lowered += ", " + term.lower()
+    return ", ".join(parts)
+
+
+def _technique_terms(techniques):
+    terms = []
+    for key, weight in techniques:
+        technique = TECHNIQUES[key]  # KeyError for unknown techniques is intended
+        phrase = technique.phrase if weight == 1.0 else f"({technique.phrase}:{weight:g})"
+        terms.extend([phrase, f"in the style of {technique.painter}"])
+    return terms
+
+
+def enhance(user_prompt, style="photo", techniques=()):
+    text = " ".join(user_prompt.split())
+    if not text:
+        raise ValueError("prompt is empty")
+    if style not in STYLES:
+        raise ValueError(f"unknown style {style!r}; expected one of {STYLES}")
+
+    language = detect_language(text)
+    warnings = [] if language == "en" else ["prompt_not_english"]
+
+    if style == "photo":
+        positive = _append_missing(text, _PHOTO_TERMS)
+        negative = ", ".join(_NEGATIVE_BASE)
+    else:
+        positive = _append_missing(text, _technique_terms(techniques) + _PAINTING_TERMS)
+        negative = ", ".join(_NEGATIVE_BASE + _NEGATIVE_PAINTING)
+
+    return EnhancedPrompt(positive=positive, negative=negative, language=language, warnings=warnings)

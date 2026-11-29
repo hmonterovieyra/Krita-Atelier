@@ -1,0 +1,124 @@
+import json
+import shutil
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+from krita_atelier.comfyui.client import ComfyClient, ComfyError
+
+
+class FakeComfy(BaseHTTPRequestHandler):
+    state = {}
+
+    def log_message(self, *args):
+        pass
+
+    def _send(self, code, body, ctype="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        length = int(self.headers["Content-Length"])
+        body = self.rfile.read(length)
+        if self.path == "/prompt":
+            graph = json.loads(body)["prompt"]
+            self.state["graph"] = graph
+            if "bad" in json.dumps(graph):
+                return self._send(400, {"error": {"message": "invalid prompt"}, "node_errors": {}})
+            return self._send(200, {"prompt_id": "abc"})
+        if self.path == "/interrupt":
+            self.state["interrupted"] = self.state.get("interrupted", 0) + 1
+            return self._send(200, b"", "text/plain")
+        if self.path == "/upload/image":
+            self.state["upload"] = body
+            return self._send(200, {"name": "uploaded.png", "subfolder": "", "type": "input"})
+        self._send(404, {})
+
+    def do_GET(self):
+        if self.path.startswith("/history/"):
+            self.state["polls"] = self.state.get("polls", 0) + 1
+            if self.state["polls"] < 2:
+                return self._send(200, {})
+            status = self.state.get("status", "success")
+            return self._send(200, {"abc": {
+                "status": {"status_str": status, "messages": [["execution_error", {"exception_message": "boom"}]]},
+                "outputs": {"9": {"images": [{"filename": "out_00001_.png", "subfolder": "", "type": "output"}]}},
+            }})
+        if self.path == "/system_stats":
+            return self._send(200, {"system": {"comfyui_version": "0.3"}})
+        if self.path.startswith("/view?"):
+            return self._send(200, b"PNGDATA", "image/png")
+        self._send(404, {})
+
+
+class ComfyClientTest(unittest.TestCase):
+    def setUp(self):
+        FakeComfy.state = {}
+        self.server = HTTPServer(("127.0.0.1", 0), FakeComfy)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.client = ComfyClient(f"http://127.0.0.1:{self.server.server_port}", poll_interval=0.01)
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_run_queues_waits_and_returns_images(self):
+        images = self.client.run({"1": {"class_type": "SaveImage", "inputs": {}}}, timeout=5)
+        self.assertEqual(FakeComfy.state["graph"]["1"]["class_type"], "SaveImage")
+        self.assertEqual(images, [{"filename": "out_00001_.png", "subfolder": "", "type": "output"}])
+        self.assertGreaterEqual(FakeComfy.state["polls"], 2)
+
+    def test_failed_execution_raises_with_message(self):
+        FakeComfy.state["status"] = "error"
+        with self.assertRaises(ComfyError) as ctx:
+            self.client.run({"1": {"class_type": "SaveImage", "inputs": {}}}, timeout=5)
+        self.assertIn("boom", str(ctx.exception))
+
+    def test_rejected_prompt_raises(self):
+        with self.assertRaises(ComfyError) as ctx:
+            self.client.run({"1": {"class_type": "bad", "inputs": {}}}, timeout=5)
+        self.assertIn("invalid prompt", str(ctx.exception))
+
+    def test_timeout_raises(self):
+        FakeComfy.state["polls"] = -10_000
+        with self.assertRaises(ComfyError):
+            self.client.run({"1": {"class_type": "SaveImage", "inputs": {}}}, timeout=0.05)
+
+    def test_upload_sends_file_and_returns_server_name(self):
+        path = self.tmp / "ref.png"
+        path.write_bytes(b"IMAGEBYTES")
+        name = self.client.upload(path, "atelier_ref.png")
+        self.assertEqual(name, "uploaded.png")
+        self.assertIn(b"IMAGEBYTES", FakeComfy.state["upload"])
+        self.assertIn(b'filename="atelier_ref.png"', FakeComfy.state["upload"])
+
+    def test_download_returns_bytes(self):
+        data = self.client.download({"filename": "out.png", "subfolder": "", "type": "output"})
+        self.assertEqual(data, b"PNGDATA")
+
+    def test_interrupt_posts_to_interrupt_endpoint(self):
+        self.client.interrupt()
+        self.assertEqual(FakeComfy.state["interrupted"], 1)
+
+    def test_interrupt_unreachable_server_raises_comfy_error(self):
+        with self.assertRaises(ComfyError):
+            ComfyClient("http://127.0.0.1:9").interrupt()
+
+    def test_is_reachable(self):
+        self.assertTrue(self.client.is_reachable())
+        self.assertFalse(ComfyClient("http://127.0.0.1:9").is_reachable())
+
+    def test_unreachable_server_raises_comfy_error(self):
+        client = ComfyClient("http://127.0.0.1:9", poll_interval=0.01)
+        with self.assertRaises(ComfyError):
+            client.run({}, timeout=1)
+
+
+if __name__ == "__main__":
+    unittest.main()

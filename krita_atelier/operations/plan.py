@@ -1,0 +1,113 @@
+"""Pure size, crop, placement and mask math for the Krita operations (no Krita or PyQt5)."""
+from ..workbench.geometry import check_light_side
+
+MAX_SIDE = 1536  # SDXL long-side limit on 6 GB VRAM; larger documents are generated smaller
+CROP_SIDE = 1024  # crops are inpainted at this long side (small-region inpaint repaints surroundings)
+
+
+def _round8(value, multiple=8):
+    return max(multiple, int(round(value / multiple)) * multiple)
+
+
+def _check_size(width, height):
+    if width <= 0 or height <= 0:
+        raise ValueError(f"size must be positive, got {width}x{height}")
+
+
+def fit_long_side(width, height, target, multiple=8):
+    """Scale (width, height) so the long side is `target`, both sides rounded to `multiple`."""
+    _check_size(width, height)
+    scale = target / max(width, height)
+    return _round8(width * scale, multiple), _round8(height * scale, multiple)
+
+
+def generation_size(width, height, max_side=MAX_SIDE, multiple=8):
+    """Size to generate a document of width x height: multiples of 8, long side <= max_side."""
+    _check_size(width, height)
+    if max(width, height) > max_side:
+        return fit_long_side(width, height, max_side, multiple)
+    return _round8(width, multiple), _round8(height, multiple)
+
+
+def crop_box(bbox, canvas_width, canvas_height, margin_ratio=0.5, min_margin=32):
+    """Crop (x, y, w, h) around bbox with a margin of max(min_margin, ratio * long side),
+    clamped to the canvas, so the model sees enough context."""
+    x, y, w, h = bbox
+    if w <= 0 or h <= 0:
+        raise ValueError(f"bbox must have a positive size, got {bbox!r}")
+    margin = max(min_margin, int(round(margin_ratio * max(w, h))))
+    left, top = max(0, x - margin), max(0, y - margin)
+    right, bottom = min(canvas_width, x + w + margin), min(canvas_height, y + h + margin)
+    return left, top, right - left, bottom - top
+
+
+def mask_softening(bbox):
+    """Grow and feather radii (px) for an inpaint mask made from a selection of this size."""
+    side = max(bbox[2], bbox[3])
+    return max(4, int(round(0.04 * side))), max(3, int(round(0.03 * side)))
+
+
+def placement_from_selection(x, y, width, height):
+    """Feet at the bottom center of the selection, object as tall as the selection."""
+    if width <= 0 or height <= 0:
+        raise ValueError(f"selection must have a positive size, got {width}x{height}")
+    return x + width // 2, y + height, height
+
+
+def object_prompt(prompt, light_from):
+    """Prompt to generate an object alone, lit like the scene, ready for the green key."""
+    check_light_side(light_from)
+    return (f"{prompt}, full body, isolated on a flat solid green background, "
+            f"light coming from the {light_from}, soft shadows on the subject")
+
+
+def expand_canvas(width, height, left=0, top=0, right=0, bottom=0):
+    """Arguments for Krita's doc.resizeImage(x, y, w, h) that grow the canvas on each side."""
+    sides = (left, top, right, bottom)
+    if any(s < 0 for s in sides):
+        raise ValueError(f"expansion must not be negative, got {sides}")
+    if not any(sides):
+        raise ValueError("expand needs at least one side to grow")
+    return -left, -top, width + left + right, height + top + bottom
+
+
+def scale_expansion(width, height, left, top, right, bottom, max_side=MAX_SIDE):
+    """Source size and paddings for the outpaint job, scaled down when the expanded canvas
+    exceeds max_side (returns width, height, left, top, right, bottom)."""
+    new_long = max(width + left + right, height + top + bottom)
+    if new_long <= max_side:
+        return width, height, left, top, right, bottom
+    s = max_side / new_long
+    pad = [_round8(p * s) if p else 0 for p in (left, top, right, bottom)]
+    return (_round8(width * s), _round8(height * s), *pad)
+
+
+def _ramp(distance, feather):
+    """255 at the old edge fading to 0 `feather` px inside; distance 1 = first old pixel."""
+    if distance > feather:
+        return 0
+    return int(255 * (feather - distance + 1) / (feather + 1))
+
+
+def expand_mask(width, height, left=0, top=0, right=0, bottom=0, feather=32):
+    """Grayscale mask (bytes, new_w * new_h) for the expanded canvas: 255 on the new area,
+    0 on the old image, feathered `feather` px into the old image along expanded sides only."""
+    new_w = width + left + right
+    fx, fy = max(0, min(feather, width // 2)), max(0, min(feather, height // 2))
+    xs = []
+    for x in range(new_w):
+        ox = x - left
+        if ox < 0 or ox >= width:
+            xs.append(255)
+            continue
+        d = min(ox + 1 if left else fx + 1, width - ox if right else fx + 1)
+        xs.append(_ramp(d, fx))
+    old_row = bytes(xs)
+    new_row = b"\xff" * new_w
+    rows = [new_row] * top
+    for oy in range(height):
+        d = min(oy + 1 if top else fy + 1, height - oy if bottom else fy + 1)
+        vy = _ramp(d, fy)
+        rows.append(old_row if vy == 0 else bytes(max(v, vy) for v in xs))
+    rows.extend([new_row] * bottom)
+    return b"".join(rows)

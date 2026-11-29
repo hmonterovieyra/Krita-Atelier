@@ -1,0 +1,194 @@
+"""Pure helpers behind the Krita operations (sizes, crops, placement, masks, recipes, engine port)."""
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from krita_atelier.comfyui.client import ComfyError
+from krita_atelier.operations import jobs, plan
+from krita_atelier.prompting.enhancer import enhance
+
+
+class GenerationSizeTest(unittest.TestCase):
+    def test_rounds_to_multiples_of_eight(self):
+        self.assertEqual(plan.generation_size(1000, 750), (1000, 752))
+        self.assertEqual(plan.generation_size(513, 515), (512, 512))
+
+    def test_scales_down_long_side_above_limit_keeping_aspect(self):
+        self.assertEqual(plan.generation_size(3000, 2000), (1536, 1024))
+        self.assertEqual(plan.generation_size(1000, 4000), (384, 1536))
+
+    def test_never_below_eight(self):
+        self.assertEqual(plan.generation_size(3, 3), (8, 8))
+
+    def test_rejects_empty_size(self):
+        with self.assertRaises(ValueError):
+            plan.generation_size(0, 10)
+
+
+class FitLongSideTest(unittest.TestCase):
+    def test_upscales_small_crop_to_target(self):
+        self.assertEqual(plan.fit_long_side(200, 100, 1024), (1024, 512))
+        self.assertEqual(plan.fit_long_side(300, 250, 1024), (1024, 856))
+
+    def test_downscales_large_crop_to_target(self):
+        self.assertEqual(plan.fit_long_side(2048, 1024, 1024), (1024, 512))
+
+
+class CropBoxTest(unittest.TestCase):
+    def test_adds_margin_around_bbox(self):
+        self.assertEqual(plan.crop_box((100, 100, 40, 20), 400, 400), (68, 68, 104, 84))
+
+    def test_margin_is_half_the_long_side_when_larger(self):
+        self.assertEqual(plan.crop_box((100, 100, 100, 50), 400, 400), (50, 50, 200, 150))
+
+    def test_clamps_to_canvas(self):
+        self.assertEqual(plan.crop_box((0, 10, 20, 20), 50, 40), (0, 0, 50, 40))
+
+    def test_rejects_empty_bbox(self):
+        with self.assertRaises(ValueError):
+            plan.crop_box((1, 1, 0, 5), 50, 50)
+
+
+class SelectionPlacementTest(unittest.TestCase):
+    def test_feet_at_bottom_center_and_height_of_selection(self):
+        self.assertEqual(plan.placement_from_selection(10, 20, 40, 100), (30, 120, 100))
+
+    def test_rejects_empty_selection(self):
+        with self.assertRaises(ValueError):
+            plan.placement_from_selection(10, 20, 40, 0)
+
+
+class ObjectPromptTest(unittest.TestCase):
+    def test_says_where_the_light_comes_from_and_asks_for_green_background(self):
+        text = plan.object_prompt("a ferret", "right")
+        self.assertTrue(text.startswith("a ferret"))
+        self.assertIn("light coming from the right", text)
+        self.assertIn("flat solid green background", text)
+
+    def test_rejects_unknown_light_side(self):
+        with self.assertRaises(ValueError):
+            plan.object_prompt("a ferret", "top")
+
+
+class ExpansionTest(unittest.TestCase):
+    def test_resize_arguments_grow_left_and_top_with_negative_offsets(self):
+        self.assertEqual(plan.expand_canvas(200, 100, left=10, top=5, right=20, bottom=0),
+                         (-10, -5, 230, 105))
+
+    def test_rejects_no_expansion_or_negative_sides(self):
+        with self.assertRaises(ValueError):
+            plan.expand_canvas(200, 100)
+        with self.assertRaises(ValueError):
+            plan.expand_canvas(200, 100, left=-4, right=8)
+
+    def test_scale_expansion_keeps_small_jobs_unscaled(self):
+        self.assertEqual(plan.scale_expansion(512, 512, 0, 0, 128, 0),
+                         (512, 512, 0, 0, 128, 0))
+
+    def test_scale_expansion_caps_the_long_side(self):
+        self.assertEqual(plan.scale_expansion(2000, 1000, 500, 0, 500, 0, max_side=1536),
+                         (1024, 512, 256, 0, 256, 0))
+
+    def test_expand_mask_is_white_on_new_area_and_feathers_into_old_edge(self):
+        mask = plan.expand_mask(20, 4, right=10, feather=4)
+        self.assertEqual(len(mask), 30 * 4)
+        row = list(mask[30:60])
+        self.assertEqual(row[:16], [0] * 16)
+        self.assertEqual(row[20:], [255] * 10)
+        ramp = row[16:20]
+        self.assertEqual(ramp, sorted(ramp))
+        self.assertTrue(0 < ramp[0] < ramp[-1] < 255)
+
+    def test_expand_mask_feathers_only_expanded_sides(self):
+        mask = plan.expand_mask(20, 20, top=4, feather=4)
+        width = 20
+        self.assertEqual(mask[0], 255)  # new strip
+        self.assertEqual(mask[(4 + 10) * width + 0], 0)  # left edge was not expanded
+        self.assertTrue(0 < mask[4 * width + 10] < 255)  # first old row is feathered
+
+
+class RemoveMaskTest(unittest.TestCase):
+    def test_grow_and_feather_scale_with_selection(self):
+        self.assertEqual(plan.mask_softening((0, 0, 50, 20)), (4, 3))
+        self.assertEqual(plan.mask_softening((0, 0, 400, 100)), (16, 12))
+
+
+class SettingsAndRecipesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="atelier-ops-unit-"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_settings_build_sampler_with_overrides(self):
+        sampler = jobs.OperationSettings(steps=4).sampler(seed=7)
+        self.assertEqual((sampler.steps, sampler.seed), (4, 7))
+        self.assertEqual(sampler.checkpoint, jobs.DEFAULT_CHECKPOINT)
+
+    def test_seed_is_kept_or_drawn(self):
+        self.assertEqual(jobs.resolve_seed(42), 42)
+        drawn = jobs.resolve_seed(None)
+        self.assertTrue(0 <= drawn < 2 ** 31)
+
+    def test_build_recipe_records_inputs_prompts_seed_and_model(self):
+        settings = jobs.OperationSettings(steps=12)
+        enhanced = enhance("a cat on a sofa")
+        recipe = jobs.build_recipe("generate", "a cat on a sofa", enhanced, settings, 5,
+                                   {"width": 64}, [{"path": "/r.png", "weight": 0.6}])
+        self.assertEqual((recipe.operation, recipe.user_prompt, recipe.seed), ("generate", "a cat on a sofa", 5))
+        self.assertEqual((recipe.positive, recipe.negative), (enhanced.positive, enhanced.negative))
+        self.assertEqual(recipe.checkpoint, settings.checkpoint)
+        self.assertEqual(recipe.params["width"], 64)
+        self.assertEqual(recipe.params["steps"], 12)
+        self.assertEqual(recipe.references, [{"path": "/r.png", "weight": 0.6}])
+
+    def test_build_recipe_without_prompt_for_upscale(self):
+        recipe = jobs.build_recipe("upscale", "", None, jobs.OperationSettings(), 0,
+                                   {"factor": 2}, model="OmniSR_X2_DIV2K.safetensors")
+        self.assertEqual((recipe.positive, recipe.negative), ("", ""))
+        self.assertEqual(recipe.checkpoint, "OmniSR_X2_DIV2K.safetensors")
+
+    def test_save_recipe_next_to_document(self):
+        doc = self.tmp / "art.kra"
+        recipe = jobs.build_recipe("remove", "", enhance("clean background"), jobs.OperationSettings(), 1, {})
+        path, warnings = jobs.save_recipe(recipe, str(doc))
+        self.assertEqual(warnings, [])
+        self.assertEqual(path.parent, self.tmp / "art.atelier")
+        self.assertEqual(json.loads(path.read_text())["operation"], "remove")
+
+    def test_save_recipe_without_file_name_warns(self):
+        recipe = jobs.build_recipe("remove", "", None, jobs.OperationSettings(), 1, {})
+        self.assertEqual(jobs.save_recipe(recipe, ""), (None, [jobs.NO_FILE_WARNING]))
+
+    def test_normalize_references_accepts_paths_and_weighted_pairs(self):
+        self.assertEqual(jobs.normalize_references(["/a.png", ("/b.png", 0.3)]),
+                         [("/a.png", 0.6), ("/b.png", 0.3)])
+
+
+class FakeEngine:
+    def __init__(self, images):
+        self.images, self.graphs = images, []
+
+    def run(self, graph, timeout=600):
+        self.graphs.append((graph, timeout))
+        return self.images
+
+    def download(self, image):
+        return b"png:" + image["filename"].encode()
+
+
+class RunSingleTest(unittest.TestCase):
+    def test_returns_first_image_bytes(self):
+        engine = FakeEngine([{"filename": "a.png"}, {"filename": "b.png"}])
+        self.assertEqual(jobs.run_single(engine, {"1": {}}, timeout=9), b"png:a.png")
+        self.assertEqual(engine.graphs, [({"1": {}}, 9)])
+
+    def test_no_image_is_an_engine_error(self):
+        with self.assertRaises(ComfyError):
+            jobs.run_single(FakeEngine([]), {}, timeout=1)
+
+
+if __name__ == "__main__":
+    unittest.main()

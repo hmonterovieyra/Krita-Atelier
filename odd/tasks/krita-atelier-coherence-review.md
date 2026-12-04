@@ -15,7 +15,7 @@ Objective: review the whole plugin so every concept sits well in each tab and me
 | --- | --- | --- | --- | --- |
 | T1 | S1, S2, S3 | delegated explore (Mapping trigger: panel, i18n, catalogue and prompting are over 10k lines) | done (L3) | - |
 | T2 | S3 | inline | done: Expression = emotion + Eyes and mouth, clashes not offered, strength on the emotion only, neutral hint, 4 Klein-checked mixes (L4); test_looks RED then GREEN, UI IT GREEN | this commit |
-| T3 | S3 | inline | pending: Wardrobe: a whole outfit only with "all the clothes", garment-fitting options otherwise; outfit and photo not joined with "and" | - |
+| T3 | S3 | inline | done: wardrobe_choices per garment (GARMENT_LOOKS), photo first and the outfit list off with a photo; test_looks and UI IT RED then GREEN | this commit |
 | T4 | S3 | inline | pending: Hair: colours that need length (ombre, balayage, highlights) not offered with short cuts | - |
 | T5 | S3 | inline | pending: Light Lab: a preset's mood dropped once its controls change; gel gates kelvin; words and depth gated by engine | - |
 | T6 | S3 | inline | pending: Painters and styles: a conflict table (grisaille vs fauvism, pixel art vs fresco…), mixes checked with Klein | - |

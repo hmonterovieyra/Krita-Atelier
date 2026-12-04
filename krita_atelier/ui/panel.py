@@ -1519,6 +1519,9 @@ class AtelierPanel(QWidget):
         self.look_widgets[kind] = w
         if kind == "expression":
             self._expression_changed()  # no emotion yet: no strength
+        if kind == "wardrobe":  # the looks follow the garment; a garment photo replaces them
+            w.garment.currentIndexChanged.connect(lambda *_: self._wardrobe_changed())
+            w.photo.textChanged.connect(lambda *_: self._wardrobe_changed())
         if kind == "hair":
             self._show_hair_preview()
 
@@ -1536,6 +1539,24 @@ class AtelierPanel(QWidget):
             else:
                 combo.addItem(self._t("look." + key), key)
         return combo
+
+    def _wardrobe_changed(self):
+        """The looks the chosen garment offers (the outfits for all the clothes), the current one
+        kept when still offered; off while a garment photo is given."""
+        from ..catalog import looks as cat
+        w = self.look_widgets["wardrobe"]
+        choices = cat.wardrobe_choices(w.garment.currentData())
+        if [w.choice.itemData(i) for i in range(1, w.choice.count())] != list(choices):
+            current = w.choice.currentData()
+            w.choice.blockSignals(True)
+            w.choice.clear()
+            w.choice.addItem(self._t("look_none"), None)
+            for key in choices:
+                w.choice.addItem(self._t("look." + key), key)
+            w.choice.setCurrentIndex(max(0, w.choice.findData(current)) if current in choices
+                                     else 0)
+            w.choice.blockSignals(False)
+        w.choice.setEnabled(not w.photo.text().strip())
 
     def _expression_changed(self):
         """The eye and mouth actions the chosen emotion allows (the current one kept when it
@@ -1701,8 +1722,10 @@ class AtelierPanel(QWidget):
         """The catalogue phrases chosen and the user's words, joined; "" when nothing."""
         from ..catalog import looks as cat
         w = self.look_widgets[kind]
-        table = {"wardrobe": cat.OUTFITS, "hair": cat.HAIRSTYLES, "expression": cat.EMOTIONS}[kind]
-        choice = w.choice.currentData()
+        table = {"wardrobe": cat.wardrobe_choices(w.garment.currentData()) if w.garment else {},
+                 "hair": cat.HAIRSTYLES, "expression": cat.EMOTIONS}[kind]
+        photo = w.photo is not None and w.photo.text().strip()
+        choice = None if photo else w.choice.currentData()  # a garment photo replaces the looks
         parts = [table[choice]] if choice else []
         if w.colour is not None and w.colour.currentData():
             if not parts:

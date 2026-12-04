@@ -33,6 +33,55 @@ OUTFITS = {
     "astronaut": "an astronaut's spacesuit",
 }
 
+# One garment offers its own kinds (all the clothes offers the outfits above): a hat never becomes
+# a business suit. Keys shared with OUTFITS mean the same thing.
+GARMENT_LOOKS = {
+    "shirt": {"white_shirt": "a crisp white button-up shirt",
+              "flannel_shirt": "a checked flannel shirt",
+              "hawaiian_shirt": "a Hawaiian shirt with a floral print",
+              "plain_tshirt": "a plain t-shirt",
+              "silk_blouse": "a silk blouse"},
+    "jacket": {"leather_jacket": "a black leather jacket",
+               "denim_jacket": "a denim jacket",
+               "blazer": "a tailored blazer",
+               "bomber_jacket": "a bomber jacket"},
+    "coat": {"winter_coat": "a warm winter coat",
+             "raincoat": "a yellow raincoat",
+             "trench_coat": "a beige trench coat",
+             "wool_overcoat": "a long dark wool overcoat"},
+    "dress": {"evening_gown": "a long elegant evening gown",
+              "summer_dress": "a light floral summer dress",
+              "business_dress": "an elegant knee-length business dress",
+              "little_black_dress": "a little black dress"},
+    "trousers": {"blue_jeans": "blue jeans",
+                 "chinos": "chino trousers",
+                 "suit_trousers": "tailored suit trousers",
+                 "cargo_trousers": "cargo trousers"},
+    "skirt": {"pencil_skirt": "a pencil skirt",
+              "pleated_skirt": "a pleated skirt",
+              "maxi_skirt": "a long maxi skirt",
+              "denim_skirt": "a denim skirt"},
+    "shoes": {"white_sneakers": "white sneakers",
+              "ankle_boots": "leather ankle boots",
+              "high_heels": "high heels",
+              "loafers": "leather loafers"},
+    "hat": {"fedora": "a fedora",
+            "beanie": "a knit beanie",
+            "baseball_cap": "a baseball cap",
+            "sun_hat": "a wide-brimmed sun hat"},
+}
+
+
+def wardrobe_choices(garment):
+    """The looks offered for `garment`: the whole outfits for all the clothes, else that
+    garment's own kinds."""
+    if garment == "clothes":
+        return OUTFITS
+    if garment not in GARMENT_LOOKS:
+        raise ValueError(f"unknown garment {garment!r}; expected one of {GARMENTS}")
+    return GARMENT_LOOKS[garment]
+
+
 HAIRSTYLES = {
     "pixie": "a short pixie cut",
     "buzz_cut": "a buzz cut",

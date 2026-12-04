@@ -175,13 +175,16 @@ layer** and **Integrate** match its light and add its shadow. Neither image's la
 ## Changing clothes, hair or expression
 
 **People > Wardrobe**, **People > Hair** and **People > Expression** change one region of the
-person with FLUX.2 Klein and keep the rest. Choose a look from the catalogue (25 outfits; 27
+person with FLUX.2 Klein and keep the rest. Choose a look from the catalogue (25 whole outfits for all the clothes and 4 or 5 kinds for each
+garment; 27
 hairstyles and 14 hair colours; 12 expressions and 8 eye and mouth actions), add your own words in
 **Details** (any language), or both. The region is the active selection when there is one, else
 what SAM 3 finds: the garment chosen in **Change** (all the clothes, a jacket, a dress…), the hair
 or the face. **Room around** grows it (by default 15 % for hair, 5 % for clothes) so a longer
-hairstyle or a wider garment fits. Wardrobe can also take a **Garment photo**, which Klein reads
-as image 2. Klein is told which garment to change ("Change only the skirt…"), and in Wardrobe and
+hairstyle or a wider garment fits. The looks follow **Change**: all the clothes offers whole
+outfits, one garment offers only its own kinds (a hat never becomes a suit). Wardrobe can also take
+a **Garment photo**, which Klein reads as image 2: it replaces the catalogue look, and the details
+only describe it ("in navy blue"). Klein is told which garment to change ("Change only the skirt…"), and in Wardrobe and
 Hair SAM 3 looks for the new garment or hair in Klein's result and adds it to the region, so
 longer clothes or a longer hairstyle are kept whole. With more than one person, paint a dab on the one to change with **Mark who** (a lime "Atelier mark: who" layer): it only says who, it is not a mask. SAM 3 then keeps only the garment, hair or face the dab touches, and a piece found in Klein's result is added only when at least half of it overlaps that region, so a neighbour's clothes stay out. A dab that touches none says so; clear it to change everyone. Each result is a new "New clothes", "New
 hair" or "New expression" layer whose transparency mask is that region, over the untouched photo; with **Variants** above 1 each version

@@ -167,7 +167,8 @@ def wardrobe_instruction(words, reference=False, garment="clothes"):
     words = _clean(words).rstrip(".")
     if not words and not reference:
         raise ValueError("new clothes need their words or a garment photo")
-    new = " and ".join(filter(None, [words, "the garment shown in image 2" if reference else ""]))
+    # a garment photo is the new garment; the words only describe it (never a second outfit)
+    new = ", ".join(filter(None, ["the garment shown in image 2" if reference else "", words]))
     if garment and garment != "clothes":
         return (f"Change only the {garment} of the person in image 1 to {new}. Keep the rest of "
                 "the clothes, the face, hair, hands, skin, pose, body shape and background "

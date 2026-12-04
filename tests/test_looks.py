@@ -175,5 +175,33 @@ class ExpressionCoherenceTest(unittest.TestCase):
             kt.expression_instruction("", 3, extra=" ")
 
 
+
+class WardrobeCoherenceTest(unittest.TestCase):
+    """A whole outfit is offered only for all the clothes; one garment offers its own kinds (a hat
+    never becomes a business suit), and a garment photo is not mixed with an outfit."""
+
+    def test_all_the_clothes_offers_the_outfits_and_a_garment_its_own_kinds(self):
+        from krita_atelier.ui.i18n import tr
+        self.assertEqual(looks.wardrobe_choices("clothes"), looks.OUTFITS)
+        for garment in looks.GARMENTS[1:]:
+            choices = looks.wardrobe_choices(garment)
+            self.assertGreaterEqual(len(choices), 3, garment)
+            for key, phrase in choices.items():
+                self.assertRegex(key, r"^[a-z_]+$")
+                self.assertTrue(phrase and phrase == phrase.strip(), key)
+                for language in ("en", "es"):
+                    self.assertNotEqual(tr("look." + key, language), "look." + key, key)
+        self.assertNotIn("business_suit", looks.wardrobe_choices("hat"))
+        self.assertIn("fedora", looks.wardrobe_choices("hat"))
+        with self.assertRaises(ValueError):
+            looks.wardrobe_choices("gloves")
+
+    def test_a_garment_photo_comes_first_and_the_words_only_describe_it(self):
+        text = kt.wardrobe_instruction("in navy blue", reference=True, garment="jacket")
+        self.assertIn("Change only the jacket of the person in image 1 to the garment shown in "
+                      "image 2, in navy blue.", text)
+        self.assertNotIn(" and the garment shown", text)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -726,6 +726,12 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(c["placeholder"], tr("look_details_placeholder_expression", "en"))
         self.assertNotIn("smile", c["placeholder"])  # the hint never suggests an expression
         self.assertEqual(c["action_label"], tr("look_action_tooltip", "en"))
+        wc = lk["wardrobe_coherence"]
+        self.assertEqual(wc["clothes"], [None] + list(cat.OUTFITS))
+        self.assertEqual(wc["hat"], [None] + list(cat.GARMENT_LOOKS["hat"]))
+        self.assertEqual(wc["hat_call"], [["a fedora"], "hat"])
+        self.assertEqual(wc["photo"], {"choice_enabled": False, "args": [""]})  # fedora ignored
+        self.assertTrue(wc["choice_back"])
         w = lk["wardrobe"]
         self.assertEqual((w["error"], w["args"], w["garment"], w["reference"], w["room"]),
                          ("", [""], "jacket", True, 0.05))

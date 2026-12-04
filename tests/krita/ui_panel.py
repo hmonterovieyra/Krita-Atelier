@@ -2760,6 +2760,27 @@ def build(out_dir):
                              "garment": call.get("garment"),
                              "reference": call.get("reference") == garment_png,
                              "room": call.get("room")}
+    # The looks follow the garment; a garment photo turns the outfit list off.
+    ward.photo.setText("")
+    ward.garment.setCurrentIndex(ward.garment.findData("clothes"))
+    ward.choice.setCurrentIndex(ward.choice.findData("business_suit"))
+    clothes_keys = [ward.choice.itemData(i) for i in range(ward.choice.count())]
+    ward.garment.setCurrentIndex(ward.garment.findData("hat"))
+    hat_keys = [ward.choice.itemData(i) for i in range(ward.choice.count())]
+    ward.choice.setCurrentIndex(ward.choice.findData("fedora"))
+    _look_click("wardrobe")
+    hat_call = lk_ops.look_wardrobe.calls[-1]
+    ward.photo.setText(garment_png)
+    photo_state = {"choice_enabled": ward.choice.isEnabled()}
+    _look_click("wardrobe")
+    photo_call = lk_ops.look_wardrobe.calls[-1]
+    ward.photo.setText("")
+    looks_res["wardrobe_coherence"] = {
+        "clothes": clothes_keys, "hat": hat_keys, "choice_back": ward.choice.isEnabled(),
+        "hat_call": [hat_call.get("args"), hat_call.get("garment")],
+        "photo": dict(photo_state, args=photo_call.get("args"))}
+    ward.choice.setCurrentIndex(0)
+    ward.garment.setCurrentIndex(ward.garment.findData("clothes"))
     ww = kp.look_widgets["wardrobe"]
     kp.show_tab("wardrobe")
     ww.who.click()

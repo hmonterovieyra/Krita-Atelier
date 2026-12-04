@@ -8,6 +8,9 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Wardrobe offers whole outfits only for all the clothes and each garment's own kinds otherwise
+  (shirts, jackets, coats, dresses, trousers, skirts, shoes, hats); a garment photo replaces the
+  catalogue look instead of being added to it with "and".
 - Expression is now two choices, the expression and its **Eyes and mouth** action; actions that
   contradict or repeat the expression are not offered, the strength applies to the expression
   only, and four mixes checked with FLUX.2 Klein (bittersweet, nervous smile, tears of joy,

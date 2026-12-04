@@ -75,7 +75,7 @@ All notable changes to Krita Atelier are documented here. The format follows
   their real paintings (Wikimedia Commons, public domain), read as image 2: closer brushwork and
   palette. The whole painting leaked its content and the painter's face into the picture; a
   detail with only paint did not. "Paint from a real painting" (on by default) turns it off, and
-  the result says which painting was used. 110 of the 163 public-domain painters have a work;
+  the result says which painting was used. 114 of the 163 public-domain painters have a work;
   the others keep the text-only instruction.
 - Portrait: with Krita Atelier's face parsing node in ComfyUI (`comfyui_nodes/atelier_faceparse`,
   BiSeNet, code MIT; its CelebAMask-HQ weights are non-commercial and user-downloaded) the eyes,

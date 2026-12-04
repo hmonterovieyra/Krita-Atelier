@@ -48,6 +48,8 @@ QUESTION = ("This is a crop from a painting. Is there a recognizable person, fac
 # Files whose detail was rejected by eye (a photograph, a figure the vision check missed, a frame);
 # the run skips them and looks at the painter's next work.
 REJECTED_FILES = {
+    "Urizen by William Blake.jpg",  # william_blake: part of a figure
+    "Utagawa Hiroshige - Evening Shower at Atake and the Great Bridge.jpg",  # utagawa_hiroshige: the paper margin
     "Pieter Bruegel the Elder - Hunters in the Snow (Winter) - Google Art Project.jpg",  # pieter_bruegel_the_elder: skaters
     "Europe a Prophecy copy K plate 01.jpg",  # william_blake: a figure's hair and leg
     "John Henry Fuseli - The Nightmare.JPG",  # henry_fuseli: the sleeper's body

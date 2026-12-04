@@ -1650,6 +1650,66 @@
     0.48
    ],
    "patch": "tsukioka_yoshitoshi.jpg"
+  },
+  {
+   "artist": "pieter_bruegel_the_elder",
+   "title": "The Blind Leading the Blind",
+   "year": "1568",
+   "file": "File:Bruegel, Pieter (I) - Blind leading the blind Google Art Project.jpeg",
+   "source": "https://commons.wikimedia.org/wiki/File:Bruegel,_Pieter_(I)_-_Blind_leading_the_blind_Google_Art_Project.jpeg",
+   "licence": "Public domain",
+   "box": [
+    0.78,
+    0.0,
+    1.0,
+    0.22
+   ],
+   "patch": "pieter_bruegel_the_elder.jpg"
+  },
+  {
+   "artist": "camille_pissarro",
+   "title": "Rue Saint-Honoré in the Afternoon. Effect of Rain",
+   "year": "1897",
+   "file": "File:Camille Pissarro - Rue Saint-Honoré, dans l'après-midi. Effet de pluie.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Camille_Pissarro_-_Rue_Saint-Honor%C3%A9,_dans_l%27apr%C3%A8s-midi._Effet_de_pluie.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.78,
+    0.26,
+    1.0,
+    0.48
+   ],
+   "patch": "camille_pissarro.jpg"
+  },
+  {
+   "artist": "ramon_casas",
+   "title": "Au Moulin de la Galette",
+   "year": "1892",
+   "file": "File:Au Moulin de la Galette.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Au_Moulin_de_la_Galette.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.6,
+    0.6,
+    1.0,
+    1.0
+   ],
+   "patch": "ramon_casas.jpg"
+  },
+  {
+   "artist": "ernst_ludwig_kirchner",
+   "title": "Five Women on the Street",
+   "year": "1913",
+   "file": "File:Kirchner - Five Women on the Street (Fünf Frauen auf der Strasse) 1913.jpg",
+   "source": "https://commons.wikimedia.org/wiki/File:Kirchner_-_Five_Women_on_the_Street_(F%C3%BCnf_Frauen_auf_der_Strasse)_1913.jpg",
+   "licence": "Public domain",
+   "box": [
+    0.7,
+    0.35,
+    1.0,
+    0.65
+   ],
+   "patch": "ernst_ludwig_kirchner.jpg"
   }
  ]
 }

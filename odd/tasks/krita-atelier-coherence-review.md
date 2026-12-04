@@ -26,7 +26,7 @@ Objective: review the whole plugin so every concept sits well in each tab and me
 | T11 | S5 (5) | inline | done: the section is Remove clutter / Quitar estorbos; test_ui_pure RED then GREEN, UI IT OK | 55e2896 |
 | T12 | S5 (6) | inline | done: detect_language weighs Spanish against English hints, accents on lowercase words, endings; test_prompting RED then GREEN, unit and UI IT OK | f189000 |
 | T13 | S5 (4) | inline | done: looks.find_region drops finds over 90 % of the picture, WholeImage when nothing else is left; Krita looks IT RED then GREEN | 35e277c |
-| T14 | S5 (2) | inline | running: fetch_paintings --deep for the 53 painters | - |
+| T14 | S5 (2) | inline | done: --deep over the 53; added Bruegel, Pissarro, Ramon Casas, Kirchner (each looked at); Blake (part of Urizen's body) and Hiroshige (the paper margin) rejected and searched again with nothing clean; 114 of 163; test_paintings and test_fetch_paintings OK | this commit |
 | T15 | S5 (3) | inline | done: animal from the arms on = one named character + traits (humanize L4); test_humanize RED then GREEN, real Klein 50/75 seeds 7 and 3, 100 seed 7 | this commit |
 | T9 | S1 | inline | done: empty node folder and stale caches deleted (untracked, nothing to commit) | - |
 
@@ -43,3 +43,4 @@ Objective: review the whole plugin so every concept sits well in each tab and me
 - L9 (2026-12-04) User: "Sí, seguí" (close the two Klein texts left in L6), then "voy a estar afuera así es que requiero que trabajes sin mi, si requieres preguntas toma la mejor decisión, y si necesitas autorización de mi pídela ahora"; answer to the one question asked: "Seguí y subí (Recomendado)" = points 1-6 of the improvement list with commits on feat/coherence-review, then push feat/stage3-humanize and feat/coherence-review to origin, no merge to main, no PR.
 - L10 (2026-12-04) Points 5, 6 and 4 done while the painting search runs (T11-T13). Point 4's message asks to select the part only: the who mark filters SAM's finds and cannot shrink a whole-picture one.
 - L11 (2026-12-04) T14 paused after 8 painters (Bruegel added) to free the GPU for T15; T15 done (see krita-atelier-humanize L4).
+- L12 (2026-12-04) T14 closed: the other 49 painters have no clean public-domain detail the vision check accepts (no Wikidata: 3, no public-domain work: 5, every window had figures: 41). Left as they are: their painter words still apply, without a reference painting.

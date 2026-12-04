@@ -3286,6 +3286,28 @@ def build(out_dir):
     call = prep_ops.look_hair.calls[-1] if len(prep_ops.look_hair.calls) > looks else {}
     prepared["look_details"] = dict(box, kinds=kind_llm.kinds[-1:],
                                     words=(call.get("args") or [None])[0])
+    # Create and Painters and styles on Klein: the prompt and the description are prepared too
+    kind_llm.instruction = "a fox in the snow at dawn"
+    pa.model_menus["create"].setCurrentIndex(pa.model_menus["create"].findData("klein"))
+    pa.prompt_edit.setPlainText("un zorro en la nieve al amanecer")
+    gens = len(prep_ops.klein.generate.calls)
+    pa.on_generate()
+    box = confirm(pa.use_translation_button)
+    call = prep_ops.klein.generate.calls[-1] if len(prep_ops.klein.generate.calls) > gens else {}
+    prepared["klein_create"] = dict(box, kinds=kind_llm.kinds[-1:],
+                                    about=kind_llm.calls[-1][-1]["content"],
+                                    prompt=(call.get("args") or [None])[0])
+    kind_llm.instruction = "a woman in a red dress by a window"
+    pa.model_menus["techniques"].setCurrentIndex(pa.model_menus["techniques"].findData("klein"))
+    pa.catalog_picker.choose("vincent_van_gogh")
+    pa.technique_description_edit.setText("una mujer con vestido rojo junto a la ventana")
+    mixes = len(prep_ops.klein.mix.calls)
+    pa.on_mix()
+    box = confirm(pa.use_translation_button)
+    call = prep_ops.klein.mix.calls[-1] if len(prep_ops.klein.mix.calls) > mixes else {}
+    prepared["klein_mix"] = dict(box, kinds=kind_llm.kinds[-1:],
+                                 about=kind_llm.calls[-1][-1]["content"],
+                                 description=call.get("description"))
     # with the local model off nothing is prepared: Klein reads the words as written
     pa.llm_toggle.setChecked(False)
     pa.modify_edit.setText("hazlo sepia")

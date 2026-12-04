@@ -247,6 +247,23 @@ def _krita_instance():
     return Krita.instance()
 
 
+class _PlainField:
+    """A QPlainTextEdit seen as a one-line field (text, setText, setFocus), so the Create prompt
+    goes through the same preparation as the other free texts."""
+
+    def __init__(self, edit):
+        self._edit = edit
+
+    def text(self):
+        return self._edit.toPlainText()
+
+    def setText(self, text):
+        self._edit.setPlainText(text)
+
+    def setFocus(self):
+        self._edit.setFocus()
+
+
 class _InputError(Exception):
     """A missing or invalid input; `key` is the i18n message to show."""
 
@@ -4906,6 +4923,11 @@ class AtelierPanel(QWidget):
 
     def on_generate(self):
         if self._klein("create"):
+            if not self._prompt(required=False):
+                return self._show_error(self._t("error_empty_prompt"))
+            if self._prepare_first(_PlainField(self.prompt_edit), "_prompt_klein",
+                                   self.on_generate, "generate", about="the picture to create"):
+                return
             return self._klein_generate()
 
         def job(enhanced):
@@ -5523,6 +5545,9 @@ class AtelierPanel(QWidget):
                         new=catalog_menu.display_name(item, self.lang),
                         old=catalog_menu.display_name(other, self.lang)))
         if self._klein("techniques"):
+            if self._prepare_first(self.technique_description_edit, "_technique_klein",
+                                   self.on_mix, "mix", about="what the picture shows"):
+                return
             return self._klein_mix()
         if not self.technique_description_edit.text().strip():
             # Without a description only the kept edges hold the subjects; without them the model
@@ -5626,7 +5651,8 @@ class AtelierPanel(QWidget):
         self._run("mix", job, done=self._mix_done)
 
     def _klein_generate(self):
-        """Create with Klein: the prompt as written, the chosen painters and styles after it."""
+        """Create with Klein: the prompt (prepared when the local model is on), the chosen painters
+        and styles after it."""
         self._clear_error()
 
         def job(doc, engine, progress):

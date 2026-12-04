@@ -639,9 +639,11 @@ language: translated when needed and improved for the model that reads it.
 
 - SDXL texts (the prompt, Replace, Modify, Add object, Expand, Back to photo with SDXL, the
   description of Painters and styles) become an English prompt with its negative.
-- FLUX.2 Klein texts (Replace, Modify, Remove and Add object on Klein, Back to photo with Klein
-  alone, the look details of Wardrobe, Hair and Expression, the generated background, the Light Lab
-  words for Klein and IC-Light) become one clear English instruction, never a list of tags.
+- FLUX.2 Klein texts (the Create prompt and the Painters and styles description on Klein,
+  Replace, Modify, Remove and Add object on Klein, Back to photo with Klein alone, the look details of Wardrobe, Hair and Expression, the generated background, the Light Lab
+  words for Klein and IC-Light) become one clear English instruction, never a list of tags; the
+  model is told what the words describe (the new hairstyle, the light…), so a fragment such as
+  "con raya al costado" stays about the hair.
 - SAM 3 texts, what to find (the Background and Finish subject, Transfer's and Integrate's object,
   the Humanize subject), become a short English noun phrase ("camisa azul" → "blue shirt").
 

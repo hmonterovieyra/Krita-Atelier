@@ -142,6 +142,20 @@ class KritaPanelTest(unittest.TestCase):
     def test_the_mark_message_names_the_operation_colour(self):
         self.assertIn(tr("colour.blue", "en"), self.r["prep_mark_replace"])
 
+    def test_the_klein_create_prompt_and_painters_description_are_prepared(self):
+        p = self.r["prepare_all"]
+        c = p["klein_create"]
+        self.assertEqual((c["shown"], c["original"], c["prepared"]),
+                         (True, tr("translation_original", "en",
+                                   text="un zorro en la nieve al amanecer"),
+                          tr("translation_text", "en", text="a fox in the snow at dawn")))
+        self.assertEqual((c["kinds"], c["prompt"]), (["klein"], "a fox in the snow at dawn"))
+        self.assertIn("These words describe the picture to create", c["about"])
+        m = p["klein_mix"]
+        self.assertEqual((m["shown"], m["kinds"], m["description"]),
+                         (True, ["klein"], "a woman in a red dress by a window"))
+        self.assertIn("These words describe what the picture shows", m["about"])
+
     def test_every_free_text_is_prepared_the_same_way(self):
         p = self.r["prepare_all"]
         k = p["klein_spanish"]  # a Klein text is translated and improved in Klein's own phrasing

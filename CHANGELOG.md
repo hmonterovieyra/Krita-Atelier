@@ -115,6 +115,8 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Changed
 
+- The Create prompt and the Painters and styles description on FLUX.2 Klein are prepared like
+  every other free text when the local model is on.
 - One name per concept: the Find tab is Detect and Change is Modify (as the hints already said),
   Enhance is Improve text like on every other tab, a tone's Intensity is Strength, Change face's
   selection option says it means the faces in it; in Spanish, Peinado is Pelo (it also changes

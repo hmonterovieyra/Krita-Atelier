@@ -27,7 +27,7 @@ Objective: review the whole plugin so every concept sits well in each tab and me
 | T12 | S5 (6) | inline | done: detect_language weighs Spanish against English hints, accents on lowercase words, endings; test_prompting RED then GREEN, unit and UI IT OK | f189000 |
 | T13 | S5 (4) | inline | done: looks.find_region drops finds over 90 % of the picture, WholeImage when nothing else is left; Krita looks IT RED then GREEN | 35e277c |
 | T14 | S5 (2) | inline | running: fetch_paintings --deep for the 53 painters | - |
-| T15 | S5 (3) | inline | pending: real Klein wording check (GPU busy with T14) | - |
+| T15 | S5 (3) | inline | done: animal from the arms on = one named character + traits (humanize L4); test_humanize RED then GREEN, real Klein 50/75 seeds 7 and 3, 100 seed 7 | this commit |
 | T9 | S1 | inline | done: empty node folder and stale caches deleted (untracked, nothing to commit) | - |
 
 ## Log
@@ -42,3 +42,4 @@ Objective: review the whole plugin so every concept sits well in each tab and me
 - L8 (2026-12-04) T8: tab names follow what the hints already said (Detect, Modify); Enhance is Improve text; tone Strength; Change face option names the faces; Spanish Pelo and noun expressions; README lists the 6 groups. Left as is: "Clean up the scene" (Landscape) and "Clean up the photo" (the cleanup mark) are two features. Open after T8: the Klein Create prompt and the Klein Painters and styles description still go as written (L6).
 - L9 (2026-12-04) User: "Sí, seguí" (close the two Klein texts left in L6), then "voy a estar afuera así es que requiero que trabajes sin mi, si requieres preguntas toma la mejor decisión, y si necesitas autorización de mi pídela ahora"; answer to the one question asked: "Seguí y subí (Recomendado)" = points 1-6 of the improvement list with commits on feat/coherence-review, then push feat/stage3-humanize and feat/coherence-review to origin, no merge to main, no PR.
 - L10 (2026-12-04) Points 5, 6 and 4 done while the painting search runs (T11-T13). Point 4's message asks to select the part only: the who mark filters SAM's finds and cannot shrink a whole-picture one.
+- L11 (2026-12-04) T14 paused after 8 painters (Bruegel added) to free the GPU for T15; T15 done (see krita-atelier-humanize L4).

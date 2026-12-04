@@ -115,6 +115,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Changed
 
+- Humanize: from 50 % an animal is asked as one named character (a half-human cat, then an
+  anthropomorphic cat standing upright) with its human traits listed; on a real cat the separate
+  sentences hardly changed it at 50 and 75 %, the new words raised human hands at 50 % and stood
+  it upright at 75 % on two seeds. 100 % gives a clothed character standing on two legs.
 - Wardrobe, Hair, Expression and Humanize leave out what SAM 3 finds when it covers almost the
   whole picture (it sometimes took all of it for "dress"); when that is all it found, the panel
   asks to select the part instead of changing the whole photo.

@@ -7,7 +7,9 @@ nothing on a real cat; direct replacements did, one step at a time (checked on r
 human eyes, a smile, a human face, arms and hands, standing upright, human proportions, human skin,
 clothes. Any aspect can be switched off. Animals and objects have their own words: the animal words
 (fur, ears, tail) turned a teapot into a cat. Saying what an animal keeps stopped the small changes,
-so its traits are named only once it stands upright.
+so its traits are named only once it stands upright. From the arms on, separate sentences
+hardly changed a real cat at 50 and 75 %; one sentence naming the result (a half-human, then an
+anthropomorphic character standing upright) followed by the traits did, on two seeds.
 """
 
 KINDS = ("animal", "object")
@@ -26,6 +28,19 @@ _ANIMAL = {
     "skin": "Give the {s} human skin on its face and hands.",
     "clothing": "Dress the {s} in simple everyday clothes.",
 }
+_ANIMAL_TRAITS = {  # the traits listed after the named character, from the arms on
+    "eyes": "human eyes with eyebrows",
+    "expression": "a human smile",
+    "face": "a human-like face with a human nose and mouth",
+    "limbs": ("human arms with hands with five fingers in place of its front legs, the hands "
+              "raised and clearly visible"),
+    "proportions": "a human torso and human body proportions",
+    "skin": "human skin on its face and hands",
+    "clothing": "simple everyday clothes",
+}
+_HALF = "Turn the {s} into a half-human {s} character"
+_UPRIGHT = ("Turn the {s} into an anthropomorphic {s} character standing upright on its hind legs "
+            "like a person, its body vertical")
 _OBJECT = {
     "eyes": "Give the {s} two eyes.",
     "expression": "Give the {s} a smiling mouth and a friendly expression.",
@@ -71,7 +86,12 @@ def instruction(subject, kind, percent, enabled=ASPECTS, keep=TRAITS):
     if not aspects:
         raise ValueError(f"nothing changes at {percent} % with these aspects")
     words = _ANIMAL if kind == "animal" else _OBJECT
-    parts = [words[aspect].format(s=subject) for aspect in aspects]
+    if kind == "animal" and {"limbs", "posture"} & set(aspects):
+        lead = (_UPRIGHT if "posture" in aspects else _HALF).format(s=subject)
+        traits = [_ANIMAL_TRAITS[aspect] for aspect in aspects if aspect != "posture"]
+        parts = [f"{lead}: {_listed(traits)}." if traits else f"{lead}."]
+    else:
+        parts = [words[aspect].format(s=subject) for aspect in aspects]
     if kind == "object":
         parts.append(f"It stays the same {subject}, made of the same material and colours.")
     elif keep and any(aspect in _KEPT_FROM for aspect in aspects):

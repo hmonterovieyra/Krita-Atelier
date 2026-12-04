@@ -712,6 +712,20 @@ class KritaPanelTest(unittest.TestCase):
                           "tooltip": tr("look_intensity_tooltip", "en"), "others": [True, True]})
         self.assertEqual(lk["intensity_strong_label"], tr("look_intensity.5", "en"))
         self.assertEqual(lk["intensity_strong"], 5)
+        from krita_atelier.catalog import looks as cat
+        c = lk["expression_coherence"]
+        self.assertEqual(c["emotions"], [None] + list(cat.EMOTIONS))
+        self.assertEqual(c["sad_actions"], [None] + list(cat.face_actions("sad")))
+        self.assertNotIn("wink", c["sad_actions"])
+        self.assertEqual(c["all_actions"], [None] + list(cat.FACE_ACTIONS))
+        self.assertEqual(c["sad"], [["a sad expression"], "the eyes looking to the left"])
+        self.assertEqual(c["kept_on_change"], "look_left")
+        self.assertEqual(c["no_emotion"], {"intensity_enabled": False, "args": [""],
+                                           "extra": "a playful wink"})
+        self.assertEqual((c["wink_dropped"], c["intensity_back"]), (None, True))
+        self.assertEqual(c["placeholder"], tr("look_details_placeholder_expression", "en"))
+        self.assertNotIn("smile", c["placeholder"])  # the hint never suggests an expression
+        self.assertEqual(c["action_label"], tr("look_action_tooltip", "en"))
         w = lk["wardrobe"]
         self.assertEqual((w["error"], w["args"], w["garment"], w["reference"], w["room"]),
                          ("", [""], "jacket", True, 0.05))

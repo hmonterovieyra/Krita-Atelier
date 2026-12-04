@@ -1432,7 +1432,7 @@ class AtelierPanel(QWidget):
             for garment in cat.GARMENTS:
                 w.garment.addItem(self._t("garment." + garment), garment)
             form.addRow(self._t("look_garment"), w.garment)
-        table = {"wardrobe": cat.OUTFITS, "hair": cat.HAIRSTYLES, "expression": cat.EXPRESSIONS}[kind]
+        table = {"wardrobe": cat.OUTFITS, "hair": cat.HAIRSTYLES, "expression": cat.EMOTIONS}[kind]
         w.choice = self._look_combo(page, table, "look_choice_" + kind,
                                     HAIR_FOLDER if kind == "hair" else None)
         w.preview = None
@@ -1448,6 +1448,12 @@ class AtelierPanel(QWidget):
             form.addRow(self._t("look_choice_" + kind), column)
         else:
             form.addRow(self._t("look_choice_" + kind), w.choice)
+        w.action = None
+        if kind == "expression":  # what the eyes or the mouth do, among those the emotion allows
+            w.action = self._look_combo(page, cat.FACE_ACTIONS, "look_action")
+            w.action.setToolTip(self._t("look_action_tooltip"))
+            form.addRow(self._t("look_action"), w.action)
+            w.choice.currentIndexChanged.connect(lambda *_: self._expression_changed())
         w.colour = None
         if kind == "hair":
             w.colour = self._look_combo(page, cat.HAIR_COLOURS, "look_hair_colour")
@@ -1511,6 +1517,8 @@ class AtelierPanel(QWidget):
         if not hasattr(self, "look_widgets"):
             self.look_widgets = {}
         self.look_widgets[kind] = w
+        if kind == "expression":
+            self._expression_changed()  # no emotion yet: no strength
         if kind == "hair":
             self._show_hair_preview()
 
@@ -1528,6 +1536,24 @@ class AtelierPanel(QWidget):
             else:
                 combo.addItem(self._t("look." + key), key)
         return combo
+
+    def _expression_changed(self):
+        """The eye and mouth actions the chosen emotion allows (the current one kept when it
+        still fits); the strength is the emotion's, so it is off without one."""
+        from ..catalog import looks as cat
+        w = self.look_widgets["expression"]
+        emotion = w.choice.currentData()
+        current = w.action.currentData()
+        allowed = cat.face_actions(emotion)
+        w.action.blockSignals(True)
+        w.action.clear()
+        w.action.addItem(self._t("look_none"), None)
+        for key in allowed:
+            w.action.addItem(self._t("look." + key), key)
+        w.action.setCurrentIndex(max(0, w.action.findData(current)) if current in allowed else 0)
+        w.action.blockSignals(False)
+        w.intensity.setEnabled(emotion is not None)
+        w.intensity_label.setEnabled(emotion is not None)
 
     def _show_hair_preview(self):
         """The chosen hairstyle's thumbnail beside the list; empty for none."""
@@ -1675,7 +1701,7 @@ class AtelierPanel(QWidget):
         """The catalogue phrases chosen and the user's words, joined; "" when nothing."""
         from ..catalog import looks as cat
         w = self.look_widgets[kind]
-        table = {"wardrobe": cat.OUTFITS, "hair": cat.HAIRSTYLES, "expression": cat.EXPRESSIONS}[kind]
+        table = {"wardrobe": cat.OUTFITS, "hair": cat.HAIRSTYLES, "expression": cat.EMOTIONS}[kind]
         choice = w.choice.currentData()
         parts = [table[choice]] if choice else []
         if w.colour is not None and w.colour.currentData():
@@ -1701,9 +1727,17 @@ class AtelierPanel(QWidget):
         from ..catalog import looks as cat
         self._clear_error()
         w = self.look_widgets[kind]
-        words = self._look_words(kind)
+        extra = None
+        if kind == "expression":
+            try:
+                words, extra = cat.expression_words(w.choice.currentData(), w.action.currentData(),
+                                                    w.details.text())
+            except ValueError:
+                return self._show_error(self._t("error_look_empty"))
+        else:
+            words = self._look_words(kind)
         photo = w.photo.text().strip() if w.photo is not None else ""
-        if not words and not photo:
+        if not words and not extra and not photo:
             return self._show_error(self._t("error_look_empty"))
         if kind == "wardrobe" and cat.reduces_clothing(words):
             return self._show_error(self._t("error_wardrobe_reduces"))
@@ -1716,6 +1750,8 @@ class AtelierPanel(QWidget):
                 common["room"] = w.room.value() / 100
             if w.intensity is not None:
                 common["intensity"] = w.intensity.value()
+            if extra is not None:
+                common["extra"] = extra
             if kind == "wardrobe":
                 return self._ops.look_wardrobe(doc, words, garment=w.garment.currentData(),
                                                reference=photo or None, **common)

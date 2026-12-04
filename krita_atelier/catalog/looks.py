@@ -80,7 +80,9 @@ HAIR_COLOURS = {
     "blue": "vivid blue",
 }
 
-EXPRESSIONS = {
+# Expression is two choices: the emotion (its strength said in words) and, optionally, what the
+# eyes or the mouth do. An action that contradicts or repeats the emotion is not offered with it.
+EMOTIONS = {
     "smile": "a warm, gentle smile",
     "big_smile": "a broad smile showing the teeth",
     "laugh": "laughing",
@@ -89,6 +91,14 @@ EXPRESSIONS = {
     "angry": "an angry expression with a frown",
     "calm": "a calm, serene expression",
     "serious": "a serious, neutral expression",
+    # mixes of two feelings, kept because Klein paints them well (checked on a real portrait)
+    "bittersweet": "a bittersweet expression: sad eyes with a faint, wistful smile",
+    "nervous_smile": "a nervous smile with worried eyebrows",
+    "tears_of_joy": "a joyful smile with tears of joy in the eyes",
+    "menacing_smile": "a menacing smile with angry, narrowed eyes",
+}
+MIXES = ("bittersweet", "nervous_smile", "tears_of_joy", "menacing_smile")
+FACE_ACTIONS = {
     "look_left": "the eyes looking to the left",
     "look_right": "the eyes looking to the right",
     "look_camera": "the eyes looking straight at the camera",
@@ -98,6 +108,41 @@ EXPRESSIONS = {
     "mouth_open": "the mouth slightly open",
     "wink": "a playful wink",
 }
+EXPRESSIONS = {**EMOTIONS, **FACE_ACTIONS}
+CLASHES = {  # the actions an emotion contradicts or already has
+    "big_smile": {"mouth_open"},
+    "laugh": {"mouth_open"},
+    "sad": {"wink"},
+    "surprised": {"raised_eyebrows", "mouth_open", "eyes_wide", "eyes_closed", "wink"},
+    "angry": {"raised_eyebrows", "wink"},
+    "calm": {"eyes_wide", "raised_eyebrows", "wink"},
+    "serious": {"wink"},
+    "bittersweet": {"wink", "eyes_wide", "mouth_open"},
+    "nervous_smile": {"wink"},
+    "tears_of_joy": {"wink"},
+    "menacing_smile": {"raised_eyebrows", "eyes_wide", "wink"},
+}
+
+
+def face_actions(emotion):
+    """The eye and mouth actions offered with `emotion` (None: all), in catalogue order."""
+    if emotion is not None and emotion not in EMOTIONS:
+        raise ValueError(f"unknown emotion {emotion!r}")
+    clash = CLASHES.get(emotion, set())
+    return tuple(key for key in FACE_ACTIONS if key not in clash)
+
+
+def expression_words(emotion, action, details):
+    """(the emotion's phrase or "", the action's phrase and the user's words or ""), for
+    klein_text.expression_instruction; ValueError when nothing is chosen or the two clash."""
+    if action is not None and action not in face_actions(emotion):
+        raise ValueError(f"{action!r} is not offered with {emotion!r}")
+    words = " ".join(str(details or "").split()).strip(" ,.")
+    rest = ", ".join(part for part in (FACE_ACTIONS.get(action, ""), words) if part)
+    feeling = EMOTIONS[emotion] if emotion is not None else ""
+    if not feeling and not rest:
+        raise ValueError("choose an expression or describe it")
+    return feeling, rest
 
 _REDUCING = re.compile(
     r"\b(naked|nude|nudity|topless|shirtless|bottomless|lingerie|underwear|bra|panties|thong|"

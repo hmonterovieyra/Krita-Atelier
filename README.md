@@ -176,7 +176,7 @@ layer** and **Integrate** match its light and add its shadow. Neither image's la
 
 **People > Wardrobe**, **People > Hair** and **People > Expression** change one region of the
 person with FLUX.2 Klein and keep the rest. Choose a look from the catalogue (25 outfits; 27
-hairstyles and 14 hair colours; 16 expressions and eye directions), add your own words in
+hairstyles and 14 hair colours; 12 expressions and 8 eye and mouth actions), add your own words in
 **Details** (any language), or both. The region is the active selection when there is one, else
 what SAM 3 finds: the garment chosen in **Change** (all the clothes, a jacket, a dress…), the hair
 or the face. **Room around** grows it (by default 15 % for hair, 5 % for clothes) so a longer
@@ -191,8 +191,12 @@ ends with its score out of 100, from how well the face keeps its identity (Insig
 embedding against the original), how invisible the edge of the region is and how little changed
 outside it. Without the judge they stay in seed order and the result says so. Wardrobe changes clothes into
 other clothes: words that remove or reduce clothing are refused, in English or Spanish.
-Hair shows a thumbnail of each hairstyle, and Expression has a **Strength** from a barely visible
-hint to an exaggerated expression.
+Hair shows a thumbnail of each hairstyle. Expression is two choices: the **Expression** itself,
+with a **Strength** from a barely visible hint to an exaggerated expression, and optionally **Eyes
+and mouth** (looking left, a wink, the mouth open…), which also works alone. Only actions that fit
+the expression are offered: a sad face does not wink, and a surprised one already raises its
+eyebrows. Four expressions are mixes of two feelings that Klein paints well (bittersweet, nervous
+smile, tears of joy, menacing smile); they show as "Mix: …".
 
 ## Humanizing an animal or an object
 

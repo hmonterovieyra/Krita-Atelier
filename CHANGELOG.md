@@ -8,6 +8,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Expression is now two choices, the expression and its **Eyes and mouth** action; actions that
+  contradict or repeat the expression are not offered, the strength applies to the expression
+  only, and four mixes checked with FLUX.2 Klein (bittersweet, nervous smile, tears of joy,
+  menacing smile) are named "Mix: …". The details hint no longer suggests a smile.
 - Wardrobe, Hair and Expression: a "Mark who" brush dab picks the person to change when the photo
   has several; it is only a reference, not a mask, and a dab that touches nobody says so.
 - Objects > Humanize: FLUX.2 Klein gives an animal or an object human traits from a 0-100 %

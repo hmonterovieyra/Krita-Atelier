@@ -2721,6 +2721,31 @@ def build(out_dir):
     _look_click("expression")
     looks_res["intensity_strong"] = lk_ops.look_expression.calls[-1].get("intensity")
     ew.intensity.setValue(3)
+    # Emotion and eyes-and-mouth are two choices; an action that clashes is not offered.
+    ew.choice.setCurrentIndex(ew.choice.findData("sad"))
+    sad_actions = [ew.action.itemData(i) for i in range(ew.action.count())]
+    ew.action.setCurrentIndex(ew.action.findData("look_left"))
+    _look_click("expression")
+    sad_call = lk_ops.look_expression.calls[-1]
+    ew.choice.setCurrentIndex(ew.choice.findData("surprised"))  # look_left is still offered
+    kept = ew.action.currentData()
+    ew.action.setCurrentIndex(ew.action.findData("look_right"))
+    ew.choice.setCurrentIndex(0)
+    all_actions = [ew.action.itemData(i) for i in range(ew.action.count())]
+    ew.action.setCurrentIndex(ew.action.findData("wink"))
+    no_emotion = {"intensity_enabled": ew.intensity.isEnabled()}
+    _look_click("expression")
+    wink_call = lk_ops.look_expression.calls[-1]
+    ew.choice.setCurrentIndex(ew.choice.findData("sad"))  # the wink is dropped
+    looks_res["expression_coherence"] = {
+        "emotions": [ew.choice.itemData(i) for i in range(ew.choice.count())],
+        "sad_actions": sad_actions, "all_actions": all_actions,
+        "sad": [sad_call.get("args"), sad_call.get("extra")], "kept_on_change": kept,
+        "no_emotion": dict(no_emotion, args=wink_call.get("args"), extra=wink_call.get("extra")),
+        "wink_dropped": ew.action.currentData(), "intensity_back": ew.intensity.isEnabled(),
+        "placeholder": ew.details.placeholderText(), "action_label": ew.action.toolTip()}
+    ew.action.setCurrentIndex(0)
+    ew.choice.setCurrentIndex(ew.choice.findData("smile"))
     lk_doc.setSelection(None)
     ward.details.setText("")
     ward.garment.setCurrentIndex(ward.garment.findData("jacket"))

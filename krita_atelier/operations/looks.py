@@ -147,13 +147,15 @@ def hair(doc, words, region=None, room=None, variants=1, seed=None, engine=None,
 
 
 def expression(doc, words, region=None, room=None, variants=1, seed=None, engine=None,
-               settings=None, on_progress=None, intensity=3):
-    """A new facial expression on the face SAM finds (or the selection); `intensity` 1 (a hint)
-    to 5 (exaggerated), 3 the words as they are."""
-    return change(doc, EXPRESSION, klein_text.expression_instruction(words, intensity), words,
-                  part="face", region=region, room=room, variants=variants, seed=seed,
-                  engine=engine, settings=settings, on_progress=on_progress,
-                  extra={"intensity": intensity})
+               settings=None, on_progress=None, intensity=3, extra=""):
+    """A new facial expression on the face SAM finds (or the selection): the emotion `words`,
+    `intensity` 1 (a hint) to 5 (exaggerated), 3 the words as they are; `extra` (what the eyes
+    or the mouth do, the user's words) as it is."""
+    instruction = klein_text.expression_instruction(words, intensity, extra)
+    said = "; ".join(part for part in (words, extra) if part)
+    return change(doc, EXPRESSION, instruction, said, part="face", region=region, room=room,
+                  variants=variants, seed=seed, engine=engine, settings=settings,
+                  on_progress=on_progress, extra={"intensity": intensity, "also": extra})
 
 
 def humanize(doc, subject, kind="animal", percent=50, enabled=humanizing.ASPECTS,

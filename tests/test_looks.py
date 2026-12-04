@@ -119,5 +119,61 @@ class InstructionTest(unittest.TestCase):
                 kt.expression_instruction(smile, wrong)
 
 
+
+class ExpressionCoherenceTest(unittest.TestCase):
+    """An emotion and an eye or mouth action are two choices; an action that contradicts or
+    repeats the emotion is not offered (a sad face does not wink)."""
+
+    def test_emotions_and_face_actions_are_apart(self):
+        self.assertEqual(set(looks.EMOTIONS) & set(looks.FACE_ACTIONS), set())
+        self.assertEqual(looks.EXPRESSIONS, {**looks.EMOTIONS, **looks.FACE_ACTIONS})
+        for key in ("smile", "sad", "surprised", "angry", "calm"):
+            self.assertIn(key, looks.EMOTIONS)
+        for key in ("look_left", "raised_eyebrows", "eyes_closed", "mouth_open", "wink"):
+            self.assertIn(key, looks.FACE_ACTIONS)
+
+    def test_an_action_that_contradicts_the_emotion_is_not_offered(self):
+        self.assertEqual(looks.face_actions(None), tuple(looks.FACE_ACTIONS))
+        self.assertNotIn("wink", looks.face_actions("sad"))
+        self.assertIn("look_left", looks.face_actions("sad"))
+        for repeated in ("raised_eyebrows", "mouth_open", "eyes_wide"):  # surprise has them
+            self.assertNotIn(repeated, looks.face_actions("surprised"))
+        self.assertNotIn("raised_eyebrows", looks.face_actions("angry"))  # a frown
+        self.assertNotIn("mouth_open", looks.face_actions("big_smile"))  # the teeth show
+        for emotion in looks.EMOTIONS:
+            self.assertTrue(set(looks.face_actions(emotion)) <= set(looks.FACE_ACTIONS))
+
+    def test_mixes_checked_on_klein_are_emotions_named_as_mixes(self):
+        from krita_atelier.ui.i18n import tr
+        self.assertEqual(looks.MIXES, ("bittersweet", "nervous_smile", "tears_of_joy",
+                                       "menacing_smile"))
+        for key in looks.MIXES:
+            self.assertIn(key, looks.EMOTIONS)
+            self.assertTrue(tr("look." + key, "en").startswith("Mix: "), key)
+            self.assertTrue(tr("look." + key, "es").startswith("Mezcla: "), key)
+            self.assertNotIn("wink", looks.face_actions(key))
+
+    def test_the_words_are_the_emotion_and_the_rest(self):
+        self.assertEqual(looks.expression_words("sad", "look_left", " head tilted "),
+                         (looks.EMOTIONS["sad"], "the eyes looking to the left, head tilted"))
+        self.assertEqual(looks.expression_words(None, "wink", ""), ("", "a playful wink"))
+        self.assertEqual(looks.expression_words("calm", None, ""), (looks.EMOTIONS["calm"], ""))
+        with self.assertRaises(ValueError):
+            looks.expression_words("sad", "wink", "")  # never offered together
+        with self.assertRaises(ValueError):
+            looks.expression_words(None, None, "  ")
+
+    def test_the_strength_applies_to_the_emotion_only(self):
+        text = kt.expression_instruction("a sad expression", 5, extra="the eyes looking left")
+        self.assertIn("a strong, exaggerated, very intense version of a sad expression; the eyes "
+                      "looking left.", text)
+        only = kt.expression_instruction("", 5, extra="the eyes gently closed")
+        self.assertTrue(only.startswith("Change only the facial expression of the person in "
+                                        "image 1: the eyes gently closed."), only)
+        self.assertNotIn("exaggerated", only)
+        with self.assertRaises(ValueError):
+            kt.expression_instruction("", 3, extra=" ")
+
+
 if __name__ == "__main__":
     unittest.main()

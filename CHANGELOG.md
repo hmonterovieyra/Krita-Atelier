@@ -12,9 +12,8 @@ All notable changes to Krita Atelier are documented here. The format follows
   their real paintings (Wikimedia Commons, public domain), read as image 2: closer brushwork and
   palette. The whole painting leaked its content and the painter's face into the picture; a
   detail with only paint did not. "Paint from a real painting" (on by default) turns it off, and
-  the result says which painting was used.
-
-### Added
+  the result says which painting was used. 110 of the 163 public-domain painters have a work;
+  the others keep the text-only instruction.
 
 - Refine edge: **Follow the photo** in every mask panel. BiRefNet HR-matting (MIT), through the
   plugin's own ComfyUI node `comfyui_nodes/atelier_birefnet`, mattes the photo around the mask

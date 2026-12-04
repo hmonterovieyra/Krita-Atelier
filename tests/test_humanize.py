@@ -94,5 +94,20 @@ class InstructionTest(unittest.TestCase):
         self.assertEqual(hz.included(50, "object", enabled=("face", "clothing")), ["face"])
 
 
+class SharedSubjectTest(unittest.TestCase):
+    """The names the vision model gave each marked thing, as the one word Humanize looks for."""
+
+    def test_the_same_name_is_the_subject(self):
+        self.assertEqual(hz.shared_subject(["Cat", " the cat. "]), "cat")
+
+    def test_names_that_share_the_kind_keep_the_kind(self):
+        self.assertEqual(hz.shared_subject(["orange cat", "grey cat"]), "cat")
+
+    def test_different_kinds_have_no_shared_subject(self):
+        self.assertIsNone(hz.shared_subject(["cat", "teapot"]))
+        self.assertIsNone(hz.shared_subject([]))
+        self.assertIsNone(hz.shared_subject(["", "  "]))
+
+
 if __name__ == "__main__":
     unittest.main()

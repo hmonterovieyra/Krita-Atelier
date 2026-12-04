@@ -117,6 +117,52 @@ def who_marked(doc):
     return bytes(out)
 
 
+POINTED_MARGIN = 0.35  # context around a stroke for the vision model, a share of the short side
+POINTED_SIDE = 768  # long side of each picture the vision model names
+
+
+def _png(image):
+    from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.WriteOnly)
+    image.save(buffer, "PNG")
+    return bytes(data)
+
+
+def subject_pngs(doc, selection=None):
+    """[(png, pointer)] for the local vision model to name what Humanize changes when its word is
+    left empty: the selection as one picture with a green outline ("outline"; it wins, as in the
+    job), else one picture per thing the "who" mark's strokes point at, the photo around it with
+    the stroke drawn in green ("stroke"); [] with neither."""
+    from PyQt5.QtGui import QColor
+    from .klein_edit import OUTLINE_RGB, marked_png
+    if selection is not None and selection.width() > 0 and selection.height() > 0:
+        return [(marked_png(doc, selection, max_side=POINTED_SIDE), "outline")]
+    near = who_marked(doc)
+    if near is None:
+        return []
+    from ..workbench import strokes
+    width, height = doc.width(), doc.height()
+    photo = mark.photo(doc).convertToFormat(QImage.Format_ARGB32)
+    whole_mask = QImage(near, width, height, width, QImage.Format_Grayscale8)
+    margin = round(POINTED_MARGIN * min(width, height))
+    pictures = []
+    for box in strokes.stroke_boxes(near, width, height):
+        x, y, w, h = plan.crop_box(box, width, height, margin_ratio=0.5, min_margin=margin)
+        crop = photo.copy(x, y, w, h)
+        stroke = QImage(w, h, QImage.Format_ARGB32)
+        stroke.fill(QColor(*OUTLINE_RGB))
+        stroke.setAlphaChannel(whole_mask.copy(x, y, w, h))
+        painter = QPainter(crop)
+        painter.drawImage(0, 0, stroke)
+        painter.end()
+        if max(w, h) > POINTED_SIDE:
+            crop = _krita.scaled(crop, *plan.fit_long_side(w, h, POINTED_SIDE))
+        pictures.append((_png(crop), "stroke"))
+    return pictures
+
+
 def find_region(doc, part, engine=None, settings=None, on_progress=None, near=None):
     """Everything SAM 3 finds for `part`, as one document-sized Grayscale8 mask; with `near` (a
     document-sized bytes mask, the "who" mark), only what it touches."""

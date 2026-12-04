@@ -12,6 +12,8 @@ Objective: review the whole plugin so every concept sits well in each tab and me
 
 - S6 User: "en huanizar falta tambien marcar el objeto similar alvestuario porque pueden haber varias cosas u 9objetos o animales y debes marcar cual de ellos o esos humanizar". Humanize gets the who mark: strokes pick one or several of the animals or objects SAM 3 finds.
 
+- S7 User: "lo que creo sería bueno que al marcar algo se haga una descripción automática de lo que la IA encuentra como objeto, cosa, o animal marcado". Humanize with its word empty and the local model on: the vision model names what each stroke (or the selection) points at, into the field; different kinds are refused.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -31,6 +33,7 @@ Objective: review the whole plugin so every concept sits well in each tab and me
 | T14 | S5 (2) | inline | done: --deep over the 53; added Bruegel, Pissarro, Ramon Casas, Kirchner (each looked at); Blake (part of Urizen's body) and Hiroshige (the paper margin) rejected and searched again with nothing clean; 114 of 163; test_paintings and test_fetch_paintings OK | this commit |
 | T15 | S5 (3) | inline | done: animal from the arms on = one named character + traits (humanize L4); test_humanize RED then GREEN, real Klein 50/75 seeds 7 and 3, 100 seed 7 | this commit |
 | T16 | S6 | inline | done: looks.WHO includes Humanize, Mark which / Marcar cuál on its tab (same lime mark), its own not-marked message; Krita looks and UI ITs RED then GREEN, all Krita ITs 365 OK | this commit |
+| T17 | S7 | inline | done: workbench/strokes.py, humanize.shared_subject, vision name_pointed, looks.subject_pngs, panel names then runs; unit, Krita looks and UI ITs RED then GREEN; real gemma3:4b in Krita: cat -> "orange cat", teapot -> "teapot", both -> refused | this commit |
 | T9 | S1 | inline | done: empty node folder and stale caches deleted (untracked, nothing to commit) | - |
 
 ## Log
@@ -48,3 +51,4 @@ Objective: review the whole plugin so every concept sits well in each tab and me
 - L11 (2026-12-04) T14 paused after 8 painters (Bruegel added) to free the GPU for T15; T15 done (see krita-atelier-humanize L4).
 - L12 (2026-12-04) T14 closed: the other 49 painters have no clean public-domain detail the vision check accepts (no Wikidata: 3, no public-domain work: 5, every window had figures: 41). Left as they are: their painter words still apply, without a reference painting.
 - L13 (2026-12-04) User: "en huanizar falta tambien marcar el objeto similar alvestuario porque pueden haber varias cosas u 9objetos o animales y debes marcar cual de ellos o esos humanizar" (T16). Same lime "who" mark as the looks, so a stroke made in Wardrobe also picks in Humanize; NotMarked now says "the one to change" for every look.
+- L14 (2026-12-04) User asked why Humanize asks for a word with a mark (the word is what SAM 3 looks for and what Klein names), then: "lo que creo sería bueno que al marcar algo se haga una descripción automática de lo que la IA encuentra como objeto, cosa, o animal marcado" (T17). Spike with gemma3:4b: one stroke named well (cat body or head -> "cat", teapot -> "teapot"); strokes on a cat and a teapot in one picture gave only "teapot", so each stroke group is named apart and different kinds are refused.

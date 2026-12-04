@@ -10,7 +10,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 - Humanize: **Mark which** / **Marcar cuál** picks which of several animals or objects change,
   with a stroke on each one (the lime mark Wardrobe, Hair and Expression use for the person);
-  without strokes every one found changes, as before.
+  without strokes every one found changes, as before. With the local model on, the word can be
+  left empty: the vision model names what each stroke (or the selection) points at and writes it
+  in the field (on a real cat and teapot: "orange cat", "teapot"); strokes on different kinds are
+  refused.
 - Painters and styles does not offer together styles that FLUX.2 Klein cannot mix (on a real
   portrait it kept only one of oil impasto + watercolour, grisaille + fauvism, pixel art + fresco,
   charcoal + stained glass, photorealism + cubism); Per region still allows them, and painters

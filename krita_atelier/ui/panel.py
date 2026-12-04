@@ -231,6 +231,7 @@ def default_operations():
                            transfer=transfer.transfer,
                            look_wardrobe=looks.wardrobe, look_hair=looks.hair,
                            look_expression=looks.expression, look_humanize=looks.humanize,
+                           look_subject_pngs=looks.subject_pngs,
                            light_layers=light_lab.light_layers, relight=light_lab.relight,
                            iclight_relight=light_lab.iclight_relight,
                            light_depth=light_lab.depth_field)
@@ -319,6 +320,7 @@ class AtelierPanel(QWidget):
         self.reference_options = {}  # row widget -> its role combo, region check and region mask
         self._mood_describer = mood_describer
         self._marked_describer = None  # vision.analyze.describe_marked unless a test sets one
+        self._subject_namer = None  # vision.analyze.name_pointed unless a test sets one
         self._clutter_checker = None  # vision.clutter.present unless a test sets one
         self._height_asker = sizes.ask_real_height  # tests replace the local model's answer
         self._portrait_pending = False  # a Portrait change waits for the running job
@@ -1756,6 +1758,8 @@ class AtelierPanel(QWidget):
         w = self.humanize_widgets
         subject = " ".join(w.subject.text().split())
         if not subject:
+            if self.llm_toggle.isChecked():
+                return self._name_humanize_subject()
             return self._show_error(self._t("error_humanize_subject"))
         kind, percent = w.kind.currentData(), w.percent.value()
         enabled = self._humanize_enabled()
@@ -1782,6 +1786,44 @@ class AtelierPanel(QWidget):
             lines.append(self._t("look_variants_done") if variants > 1 else self._t("look_done"))
             self.result_label.setText("\n".join(lines))
         self._klein_run("humanize", job, done=done)
+
+    def _name_humanize_subject(self):
+        """The word left empty: the local vision model names what each of the "who" mark's
+        strokes (or the selection) points at, into the field where the user can correct it;
+        Humanize then runs with that word. Different kinds are refused: Klein turns one kind."""
+        if self._job is not None:
+            return
+        try:
+            doc = self._document()
+            pictures = self._ops.look_subject_pngs(doc, selection=doc.selection())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        if not pictures:
+            return self._show_error(self._t("error_humanize_subject"))
+        namer = self._subject_namer
+        if namer is None:
+            from ..vision.analyze import name_pointed as namer
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._set_preparing(True, "prepare.describe_marked", "humanize")
+        start_async(lambda: [namer(png, client, pointer) for png, pointer in pictures],
+                    self._guarded(self._humanize_named))
+
+    def _humanize_named(self, names, error):
+        from ..workbench import humanize as hz
+        self._set_preparing(False)
+        names = [" ".join(str(n).split()) for n in (names or []) if str(n).strip()] \
+            if error is None else []
+        if not names:
+            return self._show_error(self._t("error_humanize_name_failed"))
+        subject = hz.shared_subject(names)
+        if subject is None:
+            kinds = list(dict.fromkeys(n.lower().split()[-1] for n in names))
+            return self._show_error(self._t("error_humanize_kinds", names=", ".join(kinds)))
+        self.humanize_widgets.subject.setText(subject)
+        self.result_label.setText(self._t("marked_described", text=subject))
+        self.on_humanize()
 
     def on_look_browse(self):
         field = self.look_widgets["wardrobe"].photo

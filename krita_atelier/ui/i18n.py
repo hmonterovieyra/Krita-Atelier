@@ -792,9 +792,14 @@ STRINGS = {
         "humanize_room_tooltip": "Extra room around the animal or object, as a share of its "
                                  "size: standing upright makes it taller.",
         "humanize_hint": "Region: the selection if there is one, else the animal or object found "
-                         "in the photo (only the marked ones, with Mark which). The result goes "
+                         "in the photo (only the marked ones, with Mark which). Left empty, the "
+                         "word is written by the local model from the mark or the selection. The result goes "
                          "on a new layer; the photo is not changed.",
         "humanize_run": "Humanize",
+        "error_humanize_name_failed": "The local model could not name what is marked: write "
+                                      "which animal or object to humanize.",
+        "error_humanize_kinds": "The marks are on different kinds of things ({names}): humanize "
+                                "one kind at a time.",
         "humanize_who": "Which",
         "humanize_who_mark": "Mark which",
         "humanize_who_tooltip": "With several animals or objects, paint a stroke on each one to "
@@ -806,7 +811,8 @@ STRINGS = {
                                      "all.",
         "humanize_shape_changed": "Its shape changed a lot: the colours and the traits you kept "
                                   "are what still make it the same animal or object.",
-        "error_humanize_subject": "Write which animal or object to humanize.",
+        "error_humanize_subject": "Write which animal or object to humanize (or, with the local "
+                                  "model on, mark it or select it and leave this empty).",
         "hint_expression": "Change the facial expression or where the eyes look: FLUX.2 Klein changes only the face (the selection, else what is found) and keeps the identity.",
         "look_wardrobe": "Wardrobe",
         "look_hair": "Hair",
@@ -2264,9 +2270,14 @@ STRINGS = {
         "humanize_room_tooltip": "Espacio extra alrededor del animal u objeto, como parte de su "
                                  "tamaño: ponerse de pie lo hace más alto.",
         "humanize_hint": "Región: la selección si la hay; si no, el animal u objeto encontrado en "
-                         "la foto (solo los marcados, con Marcar cuál). El resultado va en una "
+                         "la foto (solo los marcados, con Marcar cuál). Si la palabra queda vacía, "
+                         "el modelo local la escribe a partir de la marca o la selección. El resultado va en una "
                          "capa nueva; la foto no cambia.",
         "humanize_run": "Humanizar",
+        "error_humanize_name_failed": "El modelo local no pudo nombrar lo marcado: escriba qué "
+                                      "animal u objeto humanizar.",
+        "error_humanize_kinds": "Las marcas están sobre cosas de distinto tipo ({names}): "
+                                "humanice un tipo a la vez.",
         "humanize_who": "Cuál",
         "humanize_who_mark": "Marcar cuál",
         "humanize_who_tooltip": "Si hay varios animales u objetos, pinte un trazo sobre cada uno "
@@ -2279,7 +2290,8 @@ STRINGS = {
                                      "todos.",
         "humanize_shape_changed": "Su forma cambió mucho: los colores y los rasgos que conservó "
                                   "son lo que lo sigue haciendo el mismo animal u objeto.",
-        "error_humanize_subject": "Escriba qué animal u objeto humanizar.",
+        "error_humanize_subject": "Escriba qué animal u objeto humanizar (o, con el modelo local "
+                                  "activado, márquelo o selecciónelo y deje esto vacío).",
         "hint_expression": "Cambie la expresión del rostro o hacia dónde miran los ojos: FLUX.2 Klein cambia solo la cara (la selección, si no lo que encuentra) y conserva la identidad.",
         "look_wardrobe": "Vestuario",
         "look_hair": "Peinado",

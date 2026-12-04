@@ -219,7 +219,10 @@ untouched photo, with **Variants** as in Wardrobe. From standing upright on, its
 lot and the result says so: the colours and the traits kept are what still make it the same
 animal or object. With several of them in the photo, **Mark which** works like Wardrobe's
 **Mark the person**: paint a stroke on each one to humanize, and only those SAM 3 finds under a
-stroke change, whole; without strokes, every one found changes.
+stroke change, whole; without strokes, every one found changes. With the local model on, the
+word can be left empty: the vision model names what each stroke (or the selection) points at,
+writes it in the field, where you can correct it, and Humanize runs with it. Strokes on different
+kinds of things (a cat and a teapot) are refused: Klein turns one kind at a time.
 
 ## Changing the light (Light Lab)
 

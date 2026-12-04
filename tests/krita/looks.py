@@ -188,6 +188,25 @@ def build():
         marks.clear_mark(doc, "who")
     out["humanize_which"] = which
 
+    # with the word empty, each thing the strokes point at becomes its own picture for the vision
+    # model (the stroke drawn in lime); a selection is one picture with an outline
+    paint_who(40, 50, 6, 6)
+    paint_who(140, 50, 6, 6)
+    lime = 0
+    pictures = looks.subject_pngs(doc)
+    for png, _pointer in pictures:
+        image = QImage.fromData(png)
+        lime += any(image.pixelColor(x, y).green() > 200 and image.pixelColor(x, y).red() < 180
+                    and image.pixelColor(x, y).blue() < 90
+                    for y in range(image.height()) for x in range(image.width()))
+    marks.clear_mark(doc, "who")
+    from krita import Selection
+    selection = Selection()
+    selection.select(20, 20, 40, 40, 255)
+    out["subject_pngs"] = {"pointers": [p for _png, p in pictures], "lime": lime,
+                           "selection": [p for _png, p in looks.subject_pngs(doc, selection)],
+                           "nothing": looks.subject_pngs(doc)}
+
     # a neighbour's garment in Klein's result that only grazes the region is not added
     engine = FakeEngine()
     engine.sam_boxes = [(0.25, 0.25, 0.5, 0.5), (0.6, 0.1, 0.4, 0.8)]

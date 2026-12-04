@@ -2882,6 +2882,38 @@ def build(out_dir):
                        "busy": hm.who in kp.action_buttons and hm.who_clear in kp.action_buttons}
     hm.who_clear.click()
     hz_res["which"]["cleared"] = _marks.find_mark(lk_doc, "who") is None
+
+    # the word left empty: the local vision model names what each stroke points at, then it runs
+    def stroke_who(x, y):
+        node = _marks.ensure_mark(lk_doc, "who")
+        node.setPixelData(QByteArray(bytes([0, 200, 0, 255]) * 36), x, y, 6, 6)
+        lk_doc.refreshProjection()
+    named, names = [], iter(["Orange cat", "grey cat", "cat", "teapot"])
+    kp._subject_namer = lambda png, client=None, pointer="stroke": (
+        named.append(pointer) or next(names))
+    kp.llm_toggle.setChecked(True)
+    hm.kind.setCurrentIndex(hm.kind.findData("animal"))
+    stroke_who(30, 40)
+    stroke_who(140, 40)
+    hm.subject.setText("")
+    before = len(lk_ops.look_humanize.calls)
+    hm.run_button.click()
+    process_events_until(lambda: kp._job is None and len(lk_ops.look_humanize.calls) > before,
+                         5000)
+    call = lk_ops.look_humanize.calls[-1] if len(lk_ops.look_humanize.calls) > before else {}
+    hz_res["named"] = {"pointers": list(named), "field": hm.subject.text(),
+                       "args": call.get("args"), "error": kp.error_label.text()}
+    hm.subject.setText("")
+    before = len(lk_ops.look_humanize.calls)
+    hm.run_button.click()
+    process_events_until(lambda: kp._job is None and bool(kp.error_label.text()), 5000)
+    hz_res["named"]["kinds_error"] = kp.error_label.text()
+    hz_res["named"]["kinds_ran"] = len(lk_ops.look_humanize.calls) > before
+    kp.llm_toggle.setChecked(False)
+    hm.run_button.click()
+    process_events_until(lambda: kp._job is None, 3000)
+    hz_res["named"]["model_off"] = kp.error_label.text()
+    _marks.clear_mark(lk_doc, "who")
     res["humanize_tab"] = hz_res
     lk_doc.close()
 

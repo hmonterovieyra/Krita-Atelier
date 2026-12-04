@@ -738,6 +738,14 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(w["busy"])  # off while a job runs
         self.assertTrue(w["cleared"])
 
+    def test_a_marked_subject_is_named_by_the_vision_model_when_the_word_is_empty(self):
+        n = self.r["humanize_tab"]["named"]
+        self.assertEqual(n["pointers"], ["stroke", "stroke"])  # one picture per marked thing
+        self.assertEqual((n["field"], n["args"], n["error"]), ("cat", ["cat"], ""))
+        self.assertEqual(n["kinds_error"], tr("error_humanize_kinds", "en", names="cat, teapot"))
+        self.assertFalse(n["kinds_ran"])
+        self.assertEqual(n["model_off"], tr("error_humanize_subject", "en"))
+
     def test_humanize_sends_the_subject_the_level_and_the_options(self):
         from krita_atelier.workbench import humanize as hz
         h = self.r["humanize_tab"]

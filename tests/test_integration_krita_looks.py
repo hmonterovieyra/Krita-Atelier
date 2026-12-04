@@ -57,6 +57,12 @@ class KritaLooksTest(unittest.TestCase):
                          "the one to change, or clear it to change them all")
         self.assertEqual(w["nobody"]["ui_key"], "error_humanize_not_marked")
 
+    def test_each_marked_thing_is_a_picture_for_the_vision_model(self):
+        s = self.r["subject_pngs"]
+        self.assertEqual((s["pointers"], s["lime"]), (["stroke", "stroke"], 2))
+        self.assertEqual(s["selection"], ["outline"])  # the selection wins, as in the job
+        self.assertEqual(s["nothing"], [])
+
     def test_the_new_clothes_and_hair_klein_painted_are_kept_whole(self):
         region = 20 * 20
         for kind, part in (("wardrobe", "jacket"), ("hair", "hair")):

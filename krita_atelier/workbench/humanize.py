@@ -97,3 +97,26 @@ def instruction(subject, kind, percent, enabled=ASPECTS, keep=TRAITS):
     elif keep and any(aspect in _KEPT_FROM for aspect in aspects):
         parts.append(f"It keeps {_listed([_TRAIT_WORDS[t] for t in TRAITS if t in keep])}.")
     return " ".join(parts + [END])
+
+
+_ARTICLES = ("a ", "an ", "the ")
+
+
+def shared_subject(names):
+    """The one word Humanize looks for from the names the vision model gave each marked thing:
+    their common name, else the kind they share ("orange cat" and "grey cat" -> "cat"); None when
+    they are different kinds (Klein turns one kind at a time)."""
+    cleaned = []
+    for name in names:
+        name = " ".join(str(name or "").lower().split()).strip(" .")
+        for article in _ARTICLES:
+            if name.startswith(article):
+                name = name[len(article):]
+        if name:
+            cleaned.append(name)
+    if not cleaned:
+        return None
+    if len(set(cleaned)) == 1:
+        return cleaned[0]
+    kinds = {name.split()[-1] for name in cleaned}
+    return kinds.pop() if len(kinds) == 1 else None

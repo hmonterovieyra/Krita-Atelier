@@ -491,7 +491,8 @@ class KritaPanelTest(unittest.TestCase):
         sections = {"create": ("create", "references", "techniques", "expand"),
                     "photo": ("straighten", "develop", "denoise", "sharpen", "finish",
                               "upscale"),
-                    "people": ("portrait", "details", "faceswap"),
+                    "people": ("portrait", "details", "faceswap", "wardrobe", "hair",
+                               "expression"),
                     "landscape": ("landscape", "scene_cleanup"),
                     "objects": ("detect", "background", "transfer", "remove", "replace", "modify", "add", "integrate"),
                     "output": ("save", "settings")}
@@ -560,6 +561,26 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(b["top"], ["Picture", "Transferred object"])
         self.assertEqual((b["box"], b["refine"]), ([10, 20, 100, 60], False))
         self.assertIn(tr("transfer_done", "en"), b["result"])
+
+    def test_wardrobe_hair_and_expression_tabs_send_the_look_and_the_region(self):
+        lk = self.r["looks_tab"]
+        self.assertEqual(lk["tabs"], ["expression", "hair", "wardrobe"])
+        self.assertEqual(lk["empty"], {"error": tr("error_look_empty", "en"), "calls": 0})
+        self.assertEqual(lk["reduces"], {"error": tr("error_wardrobe_reduces", "en"), "calls": 0})
+        h = lk["hair"]
+        self.assertEqual(h["error"], "")
+        self.assertEqual(h["args"], ["a chin-length bob, golden blonde, with a side part"])
+        self.assertEqual((h["room"], h["variants"], h["region"]), (0.2, 2, None))
+        self.assertEqual(h["top"], ["Photo", "Atelier hair variants"])
+        self.assertIn(tr("look_variants_done", "en"), h["result"])
+        self.assertEqual(lk["colour_only"], ["the same hairstyle, natural grey"])
+        e = lk["expression"]
+        self.assertEqual((e["error"], e["args"], e["region"], e["has_room"]),
+                         ("", ["a warm, gentle smile"], True, False))
+        self.assertIn(tr("look_done", "en"), e["result"])
+        w = lk["wardrobe"]
+        self.assertEqual((w["error"], w["args"], w["garment"], w["reference"], w["room"]),
+                         ("", [""], "jacket", True, 0.05))
 
     def test_change_face_puts_the_reference_face_on_every_face_or_the_selected_ones(self):
         self.assertEqual(self.r["faceswap_no_reference"],

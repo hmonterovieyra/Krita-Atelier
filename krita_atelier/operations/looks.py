@@ -1,0 +1,167 @@
+"""Wardrobe, Hair and Expression: FLUX.2 Klein changes one region of a person (the clothes, the
+hair, the face) and keeps the rest.
+
+The region is the active selection (a document-sized Grayscale8 mask) or what SAM 3 finds for the
+part ("jacket", "hair", "face"), grown by `room` (a share of its long side: a longer hairstyle
+needs room). Klein edits a crop centred on it (the same crop and soft edge as Modify) and only the
+region is kept, on a new layer with a transparency mask over the untouched photo; with variants,
+each one is a layer in a group, the first shown. Wardrobe changes clothes into other clothes: words
+that remove or reduce clothing are refused (catalog.looks.reduces_clothing).
+
+Requires Krita and PyQt5; import only from code running inside Krita.
+"""
+from krita import Selection
+from PyQt5.QtGui import QImage, QPainter
+
+from ..catalog import looks as catalog
+from ..comfyui import workflows as wf
+from ..prompting import klein_text
+from ..vision import segment
+from ..workbench import nodes
+from ..workbench.compose import add_refine_layer
+from . import _krita, jobs, mark, masked, plan, progress
+from .background import _selection
+from .klein_edit import _entries, _params, _references, _run, _upload_references
+
+WARDROBE, HAIR, EXPRESSION = "wardrobe", "hair", "expression"
+LAYERS = {WARDROBE: ("New clothes", "New clothes area"),
+          HAIR: ("New hair", "New hair area"),
+          EXPRESSION: ("New expression", "New expression area")}
+GROUPS = {WARDROBE: "Atelier wardrobe variants", HAIR: "Atelier hair variants",
+          EXPRESSION: "Atelier expression variants"}
+ROOM = {WARDROBE: 0.05, HAIR: 0.15, EXPRESSION: 0.0}  # default room around the region
+MAX_VARIANTS = 4
+STEPS = 4
+STAGES = ("region", "upload", "edit", "layers")
+
+
+class NoRegion(ValueError):
+    ui_key = "error_look_no_region"
+
+    def __init__(self, part):
+        super().__init__(f"the {part} was not found: select it or describe it differently")
+
+
+class ReducesClothing(ValueError):
+    ui_key = "error_wardrobe_reduces"
+
+    def __init__(self):
+        super().__init__("Wardrobe changes clothes into other clothes; it never removes or reduces "
+                         "them")
+
+
+def find_region(doc, part, engine=None, settings=None, on_progress=None):
+    """Everything SAM 3 finds for `part`, as one document-sized Grayscale8 mask."""
+    objects = segment.find(doc, part, engine=engine, settings=settings, on_progress=on_progress)
+    if not objects:
+        raise NoRegion(part)
+    if len(objects) == 1:
+        return bytes(nodes.gray_bytes(objects[0].mask))
+    union = objects[0].mask.convertToFormat(QImage.Format_RGB32)
+    painter = QPainter(union)
+    painter.setCompositionMode(QPainter.CompositionMode_Lighten)
+    for obj in objects[1:]:
+        painter.drawImage(0, 0, obj.mask.convertToFormat(QImage.Format_RGB32))
+    painter.end()
+    return bytes(nodes.gray_bytes(union))
+
+
+def _mask_bytes(mask):
+    if isinstance(mask, (bytes, bytearray)):
+        return bytes(mask)
+    return bytes(nodes.gray_bytes(mask))
+
+
+def wardrobe(doc, words, garment="clothes", reference=None, region=None, room=None, variants=1,
+             seed=None, engine=None, settings=None, on_progress=None):
+    """New clothes: `words` and/or a garment photo (`reference`, image 2) on the `garment` SAM finds
+    (or the selection, `region`)."""
+    if catalog.reduces_clothing(words):
+        raise ReducesClothing()
+    instruction = klein_text.wardrobe_instruction(words, reference=bool(reference))
+    return change(doc, WARDROBE, instruction, words, part=garment, region=region, room=room,
+                  references=[reference] if reference else (), variants=variants, seed=seed,
+                  engine=engine, settings=settings, on_progress=on_progress)
+
+
+def hair(doc, words, region=None, room=None, variants=1, seed=None, engine=None, settings=None,
+         on_progress=None):
+    """A new hairstyle or colour on the hair SAM finds (or the selection), with room around it."""
+    return change(doc, HAIR, klein_text.hair_instruction(words), words, part="hair", region=region,
+                  room=room, variants=variants, seed=seed, engine=engine, settings=settings,
+                  on_progress=on_progress)
+
+
+def expression(doc, words, region=None, room=None, variants=1, seed=None, engine=None,
+               settings=None, on_progress=None):
+    """A new facial expression on the face SAM finds (or the selection)."""
+    return change(doc, EXPRESSION, klein_text.expression_instruction(words), words, part="face",
+                  region=region, room=room, variants=variants, seed=seed, engine=engine,
+                  settings=settings, on_progress=on_progress)
+
+
+def change(doc, operation, instruction, words, part, region=None, room=None, references=(),
+           variants=1, seed=None, engine=None, settings=None, on_progress=None):
+    """Klein follows `instruction` inside the region (the selection's mask, else SAM's `part`)."""
+    if not 1 <= int(variants) <= MAX_VARIANTS:
+        raise ValueError(f"variants must be 1 to {MAX_VARIANTS}, got {variants!r}")
+    room = ROOM[operation] if room is None else float(room)
+    if not 0 <= room <= 1:
+        raise ValueError(f"room must be 0 to 1, got {room!r}")
+    engine, settings = _krita.defaults(engine, settings)
+    seed = jobs.resolve_seed(seed)
+    refs, warnings = _references(references)
+    stages = progress.Stages(on_progress, STAGES)
+    stages.start("region")
+    found = None
+    if region is None:
+        found = part
+        region = find_region(doc, part, engine, settings)
+    width, height = doc.width(), doc.height()
+    selection = _selection(_mask_bytes(region), width, height)
+    masked.check_selection(selection, f"{operation} needs the {part}: select it first")
+    if room:
+        px = max(1, round(room * max(selection.width(), selection.height())))
+        selection.grow(px, px)
+        whole = Selection()  # never past the document's edges
+        whole.select(0, 0, width, height, 255)
+        selection.intersect(whole)
+    bbox, crop, grow, feather, mask = masked.marked_region(doc, selection, "modify")
+    cx, cy, cw, ch = crop
+    size = plan.klein_size(cw, ch)
+    layer_name, mask_name = LAYERS[operation]
+    with mark.hidden_marks(doc, None):
+        stages.start("upload")
+        with _krita.scratch() as folder:
+            crop_image = _krita.scaled(_krita.projection(doc).copy(*crop), *size)
+            names = [_krita.upload(engine, crop_image, folder, operation, "image")]
+    uploaded = _upload_references(engine, refs, operation)
+    seeds = [seed + i for i in range(int(variants))]
+    patches = []
+    for i, each in enumerate(seeds):
+        patches.append(_run(engine, settings, each, STEPS, instruction, size, names + uploaded,
+                            (cw, ch), stages.start("edit") if i == 0 else None))
+    stages.start("layers")
+    layers = _layers(doc, operation, patches, mask, cx, cy, layer_name, mask_name)
+    params = _params(width, height, size, STEPS, instruction=instruction, region=list(bbox),
+                     crop=list(crop), grow=grow, feather=feather, room=room, found=found,
+                     variants=len(seeds), seeds=seeds)
+    recipe = jobs.build_recipe(operation, words, None, settings, seed, params,
+                               _entries(refs, uploaded), model=wf.KLEIN_UNET)
+    return _krita.finish(doc, layers[0], recipe, warnings, settings)
+
+
+def _layers(doc, operation, patches, mask, x, y, name, mask_name):
+    """One layer, or a group of numbered variants with only the first shown."""
+    if len(patches) == 1:
+        return [add_refine_layer(doc, patches[0], mask, x=x, y=y, name=name, mask_name=mask_name)]
+    root = doc.rootNode()
+    existing = root.childNodes()
+    group = nodes.add_group(doc, root, GROUPS[operation], above=existing[-1] if existing else None)
+    layers = []
+    for i, patch in enumerate(patches, 1):
+        layer = add_refine_layer(doc, patch, mask, x=x, y=y, name=f"{name} {i}",
+                                 mask_name=f"{mask_name} {i}", parent=group)
+        layer.setVisible(i == 1)
+        layers.append(layer)
+    return layers

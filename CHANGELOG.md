@@ -8,6 +8,11 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- People > Wardrobe, Hair and Expression: FLUX.2 Klein changes only the clothes, the hair or the
+  face (the selection, or what SAM 3 finds, with room around it) to a catalogue look and/or the
+  user's words; Wardrobe takes a garment photo too and refuses words that remove or reduce
+  clothing; up to four variants, each on its own layer.
+
 - Objects > From another image: an object selected (or named, found by SAM 3) in another open
   image is brought into the picture on its own layer, inside the picture's selection or low in
   the middle, its edge optionally refined by BiRefNet; then Krita's Transform tool and Integrate

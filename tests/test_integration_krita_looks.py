@@ -1,0 +1,83 @@
+"""Wardrobe, Hair and Expression inside the real Krita (fake engine): FLUX.2 Klein changes only
+the region SAM 3 finds or the active selection, on its own layer over the untouched photo.
+
+Skipped unless ATELIER_KRITA_IT=1 (needs a display, e.g. DISPLAY=:0).
+"""
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests.test_integration_krita import run_krita_module
+
+KRITA = os.environ.get("ATELIER_KRITA_IT") == "1"
+KLEIN = "flux-2-klein-4b-Q4_K_M.gguf"
+
+
+@unittest.skipUnless(KRITA, "set ATELIER_KRITA_IT=1 to run against the real Krita")
+class KritaLooksTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.out_dir = Path(tempfile.mkdtemp(prefix="atelier-krita-looks-"))
+        cls.result = run_krita_module("looks", cls.out_dir)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.out_dir, ignore_errors=True)
+
+    def setUp(self):
+        self.assertTrue(self.result.get("ok"), self.result.get("error"))
+        self.r = self.result
+
+    def test_hair_changes_the_hair_sam_finds_with_room_around_it(self):
+        h = self.r["hair"]
+        self.assertEqual(h["tree"], [["Photo", []], ["New hair", ["New hair area"]]])
+        self.assertEqual(len(h["sam"]), 1)
+        self.assertTrue(h["sam"][0][0].startswith("hair:"))
+        self.assertEqual(h["inside"], self.r["generated"])
+        self.assertEqual(h["outside"], [100, 100, 100])
+        self.assertEqual((h["operation"], h["model"], h["seed"]), ("hair", KLEIN, 7))
+        self.assertTrue(h["params"]["instruction"].startswith(
+            "Change only the hair of the person in image 1 to a chin-length bob."))
+        self.assertEqual(h["params"]["found"], "hair")
+        # the fake SAM box (50, 30, 100, 60) grown by 10 % of its long side (10 px)
+        self.assertEqual(h["params"]["region"], [40, 20, 120, 80])
+        self.assertTrue(h["kept"])
+
+    def test_variants_are_layers_in_a_group_only_the_first_shown(self):
+        v = self.r["variants"]
+        self.assertEqual(v["tree"], [["Photo", []],
+                                     ["Atelier expression variants",
+                                      ["New expression 1", "New expression 2",
+                                       "New expression 3"]]])
+        self.assertEqual(v["visible"], [True, False, False])
+        self.assertEqual(v["seeds"], [10, 11, 12])
+        self.assertEqual((v["edits"], v["sam"]), (3, 0))  # the selection: SAM is not asked
+        self.assertEqual(v["region"], self.r["subject"])
+        self.assertEqual(v["layer"], "New expression 1")
+
+    def test_wardrobe_takes_a_garment_photo_as_image_2(self):
+        w = self.r["wardrobe"]
+        self.assertEqual(w["tree"], [["Photo", []], ["New clothes", ["New clothes area"]]])
+        self.assertEqual(w["uploads"], 3)  # the SAM canvas, the crop and the garment photo
+        self.assertIn("the garment shown in image 2", w["instruction"])
+        self.assertEqual(w["found"], "jacket")
+        self.assertEqual(w["references"], 1)
+
+    def test_wardrobe_never_removes_or_reduces_clothing(self):
+        self.assertEqual(self.r["reduces"],
+                         "ReducesClothing: Wardrobe changes clothes into other clothes; it never "
+                         "removes or reduces them")
+        self.assertTrue(self.r["tree_after_refusals"])
+
+    def test_without_the_region_it_says_so(self):
+        self.assertEqual(self.r["no_region"],
+                         "NoRegion: the hair was not found: select it or describe it differently")
+
+    def test_the_photo_is_never_changed(self):
+        self.assertTrue(self.r["photo_kept"])
+
+
+if __name__ == "__main__":
+    unittest.main()

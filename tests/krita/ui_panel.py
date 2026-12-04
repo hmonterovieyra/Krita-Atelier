@@ -2532,6 +2532,68 @@ def build(out_dir):
     reference.close()
     tr_target.close()
 
+    # Wardrobe, Hair and Expression: refused without words and for reducing words; the catalogue
+    # phrases and the user's words go to the operation; the selection becomes the region.
+    lk_doc = bg_scene.photo_document("looks-ui")
+    lk_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                for k, v in vars(real_ops).items()})
+    kp = make_panel(lk_doc, PanelEngine(), ops=lk_ops)
+    looks_res = {"tabs": sorted(kp.look_widgets)}
+
+    def _look_click(kind):
+        kp.show_tab(kind)
+        kp.look_widgets[kind].run_button.click()
+        process_events_until(lambda: kp._job is None, 3000)
+        return kp.error_label.text()
+    looks_res["empty"] = {"error": _look_click("hair"), "calls": len(lk_ops.look_hair.calls)}
+    ward = kp.look_widgets["wardrobe"]
+    ward.details.setText("a red bikini")
+    looks_res["reduces"] = {"error": _look_click("wardrobe"),
+                            "calls": len(lk_ops.look_wardrobe.calls)}
+    hw = kp.look_widgets["hair"]
+    hw.choice.setCurrentIndex(hw.choice.findData("bob"))
+    hw.colour.setCurrentIndex(hw.colour.findData("blonde"))
+    hw.details.setText(" with a side part. ")
+    hw.room.setValue(20)
+    hw.variants.setValue(2)
+    error = _look_click("hair")
+    call = lk_ops.look_hair.calls[-1] if lk_ops.look_hair.calls else {}
+    looks_res["hair"] = {"error": error, "args": call.get("args"), "room": call.get("room"),
+                         "variants": call.get("variants"), "region": call.get("region"),
+                         "top": top_level(lk_doc), "result": kp.result_label.text()}
+    hw.colour.setCurrentIndex(hw.colour.findData("grey"))
+    hw.choice.setCurrentIndex(0)
+    hw.details.setText("")
+    hw.variants.setValue(1)
+    _look_click("hair")
+    looks_res["colour_only"] = lk_ops.look_hair.calls[-1].get("args")
+    lk_sel = _BgSel()
+    lk_sel.select(*bg_scene.SUBJECT, 255)
+    lk_doc.setSelection(lk_sel)
+    ew = kp.look_widgets["expression"]
+    ew.choice.setCurrentIndex(ew.choice.findData("smile"))
+    error = _look_click("expression")
+    call = lk_ops.look_expression.calls[-1] if lk_ops.look_expression.calls else {}
+    looks_res["expression"] = {"error": error, "args": call.get("args"),
+                               "region": call.get("region") is not None,
+                               "has_room": "room" in call, "result": kp.result_label.text()}
+    lk_doc.setSelection(None)
+    ward.details.setText("")
+    ward.garment.setCurrentIndex(ward.garment.findData("jacket"))
+    garment_png = os.path.join(out_dir, "garment-ui.png")
+    _garment = QImage(32, 32, QImage.Format_ARGB32)
+    _garment.fill(QColor(200, 30, 30))
+    _garment.save(garment_png, "PNG")
+    ward.photo.setText(garment_png)
+    error = _look_click("wardrobe")
+    call = lk_ops.look_wardrobe.calls[-1] if lk_ops.look_wardrobe.calls else {}
+    looks_res["wardrobe"] = {"error": error, "args": call.get("args"),
+                             "garment": call.get("garment"),
+                             "reference": call.get("reference") == garment_png,
+                             "room": call.get("room")}
+    res["looks_tab"] = looks_res
+    lk_doc.close()
+
     # The docker wraps the panel.
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()

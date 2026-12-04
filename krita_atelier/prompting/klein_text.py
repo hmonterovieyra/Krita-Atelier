@@ -143,6 +143,38 @@ def background_instruction(words):
             "perspective and photo style.")
 
 
+def wardrobe_instruction(words, reference=False):
+    """Wardrobe: new clothes on the person, the rest kept; `reference`: a garment photo is image 2."""
+    words = _clean(words).rstrip(".")
+    if not words and not reference:
+        raise ValueError("new clothes need their words or a garment photo")
+    garment = " and ".join(filter(None, [words, "the garment shown in image 2" if reference else ""]))
+    return (f"Change the clothes of the person in image 1 to {garment}. Keep the face, hair, "
+            "hands, skin, pose, body shape and background exactly unchanged; the folds and "
+            "shadows of the new clothes follow the body and the light of the photo. The new "
+            "clothes cover the body at least as much as the original clothes.")
+
+
+def hair_instruction(words):
+    """Hair: a new hairstyle or colour, the face and the rest kept."""
+    words = _clean(words).rstrip(".")
+    if not words:
+        raise ValueError("a new hairstyle needs its words")
+    return (f"Change only the hair of the person in image 1 to {words}. Keep the face, its "
+            "features and expression, the skin, the head position, the clothes, the light and "
+            "the background exactly unchanged; the hair is lit like the rest of the photo.")
+
+
+def expression_instruction(words):
+    """Expression: a new facial expression, the identity and the rest kept."""
+    words = _clean(words).rstrip(".")
+    if not words:
+        raise ValueError("a new expression needs its words")
+    return (f"Change only the facial expression of the person in image 1: {words}. Keep the "
+            "identity, face shape and features, the hair, the skin, the head position, the "
+            "light and the background exactly unchanged.")
+
+
 def sky_instruction(words):
     """Landscape's new sky: Klein repaints the photo with that sky (only its sky is kept)."""
     words = _clean(words).rstrip(".")

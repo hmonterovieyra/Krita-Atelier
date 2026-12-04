@@ -68,7 +68,7 @@ MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "ta
 # shows its page with no second row of tabs).
 GROUPS = (("create", ("create", "references", "techniques", "expand")),
           ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "upscale")),
-          ("people", ("portrait", "details", "faceswap")),
+          ("people", ("portrait", "details", "faceswap", "wardrobe", "hair", "expression")),
           ("landscape", ("landscape", "scene_cleanup")),
           ("objects", ("detect", "background", "transfer", "remove", "replace", "modify", "add", "integrate")),
           ("output", ("save", "settings")))
@@ -126,6 +126,7 @@ def default_operations():
     from ..operations import portrait
     from ..operations import landscape
     from ..operations import mask_layers
+    from ..operations import looks
     from ..operations import straighten
     from ..operations import shadow_area
     from ..operations import sharpen as sharpening
@@ -206,7 +207,9 @@ def default_operations():
                            clear_preview=preview.clear,
                            background_remove=background.remove,
                            background_change=background.change,
-                           transfer=transfer.transfer)
+                           transfer=transfer.transfer,
+                           look_wardrobe=looks.wardrobe, look_hair=looks.hair,
+                           look_expression=looks.expression)
 
 
 def _describe_canvas(png, client):
@@ -340,6 +343,9 @@ class AtelierPanel(QWidget):
                            ("transfer", self._build_transfer_tab),
                            ("details", self._build_details_tab),
                            ("faceswap", self._build_faceswap_tab),
+                           ("wardrobe", lambda p, l: self._build_look_tab("wardrobe", p, l)),
+                           ("hair", lambda p, l: self._build_look_tab("hair", p, l)),
+                           ("expression", lambda p, l: self._build_look_tab("expression", p, l)),
                            ("portrait", self._build_portrait_tab),
                            ("landscape", self._build_landscape_tab),
                            ("scene_cleanup", self._build_scene_cleanup_tab),
@@ -396,6 +402,7 @@ class AtelierPanel(QWidget):
                                self.background_change_button]  # its source fields: by source
         self.action_buttons += [self.transfer_open_button, self.transfer_refresh_button,
                                 self.transfer_button]
+        self.action_buttons += [w.run_button for w in self.look_widgets.values()]
         self._update_estimate()
 
     def _build_groups(self):
@@ -1072,6 +1079,132 @@ class AtelierPanel(QWidget):
         if klein and self.background_source_combo.currentData() == "generated":
             return self._klein_run("background_change", job)
         self._run("background_change", job)
+
+    def _build_look_tab(self, kind, page, layout):
+        """Wardrobe, Hair or Expression: FLUX.2 Klein changes the clothes, the hair or the face of
+        the person (the active selection, else what SAM 3 finds) to a look from the catalogue
+        and/or the user's words; with variants, each one is a layer to compare."""
+        from ..catalog import looks as cat
+        from ..operations.looks import MAX_VARIANTS, ROOM
+        w = SimpleNamespace()
+        form = QFormLayout()
+        w.garment = None
+        if kind == "wardrobe":
+            w.garment = QComboBox(page)
+            w.garment.setObjectName("look_garment")
+            for garment in cat.GARMENTS:
+                w.garment.addItem(self._t("garment." + garment), garment)
+            form.addRow(self._t("look_garment"), w.garment)
+        table = {"wardrobe": cat.OUTFITS, "hair": cat.HAIRSTYLES, "expression": cat.EXPRESSIONS}[kind]
+        w.choice = self._look_combo(page, table, "look_choice_" + kind)
+        form.addRow(self._t("look_choice_" + kind), w.choice)
+        w.colour = None
+        if kind == "hair":
+            w.colour = self._look_combo(page, cat.HAIR_COLOURS, "look_hair_colour")
+            form.addRow(self._t("look_hair_colour"), w.colour)
+        w.details = QLineEdit(page)
+        w.details.setObjectName("look_details_" + kind)
+        w.details.setPlaceholderText(self._t("look_details_placeholder_" + kind))
+        form.addRow(self._t("look_details"), w.details)
+        w.photo = w.browse = None
+        if kind == "wardrobe":
+            w.photo = QLineEdit(page)
+            w.photo.setPlaceholderText(self._t("look_photo_placeholder"))
+            w.browse = self._button("choose_image", self.on_look_browse, name="look_browse")
+            form.addRow(self._t("look_photo"), self._field_row(page, w.photo, w.browse))
+        w.room = None
+        if ROOM[kind]:
+            w.room = QSpinBox(page)
+            w.room.setRange(0, 50)
+            w.room.setSuffix(" %")
+            w.room.setValue(round(100 * ROOM[kind]))
+            w.room.setToolTip(self._t("look_room_tooltip"))
+            form.addRow(self._t("look_room"), w.room)
+        w.variants = QSpinBox(page)
+        w.variants.setRange(1, MAX_VARIANTS)
+        w.variants.setToolTip(self._t("look_variants_tooltip"))
+        form.addRow(self._t("look_variants"), w.variants)
+        region = QLabel(self._t("look_region_hint_" + kind), page)
+        region.setWordWrap(True)
+        form.addRow("", region)
+        layout.addLayout(form)
+        w.run_button = self._primary(self._button("look_run_" + kind,
+                                                  lambda _checked=False: self.on_look(kind),
+                                                  name="look_run_" + kind))
+        layout.addWidget(w.run_button)
+        if not hasattr(self, "look_widgets"):
+            self.look_widgets = {}
+        self.look_widgets[kind] = w
+
+    def _look_combo(self, page, table, name):
+        combo = QComboBox(page)
+        combo.setObjectName(name)
+        combo.addItem(self._t("look_none"), None)
+        for key in table:
+            combo.addItem(self._t("look." + key), key)
+        return combo
+
+    def on_look_browse(self):
+        field = self.look_widgets["wardrobe"].photo
+        path, _ = QFileDialog.getOpenFileName(self, self._t("choose_image"), field.text().strip(),
+                                              payload.IMAGE_FILTER)
+        if path:
+            field.setText(path)
+
+    def _look_words(self, kind):
+        """The catalogue phrases chosen and the user's words, joined; "" when nothing."""
+        from ..catalog import looks as cat
+        w = self.look_widgets[kind]
+        table = {"wardrobe": cat.OUTFITS, "hair": cat.HAIRSTYLES, "expression": cat.EXPRESSIONS}[kind]
+        choice = w.choice.currentData()
+        parts = [table[choice]] if choice else []
+        if w.colour is not None and w.colour.currentData():
+            if not parts:
+                parts.append("the same hairstyle")
+            parts.append(cat.HAIR_COLOURS[w.colour.currentData()])
+        details = " ".join(w.details.text().split()).strip(" ,.")
+        if details:
+            parts.append(details)
+        return ", ".join(parts)
+
+    def _selected_region(self, doc):
+        """The active selection as a document-sized Grayscale8 mask, else None."""
+        selection = doc.selection()
+        if selection is None or selection.width() <= 0 or selection.height() <= 0:
+            return None
+        width, height = doc.width(), doc.height()
+        data = bytes(selection.pixelData(0, 0, width, height))
+        return QImage(data, width, height, width, QImage.Format_Grayscale8).copy()
+
+    def on_look(self, kind):
+        """Run Wardrobe, Hair or Expression on the person in front."""
+        from ..catalog import looks as cat
+        self._clear_error()
+        w = self.look_widgets[kind]
+        words = self._look_words(kind)
+        photo = w.photo.text().strip() if w.photo is not None else ""
+        if not words and not photo:
+            return self._show_error(self._t("error_look_empty"))
+        if kind == "wardrobe" and cat.reduces_clothing(words):
+            return self._show_error(self._t("error_wardrobe_reduces"))
+        variants = w.variants.value()
+
+        def job(doc, engine, progress):
+            common = dict(region=self._selected_region(doc), variants=variants, seed=self._seed(),
+                          engine=engine, settings=self._settings, on_progress=progress)
+            if w.room is not None:
+                common["room"] = w.room.value() / 100
+            if kind == "wardrobe":
+                return self._ops.look_wardrobe(doc, words, garment=w.garment.currentData(),
+                                               reference=photo or None, **common)
+            return getattr(self._ops, "look_" + kind)(doc, words, **common)
+
+        def done(result):
+            lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                         self.lang)
+            extra = self._t("look_variants_done") if variants > 1 else self._t("look_done")
+            self.result_label.setText("\n".join(lines + [extra]))
+        self._klein_run("look_" + kind, job, done=done)
 
     def _build_transfer_tab(self, page, layout):
         """Take an object out of another open image (its selection, or what Find finds there) and

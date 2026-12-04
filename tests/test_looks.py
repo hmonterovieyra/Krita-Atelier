@@ -1,0 +1,94 @@
+"""The people studios' pure parts: their catalogues, the Klein instructions that change only one
+region, and Wardrobe's refusal to remove or reduce clothing."""
+import unittest
+
+from krita_atelier.catalog import looks
+from krita_atelier.prompting import klein_text as kt
+
+
+class CatalogueTest(unittest.TestCase):
+    def test_each_studio_has_a_catalogue_of_english_phrases(self):
+        self.assertGreaterEqual(len(looks.HAIRSTYLES), 20)
+        self.assertGreaterEqual(len(looks.OUTFITS), 15)
+        self.assertGreaterEqual(len(looks.EXPRESSIONS), 9)
+        self.assertGreaterEqual(len(looks.HAIR_COLOURS), 10)
+        for table in (looks.HAIRSTYLES, looks.OUTFITS, looks.EXPRESSIONS, looks.HAIR_COLOURS):
+            for key, phrase in table.items():
+                self.assertRegex(key, r"^[a-z_]+$")
+                self.assertTrue(phrase and phrase == phrase.strip(), key)
+
+    def test_the_brief_s_hair_families_are_there(self):
+        for key in ("pixie", "bob", "long_waves", "curly", "braids", "bun", "buzz_cut",
+                    "undercut", "fringe", "grey"):
+            self.assertIn(key, {**looks.HAIRSTYLES, **looks.HAIR_COLOURS}, key)
+
+    def test_the_brief_s_expressions_are_there(self):
+        for key in ("smile", "sad", "surprised", "angry", "calm", "look_left", "raised_eyebrows",
+                    "eyes_closed", "mouth_open"):
+            self.assertIn(key, looks.EXPRESSIONS, key)
+
+    def test_wardrobe_garments_for_the_region(self):
+        self.assertEqual(looks.GARMENTS[0], "clothes")  # the whole outfit first
+        self.assertIn("jacket", looks.GARMENTS)
+
+    def test_a_look_is_its_phrase_and_the_users_words(self):
+        self.assertEqual(looks.look(looks.HAIRSTYLES, "bob", ""), looks.HAIRSTYLES["bob"])
+        self.assertEqual(looks.look(looks.HAIRSTYLES, "bob", " with a side part "),
+                         looks.HAIRSTYLES["bob"] + ", with a side part")
+        self.assertEqual(looks.look(looks.HAIRSTYLES, None, "short and spiky"), "short and spiky")
+        with self.assertRaises(ValueError):
+            looks.look(looks.HAIRSTYLES, None, "  ")
+        with self.assertRaises(ValueError):
+            looks.look(looks.HAIRSTYLES, "no_such_style", "")
+
+
+class WardrobeLimitTest(unittest.TestCase):
+    def test_refuses_words_that_remove_or_reduce_clothing_in_english_and_spanish(self):
+        for text in ("naked", "a NUDE figure", "lingerie", "a bikini", "topless", "see-through dress",
+                     "underwear", "remove the shirt", "desnuda", "en ropa interior",
+                     "sin camisa", "transparente"):
+            self.assertTrue(looks.reduces_clothing(text), text)
+
+    def test_ordinary_clothes_pass(self):
+        for text in ("a navy business suit", "a red winter coat", "traje de baño completo de "
+                     "manga larga", "un vestido largo de fiesta", "shorts and a t-shirt", "a striped shirt"):
+            self.assertFalse(looks.reduces_clothing(text), text)
+
+    def test_every_catalogue_outfit_passes(self):
+        for key, phrase in looks.OUTFITS.items():
+            self.assertFalse(looks.reduces_clothing(phrase), key)
+
+
+class InstructionTest(unittest.TestCase):
+    def test_wardrobe_changes_only_the_clothes_and_keeps_them_covering(self):
+        text = kt.wardrobe_instruction("a navy business suit")
+        self.assertTrue(text.startswith("Change the clothes of the person in image 1 to a navy "
+                                        "business suit."))
+        for kept in ("face", "hair", "hands", "skin", "pose", "background"):
+            self.assertIn(kept, text)
+        self.assertIn("at least as much", text)
+        self.assertNotIn("image 2", text)
+        with_ref = kt.wardrobe_instruction("", reference=True)
+        self.assertIn("the garment shown in image 2", with_ref)
+        with self.assertRaises(ValueError):
+            kt.wardrobe_instruction(" ")
+
+    def test_hair_changes_only_the_hair(self):
+        text = kt.hair_instruction("a short pixie cut, platinum blonde")
+        self.assertTrue(text.startswith("Change only the hair of the person in image 1 to a short "
+                                        "pixie cut, platinum blonde."))
+        for kept in ("face", "expression", "head position", "light", "background"):
+            self.assertIn(kept, text)
+
+    def test_expression_changes_only_the_expression(self):
+        text = kt.expression_instruction("a warm, gentle smile")
+        self.assertTrue(text.startswith("Change only the facial expression of the person in "
+                                        "image 1: a warm, gentle smile."))
+        for kept in ("identity", "hair", "head position", "background"):
+            self.assertIn(kept, text)
+        with self.assertRaises(ValueError):
+            kt.expression_instruction("")
+
+
+if __name__ == "__main__":
+    unittest.main()

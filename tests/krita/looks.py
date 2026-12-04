@@ -1,0 +1,104 @@
+"""Headless check: Wardrobe, Hair and Expression change one region of a person with FLUX.2 Klein
+(fake engine): the region is what SAM 3 finds (clothes, hair, face) or the active selection; the
+change lands on its own layer limited to the region, the photo never changes, and Wardrobe refuses
+words that remove or reduce clothing. The photo is grey with a white subject."""
+import hashlib
+import json
+import os
+import traceback
+
+from background import SUBJECT, photo_document, subject_mask
+from operations_fake import FAKE_COLORS, FakeEngine, tree
+
+
+def digest(doc, name):
+    node = doc.nodeByName(name)
+    return hashlib.sha1(bytes(node.pixelData(0, 0, doc.width(), doc.height()))).hexdigest()
+
+
+def seen(doc, x, y):
+    from krita_atelier.operations import _krita
+    colour = _krita.projection(doc).pixelColor(x, y)
+    return [colour.red(), colour.green(), colour.blue()]
+
+
+def failure(fn):
+    try:
+        fn()
+        return None
+    except Exception as exc:  # noqa: BLE001 - the message is the observed effect
+        return f"{type(exc).__name__}: {exc}"
+
+
+def names(doc):
+    return [[n["name"], [c["name"] for c in n["children"]]] for n in tree(doc.rootNode())]
+
+
+def build():
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations import looks
+    from krita_atelier.operations.jobs import OperationSettings
+    from krita_atelier.vision import segment
+    settings = OperationSettings(save_recipes=False)
+    out = {"ok": True, "generated": list(FAKE_COLORS["generate"])}
+    doc = photo_document("portrait")  # 200 x 120; the fake SAM finds (50, 30, 100, 60)
+    before = digest(doc, "Photo")
+
+    engine = FakeEngine()
+    result = looks.hair(doc, "a chin-length bob", room=0.1, seed=7, engine=engine,
+                        settings=settings)
+    out["hair"] = {"tree": names(doc), "inside": seen(doc, 100, 60), "outside": seen(doc, 5, 5),
+                   "operation": result.recipe.operation, "params": result.recipe.params,
+                   "model": result.recipe.checkpoint, "seed": result.recipe.seed,
+                   "sam": [g["prompts"] for g in engine.graphs
+                           if "SAM3_Detect" in g["types"]],
+                   "kept": digest(doc, "Photo") == before}
+    result.layer.remove()
+
+    engine = FakeEngine()
+    result = looks.expression(doc, "a warm, gentle smile", region=subject_mask(), variants=3,
+                              seed=10, engine=engine, settings=settings)
+    group = doc.rootNode().childNodes()[-1]
+    out["variants"] = {"tree": names(doc),
+                       "visible": [n.visible() for n in group.childNodes()],
+                       "seeds": result.recipe.params["seeds"],
+                       "region": result.recipe.params["region"],
+                       "edits": sum("EmptyFlux2LatentImage" in g["types"] for g in engine.graphs),
+                       "sam": sum("SAM3_Detect" in g["types"] for g in engine.graphs),
+                       "layer": result.layer.name()}
+    group.remove()
+
+    garment = os.path.join(os.environ.get("ATELIER_OUT_DIR", "/tmp"), "garment.png")
+    image = QImage(40, 40, QImage.Format_ARGB32)
+    image.fill(QColor(200, 30, 30))
+    image.save(garment, "PNG")
+    engine = FakeEngine()
+    result = looks.wardrobe(doc, "", garment="jacket", reference=garment, seed=3, engine=engine,
+                            settings=settings)
+    out["wardrobe"] = {"tree": names(doc), "uploads": len(engine.uploads),
+                       "instruction": result.recipe.params["instruction"],
+                       "found": result.recipe.params["found"],
+                       "references": len(result.recipe.references or [])}
+    result.layer.remove()
+
+    before_tree = names(doc)
+    out["reduces"] = failure(lambda: looks.wardrobe(doc, "a red bikini", engine=FakeEngine(),
+                                                    settings=settings))
+    engine = FakeEngine()
+    engine.sam_error = segment.NO_MATCH
+    out["no_region"] = failure(lambda: looks.hair(doc, "a bob", engine=engine, settings=settings))
+    out["tree_after_refusals"] = names(doc) == before_tree
+    out["photo_kept"] = digest(doc, "Photo") == before
+    out["subject"] = list(SUBJECT)
+    doc.close()
+    return out
+
+
+def __main__(args):
+    out_path = os.environ.get("ATELIER_RESULT", "/tmp/atelier_result.json")
+    try:
+        result = build()
+    except Exception:
+        result = {"ok": False, "error": traceback.format_exc()}
+    with open(out_path, "w") as f:
+        json.dump(result, f, default=str)

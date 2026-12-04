@@ -144,6 +144,20 @@ the middle at no more than its own size, and becomes the active layer. Move, sca
 put it in perspective with Krita's Transform tool (Ctrl+T), then **Integrate > Mark the active
 layer** and **Integrate** match its light and add its shadow. Neither image's layers change.
 
+## Changing clothes, hair or expression
+
+**People > Wardrobe**, **People > Hair** and **People > Expression** change one region of the
+person with FLUX.2 Klein and keep the rest. Choose a look from the catalogue (25 outfits; 27
+hairstyles and 14 hair colours; 16 expressions and eye directions), add your own words in
+**Details** (any language), or both. The region is the active selection when there is one, else
+what SAM 3 finds: the garment chosen in **Change** (all the clothes, a jacket, a dress…), the hair
+or the face. **Room around** grows it (by default 15 % for hair, 5 % for clothes) so a longer
+hairstyle or a wider garment fits. Wardrobe can also take a **Garment photo**, which Klein reads
+as image 2. Each result is a new "New clothes", "New hair" or "New expression" layer whose
+transparency mask is the region, over the untouched photo; with **Variants** above 1 each version
+(a different seed) is a layer in a group, only the first shown. Wardrobe changes clothes into
+other clothes: words that remove or reduce clothing are refused, in English or Spanish.
+
 ## Choosing the model: SDXL or FLUX.2 Klein
 
 Every tab that generates starts with a **Model** menu: **SDXL** (the default, the pipeline
@@ -378,6 +392,8 @@ next to the `.kra`; an unsaved document gets the `document_not_saved` warning in
 | `background.remove(doc, subject, refine=False)` | `background` | "Subject" layer (the picture with a transparency mask from the subject's Grayscale8 mask, optionally refined by BiRefNet) on top; the other top-level layers hidden |
 | `background.change(doc, subject, backdrop, light=0.5, light_from="left", shadow=False, refine=False, klein=False)` | `background` | "New background" (`workbench.backdrop.Backdrop`: colour, gradient, image or generated), "Contact shadow", "Subject" and "Subject light" over the untouched photo |
 | `transfer.transfer(source, mask, target, refine=False, box=None)` | `transfer` | "Transferred object" layer in `target`: the object (a Grayscale8 mask over `source`) cut out of `source`, scaled into `box` or set low in the middle, made the active layer |
+| `looks.wardrobe(doc, words, garment="clothes", reference=None, region=None, room=None, variants=1)` | `looks` | "New clothes" layer limited to the garment (the region, else what SAM 3 finds), from catalogue phrases and/or a garment photo; refuses words that remove or reduce clothing |
+| `looks.hair(doc, words, region=None, room=None, variants=1)` / `looks.expression(...)` | `looks` | "New hair" / "New expression" layer limited to the hair or the face; with `variants` > 1 a group of numbered layers, the first shown |
 
 `mark.mask_selection(doc, operation)` gives the selection for remove / replace / modify: the painted
 pixels of that operation's visible mark (`mark.ensure_mark(doc, operation)`,

@@ -16,7 +16,8 @@ from types import SimpleNamespace
 
 from PyQt5.QtCore import QLocale, QSize, Qt, QTimer
 from PyQt5.QtGui import QColor, QIcon, QImage
-from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
+from PyQt5.QtWidgets import (QAbstractItemView, QBoxLayout, QButtonGroup, QCheckBox,
+                             QColorDialog, QComboBox,
                              QDoubleSpinBox, QFileDialog,
                              QFormLayout, QListWidget, QListWidgetItem,
                              QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
@@ -77,6 +78,9 @@ EXPAND_SIDES = ("left", "top", "right", "bottom")
 MAX_EXPAND = 4096
 # Tabs with a model menu (SDXL or FLUX.2 Klein), and tabs whose function exists only in SDXL
 # (their menu shows SDXL and cannot change).
+WIDE_WIDTH = 900  # px: from this width the panel switches to the wide layout (set_wide)
+SIDE_WIDTH = 340  # px: the job and status column in the wide layout
+QWIDGETSIZE_MAX = (1 << 24) - 1  # Qt's QWIDGETSIZE_MAX, not exported by PyQt5
 MODEL_TABS = ("create", "techniques", "remove", "replace", "modify", "add", "integrate",
               "faceswap", "background")
 SDXL_ONLY_TABS = ("expand", "details")
@@ -364,14 +368,23 @@ class AtelierPanel(QWidget):
         self._build_groups()
         # One mark per operation; the remove one keeps the old attribute names for callers/tests.
         self.mark_button, self.clear_mark_button = self.mark_buttons["remove"], self.clear_mark_buttons["remove"]
-        layout.addWidget(self.tabs, 1)
+        self._body = QBoxLayout(QBoxLayout.TopToBottom)
+        self._body.addWidget(self.tabs, 1)
+        self._side = QWidget(self)
+        self._side.setObjectName("side_column")
+        side = QVBoxLayout(self._side)
+        side.setContentsMargins(0, 0, 0, 0)
+        self._body.addWidget(self._side)
+        layout.addLayout(self._body, 1)
+        self.wide = False
         for tabs in [self.tabs, *(t for t in self.group_tabs.values() if t is not None)]:
             tabs.currentChanged.connect(lambda _index: self._update_preview())
             tabs.currentChanged.connect(lambda _index: self._refresh_images())
             tabs.currentChanged.connect(lambda _index: self._update_area())
-        layout.addWidget(self._build_translation_box())
+        side.addWidget(self._build_translation_box())
 
-        layout.addWidget(self._build_job_box())
+        side.addWidget(self._build_job_box())
+        side.addStretch(0)
         self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
                                self.replace_improve_button, self.modify_improve_button,
                                self.object_improve_button, self.expand_improve_button,
@@ -409,6 +422,23 @@ class AtelierPanel(QWidget):
         self.action_buttons += [w.run_button for w in self.look_widgets.values()]
         self.action_buttons += [self.light_run_button]
         self._update_estimate()
+
+    def set_wide(self, wide):
+        """The wide layout (the docker floated or widened, e.g. on a second monitor): the groups
+        as a column of tabs on the left, the section in the middle and the job and status
+        column on the right; else everything stacked, as in a narrow docker (S8)."""
+        wide = bool(wide)
+        if wide == self.wide:
+            return
+        self.wide = wide
+        self.tabs.setTabPosition(QTabWidget.West if wide else QTabWidget.North)
+        self._body.setDirection(QBoxLayout.LeftToRight if wide else QBoxLayout.TopToBottom)
+        self._side.setMaximumWidth(SIDE_WIDTH if wide else QWIDGETSIZE_MAX)
+        self._side.setMinimumWidth(SIDE_WIDTH if wide else 0)
+
+    def resizeEvent(self, event):  # noqa: N802 - Qt's name
+        super().resizeEvent(event)
+        self.set_wide(event.size().width() >= WIDE_WIDTH)
 
     def _build_groups(self):
         """The six groups as the top row of tabs, their sections as a second row (GROUPS)."""

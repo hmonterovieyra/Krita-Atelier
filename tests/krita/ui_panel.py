@@ -334,8 +334,8 @@ def build(out_dir):
     res["prep_confirm"] = {"label": prep.progress_label.text(), "job": prep.job_label.text(),
                            "bar_busy": not prep.progress_bar.isHidden() and prep.progress_bar.maximum() == 0,
                            "notice": not prep.notice_label.isHidden(),
-                           "below_tabs": prep.layout().indexOf(prep.translation_box)
-                           > prep.layout().indexOf(prep.tabs),
+                           "below_tabs": not prep.wide and prep._side.isAncestorOf(prep.translation_box)
+                           and prep._body.indexOf(prep._side) > prep._body.indexOf(prep.tabs),
                            "cancel": prep.cancel_button.isEnabled()}
     prep.cancel_button.click()
     res["prep_cancelled"] = {"box_hidden": prep.translation_box.isHidden(),
@@ -2656,6 +2656,24 @@ def build(out_dir):
                                                               "light_presets.json"))}
     res["light_tab"] = light_res
     li_doc.close()
+
+    # Wide layout: from WIDE_WIDTH the groups go to the left and the job column to the right.
+    wide_doc = bg_scene.photo_document("wide-ui")
+    wp = make_panel(wide_doc, PanelEngine())
+    wp.show()
+
+    def _layout_at(width):
+        wp.resize(width, 900)
+        process_events_until(lambda: wp.width() == width, 2000)
+        wp.layout().activate()
+        process_events_until(lambda: False, 200)
+        tabs, side = wp.tabs.geometry(), wp._side.geometry()
+        return {"wide": wp.wide, "west": wp.tabs.tabPosition() == wp.tabs.West,
+                "side_right": side.x() >= tabs.x() + tabs.width(),
+                "side_below": side.y() >= tabs.y() + tabs.height()}
+    res["wide_layout"] = {"start": wp.wide, "wide": _layout_at(1300), "narrow": _layout_at(420)}
+    wp.hide()
+    wide_doc.close()
 
     # The docker wraps the panel.
     from krita_atelier.ui import docker

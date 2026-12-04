@@ -8,6 +8,9 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- A wide layout for the docker: floated or widened past 900 px, the groups go to a column on the
+  left and the job and status lines to a column on the right.
+
 - Photo > Light Lab: 42 lighting presets in six families fill the controls (direction,
   elevation, intensity, hardness, kelvin or gel colour, ambient fill, shadow depth, fill and rim
   lights); light layers without AI (editable, shaped by DA3 depth) or FLUX.2 Klein's relight with

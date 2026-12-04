@@ -282,6 +282,12 @@ chosen. Every result line and recipe names the checkpoint it used.
 Open **Settings > Dockers > Krita Atelier** with a document open. The panel follows Krita's
 language (English or Spanish).
 
+The docker has two layouts. Narrow (docked beside the canvas) it stacks everything: the groups
+and their sections on top, the job and status lines below. Float it (or drag it to a second
+monitor) and widen it past 900 px and it switches to the wide layout: the groups in a column on
+the left, the section in the middle and the seed, progress and status in a column on the right,
+with the canvas still in view.
+
 The panel has one tab per operation, each with its own inputs and its own run button: **Create**,
 **References**, **Painters and styles**, **Remove**, **Replace**, **Modify**, **Add object**,
 **Expand**, **Upscale**, **Finish**, **Detect**, **Enhance details**, **Save** and **Settings**. Above the tabs sit the local-model switch and

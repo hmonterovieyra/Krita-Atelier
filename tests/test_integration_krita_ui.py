@@ -562,6 +562,14 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual((b["box"], b["refine"]), ([10, 20, 100, 60], False))
         self.assertIn(tr("transfer_done", "en"), b["result"])
 
+    def test_a_wide_panel_puts_the_groups_left_and_the_job_column_right(self):
+        w = self.r["wide_layout"]
+        self.assertFalse(w["start"])
+        self.assertEqual(w["wide"], {"wide": True, "west": True, "side_right": True,
+                                     "side_below": False})
+        self.assertEqual(w["narrow"], {"wide": False, "west": False, "side_right": False,
+                                       "side_below": True})
+
     def test_light_lab_presets_fill_the_controls_and_light_the_picture(self):
         li = self.r["light_tab"]
         self.assertEqual(li["families"], ["time", "weather", "studio", "indoor", "cinematic",

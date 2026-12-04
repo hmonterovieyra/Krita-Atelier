@@ -1499,6 +1499,20 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["subject_other_photo"], {"error": tr("error_no_subject", "en"),
                                                          "forgotten": True})
 
+    def test_another_photo_starts_with_empty_texts_and_each_keeps_its_own(self):
+        s = self.r["switch"]
+        self.assertEqual(s["same"]["prompt"], "a red boat")
+        self.assertEqual({k: s["new"][k] for k in ("prompt", "remove", "subject", "details",
+                                                    "light")},
+                         {"prompt": "", "remove": "", "subject": "", "details": "", "light": ""})
+        self.assertEqual((s["new"]["seed"], s["new"]["folder"], s["new"]["url"], s["new"]["spin"]),
+                         ("42", "/tmp/atelier-out", s["url"], 75))
+        self.assertEqual({k: s["back"][k] for k in ("prompt", "remove", "subject", "details",
+                                                     "light")},
+                         {"prompt": "a red boat", "remove": "lamp post", "subject": "cat",
+                          "details": "blue coat", "light": "warm sunset"})
+        self.assertEqual(s["back_b"], "a castle")
+
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})
 

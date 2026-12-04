@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 from PyQt5.QtCore import QLocale, QSize, Qt, QTimer
 from PyQt5.QtGui import QColor, QIcon, QImage, QPixmap
-from PyQt5.QtWidgets import (QAbstractItemView, QBoxLayout, QButtonGroup, QCheckBox,
+from PyQt5.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QBoxLayout, QButtonGroup, QCheckBox,
                              QColorDialog, QComboBox,
                              QDoubleSpinBox, QFileDialog,
                              QFormLayout, QListWidget, QListWidgetItem,
@@ -321,6 +321,8 @@ class AtelierPanel(QWidget):
         self._mood_describer = mood_describer
         self._marked_describer = None  # vision.analyze.describe_marked unless a test sets one
         self._subject_namer = None  # vision.analyze.name_pointed unless a test sets one
+        self._active_doc = None  # the image in front when the free texts were last stored
+        self._doc_texts = []  # [(document, {field: text})]: each image keeps its own texts
         self._clutter_checker = None  # vision.clutter.present unless a test sets one
         self._height_asker = sizes.ask_real_height  # tests replace the local model's answer
         self._portrait_pending = False  # a Portrait change waits for the running job
@@ -1928,6 +1930,44 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.transfer_button)
         self._transfer_sources = []
         self.refresh_transfer_sources()
+
+    def _photo_text_fields(self):
+        """The free text fields that belong to the image in front (what to remove, the prompt,
+        the look details...): every line and plain text field but the seed, the save folder and
+        the settings, and never the text box inside a number or a list."""
+        kept = {self.seed_edit, self.save_folder_edit, self.settings_checkpoint, self.settings_url,
+                self.light_save_name}
+        fields = [f for f in self.findChildren(QLineEdit)
+                  if f not in kept and not isinstance(f.parent(), (QAbstractSpinBox, QComboBox))]
+        return fields + self.findChildren(QPlainTextEdit)
+
+    def on_active_document(self):
+        """Krita changed the image in front (docker.canvasChanged): the texts typed for the
+        previous image are stored with it, and the new one gets its own, empty the first time."""
+        try:
+            doc = self._krita().activeDocument()
+        except Exception:  # noqa: BLE001 - no Krita yet: nothing to switch
+            return
+        if doc is None or (self._active_doc is not None and doc == self._active_doc):
+            return
+        fields = self._photo_text_fields()
+
+        def text(field):
+            return field.toPlainText() if isinstance(field, QPlainTextEdit) else field.text()
+        if self._active_doc is not None:
+            stored = {f: text(f) for f in fields if text(f)}
+            self._doc_texts = [(d, t) for d, t in self._doc_texts if d != self._active_doc]
+            self._doc_texts.append((self._active_doc, stored))
+        mine = next((t for d, t in self._doc_texts if d == doc), {}) \
+            if self._active_doc is not None else {f: text(f) for f in fields}
+        for field in fields:
+            value = mine.get(field, "")
+            if text(field) != value:
+                if isinstance(field, QPlainTextEdit):
+                    field.setPlainText(value)
+                else:
+                    field.setText(value)
+        self._active_doc = doc
 
     def refresh_transfer_sources(self):
         """The open images other than the one in front, by name."""

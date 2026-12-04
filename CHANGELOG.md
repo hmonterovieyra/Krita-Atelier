@@ -121,6 +121,9 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Changed
 
+- The typed texts follow the image in front: another image starts with empty fields (they kept
+  the first image's words until cleared by hand) and switching back brings its own texts again;
+  the seed, the save folder and the settings stay.
 - Humanize: from 50 % an animal is asked as one named character (a half-human cat, then an
   anthropomorphic cat standing upright) with its human traits listed; on a real cat the separate
   sentences hardly changed it at 50 and 75 %, the new words raised human hands at 50 % and stood

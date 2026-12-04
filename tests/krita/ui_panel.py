@@ -3366,6 +3366,46 @@ def build(out_dir):
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()
     res["docker"] = {"title": dock.windowTitle(), "panel": type(docker.find_panel(dock)).__name__}
+
+    # another photo in front: its free texts start empty; back to the first, its own texts return;
+    # the seed, the save folder and the settings are not the photo's and stay
+    sw_a, sw_b = bg_scene.photo_document("switch-a"), bg_scene.photo_document("switch-b")
+    sw_krita = FakeKrita(sw_a)
+    swp = make_panel(sw_a, PanelEngine(), krita=lambda: sw_krita)
+    swp.on_active_document()
+
+    def sw_texts():
+        return {"prompt": swp.prompt_edit.toPlainText(), "remove": swp.remove_what_edit.text(),
+                "subject": swp.humanize_widgets.subject.text(),
+                "details": swp.look_widgets["wardrobe"].details.text(),
+                "light": swp.light_words_edit.text(), "seed": swp.seed_edit.text(),
+                "folder": swp.save_folder_edit.text(), "url": swp.settings_url.text(),
+                "spin": swp.humanize_widgets.percent.value()}
+    swp.prompt_edit.setPlainText("a red boat")
+    swp.remove_what_edit.setText("lamp post")
+    swp.humanize_widgets.subject.setText("cat")
+    swp.look_widgets["wardrobe"].details.setText("blue coat")
+    swp.light_words_edit.setText("warm sunset")
+    swp.seed_edit.setText("42")
+    swp.save_folder_edit.setText("/tmp/atelier-out")
+    swp.humanize_widgets.percent.setValue(75)
+    url = swp.settings_url.text()
+    swp.on_active_document()  # the same photo again (another view): nothing changes
+    same = sw_texts()
+    sw_krita.doc = sw_b
+    swp.on_active_document()
+    new = sw_texts()
+    swp.prompt_edit.setPlainText("a castle")
+    sw_krita.doc = sw_a
+    swp.on_active_document()
+    back = sw_texts()
+    sw_krita.doc = sw_b
+    swp.on_active_document()
+    res["switch"] = {"same": same, "new": new, "back": back, "back_b": sw_texts()["prompt"],
+                     "url": url}
+    dock.canvasChanged(None)  # Krita's call when the image in front changes: no error
+    sw_a.close()
+    sw_b.close()
     doc.close()
     return res
 

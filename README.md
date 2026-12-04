@@ -372,6 +372,10 @@ monitor) and widen it past 900 px and it switches to the wide layout: the groups
 the left, the section in the middle and the seed, progress and status in a column on the right,
 with the canvas still in view.
 
+The texts you type belong to the image in front: open or switch to another image and its fields
+start empty; come back and the first image's texts are there again. The seed, the save folder
+and the settings are the same for every image.
+
 The panel groups its tabs by subject, each tab with its own inputs and its own run button:
 **Create** (Create, References, Painters and styles, Expand); **Photo** (Straighten, Develop,
 Reduce noise, Sharpen, Finish, Back to photo, Light Lab, Upscale); **People** (Portrait, Enhance

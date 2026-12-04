@@ -8,6 +8,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Photo > Move the camera: orbit, tilt, dolly or step the camera of a finished photo. Depth
+  Anything 3's depth reprojects it in the plugin's own ComfyUI node
+  (`comfyui_nodes/atelier_reproject`) and FLUX.2 Klein fills only what the move uncovered.
+
 - Photo > Light Lab: a third engine, IC-Light (SD 1.5), with the photo's detail kept on the
   subject; Keep the background uses the photo's own background. Optional: it needs
   ComfyUI-IC-Light, its two models and Realistic Vision V5.1, and says which are missing.

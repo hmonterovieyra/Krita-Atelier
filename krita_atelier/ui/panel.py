@@ -68,7 +68,8 @@ MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "ta
 # The tabs grouped by subject, each group's sections in the order of work (a group of one section
 # shows its page with no second row of tabs).
 GROUPS = (("create", ("create", "references", "techniques", "expand")),
-          ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "light", "upscale")),
+          ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "light", "camera",
+                     "upscale")),
           ("people", ("portrait", "details", "faceswap", "wardrobe", "hair", "expression")),
           ("landscape", ("landscape", "scene_cleanup")),
           ("objects", ("detect", "background", "transfer", "remove", "replace", "modify", "add", "integrate")),
@@ -132,6 +133,7 @@ def default_operations():
     from ..operations import mask_layers
     from ..operations import looks
     from ..operations import light_lab
+    from ..operations import camera
     from ..operations import straighten
     from ..operations import shadow_area
     from ..operations import sharpen as sharpening
@@ -217,6 +219,7 @@ def default_operations():
                            look_expression=looks.expression,
                            light_layers=light_lab.light_layers, relight=light_lab.relight,
                            iclight_relight=light_lab.iclight_relight,
+                           camera_move=camera.move,
                            light_depth=light_lab.depth_field)
 
 
@@ -347,6 +350,7 @@ class AtelierPanel(QWidget):
                            ("sharpen", self._build_sharpen_tab),
                            ("finish", self._build_finish_tab),
                            ("light", self._build_light_tab),
+                           ("camera", self._build_camera_tab),
                            ("detect", self._build_detect_tab),
                            ("background", self._build_background_tab),
                            ("transfer", self._build_transfer_tab),
@@ -1197,6 +1201,69 @@ class AtelierPanel(QWidget):
         self.light_preset_combo.currentIndexChanged.connect(lambda _i: self._light_preset_changed())
         self._fill_light_families()
         self._paint_light_gel()
+
+    def _build_camera_tab(self, page, layout):
+        """Move the camera: a preset fills the move (orbit, tilt, dolly, a step sideways or up);
+        DA3's depth reprojects the photo and FLUX.2 Klein fills what the move uncovered."""
+        from ..workbench import camera as cam
+        form = QFormLayout()
+        self.camera_preset_combo = QComboBox(page)
+        self.camera_preset_combo.setObjectName("camera_preset")
+        for name in ("still",) + tuple(cam.PRESETS):
+            self.camera_preset_combo.addItem(self._t("camera_preset." + name), name)
+        form.addRow(self._t("camera_preset"), self.camera_preset_combo)
+
+        def spin(key, limit, suffix):
+            box = QSpinBox(page)
+            box.setObjectName(key)
+            box.setRange(-int(limit), int(limit))
+            box.setSuffix(suffix)
+            box.setToolTip(self._t(key + "_tooltip"))
+            form.addRow(self._t(key), box)
+            return box
+        self.camera_yaw = spin("camera_yaw", cam.LIMITS["yaw"], " °")
+        self.camera_pitch = spin("camera_pitch", cam.LIMITS["pitch"], " °")
+        self.camera_dolly = spin("camera_dolly", cam.LIMITS["dolly"] * 100, " %")
+        self.camera_truck_x = spin("camera_truck_x", cam.LIMITS["truck_x"] * 100, " %")
+        self.camera_truck_y = spin("camera_truck_y", cam.LIMITS["truck_y"] * 100, " %")
+        layout.addLayout(form)
+        self.camera_run_button = self._primary(self._button("camera_run", self.on_camera))
+        layout.addWidget(self.camera_run_button)
+        self.camera_preset_combo.currentIndexChanged.connect(lambda _i: self._camera_preset())
+
+    def _camera_preset(self):
+        from ..workbench import camera as cam
+        move = cam.PRESETS.get(self.camera_preset_combo.currentData(), cam.Move())
+        self.camera_yaw.setValue(round(move.yaw))
+        self.camera_pitch.setValue(round(move.pitch))
+        self.camera_dolly.setValue(round(move.dolly * 100))
+        self.camera_truck_x.setValue(round(move.truck_x * 100))
+        self.camera_truck_y.setValue(round(move.truck_y * 100))
+
+    def camera_move(self):
+        """The move the controls describe."""
+        from ..workbench import camera as cam
+        return cam.Move(yaw=float(self.camera_yaw.value()), pitch=float(self.camera_pitch.value()),
+                        dolly=self.camera_dolly.value() / 100,
+                        truck_x=self.camera_truck_x.value() / 100,
+                        truck_y=self.camera_truck_y.value() / 100)
+
+    def on_camera(self):
+        """See the picture from the moved camera."""
+        self._clear_error()
+        move = self.camera_move()
+        if move.still():
+            return self._show_error(self._t("error_camera_still"))
+
+        def done(result):
+            lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                         self.lang)
+            self.result_label.setText("\n".join(lines + [self._t("camera_done")]))
+
+        def job(doc, engine, progress):
+            return self._ops.camera_move(doc, camera_move=move, seed=self._seed(), engine=engine,
+                                         settings=self._settings, on_progress=progress)
+        self._run("camera_move", job, done=done)
 
     def _light_presets_path(self):
         return str(settings_file.path(self._config_path).with_name("light_presets.json"))

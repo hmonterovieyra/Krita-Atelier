@@ -7,7 +7,8 @@ import traceback
 
 FAKE_COLORS = {"generate": (30, 90, 200), "remove": (200, 40, 40), "expand": (40, 200, 90),
                "upscale": (250, 220, 20), "refine": (150, 60, 160), "cleanup": (90, 200, 120)}
-PAINTERS_COLOR = (10, 200, 200)  # anything painted by the people's painting model
+PAINTERS_COLOR = (10, 200, 200)
+CAMERA_COLOR = (60, 120, 60)  # the moved view of Move the camera  # anything painted by the people's painting model
 
 
 class FakeEngine:
@@ -150,6 +151,8 @@ class FakeEngine:
         if self.sam_error:
             detect = next(nid for nid, n in graph.items() if n["class_type"] == "SAM3_Detect")
             return NodeResults({}, (detect, self.sam_error))
+        if any(n["class_type"] == "AtelierReproject" for n in graph.values()):
+            return NodeResults(self._camera(graph))  # Move the camera: the view and its holes
         if any(n["class_type"] == "INPAINT_InpaintWithModel" for n in graph.values()):
             return NodeResults(self._mat(graph))  # Clean up: one filled image per tile
         images = self.run(graph, timeout)
@@ -177,6 +180,38 @@ class FakeEngine:
             buf.open(QIODevice.WriteOnly)
             img.save(buf, "PNG")
             key = f"fake-tile-{len(self._results)}.png"
+            self._results[key] = bytes(data)
+            outputs[nid] = [{"filename": key}]
+        return outputs
+
+    def _camera(self, graph):
+        """The moved view is flat CAMERA_COLOR; its holes are the left quarter (none when
+        `camera_holes` is False)."""
+        from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+        from PyQt5.QtGui import QColor, QImage
+        types = {n["class_type"]: n["inputs"] for n in graph.values()}
+        self.graphs.append({"types": sorted(types), "prompts": [], "denoises": [],
+                            "inputs": {k: _plain(v) for k, v in types.items()}})
+        w, h = self._sizes[types["LoadImage"]["image"]]
+        outputs = {}
+        for nid, node in graph.items():
+            if node["class_type"] != "SaveImage":
+                continue
+            if node["inputs"]["filename_prefix"].endswith("_holes"):
+                img = QImage(w, h, QImage.Format_ARGB32)
+                img.fill(QColor(0, 0, 0))
+                if getattr(self, "camera_holes", True):
+                    for y in range(h):
+                        for x in range(w // 4):
+                            img.setPixelColor(x, y, QColor(255, 255, 255))
+            else:
+                img = QImage(w, h, QImage.Format_ARGB32)
+                img.fill(QColor(*CAMERA_COLOR))
+            data = QByteArray()
+            buf = QBuffer(data)
+            buf.open(QIODevice.WriteOnly)
+            img.save(buf, "PNG")
+            key = f"fake-camera-{len(self._results)}.png"
             self._results[key] = bytes(data)
             outputs[nid] = [{"filename": key}]
         return outputs

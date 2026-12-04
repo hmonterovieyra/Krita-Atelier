@@ -490,7 +490,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["tabs"], [tr("group_" + g, "en") for g in groups])
         sections = {"create": ("create", "references", "techniques", "expand"),
                     "photo": ("straighten", "develop", "denoise", "sharpen", "finish",
-                              "light", "upscale"),
+                              "light", "camera", "upscale"),
                     "people": ("portrait", "details", "faceswap", "wardrobe", "hair",
                                "expression"),
                     "landscape": ("landscape", "scene_cleanup"),
@@ -604,6 +604,18 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual((s["family"], s["preset"], s["kelvin"], s["file"]),
                          ("user", "my loop", 3200, True))
         self.assertEqual(s["result"], tr("light_saved", "en").format(name="my loop"))
+
+    def test_camera_tab_moves_the_camera_and_says_what_is_wrong(self):
+        c = self.r["camera_tab"]
+        self.assertEqual(c["presets"], ["still", "orbit_left", "orbit_right", "higher", "lower",
+                                        "closer", "farther", "step_left", "step_right"])
+        self.assertEqual(c["orbit_left"], [-15, 0, 0])
+        self.assertEqual(c["still"], {"error": tr("error_camera_still", "en"), "calls": 0})
+        self.assertEqual(c["missing"], {"error": tr("error_camera_missing", "en"), "calls": 1})
+        m = c["moved"]
+        self.assertEqual((m["error"], m["move"]), ("", [10.0, 0.2]))
+        self.assertEqual(m["top"], ["Photo", "Atelier camera"])
+        self.assertIn(tr("camera_done", "en"), m["result"])
 
     def test_wardrobe_hair_and_expression_tabs_send_the_look_and_the_region(self):
         lk = self.r["looks_tab"]

@@ -631,3 +631,20 @@ class IcLightWorkflowTest(unittest.TestCase):
         g, _ = self.graph(position=None)
         self.assertEqual(by_type(g, "LightSource"), [])
         self.assertEqual(one(g, "KSampler")[1]["inputs"]["denoise"], 1.0)
+
+
+class CameraWorkflowTest(unittest.TestCase):
+    def test_depth_then_the_moved_view_and_its_holes(self):
+        g, saves = wf.camera_move("photo.png", yaw=-12.0, pitch=3.0, dolly=0.2, truck_x=0.1,
+                                  truck_y=-0.05, fov=55.0)
+        self.assertEqual(one(g, "LoadDA3Model")[1]["inputs"]["model_name"], wf.DEPTH3_MODEL)
+        self.assertEqual(one(g, "DA3Inference")[1]["inputs"]["resolution"],
+                         wf.CAMERA_DEPTH_RESOLUTION)
+        self.assertEqual(wf.CAMERA_DEPTH_RESOLUTION % 14, 0)
+        node = one(g, "AtelierReproject")[1]["inputs"]
+        self.assertEqual((node["yaw"], node["pitch"], node["dolly"], node["truck_x"],
+                          node["truck_y"], node["fov"]), (-12.0, 3.0, 0.2, 0.1, -0.05, 55.0))
+        self.assertEqual(g[node["depth"][0]]["class_type"], "DA3Render")
+        self.assertEqual(sorted(saves), ["holes", "moved"])
+        self.assertEqual(g[g[saves["holes"]]["inputs"]["images"][0]]["class_type"], "MaskToImage")
+        self.assertEqual(one(g, "LoadImage")[1]["inputs"]["image"], "photo.png")

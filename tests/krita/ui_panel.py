@@ -2672,6 +2672,39 @@ def build(out_dir):
     res["light_tab"] = light_res
     li_doc.close()
 
+    # Move the camera: a preset fills the move's controls; Move sends the move; a still camera
+    # and a missing node say so.
+    ca_doc = bg_scene.photo_document("camera-ui")
+    ca_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection"
+                                else v for k, v in vars(real_ops).items()})
+    ca_engine = PanelEngine()
+    cap = make_panel(ca_doc, ca_engine, ops=ca_ops)
+    cap.show_tab("camera")
+    cam_res = {"presets": [cap.camera_preset_combo.itemData(i)
+                           for i in range(cap.camera_preset_combo.count())]}
+    cap.camera_preset_combo.setCurrentIndex(cap.camera_preset_combo.findData("orbit_left"))
+    cam_res["orbit_left"] = [cap.camera_yaw.value(), cap.camera_pitch.value(),
+                             cap.camera_dolly.value()]
+    cap.camera_preset_combo.setCurrentIndex(cap.camera_preset_combo.findData("still"))
+    cap.camera_run_button.click()
+    process_events_until(lambda: cap._job is None, 3000)
+    cam_res["still"] = {"error": cap.error_label.text(), "calls": len(ca_ops.camera_move.calls)}
+    cap.camera_yaw.setValue(10)
+    cap.camera_dolly.setValue(20)
+    cap.camera_run_button.click()
+    process_events_until(lambda: cap._job is None, 3000)
+    cam_res["missing"] = {"error": cap.error_label.text(), "calls": len(ca_ops.camera_move.calls)}
+    ca_engine.nodes, ca_engine.depth3 = ["AtelierReproject"], ["depth_anything_3_small.safetensors"]
+    cap.camera_run_button.click()
+    process_events_until(lambda: cap._job is None, 3000)
+    call = ca_ops.camera_move.calls[-1] if ca_ops.camera_move.calls else {}
+    move = call.get("camera_move")
+    cam_res["moved"] = {"error": cap.error_label.text(), "top": top_level(ca_doc),
+                        "move": [move.yaw, move.dolly] if move is not None else None,
+                        "result": cap.result_label.text()}
+    res["camera_tab"] = cam_res
+    ca_doc.close()
+
     # Wide layout: from WIDE_WIDTH the groups go to the left and the job column to the right.
     wide_doc = bg_scene.photo_document("wide-ui")
     wp = make_panel(wide_doc, PanelEngine())

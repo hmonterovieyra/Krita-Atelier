@@ -115,6 +115,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Changed
 
+- The language guess weighs Spanish against English words, accents and endings, so short
+  fields such as "camisa azul" or "pelo corto rizado" are seen as Spanish (they passed as
+  English and went untranslated), while a Spanish name in an English text (Coyoacán) does not
+  turn it Spanish.
 - Landscape > Clean up the scene: its first section, Clean up the photo, is now Remove clutter
   (Quitar estorbos), so it is no longer named like the tab that holds it.
 - The Create prompt and the Painters and styles description on FLUX.2 Klein are prepared like

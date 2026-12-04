@@ -10,6 +10,8 @@ Objective: review the whole plugin so every concept sits well in each tab and me
 - S4 Local and free; README and CHANGELOG follow every change.
 - S5 User: "y dime con todo lo que tiene que habría que arreglar o mejorara o que funcionalidad se podría incorporar"; the list given, authorized in L9: (1) the Klein Create prompt and the Painters description prepared; (2) reference paintings for the painters without one; (3) Humanize middle levels stronger; (4) SAM 3 finds that take the whole picture refused; (5) "Clean up the scene" vs "Clean up the photo" named apart; (6) a better language guess.
 
+- S6 User: "en huanizar falta tambien marcar el objeto similar alvestuario porque pueden haber varias cosas u 9objetos o animales y debes marcar cual de ellos o esos humanizar". Humanize gets the who mark: strokes pick one or several of the animals or objects SAM 3 finds.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -28,6 +30,7 @@ Objective: review the whole plugin so every concept sits well in each tab and me
 | T13 | S5 (4) | inline | done: looks.find_region drops finds over 90 % of the picture, WholeImage when nothing else is left; Krita looks IT RED then GREEN | 35e277c |
 | T14 | S5 (2) | inline | done: --deep over the 53; added Bruegel, Pissarro, Ramon Casas, Kirchner (each looked at); Blake (part of Urizen's body) and Hiroshige (the paper margin) rejected and searched again with nothing clean; 114 of 163; test_paintings and test_fetch_paintings OK | this commit |
 | T15 | S5 (3) | inline | done: animal from the arms on = one named character + traits (humanize L4); test_humanize RED then GREEN, real Klein 50/75 seeds 7 and 3, 100 seed 7 | this commit |
+| T16 | S6 | inline | done: looks.WHO includes Humanize, Mark which / Marcar cuál on its tab (same lime mark), its own not-marked message; Krita looks and UI ITs RED then GREEN, all Krita ITs 365 OK | this commit |
 | T9 | S1 | inline | done: empty node folder and stale caches deleted (untracked, nothing to commit) | - |
 
 ## Log
@@ -44,3 +47,4 @@ Objective: review the whole plugin so every concept sits well in each tab and me
 - L10 (2026-12-04) Points 5, 6 and 4 done while the painting search runs (T11-T13). Point 4's message asks to select the part only: the who mark filters SAM's finds and cannot shrink a whole-picture one.
 - L11 (2026-12-04) T14 paused after 8 painters (Bruegel added) to free the GPU for T15; T15 done (see krita-atelier-humanize L4).
 - L12 (2026-12-04) T14 closed: the other 49 painters have no clean public-domain detail the vision check accepts (no Wikidata: 3, no public-domain work: 5, every window had figures: 41). Left as they are: their painter words still apply, without a reference painting.
+- L13 (2026-12-04) User: "en huanizar falta tambien marcar el objeto similar alvestuario porque pueden haber varias cosas u 9objetos o animales y debes marcar cual de ellos o esos humanizar" (T16). Same lime "who" mark as the looks, so a stroke made in Wardrobe also picks in Humanize; NotMarked now says "the one to change" for every look.

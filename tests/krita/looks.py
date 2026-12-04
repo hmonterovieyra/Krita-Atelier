@@ -167,6 +167,27 @@ def build():
         marks.clear_mark(doc, "who")
     out["who"] = who
 
+    # Humanize: two cats; strokes on the "who" mark pick which ones change, none changes both
+    which = {}
+    for label, strokes in (("right", [(140, 50, 6, 6)]),
+                           ("both", [(40, 50, 6, 6), (140, 50, 6, 6)]),
+                           ("none", []), ("nobody", [(90, 5, 6, 6)])):
+        for stroke in strokes:
+            paint_who(*stroke)
+        engine = FakeEngine()
+        engine.sam_boxes = two
+        try:
+            result = looks.humanize(doc, "cat", "animal", 50, room=0, seed=3, engine=engine,
+                                    settings=settings)
+            which[label] = {"region": result.recipe.params["region"],
+                            "mark_kept": marks.find_mark(doc, "who") is not None}
+            result.layer.remove()
+        except Exception as exc:  # noqa: BLE001 - the message is the observed effect
+            which[label] = {"error": f"{type(exc).__name__}: {exc}",
+                            "ui_key": getattr(exc, "ui_key", None)}
+        marks.clear_mark(doc, "who")
+    out["humanize_which"] = which
+
     # a neighbour's garment in Klein's result that only grazes the region is not added
     engine = FakeEngine()
     engine.sam_boxes = [(0.25, 0.25, 0.5, 0.5), (0.6, 0.1, 0.4, 0.8)]

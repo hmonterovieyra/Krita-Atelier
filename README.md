@@ -217,7 +217,9 @@ crop Klein sees is kept tight around the subject (with the usual context a small
 changed), **Room around** is 10 % by default, and the result is a new "Humanized" layer over the
 untouched photo, with **Variants** as in Wardrobe. From standing upright on, its shape changes a
 lot and the result says so: the colours and the traits kept are what still make it the same
-animal or object.
+animal or object. With several of them in the photo, **Mark which** works like Wardrobe's
+**Mark the person**: paint a stroke on each one to humanize, and only those SAM 3 finds under a
+stroke change, whole; without strokes, every one found changes.
 
 ## Changing the light (Light Lab)
 

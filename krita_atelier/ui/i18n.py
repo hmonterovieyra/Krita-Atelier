@@ -792,8 +792,18 @@ STRINGS = {
         "humanize_room_tooltip": "Extra room around the animal or object, as a share of its "
                                  "size: standing upright makes it taller.",
         "humanize_hint": "Region: the selection if there is one, else the animal or object found "
-                         "in the photo. The result goes on a new layer; the photo is not changed.",
+                         "in the photo (only the marked ones, with Mark which). The result goes "
+                         "on a new layer; the photo is not changed.",
         "humanize_run": "Humanize",
+        "humanize_who": "Which",
+        "humanize_who_mark": "Mark which",
+        "humanize_who_tooltip": "With several animals or objects, paint a stroke on each one to "
+                                "humanize: only those SAM 3 finds under a stroke change, whole. "
+                                "The stroke only says which; it is not the area. Without it, every "
+                                "one found changes. The mark stays, to change the same ones again.",
+        "error_humanize_not_marked": "The mark touches none of what was looked for: paint it on "
+                                     "the animal or object to change, or clear it to change them "
+                                     "all.",
         "humanize_shape_changed": "Its shape changed a lot: the colours and the traits you kept "
                                   "are what still make it the same animal or object.",
         "error_humanize_subject": "Write which animal or object to humanize.",
@@ -2254,8 +2264,19 @@ STRINGS = {
         "humanize_room_tooltip": "Espacio extra alrededor del animal u objeto, como parte de su "
                                  "tamaño: ponerse de pie lo hace más alto.",
         "humanize_hint": "Región: la selección si la hay; si no, el animal u objeto encontrado en "
-                         "la foto. El resultado va en una capa nueva; la foto no cambia.",
+                         "la foto (solo los marcados, con Marcar cuál). El resultado va en una "
+                         "capa nueva; la foto no cambia.",
         "humanize_run": "Humanizar",
+        "humanize_who": "Cuál",
+        "humanize_who_mark": "Marcar cuál",
+        "humanize_who_tooltip": "Si hay varios animales u objetos, pinte un trazo sobre cada uno "
+                                "que quiere humanizar: solo cambian, enteros, los que SAM 3 "
+                                "encuentra bajo un trazo. El trazo solo indica cuál; no es el "
+                                "área. Sin trazo, cambian todos. La marca queda, para volver a "
+                                "cambiar los mismos.",
+        "error_humanize_not_marked": "La marca no toca nada de lo buscado: píntela sobre el "
+                                     "animal u objeto que quiere cambiar, o bórrela para cambiar "
+                                     "todos.",
         "humanize_shape_changed": "Su forma cambió mucho: los colores y los rasgos que conservó "
                                   "son lo que lo sigue haciendo el mismo animal u objeto.",
         "error_humanize_subject": "Escriba qué animal u objeto humanizar.",

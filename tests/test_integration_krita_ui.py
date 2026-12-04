@@ -730,6 +730,14 @@ class KritaPanelTest(unittest.TestCase):
                          ("user", "my loop", 3200, True))
         self.assertEqual(s["result"], tr("light_saved", "en").format(name="my loop"))
 
+    def test_humanize_marks_which_animal_or_object_to_change(self):
+        w = self.r["humanize_tab"]["which"]
+        self.assertEqual(w["layer"], "Atelier mark: who")
+        self.assertEqual(w["button"], tr("humanize_who_mark", "en"))
+        self.assertEqual(w["tooltip"], tr("humanize_who_tooltip", "en"))
+        self.assertTrue(w["busy"])  # off while a job runs
+        self.assertTrue(w["cleared"])
+
     def test_humanize_sends_the_subject_the_level_and_the_options(self):
         from krita_atelier.workbench import humanize as hz
         h = self.r["humanize_tab"]

@@ -2875,6 +2875,13 @@ def build(out_dir):
     hz_res["object"] = {"skin_enabled": hm.aspects["skin"].isEnabled(),
                         "keep_enabled": any(b.isEnabled() for b in hm.keep.values()),
                         "call_kind": call.get("kind"), "enabled": list(call.get("enabled") or [])}
+    hm.who.click()  # Humanize marks which animal or object to change, on the same mark
+    hz_layer = _marks.find_mark(lk_doc, "who")
+    hz_res["which"] = {"layer": hz_layer.name() if hz_layer is not None else None,
+                       "button": hm.who.text(), "tooltip": hm.who.toolTip(),
+                       "busy": hm.who in kp.action_buttons and hm.who_clear in kp.action_buttons}
+    hm.who_clear.click()
+    hz_res["which"]["cleared"] = _marks.find_mark(lk_doc, "who") is None
     res["humanize_tab"] = hz_res
     lk_doc.close()
 

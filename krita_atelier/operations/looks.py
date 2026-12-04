@@ -46,8 +46,9 @@ GROWS = {WARDROBE, HAIR}
 # it and the region overlap: a neighbour's jacket that only touched the region was added before
 # (two people side by side, 2026-12-04)
 OVERLAP = 0.5
-# the operations that change one person among several: a stroke on the "who" mark picks them
-WHO = {WARDROBE, HAIR, EXPRESSION}
+# the operations that change one person, animal or object among several: strokes on the "who"
+# mark pick them
+WHO = {WARDROBE, HAIR, EXPRESSION, HUMANIZE}
 # the shape changes (standing upright, human proportions): only the kept traits and colours
 # still tell it is the same animal or object
 SHAPE_CHANGED = "humanize_shape_changed"
@@ -67,8 +68,8 @@ class NotMarked(ValueError):
     ui_key = "error_look_not_marked"
 
     def __init__(self, part):
-        super().__init__(f"the mark touches no {part}: paint it on the person to change, or "
-                         "clear it to change everyone")
+        super().__init__(f"the mark touches no {part}: paint it on the one to change, or clear "
+                         "it to change them all")
 
 
 class WholeImage(ValueError):
@@ -216,7 +217,12 @@ def change(doc, operation, instruction, words, part, region=None, room=None, ref
         found = part
         near = who_marked(doc) if operation in WHO else None  # read while it is shown
         with mark.hidden_marks(doc, None):  # the marks never reach SAM
-            region = find_region(doc, part, engine, settings, near=near)
+            try:
+                region = find_region(doc, part, engine, settings, near=near)
+            except NotMarked as exc:
+                if operation == HUMANIZE:  # the message names the animal or object, not a person
+                    exc.ui_key = "error_humanize_not_marked"
+                raise
     width, height = doc.width(), doc.height()
     selection = _selection(_mask_bytes(region), width, height)
     masked.check_selection(selection, f"{operation} needs the {part}: select it first")

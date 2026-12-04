@@ -8,6 +8,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Painters and styles does not offer together styles that FLUX.2 Klein cannot mix (on a real
+  portrait it kept only one of oil impasto + watercolour, grisaille + fauvism, pixel art + fresco,
+  charcoal + stained glass, photorealism + cubism); Per region still allows them, and painters
+  never clash.
 - Hair does not offer colours that need length (ombre, balayage; highlights on a buzz or crew
   cut) with a short cut.
 - Wardrobe offers whole outfits only for all the clothes and each garment's own kinds otherwise

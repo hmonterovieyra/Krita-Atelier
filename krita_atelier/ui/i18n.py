@@ -42,6 +42,10 @@ STRINGS = {
         "by_style": "By style",
         "by_painter": "By painter",
         "catalog_add": "Add selected",
+        "catalog_clash": "{new} does not mix with {old}: FLUX.2 Klein keeps only one of them. "
+                         "Remove {old} first, or use Per region to paint them in two places.",
+        "error_style_clash": "{new} does not mix with {old}: FLUX.2 Klein keeps only one of "
+                             "them. Remove one, or tick Per region.",
         "catalog_selected": "Chosen painters and styles (weight)",
         "catalog_painting_legend": "◆ FLUX.2 Klein paints this painter from a detail of one of "
                                    "their real paintings. Without ◆, from the name and "
@@ -1473,6 +1477,10 @@ STRINGS = {
         "by_style": "Por estilo",
         "by_painter": "Por pintor",
         "catalog_add": "Agregar seleccionado",
+        "catalog_clash": "{new} no se mezcla con {old}: FLUX.2 Klein conserva solo uno de los dos. "
+                         "Quite {old} antes, o use Por región para pintarlos en dos lugares.",
+        "error_style_clash": "{new} no se mezcla con {old}: FLUX.2 Klein conserva solo uno de "
+                             "los dos. Quite uno, o marque Por región.",
         "catalog_selected": "Pintores y estilos elegidos (peso)",
         "catalog_painting_legend": "◆ FLUX.2 Klein pinta a este pintor a partir de un detalle de "
                                    "una de sus pinturas reales. Sin ◆, solo a partir del nombre y "

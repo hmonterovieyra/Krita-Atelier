@@ -4,6 +4,7 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                              QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from ..catalog import style_clashes
 from . import catalog_menu, payload
 from .i18n import tr
 
@@ -46,6 +47,12 @@ class CatalogPicker(QWidget):
         layout.addWidget(self.painting_legend)
         self.add_button = QPushButton(tr("catalog_add", lang), self)
         layout.addWidget(self.add_button)
+        self.clash_label = QLabel(self)  # why a style was not added next to another
+        self.clash_label.setWordWrap(True)
+        self.clash_label.setStyleSheet("color: #c0392b;")
+        self.clash_label.hide()
+        layout.addWidget(self.clash_label)
+        self.allow_clash = lambda: False  # the panel's Per region: two styles, two places
 
         layout.addWidget(QLabel(tr("catalog_selected", lang), self))
         self._selected_layout = QVBoxLayout()
@@ -105,6 +112,14 @@ class CatalogPicker(QWidget):
     def choose(self, item_id, weight=catalog_menu.DEFAULT_WEIGHT):
         if item_id in self._rows:
             return
+        other = None if self.allow_clash() else style_clashes.first_clash(item_id, self._rows)
+        if other is not None:  # FLUX.2 Klein keeps only one of them
+            self.clash_label.setText(tr("catalog_clash", self.lang,
+                                        new=catalog_menu.display_name(item_id, self.lang),
+                                        old=catalog_menu.display_name(other, self.lang)))
+            self.clash_label.show()
+            return
+        self.clash_label.hide()
         self.selection.add(item_id, weight)
         row = QWidget(self)
         line = QHBoxLayout(row)

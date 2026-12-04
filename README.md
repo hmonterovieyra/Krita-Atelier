@@ -424,6 +424,12 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    technique. The catalog has 320 painters and graphic artists, 48 periods and 120 styles, among them
    manga, anime, comics, science-fiction concept art, cyberpunk and graphic techniques such as pixel
    art, cel shading and halftone (`krita_atelier/catalog/catalog.json`).
+   Styles that FLUX.2 Klein cannot mix are not offered together, because on a real portrait it kept
+   only one of each pair: a monochrome look and a vivid colour one (grisaille and fauvism), two
+   physical media (oil impasto and watercolour, pixel art and fresco), a photographic finish and a
+   fragmented or abstract one (photorealism and cubism). The picker says which one is in the way;
+   with **Per region** they paint two places, so they are allowed. Painters never clash: mixing a
+   painter with a style is the point (`krita_atelier/catalog/style_clashes.py`).
 4. **Remove**, **Replace**, **Modify** and **Add object** each have their own **Mark with brush** and
    **Clear mark**, with their own mark layer and colour: remove red (`Atelier mark: remove`), replace
    blue (`Atelier mark: replace`), modify green (`Atelier mark: modify`) and add-object yellow

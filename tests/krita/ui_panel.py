@@ -492,12 +492,18 @@ def build(out_dir):
     examples_doc = new_document("examples-ui", 120, 80)
     ex = make_panel(examples_doc, PanelEngine(), thumbnail_renderer=fake_renderer)
     ex.catalog_picker.choose("oil_impasto")
-    ex.catalog_picker.choose("watercolor")
+    ex.catalog_picker.choose("watercolor")  # Klein keeps only one of them: not offered
+    res["style_clash"] = {"chosen": [i for i, _ in ex.catalog_picker.chosen()],
+                          "shown": not ex.catalog_picker.clash_label.isHidden(),
+                          "text": ex.catalog_picker.clash_label.text()}
+    ex.catalog_picker.choose("chiaroscuro")
+    res["style_clash"]["after"] = [[i for i, _ in ex.catalog_picker.chosen()],
+                                   not ex.catalog_picker.clash_label.isHidden()]
     ex.prompt_edit.setPlainText("a woman in a red dress")
     ex.examples_button.click()
     res["examples_ready"] = process_events_until(lambda: ex.examples_button.isEnabled())
     pixmaps, labels = [], []
-    for key in ("oil_impasto", "watercolor"):
+    for key in ("oil_impasto", "chiaroscuro"):
         label = ex.thumbnail_grid.label_for(key)
         labels.append(label is not None)
         pixmap = label.pixmap() if label is not None else None
@@ -628,7 +634,7 @@ def build(out_dir):
     finish_engine.depth3 = []
     fp.finish_checks["depth_of_field"].setChecked(False)
     fp.catalog_picker.choose("oil_impasto")
-    fp.catalog_picker.choose("watercolor")
+    fp.catalog_picker.choose("chiaroscuro")
     fp.colour_combo.setCurrentIndex(fp.colour_combo.findData("sepia"))
     fp.finish_checks["grain"].setChecked(True)
     res["confirm"] = fp.confirm_label.text()
@@ -650,16 +656,24 @@ def build(out_dir):
     fp.mix_button.click()
     res["mix_selection"] = {"subject": finish_ops.mix.calls[-1]["subject_px"],
                             "found_subject": mix_call["subject_px"], "error": fp.error_label.text()}
-    fp.catalog_picker.unchoose("watercolor")  # one technique: only the selection, the rest kept
+    fp.catalog_picker.unchoose("chiaroscuro")  # one technique: only the selection, the rest kept
     fp.mix_button.click()
     res["mix_selection"]["one"] = {"regions": finish_ops.mix.calls[-1]["regions"],
                                    "error": fp.error_label.text()}
     finish_doc.setSelection(Selection())
     rp = make_panel(finish_doc, PanelEngine(), ops=finish_ops)  # no selection, no subject found
+    rp.mix_regions_check.setChecked(True)  # per region, two media paint two places: no clash
     rp.catalog_picker.choose("oil_impasto")
     rp.catalog_picker.choose("watercolor")
+    res["style_clash_regions"] = [i for i, _ in rp.catalog_picker.chosen()]
+    rp.mix_regions_check.setChecked(False)  # Per region off afterwards: the run says so
+    calls = len(finish_ops.mix.calls)
     rp.technique_description_edit.setText("a woman in a red dress")
+    rp.mix_button.click()
+    res["style_clash_run"] = {"error": rp.error_label.text(),
+                              "calls": len(finish_ops.mix.calls) - calls}
     rp.mix_regions_check.setChecked(True)
+    rp.technique_description_edit.setText("a woman in a red dress")
     calls = len(finish_ops.mix.calls)
     rp.mix_button.click()
     res["mix_selection"]["missing"] = {"error": rp.error_label.text(),

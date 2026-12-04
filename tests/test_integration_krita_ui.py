@@ -214,10 +214,21 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(da3["result"], tr("finishing_done", "en", count=1) + "\n" +
                          tr("finishing_depth", "en"))
 
+    def test_styles_klein_cannot_mix_are_not_offered_together(self):
+        c = self.r["style_clash"]
+        self.assertEqual((c["chosen"], c["shown"]), (["oil_impasto"], True))
+        self.assertEqual(c["text"], tr("catalog_clash", "en", new="Watercolor", old="Oil impasto"))
+        self.assertEqual(c["after"], [["oil_impasto", "chiaroscuro"], False])
+        self.assertEqual(self.r["style_clash_regions"], ["oil_impasto", "watercolor"])
+        self.assertEqual(self.r["style_clash_run"],
+                         {"error": tr("error_style_clash", "en").format(new="Watercolor",
+                                                                         old="Oil impasto"),
+                          "calls": 0})
+
     def test_the_confirm_summary_shows_the_recipe_and_the_estimate(self):
         c = self.r["confirm"]
         self.assertIn(tr("summary_style", "en", style=tr("painting", "en")), c)
-        self.assertIn(tr("summary_techniques", "en", techniques="oil_impasto 1, watercolor 1"), c)
+        self.assertIn(tr("summary_techniques", "en", techniques="oil_impasto 1, chiaroscuro 1"), c)
         self.assertIn(tr("summary_colour", "en", colour=tr("colour_sepia", "en")), c)
         self.assertIn(tr("finish_grain", "en"), c)
         self.assertIn("Estimate", c)
@@ -230,7 +241,7 @@ class KritaPanelTest(unittest.TestCase):
         m = self.r["mix"]
         self.assertEqual(m["error"], "")
         self.assertEqual([n for n in m["layers"] if n.startswith("Technique: ")],
-                         ["Technique: Oil impasto", "Technique: Watercolor"])
+                         ["Technique: Oil impasto", "Technique: Chiaroscuro"])
         self.assertTrue(m["result"].startswith(tr("mix_done", "en", layers="").strip()), m["result"])
         self.assertEqual(m["regions"], ["subject", "background"])
         self.assertEqual(m["masks"], ["background", "subject"])
@@ -439,7 +450,7 @@ class KritaPanelTest(unittest.TestCase):
         e = self.r["examples"]
         self.assertEqual(e["labels"], [True, True])
         self.assertEqual(e["pixmaps"], [True, True])
-        self.assertEqual(e["results"], ["oil_impasto", "watercolor"])
+        self.assertEqual(sorted(e["results"]), ["chiaroscuro", "oil_impasto"])
         self.assertEqual(e["result"], tr("examples_done", "en", count=2))
         self.assertTrue(all(e["buttons"].values()))
 

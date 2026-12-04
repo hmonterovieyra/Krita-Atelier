@@ -711,6 +711,7 @@ class AtelierPanel(QWidget):
         self._update_people_model()
         layout.addLayout(form)
         self.mix_regions_check = QCheckBox(self._t("mix_regions"), page)
+        self.catalog_picker.allow_clash = self.mix_regions_check.isChecked
         self.mix_regions_check.setToolTip(self._t("mix_regions_tooltip"))
         layout.addWidget(self.mix_regions_check)
         self.technique_paintings = QCheckBox(self._t("technique_paintings"), page)
@@ -5399,6 +5400,16 @@ class AtelierPanel(QWidget):
         self._clear_error()
         if not self._chosen():
             return self._show_error(self._t("error_no_techniques"))
+        if not self.mix_regions_check.isChecked():  # Per region turned off after choosing
+            from ..catalog import style_clashes
+            from . import catalog_menu
+            chosen = [item for item, _ in self._chosen()]
+            for n, item in enumerate(chosen):
+                other = style_clashes.first_clash(item, chosen[:n])
+                if other is not None:
+                    return self._show_error(self._t("error_style_clash").format(
+                        new=catalog_menu.display_name(item, self.lang),
+                        old=catalog_menu.display_name(other, self.lang)))
         if self._klein("techniques"):
             return self._klein_mix()
         if not self.technique_description_edit.text().strip():

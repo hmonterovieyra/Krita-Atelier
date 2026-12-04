@@ -158,6 +158,29 @@ transparency mask is the region, over the untouched photo; with **Variants** abo
 (a different seed) is a layer in a group, only the first shown. Wardrobe changes clothes into
 other clothes: words that remove or reduce clothing are refused, in English or Spanish.
 
+## Changing the light
+
+**Photo > Light Lab** changes the lighting of a photo or a drawing. Choose a **Family** (time of
+day, weather, studio portrait, indoor, cinematic, colour gels, or your own) and a **Preset**: it
+fills the controls below, which you can then change: where the key light comes from (eight
+sides, front or behind), its **Elevation**, **Intensity**, **Hardness**, **Temperature** in kelvin
+or a **Gel colour**, the **Ambient fill** and the **Shadow depth**, and whether a **Fill light**
+(the opposite side) and a **Rim light** (from behind) join it. **Light** limits it to the whole
+picture, the subject (Find subject), the background or the selection. Two engines:
+
+- **Light layers (no AI, editable)**: an "Atelier light" group over the untouched picture with
+  "Shadows" (Multiply) and one coloured layer per light (key and fill in Color dodge, so darks
+  stay dark as with real light; the rim in Screen, around the subject's outline). With **Shape
+  by depth (DA3)** near things catch more light than far ones. Dim, recolour or turn off any of
+  them afterwards.
+- **AI relight (FLUX.2 Klein)**: Klein repaints the picture with the light in words (**Mood**
+  adds your own); an "Atelier relight" group keeps Klein's picture only as the low frequencies
+  ("Relit light") and brings the photo's own detail back ("Original detail", its high pass in
+  Grain merge), so skin, texture and faces stay.
+
+**Before / after** turns the last light off and on; **Save preset** keeps the controls under a
+name in My presets (`light_presets.json` next to the settings file).
+
 ## Choosing the model: SDXL or FLUX.2 Klein
 
 Every tab that generates starts with a **Model** menu: **SDXL** (the default, the pipeline
@@ -394,6 +417,8 @@ next to the `.kra`; an unsaved document gets the `document_not_saved` warning in
 | `transfer.transfer(source, mask, target, refine=False, box=None)` | `transfer` | "Transferred object" layer in `target`: the object (a Grayscale8 mask over `source`) cut out of `source`, scaled into `box` or set low in the middle, made the active layer |
 | `looks.wardrobe(doc, words, garment="clothes", reference=None, region=None, room=None, variants=1)` | `looks` | "New clothes" layer limited to the garment (the region, else what SAM 3 finds), from catalogue phrases and/or a garment photo; refuses words that remove or reduce clothing |
 | `looks.hair(doc, words, region=None, room=None, variants=1)` / `looks.expression(...)` | `looks` | "New hair" / "New expression" layer limited to the hair or the face; with `variants` > 1 a group of numbered layers, the first shown |
+| `light_lab.light_layers(doc, setup, region="whole", mask=None, depth=None)` | `light_lab` | "Atelier light" group: "Shadows" and one layer per light of `setup` (workbench.light.Setup), shaped by its field and the depth, limited to the region |
+| `light_lab.relight(doc, setup, words="", region="whole", mask=None, seed=None)` | `light_lab` | "Atelier relight" group: Klein's relit picture as low frequencies, the photo's high pass in Grain merge |
 
 `mark.mask_selection(doc, operation)` gives the selection for remove / replace / modify: the painted
 pixels of that operation's visible mark (`mark.ensure_mark(doc, operation)`,

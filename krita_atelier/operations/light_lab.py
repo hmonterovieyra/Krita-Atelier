@@ -1,0 +1,200 @@
+"""Light Lab: change the lighting of a photo or a drawing, with two engines.
+
+- Light layers (no AI, instant, fully editable): an "Atelier light" group over the untouched
+  picture with "Shadows" (Multiply, where less than average of the key light arrives, opened by
+  the ambient fill) and one coloured layer per light (key and fill in Color dodge, so light multiplies what is
+  there and darks stay dark, as real light does; rim in Screen, a glow on dark edges) whose
+  transparency mask is the light's field (workbench.light.light_field: its direction, elevation,
+  hardness and, when given, the picture's depth, near things catching more light). Every layer
+  can be dimmed, recoloured, moved or turned off afterwards.
+- AI relight (FLUX.2 Klein): the picture repainted with the light in words; an "Atelier relight"
+  group keeps Klein's picture only as the low frequencies ("Relit light", blurred) and brings the
+  photo's own detail back ("Original detail", its high pass in Grain merge), so skin, texture,
+  edges, faces and identity stay.
+
+Both can be limited to a region: the subject, the background (the subject's mask inverted) or a
+selection, as the group's transparency mask. Requires Krita and PyQt5.
+"""
+from dataclasses import replace
+
+from PyQt5.QtGui import QImage
+
+from ..comfyui import workflows as wf
+from ..workbench import light as lt
+from ..workbench import nodes
+from . import _krita, jobs, mark, plan, progress
+from .klein_edit import _params, _run
+
+LAYERS = "light_layers"
+RELIGHT = "relight"
+GROUP = "Atelier light"
+RELIT_GROUP = "Atelier relight"
+BLENDS = {"key": "dodge", "fill": "dodge", "rim": "screen"}
+RIM_GAIN = 0.7  # a rim's glow colour is scaled by this
+DODGE_GAIN = 0.45  # a dodge light's colour is scaled by this: at most about 1.8 times brighter
+LIGHT_NAMES = {"key": "Key light", "fill": "Fill light", "rim": "Rim light"}
+SHADOW_COLOUR = (40, 40, 60)
+STEPS = 4
+STAGES = ("upload", "edit", "layers")
+
+
+def _mask_bytes(mask, width, height):
+    data = bytes(mask) if isinstance(mask, (bytes, bytearray)) else bytes(nodes.gray_bytes(mask))
+    if len(data) != width * height:
+        raise ValueError(f"the region mask must be {width} x {height}")
+    return data
+
+
+def region_mask(region, mask, width, height):
+    """The group's mask for `region` (document-sized gray bytes), or None for the whole picture."""
+    if region not in lt.REGIONS:
+        raise ValueError(f"region must be one of {lt.REGIONS}, got {region!r}")
+    if region == "whole":
+        return None
+    if mask is None:
+        raise ValueError(f"the {region} region needs its mask")
+    data = _mask_bytes(mask, width, height)
+    return data.translate(bytes(255 - v for v in range(256))) if region == "background" else data
+
+
+def _scaled_gray(data, w, h, width, height, soften=False):
+    image = nodes.gray_image(data, w, h)
+    if soften:  # a rim from a small grid: blurred before it grows, no staircase edge
+        image = nodes.blurred(image, 3).convertToFormat(QImage.Format_Grayscale8)
+    return nodes.gray_bytes(_krita.scaled(image, width, height))
+
+
+def _small(data, width, height, w, h):
+    return bytes(_scaled_gray(data, width, height, w, h))
+
+
+def _layer(doc, parent, name, rgb, blend, alpha=None, opacity=255, above=None):
+    width, height = doc.width(), doc.height()
+    layer = nodes.add_paint_layer(doc, parent, name, nodes.solid(width, height, rgb), above=above)
+    nodes.style(layer, blend=blend, opacity=opacity)
+    if alpha is not None:
+        nodes.add_transparency_mask(doc, layer, name + " field", nodes.gray_image(alpha, width,
+                                                                                    height))
+    return layer
+
+
+def _top(doc):
+    existing = nodes.top_level(doc)
+    return existing[-1] if existing else None
+
+
+def light_layers(doc, setup, region="whole", mask=None, depth=None, settings=None):
+    """The light layers of `setup` (workbench.light.Setup) in a group on top. `depth`: gray bytes
+    at workbench.light.field_size of the document (near is bright), e.g. from `depth_field`."""
+    width, height = doc.width(), doc.height()
+    area = region_mask(region, mask, width, height)
+    w, h = lt.field_size(width, height)
+    if depth is not None and len(depth) != w * h:
+        raise ValueError(f"depth must have w * h = {w * h} values, got {len(depth)}")
+    subject = _small(area, width, height, w, h) if area is not None and region != "background" else None
+    if subject is None and mask is not None:
+        subject = _small(_mask_bytes(mask, width, height), width, height, w, h)
+    _, settings = _krita.defaults(None, settings)
+    group = nodes.add_group(doc, doc.rootNode(), GROUP, above=_top(doc))
+    group.setVisible(False)  # one refresh when it is complete
+    try:
+        key = setup.key()
+        key_field = lt.light_field(key, w, h, depth, subject)
+        _layer(doc, group, "Shadows", SHADOW_COLOUR, "multiply",
+               alpha=_scaled_gray(lt.shadow_field(key_field, setup.shadow, setup.ambient), w, h,
+                                  width, height))
+        for light in setup.lights:
+            small = key_field if light is key else lt.light_field(light, w, h, depth, subject)
+            if BLENDS[light.role] == "dodge":  # only where more than average arrives
+                small = lt.split_field(small)[0]
+            scale = bytes(round(v * light.intensity) for v in range(256))
+            rgb = light.rgb()
+            rgb = tuple(round(c * (DODGE_GAIN if BLENDS[light.role] == "dodge" else RIM_GAIN))
+                        for c in rgb)
+            _layer(doc, group, LIGHT_NAMES[light.role], rgb, BLENDS[light.role],
+                   alpha=_scaled_gray(small.translate(scale), w, h, width, height,
+                                      soften=light.direction == "back"),
+                   above=group.childNodes()[-1])
+        if area is not None:
+            nodes.add_transparency_mask(doc, group, "Light area",
+                                        nodes.gray_image(area, width, height))
+    except Exception:
+        group.remove()
+        raise
+    group.setVisible(True)
+    recipe = jobs.build_recipe(LAYERS, setup.mood, None, settings, 0,
+                               {"setup": lt.to_dict(setup), "region": region,
+                                "depth": depth is not None, "width": width, "height": height},
+                               model="")
+    recipe = replace(recipe, checkpoint="")  # no model ran
+    return _krita.finish(doc, group, recipe, [], settings)
+
+
+def detail_radius(width, height):
+    """The radius (px) the relit picture is blurred at: Klein's picture is about one megapixel
+    scaled up, so detail finer than its scale comes from the photo."""
+    return max(2, round(max(width, height) / 250))
+
+
+def relight(doc, setup, words="", region="whole", mask=None, seed=None, engine=None,
+            settings=None, on_progress=None, radius=None):
+    """FLUX.2 Klein relights the picture as `setup` and `words` describe; only its low frequencies
+    are kept, the photo's detail is brought back (see the module doc)."""
+    width, height = doc.width(), doc.height()
+    area = region_mask(region, mask, width, height)
+    instruction = lt.relight_instruction(lt.relight_phrase(setup, words))
+    radius = detail_radius(width, height) if radius is None else max(1, int(radius))
+    engine, settings = _krita.defaults(engine, settings)
+    seed = jobs.resolve_seed(seed)
+    stages = progress.Stages(on_progress, STAGES)
+    size = plan.klein_size(width, height)
+    with mark.hidden_marks(doc, None):
+        picture = _krita.projection(doc)
+    stages.start("upload")
+    with _krita.scratch() as folder:
+        name = _krita.upload(engine, _krita.scaled(picture, *size), folder, RELIGHT, "image")
+    relit = _run(engine, settings, seed, STEPS, instruction, size, [name], (width, height),
+                 stages.start("edit"))
+    stages.start("layers")
+    group = nodes.add_group(doc, doc.rootNode(), RELIT_GROUP, above=_top(doc))
+    group.setVisible(False)
+    try:
+        low = nodes.add_paint_layer(doc, group, "Relit light", relit)
+        nodes.apply_filter(doc, low, "gaussian blur", {"horizRadius": radius,
+                                                       "vertRadius": radius, "lockAspect": True})
+        high = nodes.add_paint_layer(doc, group, "Original detail",
+                                     picture.convertToFormat(QImage.Format_ARGB32), above=low)
+        nodes.apply_filter(doc, high, "gaussianhighpass", {"blurAmount": radius})
+        nodes.style(high, blend="grain_merge")
+        if area is not None:
+            nodes.add_transparency_mask(doc, group, "Relight area",
+                                        nodes.gray_image(area, width, height))
+    except Exception:
+        group.remove()
+        raise
+    group.setVisible(True)
+    params = _params(width, height, size, STEPS, instruction=instruction, setup=lt.to_dict(setup),
+                     region=region, detail_radius=radius)
+    recipe = jobs.build_recipe(RELIGHT, words, None, settings, seed, params, model=wf.KLEIN_UNET)
+    return _krita.finish(doc, group, recipe, [], settings)
+
+
+def depth_field(doc, engine=None, settings=None):
+    """DA3-Small's depth of the picture (near is bright) at workbench.light.field_size, or None
+    when ComfyUI does not list the depth model."""
+    from .finishing import depth_ready
+    engine, settings = _krita.defaults(engine, settings)
+    if not depth_ready(engine):
+        return None
+    width, height = doc.width(), doc.height()
+    w, h = lt.field_size(width, height)
+    with mark.hidden_marks(doc, None):
+        picture = _krita.projection(doc)
+    with _krita.scratch() as folder:
+        image = _krita.upload(engine, picture, folder, LAYERS, "depth")
+    graph, saves = wf.depth_map(image)
+    result = engine.run_nodes(graph, timeout=settings.timeout)
+    if result.error is not None:
+        raise RuntimeError(f"ComfyUI job failed: {result.error[1]}")
+    depth = QImage.fromData(engine.download(result.outputs[saves["depth"]][0]), "PNG")
+    return bytes(nodes.gray_bytes(_krita.scaled(depth, w, h)))

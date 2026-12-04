@@ -2594,6 +2594,69 @@ def build(out_dir):
     res["looks_tab"] = looks_res
     lk_doc.close()
 
+    # Light Lab: a preset fills the controls; the controls make the setup; light layers, the
+    # relight, before / after and the user's own presets (in a scratch config folder).
+    li_doc = bg_scene.photo_document("light-ui")
+    li_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                for k, v in vars(real_ops).items()})
+    lip = make_panel(li_doc, PanelEngine(), ops=li_ops,
+                     config_path=os.path.join(out_dir, "light-config", "settings.json"))
+    lip.show_tab("light")
+    light_res = {"families": [lip.light_family_combo.itemData(i)
+                              for i in range(lip.light_family_combo.count())],
+                 "engines": [lip.light_engine_combo.itemData(i)
+                             for i in range(lip.light_engine_combo.count())],
+                 "regions": [lip.light_region_combo.itemData(i)
+                             for i in range(lip.light_region_combo.count())]}
+    lip.light_family_combo.setCurrentIndex(lip.light_family_combo.findData("studio"))
+    lip.light_preset_combo.setCurrentIndex(lip.light_preset_combo.findData("loop"))
+    light_res["loop_controls"] = [lip.light_direction_combo.currentData(),
+                                  lip.light_elevation.value(), lip.light_intensity.value(),
+                                  lip.light_fill_check.isChecked(), lip.light_rim_check.isChecked()]
+    lip.light_direction_combo.setCurrentIndex(lip.light_direction_combo.findData("right"))
+    lip.light_kelvin.setValue(3200)
+    lip.light_fill_check.setChecked(False)
+    lip.light_rim_check.setChecked(True)
+    setup = lip.light_setup()
+    light_res["setup"] = {"roles": [l.role for l in setup.lights],
+                          "key": [setup.key().direction, setup.key().kelvin],
+                          "rim": [setup.lights[-1].direction]}
+    lip.light_region_combo.setCurrentIndex(lip.light_region_combo.findData("subject"))
+    lip.light_run_button.click()
+    process_events_until(lambda: lip._job is None, 3000)
+    light_res["no_subject"] = {"error": lip.error_label.text(),
+                               "calls": len(li_ops.light_layers.calls)}
+    lip.light_region_combo.setCurrentIndex(lip.light_region_combo.findData("whole"))
+    lip.light_depth_check.setChecked(False)
+    lip.light_run_button.click()
+    process_events_until(lambda: lip._job is None, 3000)
+    call = li_ops.light_layers.calls[-1] if li_ops.light_layers.calls else {}
+    light_res["layers"] = {"error": lip.error_label.text(), "region": call.get("region"),
+                           "depth": call.get("depth"), "depth_calls": len(li_ops.light_depth.calls),
+                           "top": top_level(li_doc), "result": lip.result_label.text()}
+    lip.light_compare_button.click()
+    light_res["before"] = [lip._light_last.visible(), lip.result_label.text()]
+    lip.light_compare_button.click()
+    light_res["after"] = [lip._light_last.visible(), lip.result_label.text()]
+    lip.light_engine_combo.setCurrentIndex(lip.light_engine_combo.findData("klein"))
+    lip.light_words_edit.setText("warm haze")
+    lip.light_run_button.click()
+    process_events_until(lambda: lip._job is None, 3000)
+    call = li_ops.relight.calls[-1] if li_ops.relight.calls else {}
+    light_res["relight"] = {"error": lip.error_label.text(), "args": call.get("args"),
+                            "region": call.get("region"), "top": top_level(li_doc)}
+    lip.light_save_name.setText(" my loop ")
+    lip.light_save_button.click()
+    light_res["saved"] = {"families": [lip.light_family_combo.itemData(i)
+                                       for i in range(lip.light_family_combo.count())],
+                          "family": lip.light_family_combo.currentData(),
+                          "preset": lip.light_preset_combo.currentData(),
+                          "kelvin": lip.light_kelvin.value(), "result": lip.result_label.text(),
+                          "file": os.path.exists(os.path.join(out_dir, "light-config",
+                                                              "light_presets.json"))}
+    res["light_tab"] = light_res
+    li_doc.close()
+
     # The docker wraps the panel.
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()

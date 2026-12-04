@@ -8,6 +8,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Photo > Light Lab: 42 lighting presets in six families fill the controls (direction,
+  elevation, intensity, hardness, kelvin or gel colour, ambient fill, shadow depth, fill and rim
+  lights); light layers without AI (editable, shaped by DA3 depth) or FLUX.2 Klein's relight with
+  the photo's detail kept by frequency separation; whole picture, subject, background or
+  selection; before / after and the user's own presets.
+
 - People > Wardrobe, Hair and Expression: FLUX.2 Klein changes only the clothes, the hair or the
   face (the selection, or what SAM 3 finds, with room around it) to a catalogue look and/or the
   user's words; Wardrobe takes a garment photo too and refuses words that remove or reduce

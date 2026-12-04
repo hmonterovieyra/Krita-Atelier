@@ -490,7 +490,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["tabs"], [tr("group_" + g, "en") for g in groups])
         sections = {"create": ("create", "references", "techniques", "expand"),
                     "photo": ("straighten", "develop", "denoise", "sharpen", "finish",
-                              "upscale"),
+                              "light", "upscale"),
                     "people": ("portrait", "details", "faceswap", "wardrobe", "hair",
                                "expression"),
                     "landscape": ("landscape", "scene_cleanup"),
@@ -561,6 +561,33 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(b["top"], ["Picture", "Transferred object"])
         self.assertEqual((b["box"], b["refine"]), ([10, 20, 100, 60], False))
         self.assertIn(tr("transfer_done", "en"), b["result"])
+
+    def test_light_lab_presets_fill_the_controls_and_light_the_picture(self):
+        li = self.r["light_tab"]
+        self.assertEqual(li["families"], ["time", "weather", "studio", "indoor", "cinematic",
+                                          "gels"])
+        self.assertEqual(li["engines"], ["layers", "klein"])
+        self.assertEqual(li["regions"], ["whole", "subject", "background", "selection"])
+        self.assertEqual(li["loop_controls"], ["top_left", 35, 70, True, False])
+        self.assertEqual(li["setup"], {"roles": ["key", "rim"], "key": ["right", 3200],
+                                       "rim": ["back"]})
+        self.assertEqual(li["no_subject"], {"error": tr("error_light_no_subject", "en"),
+                                            "calls": 0})
+        lay = li["layers"]
+        self.assertEqual((lay["error"], lay["region"], lay["depth"], lay["depth_calls"]),
+                         ("", "whole", None, 0))
+        self.assertEqual(lay["top"], ["Photo", "Atelier light"])
+        self.assertIn(tr("light_done", "en"), lay["result"])
+        self.assertEqual(li["before"], [False, tr("light_before", "en")])
+        self.assertEqual(li["after"], [True, tr("light_after", "en")])
+        r = li["relight"]
+        self.assertEqual((r["error"], r["args"], r["region"]), ("", ["warm haze"], "whole"))
+        self.assertEqual(r["top"], ["Photo", "Atelier light", "Atelier relight"])
+        s = li["saved"]
+        self.assertEqual(s["families"][0], "user")
+        self.assertEqual((s["family"], s["preset"], s["kelvin"], s["file"]),
+                         ("user", "my loop", 3200, True))
+        self.assertEqual(s["result"], tr("light_saved", "en").format(name="my loop"))
 
     def test_wardrobe_hair_and_expression_tabs_send_the_look_and_the_region(self):
         lk = self.r["looks_tab"]

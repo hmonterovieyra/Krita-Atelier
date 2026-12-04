@@ -67,7 +67,7 @@ MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "ta
 # The tabs grouped by subject, each group's sections in the order of work (a group of one section
 # shows its page with no second row of tabs).
 GROUPS = (("create", ("create", "references", "techniques", "expand")),
-          ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "upscale")),
+          ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "light", "upscale")),
           ("people", ("portrait", "details", "faceswap", "wardrobe", "hair", "expression")),
           ("landscape", ("landscape", "scene_cleanup")),
           ("objects", ("detect", "background", "transfer", "remove", "replace", "modify", "add", "integrate")),
@@ -127,6 +127,7 @@ def default_operations():
     from ..operations import landscape
     from ..operations import mask_layers
     from ..operations import looks
+    from ..operations import light_lab
     from ..operations import straighten
     from ..operations import shadow_area
     from ..operations import sharpen as sharpening
@@ -209,7 +210,9 @@ def default_operations():
                            background_change=background.change,
                            transfer=transfer.transfer,
                            look_wardrobe=looks.wardrobe, look_hair=looks.hair,
-                           look_expression=looks.expression)
+                           look_expression=looks.expression,
+                           light_layers=light_lab.light_layers, relight=light_lab.relight,
+                           light_depth=light_lab.depth_field)
 
 
 def _describe_canvas(png, client):
@@ -338,6 +341,7 @@ class AtelierPanel(QWidget):
                            ("denoise", self._build_denoise_tab),
                            ("sharpen", self._build_sharpen_tab),
                            ("finish", self._build_finish_tab),
+                           ("light", self._build_light_tab),
                            ("detect", self._build_detect_tab),
                            ("background", self._build_background_tab),
                            ("transfer", self._build_transfer_tab),
@@ -403,6 +407,7 @@ class AtelierPanel(QWidget):
         self.action_buttons += [self.transfer_open_button, self.transfer_refresh_button,
                                 self.transfer_button]
         self.action_buttons += [w.run_button for w in self.look_widgets.values()]
+        self.action_buttons += [self.light_run_button]
         self._update_estimate()
 
     def _build_groups(self):
@@ -1079,6 +1084,256 @@ class AtelierPanel(QWidget):
         if klein and self.background_source_combo.currentData() == "generated":
             return self._klein_run("background_change", job)
         self._run("background_change", job)
+
+    def _build_light_tab(self, page, layout):
+        """Light Lab: a preset by family fills the key light's controls; light layers (no AI,
+        editable) or FLUX.2 Klein's relight with the photo's detail kept; the whole picture, the
+        subject, the background or the selection."""
+        from ..workbench import light as lt
+        form = QFormLayout()
+        self.light_engine_combo = QComboBox(page)
+        self.light_engine_combo.setObjectName("light_engine")
+        for engine in ("layers", "klein"):
+            self.light_engine_combo.addItem(self._t("light_engine." + engine), engine)
+        self.light_engine_combo.setToolTip(self._t("light_engine_tooltip"))
+        form.addRow(self._t("light_engine"), self.light_engine_combo)
+        self.light_family_combo = QComboBox(page)
+        self.light_family_combo.setObjectName("light_family")
+        self.light_preset_combo = QComboBox(page)
+        self.light_preset_combo.setObjectName("light_preset")
+        form.addRow(self._t("light_family"), self.light_family_combo)
+        form.addRow(self._t("light_preset"), self.light_preset_combo)
+        self.light_direction_combo = QComboBox(page)
+        for direction in lt.DIRECTIONS:
+            self.light_direction_combo.addItem(self._t("light_dir." + direction), direction)
+        form.addRow(self._t("light_direction"), self.light_direction_combo)
+
+        def spin(key, low, high, suffix, step=1):
+            box = QSpinBox(page)
+            box.setObjectName(key)
+            box.setRange(low, high)
+            box.setSingleStep(step)
+            box.setSuffix(suffix)
+            form.addRow(self._t(key), box)
+            return box
+        self.light_elevation = spin("light_elevation", 0, 90, " °")
+        self.light_intensity = spin("light_intensity", 0, 100, " %")
+        self.light_hardness = spin("light_hardness", 0, 100, " %")
+        self.light_kelvin = spin("light_kelvin", lt.KELVIN_RANGE[0], lt.KELVIN_RANGE[1], " K", 100)
+        self.light_gel_check = QCheckBox(self._t("light_gel"), page)
+        self.light_gel_colour = QColor(255, 170, 60)
+        self.light_gel_button = self._button("light_gel_colour", self.on_light_gel,
+                                             name="light_gel_colour")
+        form.addRow(self.light_gel_check, self.light_gel_button)
+        self.light_ambient = spin("light_ambient", 0, 100, " %")
+        self.light_shadow = spin("light_shadow", 0, 100, " %")
+        self.light_fill_check = QCheckBox(self._t("light_fill"), page)
+        self.light_rim_check = QCheckBox(self._t("light_rim"), page)
+        form.addRow("", self.light_fill_check)
+        form.addRow("", self.light_rim_check)
+        self.light_region_combo = QComboBox(page)
+        self.light_region_combo.setObjectName("light_region")
+        for region in lt.REGIONS:
+            self.light_region_combo.addItem(self._t("light_region." + region), region)
+        form.addRow(self._t("light_region"), self.light_region_combo)
+        self.light_depth_check = QCheckBox(self._t("light_depth"), page)
+        self.light_depth_check.setChecked(True)
+        self.light_depth_check.setToolTip(self._t("light_depth_tooltip"))
+        form.addRow("", self.light_depth_check)
+        self.light_words_edit = QLineEdit(page)
+        self.light_words_edit.setPlaceholderText(self._t("light_words_placeholder"))
+        form.addRow(self._t("light_words"), self.light_words_edit)
+        layout.addLayout(form)
+        self.light_run_button = self._primary(self._button("light_run", self.on_light))
+        layout.addWidget(self.light_run_button)
+        self.light_compare_button = self._button("light_compare", self.on_light_compare)
+        layout.addWidget(self.light_compare_button)
+        self.light_save_name = QLineEdit(page)
+        self.light_save_name.setPlaceholderText(self._t("light_save_placeholder"))
+        self.light_save_button = self._button("light_save", self.on_light_save)
+        layout.addLayout(self._field_row(page, self.light_save_name, self.light_save_button))
+        self._light_last = None
+        self._light_base = lt.preset("time", "golden_hour")
+        self._light_user = lt.load_user_presets(self._light_presets_path())
+        self.light_family_combo.currentIndexChanged.connect(lambda _i: self._light_family_changed())
+        self.light_preset_combo.currentIndexChanged.connect(lambda _i: self._light_preset_changed())
+        self._fill_light_families()
+        self._paint_light_gel()
+
+    def _light_presets_path(self):
+        return str(settings_file.path(self._config_path).with_name("light_presets.json"))
+
+    def _fill_light_families(self, family=None):
+        from ..workbench import light as lt
+        self.light_family_combo.blockSignals(True)
+        self.light_family_combo.clear()
+        if self._light_user:
+            self.light_family_combo.addItem(self._t("light_family.user"), "user")
+        for key in lt.PRESETS:
+            self.light_family_combo.addItem(self._t("light_family." + key), key)
+        index = self.light_family_combo.findData(family or "time")
+        self.light_family_combo.setCurrentIndex(max(0, index))
+        self.light_family_combo.blockSignals(False)
+        self._light_family_changed()
+
+    def _light_family_changed(self, name=None):
+        from ..workbench import light as lt
+        family = self.light_family_combo.currentData()
+        self.light_preset_combo.blockSignals(True)
+        self.light_preset_combo.clear()
+        if family == "user":
+            for key in self._light_user:
+                self.light_preset_combo.addItem(key, key)
+        else:
+            for key in lt.PRESETS.get(family, {}):
+                self.light_preset_combo.addItem(self._t(f"light_preset.{family}.{key}"), key)
+        if name is not None:
+            self.light_preset_combo.setCurrentIndex(max(0, self.light_preset_combo.findData(name)))
+        self.light_preset_combo.blockSignals(False)
+        self._light_preset_changed()
+
+    def _light_preset_changed(self):
+        """The chosen preset fills the controls (its key light, ambient, shadow, fill and rim)."""
+        from ..workbench import light as lt
+        family, name = self.light_family_combo.currentData(), self.light_preset_combo.currentData()
+        if name is None:
+            return
+        setup = self._light_user[name] if family == "user" else lt.preset(family, name)
+        self._light_base = setup
+        key = setup.key()
+        self.light_direction_combo.setCurrentIndex(self.light_direction_combo.findData(key.direction))
+        self.light_elevation.setValue(key.elevation)
+        self.light_intensity.setValue(round(100 * key.intensity))
+        self.light_hardness.setValue(round(100 * key.hardness))
+        self.light_kelvin.setValue(key.kelvin)
+        self.light_gel_check.setChecked(key.colour is not None)
+        if key.colour is not None:
+            self.light_gel_colour = QColor(*key.colour)
+            self._paint_light_gel()
+        self.light_ambient.setValue(round(100 * setup.ambient))
+        self.light_shadow.setValue(round(100 * setup.shadow))
+        roles = {light.role for light in setup.lights}
+        self.light_fill_check.setChecked("fill" in roles)
+        self.light_rim_check.setChecked("rim" in roles)
+
+    def _paint_light_gel(self):
+        colour = self.light_gel_colour
+        text = "#000000" if colour.lightness() > 128 else "#ffffff"
+        self.light_gel_button.setStyleSheet(f"background-color: {colour.name()}; color: {text};")
+        self.light_gel_button.setText(colour.name())
+
+    def on_light_gel(self):
+        colour = QColorDialog.getColor(self.light_gel_colour, self, self._t("light_gel"))
+        if colour.isValid():
+            self.light_gel_colour = colour
+            self.light_gel_check.setChecked(True)
+            self._paint_light_gel()
+
+    _OPPOSITE = {"left": "right", "right": "left", "top": "bottom", "bottom": "top",
+                 "top_left": "bottom_right", "top_right": "bottom_left",
+                 "bottom_left": "top_right", "bottom_right": "top_left", "front": "front",
+                 "back": "front"}
+
+    def light_setup(self):
+        """The setup the controls describe: the preset with its key light, ambient and shadow
+        changed, and its fill and rim kept, added or left out as checked."""
+        from dataclasses import replace as _replace
+        from ..workbench import light as lt
+        colour = (tuple(self.light_gel_colour.getRgb()[:3]) if self.light_gel_check.isChecked()
+                  else None)
+        direction = self.light_direction_combo.currentData()
+        kelvin = self.light_kelvin.value()
+        setup = lt.with_key(self._light_base, direction=direction,
+                            elevation=self.light_elevation.value(),
+                            intensity=self.light_intensity.value() / 100,
+                            hardness=self.light_hardness.value() / 100, kelvin=kelvin,
+                            colour=colour)
+        key = setup.key()
+        lights = [key]
+        wanted = {"fill": self.light_fill_check.isChecked(), "rim": self.light_rim_check.isChecked()}
+        defaults = {"fill": lt.Light("fill", self._OPPOSITE[direction], 20, 0.3, 0.1, kelvin),
+                    "rim": lt.Light("rim", "back", 20, 0.6, 0.5, kelvin)}
+        for role in ("fill", "rim"):
+            if wanted[role]:
+                lights.append(next((light for light in setup.lights
+                                    if light.role == role and light is not key), defaults[role]))
+        return _replace(setup, lights=tuple(lights[:lt.MAX_LIGHTS]),
+                        ambient=self.light_ambient.value() / 100,
+                        shadow=self.light_shadow.value() / 100)
+
+    def _light_region(self, doc):
+        region = self.light_region_combo.currentData()
+        if region == "whole":
+            return region, None
+        if region == "selection":
+            mask = self._selected_region(doc)
+            if mask is None:
+                raise _InputError("error_light_no_selection")
+            return region, mask
+        if self._subject_mask is None:
+            raise _InputError("error_light_no_subject")
+        return region, self._subject_mask
+
+    def on_light(self):
+        """Light the picture with the controls' setup: light layers or Klein's relight."""
+        self._clear_error()
+        setup = self.light_setup()
+        engine_kind = self.light_engine_combo.currentData()
+        words = self.light_words_edit.text().strip()
+        use_depth = self.light_depth_check.isChecked()
+
+        def done(result):
+            self._light_last = result.layer
+            lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                         self.lang)
+            self.result_label.setText("\n".join(lines + [self._t("light_done")]))
+
+        if engine_kind == "klein":
+            def job(doc, engine, progress):
+                region, mask = self._light_region(doc)
+                return self._ops.relight(doc, setup, words, region=region, mask=mask,
+                                         seed=self._seed(), engine=engine, settings=self._settings,
+                                         on_progress=progress)
+            return self._klein_run("relight", job, done=done)
+
+        def job(doc, engine, progress):
+            region, mask = self._light_region(doc)
+            depth = (self._ops.light_depth(doc, engine=engine, settings=self._settings)
+                     if use_depth else None)
+            return self._ops.light_layers(doc, setup, region=region, mask=mask, depth=depth,
+                                          settings=self._settings)
+        self._run("light_layers", job, done=done)
+
+    def on_light_compare(self):
+        """Before / after: the last light group turned off and on."""
+        try:
+            layer = self._light_last
+            if layer is None:
+                raise RuntimeError
+            layer.setVisible(not layer.visible())
+        except Exception:  # noqa: BLE001 - deleted, or none yet
+            self._light_last = None
+            return self._show_error(self._t("error_light_no_result"))
+        try:
+            self._document().refreshProjection()
+        except Exception:  # noqa: BLE001 - no document in front: nothing to redraw
+            pass
+        self.result_label.setText(self._t("light_after" if layer.visible() else "light_before"))
+
+    def on_light_save(self):
+        from ..workbench import light as lt
+        name = self.light_save_name.text().strip()
+        if not name:
+            return self._show_error(self._t("error_light_no_name"))
+        try:
+            name = lt.save_user_preset(self._light_presets_path(), name, self.light_setup())
+        except OSError:
+            return self._show_error(self._t("error_light_not_saved"))
+        self._light_user = lt.load_user_presets(self._light_presets_path())
+        self._fill_light_families("user")
+        self._light_family_changed(name)
+        self.light_save_name.clear()
+        self.result_label.setText(self._t("light_saved").format(name=name))
 
     def _build_look_tab(self, kind, page, layout):
         """Wardrobe, Hair or Expression: FLUX.2 Klein changes the clothes, the hair or the face of

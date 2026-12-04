@@ -1,0 +1,146 @@
+"""Light Lab's pure parts: lights and their colour, the presets by family, the field a light
+casts on the picture and the words of the AI relight."""
+import unittest
+
+from krita_atelier.workbench import light as lt
+
+
+def at(field, w, x, y):
+    return field[y * w + x]
+
+
+class LightTest(unittest.TestCase):
+    def test_kelvin_colours_go_from_warm_to_cold(self):
+        self.assertTrue(all(c >= 250 for c in lt.kelvin_rgb(6600)))  # about white
+        warm, cold = lt.kelvin_rgb(2000), lt.kelvin_rgb(10000)
+        self.assertGreater(warm[0], warm[2])
+        self.assertGreater(cold[2], cold[0])
+
+    def test_a_light_checks_its_values(self):
+        for bad in ({"direction": "north"}, {"role": "hair"}, {"elevation": 91},
+                    {"intensity": 1.5}, {"kelvin": 500}, {"colour": (300, 0, 0)}):
+            with self.assertRaises(ValueError, msg=bad):
+                lt.Light(**bad)
+        self.assertEqual(lt.Light(colour=(10, 20, 30)).rgb(), (10, 20, 30))
+        with self.assertRaises(ValueError):
+            lt.Setup(lights=())
+
+    def test_a_side_light_is_brighter_on_its_side(self):
+        w, h = 20, 10
+        left = lt.light_field(lt.Light(direction="left", elevation=0), w, h)
+        self.assertEqual(len(left), w * h)
+        self.assertGreater(at(left, w, 0, 5), at(left, w, 19, 5))
+        top = lt.light_field(lt.Light(direction="top", elevation=0), w, h)
+        self.assertGreater(at(top, w, 10, 0), at(top, w, 10, 9))
+
+    def test_elevation_flattens_and_hardness_steepens(self):
+        w, h = 20, 10
+
+        def spread(**kw):
+            f = lt.light_field(lt.Light(direction="left", **kw), w, h)
+            return at(f, w, 0, 5) - at(f, w, 19, 5)
+        self.assertLess(spread(elevation=90), spread(elevation=0))
+        self.assertGreater(spread(elevation=0, hardness=1.0), spread(elevation=0, hardness=0.0))
+
+    def test_depth_gives_near_things_more_light(self):
+        w, h = 4, 1
+        depth = bytes([255, 0, 255, 0])
+        f = lt.light_field(lt.Light(direction="front", elevation=90), w, h, depth=depth)
+        self.assertGreater(f[0], f[1])
+        with self.assertRaises(ValueError):
+            lt.light_field(lt.Light(), w, h, depth=bytes(3))
+
+    def test_back_light_is_a_rim_around_the_subject(self):
+        w, h = 30, 30
+        subject = bytes(255 if 5 <= x < 25 and 5 <= y < 25 else 0 for y in range(h) for x in range(w))
+        f = lt.light_field(lt.Light(role="rim", direction="back"), w, h, subject=subject)
+        self.assertEqual(at(f, w, 5, 15), 255)  # the outline
+        self.assertEqual(at(f, w, 15, 15), 0)  # the middle of the subject
+        self.assertEqual(at(f, w, 1, 1), 0)  # outside
+        cut = bytes(255 if 5 <= x < 25 and y >= 10 else 0 for y in range(h) for x in range(w))
+        f = lt.light_field(lt.Light(role="rim", direction="back"), w, h, subject=cut)
+        self.assertEqual(at(f, w, 15, 29), 0)  # the frame cuts the subject: no rim there
+        self.assertEqual(at(f, w, 15, 10), 255)  # its top is an outline
+
+    def test_shadow_is_where_less_than_average_of_the_key_light_arrives(self):
+        self.assertEqual(lt.shadow_field(bytes([255, 0]), 0.5), bytes([0, 128]))
+        self.assertEqual(lt.shadow_field(bytes([200, 100, 0]), 1.0), bytes([0, 0, 255]))
+        self.assertEqual(lt.shadow_field(bytes([255, 0]), 1.0, ambient=0.5), bytes([0, 128]))
+
+    def test_a_field_splits_around_its_mean(self):
+        bright, dark = lt.split_field(bytes([200, 100, 0]))
+        self.assertEqual((bright, dark), (bytes([255, 0, 0]), bytes([0, 0, 255])))
+        flat = lt.split_field(bytes([90, 90]))
+        self.assertEqual(flat, (bytes(2), bytes(2)))  # an even light changes nothing
+
+    def test_field_size_keeps_the_proportions(self):
+        self.assertEqual(lt.field_size(4000, 2000), (256, 128))
+        self.assertEqual(lt.field_size(100, 50), (100, 50))
+
+
+class PresetTest(unittest.TestCase):
+    def test_the_brief_s_families_and_presets_are_there(self):
+        self.assertEqual(tuple(lt.PRESETS), ("time", "weather", "studio", "indoor", "cinematic",
+                                             "gels"))
+        expected = {"time": ("sunrise", "morning", "midday", "golden_hour", "sunset", "blue_hour",
+                             "moonlight", "street_lights"),
+                    "weather": ("clear_sun", "overcast", "fog", "rain", "storm", "snow"),
+                    "studio": ("rembrandt", "butterfly", "loop", "split", "broad", "short",
+                               "clamshell", "rim", "back", "high_key", "low_key"),
+                    "indoor": ("window", "lamp", "candle", "fireplace", "office", "spotlight"),
+                    "cinematic": ("noir", "neon", "teal_orange", "horror", "scifi", "chiaroscuro"),
+                    "gels": ("amber", "blue", "magenta", "green", "red")}
+        for family, names in expected.items():
+            self.assertEqual(tuple(lt.PRESETS[family]), names, family)
+        with self.assertRaises(ValueError):
+            lt.preset("time", "noon")
+
+    def test_controls_change_the_key_light_only(self):
+        setup = lt.preset("studio", "loop")
+        changed = lt.with_key(setup, direction="right", kelvin=3200)
+        self.assertEqual((changed.key().direction, changed.key().kelvin), ("right", 3200))
+        self.assertEqual(changed.lights[1], setup.lights[1])
+
+    def test_a_setup_round_trips_through_plain_data(self):
+        setup = lt.preset("cinematic", "neon")
+        self.assertEqual(lt.from_dict(lt.to_dict(setup)), setup)
+
+
+class UserPresetTest(unittest.TestCase):
+    def test_saved_presets_come_back_and_a_broken_file_is_ignored(self):
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "sub", "light_presets.json")
+            self.assertEqual(lt.load_user_presets(path), {})
+            setup = lt.with_key(lt.preset("studio", "loop"), kelvin=3200)
+            self.assertEqual(lt.save_user_preset(path, "  my  loop ", setup), "my loop")
+            lt.save_user_preset(path, "noir", lt.preset("cinematic", "noir"))
+            self.assertEqual(lt.load_user_presets(path),
+                             {"my loop": setup, "noir": lt.preset("cinematic", "noir")})
+            with self.assertRaises(ValueError):
+                lt.save_user_preset(path, " ", setup)
+            with open(path, "w") as f:
+                f.write("{broken")
+            self.assertEqual(lt.load_user_presets(path), {})
+
+
+class RelightTest(unittest.TestCase):
+    def test_the_phrase_names_each_light_and_the_mood(self):
+        phrase = lt.relight_phrase(lt.preset("time", "golden_hour"), "warm haze")
+        self.assertIn("key light from the left at 12 degrees of elevation", phrase)
+        self.assertIn("rim light from behind", phrase)
+        self.assertIn("(3000 K)", phrase)
+        self.assertTrue(phrase.endswith("golden hour sunlight; warm haze"))
+
+    def test_the_instruction_keeps_everything_but_the_light(self):
+        text = lt.relight_instruction("soft window light")
+        self.assertTrue(text.startswith("Relight image 1 with soft window light."))
+        for kept in ("faces and identity", "composition", "textures"):
+            self.assertIn(kept, text)
+        with self.assertRaises(ValueError):
+            lt.relight_instruction(" ")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -213,6 +213,31 @@ def _temperature(kelvin):
     return "cold blue"
 
 
+ICLIGHT_AREA = 512 * 1024  # IC-Light is SD 1.5: about half a megapixel, the long side at most 1024
+_ICLIGHT_POSITIONS = {"left": "Left Light", "right": "Right Light", "top": "Top Light",
+                      "bottom": "Bottom Light", "top_left": "Top Left Light",
+                      "top_right": "Top Right Light", "bottom_left": "Bottom Left Light",
+                      "bottom_right": "Bottom Right Light"}
+
+
+def iclight_size(width, height):
+    """IC-Light's working size for a `width` x `height` picture: its proportions, multiples of 64,
+    about ICLIGHT_AREA pixels, each side between 256 and 1024."""
+    scale = min(1024 / max(width, height), math.sqrt(ICLIGHT_AREA / (width * height)))
+    return tuple(max(256, min(1024, round(side * scale / 64) * 64)) for side in (width, height))
+
+
+def iclight_position(direction):
+    """The IC-Light LightSource gradient for a light from `direction`; None for front or back,
+    which no gradient draws (IC-Light then starts from noise)."""
+    return _ICLIGHT_POSITIONS.get(direction)
+
+
+def iclight_prompt(setup, words=""):
+    """IC-Light's prompt: the light in words (relight_phrase) and a photo's quality words."""
+    return f"{relight_phrase(setup, words)}, best quality, photo"
+
+
 def relight_instruction(phrase):
     """The whole instruction: the new light, everything else kept."""
     phrase = " ".join(str(phrase or "").split()).strip(" .")

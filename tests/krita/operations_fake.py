@@ -33,6 +33,13 @@ class FakeEngine:
     def depth3_models(self):
         return list(getattr(self, "depth3", []))  # no DA3, unless a test installs it
 
+    def has_node(self, node):
+        return node in getattr(self, "nodes", ())  # none, unless a test installs some
+
+    def iclight_missing(self):
+        from krita_atelier.comfyui import workflows as wf
+        return list(getattr(self, "iclight_absent", [f[2] for f in wf.ICLIGHT_FILES]))
+
     def upload(self, path, name=None):
         from PyQt5.QtGui import QImage
         img = QImage(str(path))

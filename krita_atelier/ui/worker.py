@@ -160,6 +160,10 @@ class ThreadedEngine:
         """Whether ComfyUI has `node` (BiRefNet's for Follow the photo), off the GUI thread."""
         return self._call(self._engine.has_node, node)
 
+    def iclight_missing(self):
+        """The IC-Light files the engine lacks (Light Lab), off the GUI thread."""
+        return self._call(self._engine.iclight_missing)
+
     def depth3_models(self):
         """The engine's Depth Anything 3 files (Depth of field), off the GUI thread."""
         return self._call(self._engine.depth3_models)

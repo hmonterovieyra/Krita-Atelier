@@ -216,6 +216,7 @@ def default_operations():
                            look_wardrobe=looks.wardrobe, look_hair=looks.hair,
                            look_expression=looks.expression,
                            light_layers=light_lab.light_layers, relight=light_lab.relight,
+                           iclight_relight=light_lab.iclight_relight,
                            light_depth=light_lab.depth_field)
 
 
@@ -1117,16 +1118,23 @@ class AtelierPanel(QWidget):
 
     def _build_light_tab(self, page, layout):
         """Light Lab: a preset by family fills the key light's controls; light layers (no AI,
-        editable) or FLUX.2 Klein's relight with the photo's detail kept; the whole picture, the
-        subject, the background or the selection."""
+        editable), FLUX.2 Klein's relight or IC-Light's (SD 1.5), both with the photo's detail
+        kept; the whole picture, the subject, the background or the selection."""
         from ..workbench import light as lt
         form = QFormLayout()
         self.light_engine_combo = QComboBox(page)
         self.light_engine_combo.setObjectName("light_engine")
-        for engine in ("layers", "klein"):
+        for engine in ("layers", "klein", "iclight"):
             self.light_engine_combo.addItem(self._t("light_engine." + engine), engine)
         self.light_engine_combo.setToolTip(self._t("light_engine_tooltip"))
         form.addRow(self._t("light_engine"), self.light_engine_combo)
+        self.light_keep_background_check = QCheckBox(self._t("light_keep_background"), page)
+        self.light_keep_background_check.setToolTip(self._t("light_keep_background_tooltip"))
+        self.light_keep_background_check.setEnabled(False)
+        form.addRow("", self.light_keep_background_check)
+        self.light_engine_combo.currentIndexChanged.connect(
+            lambda _: self.light_keep_background_check.setEnabled(
+                self.light_engine_combo.currentData() == "iclight"))
         self.light_family_combo = QComboBox(page)
         self.light_family_combo.setObjectName("light_family")
         self.light_preset_combo = QComboBox(page)
@@ -1305,7 +1313,8 @@ class AtelierPanel(QWidget):
         return region, self._subject_mask
 
     def on_light(self):
-        """Light the picture with the controls' setup: light layers or Klein's relight."""
+        """Light the picture with the controls' setup: light layers, Klein's or IC-Light's
+        relight."""
         self._clear_error()
         setup = self.light_setup()
         engine_kind = self.light_engine_combo.currentData()
@@ -1325,6 +1334,16 @@ class AtelierPanel(QWidget):
                                          seed=self._seed(), engine=engine, settings=self._settings,
                                          on_progress=progress)
             return self._klein_run("relight", job, done=done)
+        if engine_kind == "iclight":
+            keep = self.light_keep_background_check.isChecked()
+
+            def job(doc, engine, progress):
+                region, mask = self._light_region(doc)
+                return self._ops.iclight_relight(doc, setup, words, region=region, mask=mask,
+                                                 keep_background=keep, seed=self._seed(),
+                                                 engine=engine, settings=self._settings,
+                                                 on_progress=progress)
+            return self._run("relight_iclight", job, done=done)
 
         def job(doc, engine, progress):
             region, mask = self._light_region(doc)

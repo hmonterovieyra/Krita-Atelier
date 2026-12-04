@@ -574,7 +574,7 @@ class KritaPanelTest(unittest.TestCase):
         li = self.r["light_tab"]
         self.assertEqual(li["families"], ["time", "weather", "studio", "indoor", "cinematic",
                                           "gels"])
-        self.assertEqual(li["engines"], ["layers", "klein"])
+        self.assertEqual(li["engines"], ["layers", "klein", "iclight"])
         self.assertEqual(li["regions"], ["whole", "subject", "background", "selection"])
         self.assertEqual(li["loop_controls"], ["top_left", 35, 70, True, False])
         self.assertEqual(li["setup"], {"roles": ["key", "rim"], "key": ["right", 3200],
@@ -591,6 +591,14 @@ class KritaPanelTest(unittest.TestCase):
         r = li["relight"]
         self.assertEqual((r["error"], r["args"], r["region"]), ("", ["warm haze"], "whole"))
         self.assertEqual(r["top"], ["Photo", "Atelier light", "Atelier relight"])
+        self.assertEqual(li["keep_enabled"], [False, True])  # IC-Light only
+        m = li["iclight_missing"]
+        self.assertEqual((m["error"], m["keep"]), (tr("error_iclight_missing", "en"), True))
+        self.assertEqual(m["top"], ["Photo", "Atelier light", "Atelier relight"])
+        ic = li["iclight"]
+        self.assertEqual((ic["error"], ic["calls"]), ("", 2))
+        self.assertEqual(ic["top"], ["Photo", "Atelier light", "Atelier relight",
+                                     "Atelier relight"])
         s = li["saved"]
         self.assertEqual(s["families"][0], "user")
         self.assertEqual((s["family"], s["preset"], s["kelvin"], s["file"]),

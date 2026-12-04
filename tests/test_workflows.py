@@ -585,3 +585,49 @@ class FaceSwapTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IcLightWorkflowTest(unittest.TestCase):
+    def graph(self, **kw):
+        args = dict(image="photo.png", prompt="sunset light", position="Right Light",
+                    colour="#ff8a3c", width=1024, height=448, seed=7)
+        args.update(kw)
+        return wf.iclight_relight(**args)
+
+    def test_new_light_relights_the_subject_on_grey_from_its_gradient(self):
+        g, saves = self.graph()
+        self.assertEqual(one(g, "LoadAndApplyICLightUnet")[1]["inputs"]["model_path"],
+                         wf.ICLIGHT_FC)
+        self.assertEqual(one(g, "CheckpointLoaderSimple")[1]["inputs"]["ckpt_name"],
+                         wf.ICLIGHT_CHECKPOINT)
+        self.assertEqual(one(g, "AtelierBiRefNet")[1]["inputs"]["resolution"], 1024)
+        grey = one(g, "EmptyImage")[1]["inputs"]
+        self.assertEqual((grey["width"], grey["height"], grey["color"]), (1024, 448, 0x7F7F7F))
+        light = one(g, "LightSource")[1]["inputs"]
+        self.assertEqual((light["light_position"], light["start_color"], light["width"],
+                          light["height"]), ("Right Light", "#ff8a3c", 1024, 448))
+        cond = one(g, "ICLightConditioning")[1]["inputs"]
+        self.assertNotIn("opt_background", cond)
+        sampler = one(g, "KSampler")[1]["inputs"]
+        self.assertEqual((sampler["seed"], sampler["steps"], sampler["cfg"], sampler["denoise"]),
+                         (7, 25, 2.0, 0.9))
+        self.assertEqual(g[sampler["latent_image"][0]]["class_type"], "VAEEncode")
+        texts = [n["inputs"]["text"] for _, n in by_type(g, "CLIPTextEncode")]
+        self.assertIn("sunset light", texts)
+        self.assertEqual(sorted(saves), ["matte", "relit"])
+        self.assertEqual(g[g[saves["matte"]]["inputs"]["images"][0]]["class_type"], "MaskToImage")
+
+    def test_keep_background_uses_the_photo_s_background_and_starts_from_noise(self):
+        g, saves = self.graph(keep_background=True)
+        self.assertEqual(one(g, "LoadAndApplyICLightUnet")[1]["inputs"]["model_path"],
+                         wf.ICLIGHT_FBC)
+        self.assertIn("opt_background", one(g, "ICLightConditioning")[1]["inputs"])
+        self.assertEqual(by_type(g, "LightSource"), [])
+        sampler = one(g, "KSampler")[1]["inputs"]
+        self.assertEqual(sampler["denoise"], 1.0)
+        self.assertEqual(g[sampler["latent_image"][0]]["class_type"], "ICLightConditioning")
+
+    def test_a_front_or_back_light_has_no_gradient(self):
+        g, _ = self.graph(position=None)
+        self.assertEqual(by_type(g, "LightSource"), [])
+        self.assertEqual(one(g, "KSampler")[1]["inputs"]["denoise"], 1.0)

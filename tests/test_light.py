@@ -144,3 +144,28 @@ class RelightTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IcLightTest(unittest.TestCase):
+    def test_the_working_size_suits_sd15(self):
+        for width, height in ((4225, 1948), (3000, 4000), (512, 512), (8000, 300), (100, 80)):
+            w, h = lt.iclight_size(width, height)
+            self.assertEqual((w % 64, h % 64), (0, 0), (width, height))
+            self.assertLessEqual(max(w, h), 1024)
+            self.assertLessEqual(w * h, 512 * 1024 + 64 * 1024)
+            self.assertGreaterEqual(min(w, h), 256)
+        self.assertEqual(lt.iclight_size(4225, 1948), (1024, 448))
+        self.assertEqual(lt.iclight_size(3000, 4000), (640, 832))
+
+    def test_a_side_light_becomes_its_gradient_and_front_or_back_none(self):
+        self.assertEqual(lt.iclight_position("left"), "Left Light")
+        self.assertEqual(lt.iclight_position("top_right"), "Top Right Light")
+        self.assertEqual(lt.iclight_position("bottom_left"), "Bottom Left Light")
+        self.assertIsNone(lt.iclight_position("front"))
+        self.assertIsNone(lt.iclight_position("back"))
+
+    def test_the_prompt_is_the_light_in_words(self):
+        setup = lt.preset("time", "sunset")
+        prompt = lt.iclight_prompt(setup, "warm haze")
+        self.assertTrue(prompt.startswith(lt.relight_phrase(setup, "warm haze")), prompt)
+        self.assertTrue(prompt.endswith(", best quality, photo"), prompt)

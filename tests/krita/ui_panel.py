@@ -2599,7 +2599,8 @@ def build(out_dir):
     li_doc = bg_scene.photo_document("light-ui")
     li_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
                                 for k, v in vars(real_ops).items()})
-    lip = make_panel(li_doc, PanelEngine(), ops=li_ops,
+    li_engine = PanelEngine()
+    lip = make_panel(li_doc, li_engine, ops=li_ops,
                      config_path=os.path.join(out_dir, "light-config", "settings.json"))
     lip.show_tab("light")
     light_res = {"families": [lip.light_family_combo.itemData(i)
@@ -2645,6 +2646,20 @@ def build(out_dir):
     call = li_ops.relight.calls[-1] if li_ops.relight.calls else {}
     light_res["relight"] = {"error": lip.error_label.text(), "args": call.get("args"),
                             "region": call.get("region"), "top": top_level(li_doc)}
+    light_res["keep_enabled"] = [lip.light_keep_background_check.isEnabled()]
+    lip.light_engine_combo.setCurrentIndex(lip.light_engine_combo.findData("iclight"))
+    light_res["keep_enabled"].append(lip.light_keep_background_check.isEnabled())
+    lip.light_keep_background_check.setChecked(True)
+    lip.light_run_button.click()
+    process_events_until(lambda: lip._job is None, 3000)
+    call = li_ops.iclight_relight.calls[-1] if li_ops.iclight_relight.calls else {}
+    light_res["iclight_missing"] = {"error": lip.error_label.text(),
+                                    "keep": call.get("keep_background"), "top": top_level(li_doc)}
+    li_engine.iclight_absent, li_engine.nodes = [], ["AtelierBiRefNet"]
+    lip.light_run_button.click()
+    process_events_until(lambda: lip._job is None, 3000)
+    light_res["iclight"] = {"error": lip.error_label.text(), "top": top_level(li_doc),
+                            "calls": len(li_ops.iclight_relight.calls)}
     lip.light_save_name.setText(" my loop ")
     lip.light_save_button.click()
     light_res["saved"] = {"families": [lip.light_family_combo.itemData(i)

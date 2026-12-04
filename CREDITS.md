@@ -11,7 +11,8 @@ before any commercial use.
 - [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion) by Acly, whose local managed
   ComfyUI server runs every generation.
 - [ComfyUI](https://github.com/comfyanonymous/ComfyUI) and the custom nodes the tabs use:
-  ComfyUI-GGUF (FLUX.2 Klein) and ReActor (Change face).
+  ComfyUI-GGUF (FLUX.2 Klein), ReActor (Change face) and
+  [ComfyUI-IC-Light](https://github.com/kijai/ComfyUI-IC-Light) by kijai (Apache-2.0, Light Lab).
 - [timm](https://github.com/huggingface/pytorch-image-models) (Apache-2.0), which BiRefNet's code
   needs.
 - [Ollama](https://ollama.com) with `gemma3:4b` for translation, prompt rewriting and image
@@ -47,6 +48,8 @@ read the model's page before you use it.
 | IP-Adapter SDXL (`ip-adapter_sdxl_vit-h`, `ip-adapter-plus-face_sdxl_vit-h`) and `clip-vision_vit-h` | References, faces | Model card |
 | MAT Places512 | Clean up (Fill with MAT) | Model card |
 | BiRefNet HR-matting (ZhengPeng7/BiRefNet_HR-matting) | Refine edge: Follow the photo | MIT (model card) |
+| IC-Light `iclight_sd15_fc`, `iclight_sd15_fbc` by lllyasviel | Light Lab: IC-Light | CreativeML OpenRAIL-M (lllyasviel/ic-light model card); code Apache-2.0 |
+| Realistic Vision V5.1 (`Realistic_Vision_V5.1_fp16-no-ema`) by SG161222 | Light Lab: IC-Light base model | CreativeML OpenRAIL-M (SG161222/Realistic_Vision_V5.1_noVAE model card) |
 | LaMa `big-lama.pt` | Clean up (Fill with LaMa) | Apache-2.0 (advimman/lama on GitHub) |
 | OmniSR X2/X4 | Upscale fallback | Model card |
 | Depth Anything V2 Small | Depth guide for SDXL | Model card |

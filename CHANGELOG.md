@@ -8,6 +8,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Photo > Light Lab: a third engine, IC-Light (SD 1.5), with the photo's detail kept on the
+  subject; Keep the background uses the photo's own background. Optional: it needs
+  ComfyUI-IC-Light, its two models and Realistic Vision V5.1, and says which are missing.
+
 - A wide layout for the docker: floated or widened past 900 px, the groups go to a column on the
   left and the job and status lines to a column on the right.
 

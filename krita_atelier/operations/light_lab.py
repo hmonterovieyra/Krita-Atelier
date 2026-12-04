@@ -27,6 +27,7 @@ from .klein_edit import _params, _run
 
 LAYERS = "light_layers"
 RELIGHT = "relight"
+ICLIGHT = "relight_iclight"
 GROUP = "Atelier light"
 RELIT_GROUP = "Atelier relight"
 BLENDS = {"key": "dodge", "fill": "dodge", "rim": "screen"}
@@ -136,6 +137,34 @@ def detail_radius(width, height):
     return max(2, round(max(width, height) / 250))
 
 
+def _relit_group(doc, picture, relit, radius, area, detail=None):
+    """The "Atelier relight" group: `relit` (a document-sized QImage) blurred as the low
+    frequencies, the photo's high pass over it in Grain merge (limited to `detail`, gray bytes,
+    when given) and `area` as the group's mask."""
+    width, height = doc.width(), doc.height()
+    group = nodes.add_group(doc, doc.rootNode(), RELIT_GROUP, above=_top(doc))
+    group.setVisible(False)
+    try:
+        low = nodes.add_paint_layer(doc, group, "Relit light", relit)
+        nodes.apply_filter(doc, low, "gaussian blur", {"horizRadius": radius,
+                                                       "vertRadius": radius, "lockAspect": True})
+        high = nodes.add_paint_layer(doc, group, "Original detail",
+                                     picture.convertToFormat(QImage.Format_ARGB32), above=low)
+        nodes.apply_filter(doc, high, "gaussianhighpass", {"blurAmount": radius})
+        nodes.style(high, blend="grain_merge")
+        if detail is not None:
+            nodes.add_transparency_mask(doc, high, "Subject detail",
+                                        nodes.gray_image(detail, width, height))
+        if area is not None:
+            nodes.add_transparency_mask(doc, group, "Relight area",
+                                        nodes.gray_image(area, width, height))
+    except Exception:
+        group.remove()
+        raise
+    group.setVisible(True)
+    return group
+
+
 def relight(doc, setup, words="", region="whole", mask=None, seed=None, engine=None,
             settings=None, on_progress=None, radius=None):
     """FLUX.2 Klein relights the picture as `setup` and `words` describe; only its low frequencies
@@ -156,26 +185,71 @@ def relight(doc, setup, words="", region="whole", mask=None, seed=None, engine=N
     relit = _run(engine, settings, seed, STEPS, instruction, size, [name], (width, height),
                  stages.start("edit"))
     stages.start("layers")
-    group = nodes.add_group(doc, doc.rootNode(), RELIT_GROUP, above=_top(doc))
-    group.setVisible(False)
-    try:
-        low = nodes.add_paint_layer(doc, group, "Relit light", relit)
-        nodes.apply_filter(doc, low, "gaussian blur", {"horizRadius": radius,
-                                                       "vertRadius": radius, "lockAspect": True})
-        high = nodes.add_paint_layer(doc, group, "Original detail",
-                                     picture.convertToFormat(QImage.Format_ARGB32), above=low)
-        nodes.apply_filter(doc, high, "gaussianhighpass", {"blurAmount": radius})
-        nodes.style(high, blend="grain_merge")
-        if area is not None:
-            nodes.add_transparency_mask(doc, group, "Relight area",
-                                        nodes.gray_image(area, width, height))
-    except Exception:
-        group.remove()
-        raise
-    group.setVisible(True)
+    group = _relit_group(doc, picture, relit, radius, area)
     params = _params(width, height, size, STEPS, instruction=instruction, setup=lt.to_dict(setup),
                      region=region, detail_radius=radius)
     recipe = jobs.build_recipe(RELIGHT, words, None, settings, seed, params, model=wf.KLEIN_UNET)
+    return _krita.finish(doc, group, recipe, [], settings)
+
+
+class IcLightMissing(RuntimeError):
+    """ComfyUI lacks IC-Light's node or files, or BiRefNet's node."""
+    ui_key = "error_iclight_missing"
+
+
+def iclight_relight(doc, setup, words="", region="whole", mask=None, keep_background=False,
+                    seed=None, engine=None, settings=None, on_progress=None, radius=None):
+    """IC-Light (SD 1.5) relights the subject BiRefNet finds as `setup` and `words` describe, in
+    the same "Atelier relight" group as `relight`. New light (the default): the key light's
+    gradient starts the picture and IC-Light paints a background to match; the photo's detail
+    comes back only on the subject. keep_background: the photo's own background conditions the
+    light and its detail comes back everywhere."""
+    width, height = doc.width(), doc.height()
+    area = region_mask(region, mask, width, height)
+    radius = detail_radius(width, height) if radius is None else max(1, int(radius))
+    engine, settings = _krita.defaults(engine, settings)
+    missing = list(engine.iclight_missing())
+    has_node = getattr(engine, "has_node", None)
+    if has_node is None or not has_node(wf.BIREFNET_NODE):
+        missing.append(wf.BIREFNET_NODE)
+    if missing:
+        raise IcLightMissing("IC-Light needs ComfyUI-IC-Light, its models and BiRefNet; missing: "
+                             + ", ".join(missing))
+    seed = jobs.resolve_seed(seed)
+    stages = progress.Stages(on_progress, STAGES)
+    size = lt.iclight_size(width, height)
+    key = setup.key()
+    prompt = lt.iclight_prompt(setup, words)
+    colour = "#%02x%02x%02x" % key.rgb()
+    position = lt.iclight_position(key.direction)
+    with mark.hidden_marks(doc, None):
+        picture = _krita.projection(doc)
+    stages.start("upload")
+    with _krita.scratch() as folder:
+        name = _krita.upload(engine, _krita.scaled(picture, *size), folder, ICLIGHT, "image")
+    stages.start("edit")
+    graph, saves = wf.iclight_relight(name, prompt, position, colour, *size, seed,
+                                      keep_background=keep_background)
+    result = engine.run_nodes(graph, timeout=settings.timeout)
+    if result.error is not None:
+        raise RuntimeError(f"ComfyUI job failed: {result.error[1]}")
+    relit = _krita.scaled(QImage.fromData(engine.download(result.outputs[saves["relit"]][0]),
+                                          "PNG"), width, height)
+    detail = None
+    if not keep_background:
+        matte = QImage.fromData(engine.download(result.outputs[saves["matte"]][0]), "PNG")
+        detail = bytes(nodes.gray_bytes(_krita.scaled(
+            matte.convertToFormat(QImage.Format_Grayscale8), width, height)))
+    stages.start("layers")
+    group = _relit_group(doc, picture, relit, radius, area, detail)
+    params = {"prompt": prompt, "setup": lt.to_dict(setup), "region": region,
+              "keep_background": bool(keep_background), "light_position": position,
+              "colour": colour, "size": list(size), "detail_radius": radius, "steps": 25,
+              "cfg": 2.0, "sampler": "dpmpp_2m", "scheduler": "karras",
+              "iclight": wf.ICLIGHT_FBC if keep_background else wf.ICLIGHT_FC,
+              "width": width, "height": height}
+    recipe = jobs.build_recipe(ICLIGHT, words, None, settings, seed, params,
+                               model=wf.ICLIGHT_CHECKPOINT)
     return _krita.finish(doc, group, recipe, [], settings)
 
 

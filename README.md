@@ -30,6 +30,14 @@ limits.
   [ZhengPeng7/BiRefNet_HR-matting](https://huggingface.co/ZhengPeng7/BiRefNet_HR-matting) (MIT)
   into `ComfyUI/models/birefnet/BiRefNet_HR-matting` and restart ComfyUI. The node runs that
   folder's own `birefnet.py`.
+- Optional: the **IC-Light** engine of the Light Lab needs
+  [kijai/ComfyUI-IC-Light](https://github.com/kijai/ComfyUI-IC-Light) (Apache-2.0; it only needs
+  opencv) cloned into `ComfyUI/custom_nodes`, `iclight_sd15_fc.safetensors` and
+  `iclight_sd15_fbc.safetensors` (1.7 GB each, from
+  [lllyasviel/ic-light](https://huggingface.co/lllyasviel/ic-light)) in the diffusion models
+  folder, `Realistic_Vision_V5.1_fp16-no-ema.safetensors` (2.1 GB, from
+  [SG161222/Realistic_Vision_V5.1_noVAE](https://huggingface.co/SG161222/Realistic_Vision_V5.1_noVAE))
+  in the checkpoints folder, and BiRefNet (above). The weights are CreativeML OpenRAIL-M.
 - Optional: **Straighten** (Photo) needs GeoCalib in ComfyUI. Link
   `comfyui_nodes/atelier_geocalib` into `ComfyUI/custom_nodes`, run
   `pip install --no-deps git+https://github.com/cvg/GeoCalib` with ComfyUI's Python (torch,
@@ -166,7 +174,7 @@ fills the controls below, which you can then change: where the key light comes f
 sides, front or behind), its **Elevation**, **Intensity**, **Hardness**, **Temperature** in kelvin
 or a **Gel colour**, the **Ambient fill** and the **Shadow depth**, and whether a **Fill light**
 (the opposite side) and a **Rim light** (from behind) join it. **Light** limits it to the whole
-picture, the subject (Find subject), the background or the selection. Two engines:
+picture, the subject (Find subject), the background or the selection. Three engines:
 
 - **Light layers (no AI, editable)**: an "Atelier light" group over the untouched picture with
   "Shadows" (Multiply) and one coloured layer per light (key and fill in Color dodge, so darks
@@ -177,6 +185,13 @@ picture, the subject (Find subject), the background or the selection. Two engine
   adds your own); an "Atelier relight" group keeps Klein's picture only as the low frequencies
   ("Relit light") and brings the photo's own detail back ("Original detail", its high pass in
   Grain merge), so skin, texture and faces stay.
+- **AI relight (IC-Light, SD 1.5)**: faster (about 20 s against Klein's 40 s on a 4K photo) and
+  more cinematic. BiRefNet finds the subject; by default IC-Light starts from the key light's
+  gradient and paints a new background to match, and the photo's detail comes back only on the
+  subject ("Subject detail" mask). **Keep the background** lights the subject to match the
+  photo's own background instead (little changes in front of a plain wall). Same "Atelier
+  relight" group as Klein. Klein keeps the person more faithfully; IC-Light may soften or
+  reshape the face where the detail layer does not reach. Needs its files (see Requirements).
 
 **Before / after** turns the last light off and on; **Save preset** keeps the controls under a
 name in My presets (`light_presets.json` next to the settings file).
@@ -425,6 +440,7 @@ next to the `.kra`; an unsaved document gets the `document_not_saved` warning in
 | `looks.hair(doc, words, region=None, room=None, variants=1)` / `looks.expression(...)` | `looks` | "New hair" / "New expression" layer limited to the hair or the face; with `variants` > 1 a group of numbered layers, the first shown |
 | `light_lab.light_layers(doc, setup, region="whole", mask=None, depth=None)` | `light_lab` | "Atelier light" group: "Shadows" and one layer per light of `setup` (workbench.light.Setup), shaped by its field and the depth, limited to the region |
 | `light_lab.relight(doc, setup, words="", region="whole", mask=None, seed=None)` | `light_lab` | "Atelier relight" group: Klein's relit picture as low frequencies, the photo's high pass in Grain merge |
+| `light_lab.iclight_relight(doc, setup, words="", region="whole", mask=None, keep_background=False, seed=None)` | `light_lab` | The same group from IC-Light (SD 1.5): new light and background (the detail only on the subject) or the photo's own background kept |
 
 `mark.mask_selection(doc, operation)` gives the selection for remove / replace / modify: the painted
 pixels of that operation's visible mark (`mark.ensure_mark(doc, operation)`,

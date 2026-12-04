@@ -80,6 +80,37 @@ class KritaLightLabTest(unittest.TestCase):
         self.assertEqual(r["subject"], [240, 240, 240])
         self.assertNotEqual(r["background"], GREY)
 
+    def test_iclight_says_what_is_missing_and_adds_nothing(self):
+        self.assertEqual(self.r["iclight_missing"],
+                         "IcLightMissing: IC-Light needs ComfyUI-IC-Light, its models and "
+                         "BiRefNet; missing: iclight_sd15_fc.safetensors, "
+                         "iclight_sd15_fbc.safetensors, "
+                         "Realistic_Vision_V5.1_fp16-no-ema.safetensors, AtelierBiRefNet")
+        self.assertEqual(self.r["iclight_missing_tree"], [["Photo", []]])
+
+    def test_iclight_new_light_keeps_the_photo_s_detail_on_the_subject(self):
+        r = self.r["iclight"]
+        self.assertEqual(r["tree"], [["Photo", []],
+                                     ["Atelier relight", ["Relit light", "Original detail"]]])
+        self.assertEqual(r["detail_masks"], ["Subject detail"])
+        self.assertEqual(r["upload"], [960, 576])  # the 200 x 120 photo at IC-Light's size
+        self.assertEqual((r["operation"], r["model"], r["seed"]),
+                         ("relight_iclight", "Realistic_Vision_V5.1_fp16-no-ema.safetensors", 4))
+        p = r["params"]
+        self.assertEqual((p["iclight"], p["keep_background"], p["light_position"]),
+                         ("iclight_sd15_fc.safetensors", False, "Right Light"))
+        self.assertIn("warm haze", p["prompt"])
+        self.assertIn("LightSource", r["types"])
+        self.assertIn("AtelierBiRefNet", r["types"])
+
+    def test_iclight_keeping_the_background_keeps_its_detail_everywhere(self):
+        r = self.r["iclight_keep"]
+        self.assertEqual(r["tree"][1], ["Atelier relight", ["Relit light", "Original detail",
+                                                            "Relight area"]])
+        self.assertEqual(r["detail_masks"], [])
+        self.assertEqual(r["iclight"], "iclight_sd15_fbc.safetensors")
+        self.assertEqual(r["outside"], GREY)  # limited to the subject
+
     def test_the_photo_is_never_changed(self):
         self.assertTrue(self.r["photo_kept"])
 

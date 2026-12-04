@@ -82,6 +82,34 @@ def build():
     out["relight_background"] = {"tree": names(doc), "subject": seen(doc, 100, 60),
                                  "background": seen(doc, 5, 5)}
     result.layer.remove()
+    engine = FakeEngine()
+    out["iclight_missing"] = failure(lambda: light_lab.iclight_relight(
+        doc, lt.preset("time", "sunset"), engine=engine, settings=settings))
+    out["iclight_missing_tree"] = names(doc)
+
+    engine = FakeEngine()
+    engine.iclight_absent, engine.nodes = [], ["AtelierBiRefNet"]
+    result = light_lab.iclight_relight(doc, lt.preset("time", "sunset"), "warm haze", seed=4,
+                                       engine=engine, settings=settings)
+    high = next(c for c in result.layer.childNodes() if c.name() == "Original detail")
+    out["iclight"] = {"tree": names(doc), "detail_masks": [c.name() for c in high.childNodes()],
+                      "upload": engine.uploads[0]["size"],
+                      "operation": result.recipe.operation, "model": result.recipe.checkpoint,
+                      "params": result.recipe.params, "seed": result.recipe.seed,
+                      "types": engine.graphs[0]["types"]}
+    result.layer.remove()
+
+    engine = FakeEngine()
+    engine.iclight_absent, engine.nodes = [], ["AtelierBiRefNet"]
+    result = light_lab.iclight_relight(doc, lt.preset("cinematic", "noir"), keep_background=True,
+                                       region="subject", mask=subject_mask(), engine=engine,
+                                       settings=settings)
+    high = next(c for c in result.layer.childNodes() if c.name() == "Original detail")
+    out["iclight_keep"] = {"tree": names(doc),
+                           "detail_masks": [c.name() for c in high.childNodes()],
+                           "iclight": result.recipe.params["iclight"],
+                           "outside": seen(doc, 5, 5)}
+    result.layer.remove()
     out["photo_kept"] = digest(doc, "Photo") == before
     doc.close()
     return out

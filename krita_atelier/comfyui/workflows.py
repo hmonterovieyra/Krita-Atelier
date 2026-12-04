@@ -577,3 +577,55 @@ def sam3_detect_many(image, texts, threshold=SAM3_DEFAULT_THRESHOLD, refine_iter
         saved = g.add("SaveImage", images=g.out(masks), filename_prefix=f"{prefix}_{index}")
         outputs[text] = [encoded, detected, masks, saved]
     return g.nodes, outputs
+
+
+ICLIGHT_NODE = "LoadAndApplyICLightUnet"  # kijai/ComfyUI-IC-Light (Apache-2.0)
+ICLIGHT_FC = "iclight_sd15_fc.safetensors"  # lllyasviel/ic-light, models/diffusion_models
+ICLIGHT_FBC = "iclight_sd15_fbc.safetensors"
+ICLIGHT_CHECKPOINT = "Realistic_Vision_V5.1_fp16-no-ema.safetensors"  # SD 1.5, models/checkpoints
+ICLIGHT_FILES = (("LoadAndApplyICLightUnet", "model_path", ICLIGHT_FC),
+                 ("LoadAndApplyICLightUnet", "model_path", ICLIGHT_FBC),
+                 ("CheckpointLoaderSimple", "ckpt_name", ICLIGHT_CHECKPOINT))
+ICLIGHT_NEGATIVE = "lowres, bad anatomy, bad hands, cropped, worst quality, blurry, deformed"
+ICLIGHT_GREY = 0x7F7F7F  # the foreground model's background
+
+
+def iclight_relight(image, prompt, position, colour, width, height, seed, keep_background=False,
+                    steps=25, cfg=2.0, prefix="atelier_iclight", checkpoint=ICLIGHT_CHECKPOINT):
+    """IC-Light (SD 1.5) relights the subject of `image` (already `width` x `height`, multiples of
+    64), found by BiRefNet and set on grey. New light (fc): the light's gradient from `position`
+    (an IC-Light LightSource value, None for none) in `colour` ("#rrggbb") is the start and the
+    background is invented to match; keep_background (fbc): the photo's own background conditions
+    the light. Returns (graph, {"relit": SaveImage id, "matte": SaveImage id})."""
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    matte = g.add(BIREFNET_NODE, image=g.out(img), resolution=BIREFNET_RESOLUTION)
+    grey = g.add("EmptyImage", width=int(width), height=int(height), batch_size=1,
+                 color=ICLIGHT_GREY)
+    subject = g.add("ImageCompositeMasked", destination=g.out(grey), source=g.out(img), x=0, y=0,
+                    resize_source=False, mask=g.out(matte))
+    ckpt = g.add("CheckpointLoaderSimple", ckpt_name=checkpoint)
+    model = g.add(ICLIGHT_NODE, model=g.out(ckpt),
+                  model_path=ICLIGHT_FBC if keep_background else ICLIGHT_FC)
+    pos = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=prompt)
+    neg = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=ICLIGHT_NEGATIVE)
+    foreground = g.add("VAEEncode", pixels=g.out(subject), vae=g.out(ckpt, 2))
+    inputs = dict(positive=g.out(pos), negative=g.out(neg), vae=g.out(ckpt, 2),
+                  foreground=g.out(foreground), multiplier=0.18215)
+    if keep_background:
+        inputs["opt_background"] = g.out(g.add("VAEEncode", pixels=g.out(img), vae=g.out(ckpt, 2)))
+    cond = g.add("ICLightConditioning", **inputs)
+    if position is not None and not keep_background:
+        light = g.add("LightSource", light_position=position, multiplier=1.0, start_color=colour,
+                      end_color="#000000", width=int(width), height=int(height))
+        latent, denoise = g.out(g.add("VAEEncode", pixels=g.out(light), vae=g.out(ckpt, 2))), 0.9
+    else:
+        latent, denoise = g.out(cond, 2), 1.0
+    sampled = g.add("KSampler", model=g.out(model), seed=int(seed), steps=int(steps), cfg=float(cfg),
+                    sampler_name="dpmpp_2m", scheduler="karras", positive=g.out(cond, 0),
+                    negative=g.out(cond, 1), latent_image=latent, denoise=denoise)
+    decoded = g.add("VAEDecode", samples=g.out(sampled), vae=g.out(ckpt, 2))
+    saves = {"relit": g.add("SaveImage", images=g.out(decoded), filename_prefix=prefix)}
+    grey_matte = g.add("MaskToImage", mask=g.out(matte))
+    saves["matte"] = g.add("SaveImage", images=g.out(grey_matte), filename_prefix=prefix + "_matte")
+    return g.nodes, saves

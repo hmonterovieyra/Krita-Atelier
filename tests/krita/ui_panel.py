@@ -590,11 +590,25 @@ def build(out_dir):
                       "result": fp.result_label.text(), "error": fp.error_label.text()}
     fp.colour_button.click()
     res["colour_per_object"] = {"layers": top_level(finish_doc), "error": fp.error_label.text()}
+    strength_off = fp.finish_strengths["vignette"].isEnabled()  # no effect, no strength
     for key in ("tone", "vignette", "focus"):
         fp.finish_checks[key].setChecked(True)
+    fp.finish_strengths["vignette"].setValue(150)
+    finish_jobs = []
+    real_set_busy = fp._set_busy
+    fp._set_busy = lambda engine, name=None: (
+        finish_jobs.append(name) if engine is not None else None, real_set_busy(engine, name))[1]
     fp.finish_button.click()
+    process_events_until(lambda: fp._job is None)
+    fp._set_busy = real_set_busy
     res["finishing"] = {"layers": top_level(finish_doc), "error": fp.error_label.text(),
-                        "result": fp.result_label.text()}
+                        "result": fp.result_label.text(), "jobs": finish_jobs,
+                        "job_label": fp.job_label.text(), "strength_off": strength_off,
+                        "strength_on": fp.finish_strengths["vignette"].isEnabled(),
+                        "vignette_opacity": next(
+                            node.opacity() for node in finish_doc.rootNode().childNodes()
+                            if node.name().startswith("Atelier vignette"))}
+    fp.finish_strengths["vignette"].setValue(100)
     # Depth of field: by the subject alone without DA3 on the server, by DA3's depth with it
     for key in ("tone", "vignette", "focus"):
         fp.finish_checks[key].setChecked(False)
@@ -636,6 +650,10 @@ def build(out_dir):
     fp.mix_button.click()
     res["mix_selection"] = {"subject": finish_ops.mix.calls[-1]["subject_px"],
                             "found_subject": mix_call["subject_px"], "error": fp.error_label.text()}
+    fp.catalog_picker.unchoose("watercolor")  # one technique: only the selection, the rest kept
+    fp.mix_button.click()
+    res["mix_selection"]["one"] = {"regions": finish_ops.mix.calls[-1]["regions"],
+                                   "error": fp.error_label.text()}
     finish_doc.setSelection(Selection())
     rp = make_panel(finish_doc, PanelEngine(), ops=finish_ops)  # no selection, no subject found
     rp.catalog_picker.choose("oil_impasto")
@@ -791,7 +809,9 @@ def build(out_dir):
     sel.select(60, 50, 40, 30, 255)
     doc.setSelection(sel)
     panel.remove_button.click()
-    res["remove"] = {"top_level": top_level(doc), "error": panel.error_label.text()}
+    res["remove"] = {"top_level": top_level(doc), "error": panel.error_label.text(),
+                     "selection_used_up": doc.selection() is None}
+    doc.setSelection(sel)  # Remove used the selection up: select again for Add object
     panel.light_combo.setCurrentIndex(panel.light_combo.findData("right"))
     res["add_scale_default"] = panel.add_scale_check.isChecked()
     panel.add_scale_check.setChecked(False)  # as tall as the mark
@@ -878,7 +898,8 @@ def build(out_dir):
     dl = make_panel(doc, dl_engine)
     dl.prompt_edit.setPlainText("a red apple")
     before = top_level(doc)
-    recipe_dir = str(doc.fileName()) + ".atelier"
+    from krita_atelier import export_names as _rn
+    recipe_dir = str(_rn.recipe_folder(doc.fileName(), _rn.pictures_dir()))
     recipes_before = sorted(os.listdir(recipe_dir)) if os.path.isdir(recipe_dir) else []
     QTimer.singleShot(300, dl.cancel_button.click)
     dl.generate_button.click()
@@ -1070,6 +1091,7 @@ def build(out_dir):
     sp.settings_save_button.click()
     with open(settings_path) as saved_file:
         res["settings_recipes_file"] = json.load(saved_file).get("save_recipes")
+    settings_doc.setSelection(settings_selection)  # the first Remove used it up
     sp.remove_button.click()
     res["settings_recipes_job"] = getattr(set_ops.remove.calls[-1].get("settings"), "save_recipes",
                                           None)
@@ -1206,6 +1228,42 @@ def build(out_dir):
     top = dt.detect_tree.topLevelItem(0)
     res["detect_tree"] = {"listing": seen_listings[-1], "top": top.text(0) if top else None,
                           "children": [top.child(i).text(0) for i in range(top.childCount())] if top else []}
+    # Finish: Find subjects lists everything (Detect's own job) and the picked items, one or
+    # several, are the subject of Focus and Depth of field
+    fin_doc = new_document("finish-subjects", 120, 80)
+    fs = make_panel(fin_doc, PanelEngine(), ops=det_ops)
+    fs.show_tab("finish")
+    fs.subject_edit.setText("woman: face, hand")
+    fs.find_subjects_button.click()
+    process_events_until(lambda: fs.finish_tree.topLevelItemCount() > 0)
+    woman = fs.finish_tree.topLevelItem(0)
+    finish = {"listing": seen_listings[-1], "top": woman.text(0) if woman else None,
+              "children": [woman.child(i).text(0) for i in range(woman.childCount())] if woman else [],
+              "subject_before": fs._subject_mask is not None}
+    woman.child(0).setSelected(True)  # face
+    woman.child(1).setSelected(True)  # hand
+    mask = fs._subject_mask
+    at = lambda x, y: mask.pixelColor(x, y).red() if mask is not None else None  # noqa: E731
+    fin_preview = next((n for n in fin_doc.rootNode().childNodes() if n.name() == "Atelier preview"), None)
+    finish["union"] = {"face": at(25, 25), "hand": at(15, 44), "woman_only": at(45, 45),
+                       "size": [mask.width(), mask.height()] if mask is not None else None}
+    finish["label"] = fs.subject_label.text()
+    finish["preview"] = fin_preview is not None
+    fs.finish_checks["focus"].setChecked(True)
+    fs.finish_button.click()
+    process_events_until(lambda: fs._job is None)
+    finish["focus"] = {"error": fs.error_label.text(),
+                       "layers": [n.name() for n in fin_doc.rootNode().childNodes()]}
+    fs.finish_tree.clearSelection()
+    finish["cleared"] = {"subject": fs._subject_mask is None, "label": fs.subject_label.text()}
+    woman.child(0).setSelected(True)
+    fs._subject_found([SimpleNamespace(mask=mask_image(120, 80, [(60, 10, 30, 30)]),
+                                       bbox=(60, 10, 30, 30), name="cat")])  # by name instead
+    finish["by_name"] = {"picked": len(fs.finish_tree.selectedItems()),
+                         "label": fs.subject_label.text(),
+                         "at_cat": fs._subject_mask.pixelColor(70, 20).red()}
+    res["finish_subjects"] = finish
+    fin_doc.close()
     dt.detect_mark_buttons["replace"].click()
     res["detect_none_checked"] = dt.error_label.text()
     preview_of = lambda: next((n for n in det_doc.rootNode().childNodes() if n.name() == "Atelier preview"), None)
@@ -1660,6 +1718,7 @@ def build(out_dir):
                                "png": bool(seen) and seen[0] == b"\x89PNG\r\n\x1a\n",
                                "calls": len(klein_ops.edit_marked.calls)}
     rp.remove_what_edit.clear()
+    roles_doc.setSelection(sel)  # the removal used the selection up: select again
     rp._marked_describer = lambda png, client=None: "the green bush"
     calls = len(klein_ops.edit_marked.calls)
     rp.describe_marked_button.click()  # the button only names it: nothing is removed
@@ -1680,15 +1739,22 @@ def build(out_dir):
     klein["remove_fill_with_enabled"] = rp.remove_fill_with_edit.isEnabled()
     rp.remove_fill_check.setChecked(True)
     rp.remove_what_edit.clear()
+    roles_doc.setSelection(sel)  # each removal uses the selection up
     calls = len(klein_ops.edit_marked.calls)
+    cleaned = []
+    real_cleanup = rp._ops.cleanup
+    rp._ops.cleanup = lambda doc, selection, **kw: cleaned.append(
+        {k: v for k, v in kw.items() if k in ("operation", "layer", "fill")}) or real_cleanup(
+        doc, selection, **{k: v for k, v in kw.items()})
     rp.remove_button.click()
-    process_events_until(lambda: len(klein_ops.edit_marked.calls) > calls)
-    filled = klein_ops.edit_marked.calls[-1] if len(klein_ops.edit_marked.calls) > calls else {}
+    process_events_until(lambda: rp._job is None)
+    rp._ops.cleanup = real_cleanup
     klein["remove_fill"] = {"enabled": rp.remove_fill_check.isEnabled(),
-                            "text": filled.get("args", [None, None])[1],
-                            "fill": filled.get("fill"), "described": len(described),
-                            "error": rp.error_label.text()}
+                            "klein_calls": len(klein_ops.edit_marked.calls) - calls,
+                            "cleaned": cleaned[-1] if cleaned else None,
+                            "described": len(described)}
     rp.remove_fill_with_edit.setText("  la pared beige ")
+    roles_doc.setSelection(sel)
     calls = len(klein_ops.edit_marked.calls)
     rp.remove_button.click()
     process_events_until(lambda: len(klein_ops.edit_marked.calls) > calls)
@@ -2073,9 +2139,9 @@ def build(out_dir):
                                  for k, v in vars(real_ops).items()})
     applied = []
 
-    def apply_recorder(doc, values):
+    def apply_recorder(doc, values, **kwargs):
         applied.append(dict(vars(values)))
-        return real_ops.develop_apply(doc, values)
+        return real_ops.develop_apply(doc, values, **kwargs)
 
     dev_ops.develop_apply = apply_recorder
     dp = make_panel(dev_doc, PanelEngine(), ops=dev_ops)
@@ -2130,6 +2196,41 @@ def build(out_dir):
                       "expected": {k: getattr(expected, k) for k in tone_mod.CONTROLS},
                       "draws": len(applied) - draws, "result": dp.result_label.text(),
                       "error": dp.error_label.text(), "group": develop_group()}
+    # only in the selection: no selection is refused; with one, the group is built for it and
+    # the right half of the photo stays as it was; unticked, the whole photo again
+    from krita import Selection as _Selection
+    def row_at(x):
+        dev_doc.refreshProjection()
+        dev_doc.waitForDone()
+        return list(dev_doc.projection(x, 40, 1, 1).pixelColor(0, 0).getRgb()[:3])
+    dp.develop_hdr_combo.setCurrentIndex(0)
+    dp.develop_reset_button.click()
+    process_events_until(lambda: False, 300)
+    plain, plain_left = row_at(100), row_at(20)
+    dev_doc.setSelection(None)
+    dp.develop_zone_check.setChecked(True)
+    zone = {"no_selection": dp.error_label.text(), "checked": dp.develop_zone_check.isChecked()}
+    left = _Selection()
+    left.select(0, 0, 60, 80, 255)
+    dev_doc.setSelection(left)
+    dp.develop_zone_check.setChecked(True)
+    dp.develop_sliders["brightness"].setValue(60)
+    process_events_until(lambda: False, 900)
+    zone.update({"error": dp.error_label.text(), "button": dp.develop_zone_button.isEnabled(),
+                 "left": row_at(20), "left_before": plain_left, "right": row_at(100),
+                 "right_before": plain})
+    # another selection (Detect's next object): the next slider move follows it, no button
+    right = _Selection()
+    right.select(60, 0, 60, 80, 255)
+    dev_doc.setSelection(right)
+    dp.develop_sliders["brightness"].setValue(70)
+    process_events_until(lambda: False, 900)
+    zone.update({"moved_left": row_at(20), "moved_right": row_at(100)})
+    dp.develop_zone_check.setChecked(False)
+    process_events_until(lambda: False, 300)
+    zone.update({"whole_right": row_at(100), "button_off": dp.develop_zone_button.isEnabled()})
+    dev_doc.setSelection(None)
+    develop["zone"] = zone
     res["develop_tab"] = develop
     dev_doc.close()
 
@@ -2722,6 +2823,206 @@ def build(out_dir):
     res["wide_layout"] = {"start": wp.wide, "wide": _layout_at(1300), "narrow": _layout_at(420)}
     wp.hide()
     wide_doc.close()
+
+    # Line and Polygon in every mask panel; Polygon paints each closed polygon (a selection)
+    # into the mark, until another tool is chosen
+    from krita import Selection as _PSel
+    poly_doc = new_document("polygon-ui", 120, 80)
+    pp = make_panel(poly_doc, PanelEngine())
+    pp.show_tab("remove")
+    panel = pp.mask_panels["mark:remove"]
+    poly = {"buttons": [panel.line_buttons["remove"].text(), panel.polygon_buttons["remove"].text()],
+            "portrait": sorted(pp.mask_panels["portrait"].polygon_buttons) != [],
+            "details": "details" in pp.mask_panels.get("mark:details",
+                                                         SimpleNamespace(polygon_buttons={})
+                                                         ).polygon_buttons}
+    # each chip shows the colour its mask is painted in
+    from krita_atelier.operations import mark as _cm
+    from krita_atelier.workbench import face_parts as _cf, landscape as _cl
+    def chip(kind, key):
+        return pp.mask_panels[kind].chips[key].text()
+    poly["chips"] = {
+        **{op: ("#%02x%02x%02x" % _cm.mark_color(op)) in chip("mark:" + op, op)
+           for op in ("remove", "replace", "modify", "add", "integrate", "cleanup", "smooth",
+                      "details")},
+        **{"portrait." + k: ("#%02x%02x%02x" % c) in chip("portrait", k)
+           for k, c in _cf.MASK_COLOURS.items()},
+        **{"landscape." + k: ("#%02x%02x%02x" % c) in chip("landscape", k)
+           for k, c in _cl.MASK_COLOURS.items()}}
+    before = _PSel()
+    before.select(80, 5, 10, 10, 255)  # a selection already there (Detect's): not painted in
+    poly_doc.setSelection(before)
+    panel.polygon_buttons["remove"].click()
+    poly["status"] = pp.result_label.text()
+    process_events_until(lambda: False, 600)
+    poly["old_selection_painted"] = (
+        next((n for n in poly_doc.rootNode().childNodes() if n.name().startswith("Atelier mark")),
+             None) is not None
+        and bytes(next(n for n in poly_doc.rootNode().childNodes()
+                       if n.name().startswith("Atelier mark")).pixelData(85, 10, 1, 1))[3] > 0)
+    corner = _PSel()
+    corner.select(10, 10, 20, 15, 255)
+    poly_doc.setSelection(corner)
+    process_events_until(lambda: False, 600)
+    mark_layer = next(n for n in poly_doc.rootNode().childNodes() if n.name().startswith("Atelier mark"))
+    poly["painted"] = bytes(mark_layer.pixelData(15, 15, 1, 1))[3]
+    poly["outside"] = bytes(mark_layer.pixelData(60, 60, 1, 1))[3]
+    poly["selection_left"] = poly_doc.selection() is not None  # deselected, not left empty
+    panel.polygon_minus_buttons["remove"].click()  # Polygon −: the next polygon takes away
+    cut = _PSel()
+    cut.select(10, 10, 5, 15, 255)
+    poly_doc.setSelection(cut)
+    process_events_until(lambda: False, 600)
+    poly["taken_away"] = bytes(mark_layer.pixelData(12, 15, 1, 1))[3]
+    poly["still_there"] = bytes(mark_layer.pixelData(25, 15, 1, 1))[3]
+    panel.line_buttons["remove"].click()  # another tool: a selection now is the user's own
+    poly["line_status"] = pp.result_label.text()
+    other = _PSel()
+    other.select(70, 50, 10, 10, 255)
+    poly_doc.setSelection(other)
+    process_events_until(lambda: False, 600)
+    poly["after_line"] = bytes(mark_layer.pixelData(75, 55, 1, 1))[3]
+    kept = poly_doc.selection()
+    poly["kept_selection"] = kept is not None and kept.width() > 0
+    res["mask_polygon"] = poly
+    poly_doc.close()
+
+    # Back to photo: a tab of its own in Photo; "Only in the selection" needs a selection and
+    # sends it as the zone; SDXL gets the photo settings, Klein its own operation
+    from krita import Selection as _BSel
+    from krita_atelier.operations import _krita as _bk, jobs as _bj
+    from PyQt5.QtGui import QColor, QImage
+    back_doc = new_document("back-to-photo-ui", 120, 80)
+    photo_calls = []
+
+    def fake_photo(doc, klein=None, **kwargs):
+        photo_calls.append({"klein": klein is not None, "strength": kwargs.get("strength"),
+                            "zone": None if kwargs.get("zone") is None
+                            else [kwargs["zone"].width(), kwargs["zone"].height(),
+                                  kwargs["zone"].pixelColor(10, 10).red(),
+                                  kwargs["zone"].pixelColor(100, 70).red()],
+                            "description": kwargs.get("description"),
+                            "has_settings": kwargs.get("settings") is not None})
+        image = QImage(120, 80, QImage.Format_ARGB32)
+        image.fill(QColor(30, 200, 40))
+        return _bj.OperationResult(layer=_bk.add_top_layer(doc, "Back to photo", image),
+                                   recipe=None, recipe_path=None, warnings=[])
+
+    back_ops = SimpleNamespace(**vars(real_ops))
+    back_ops.to_photo = lambda doc, **kw: fake_photo(doc, **kw)
+    back_ops.to_photo_klein = lambda doc, klein, **kw: fake_photo(doc, klein=klein, **kw)
+    bp = make_panel(back_doc, PanelEngine(), ops=back_ops)
+    bp.show_tab("photoreal")
+    back = {"group": bp._group_of["photoreal"], "button": bp.photo_button.text(),
+            "strength": [bp.photo_strength.minimum(), bp.photo_strength.maximum(),
+                         bp.photo_strength.value()]}
+    back_doc.setSelection(None)
+    bp.photo_zone_check.setChecked(True)
+    bp.photo_button.click()
+    process_events_until(lambda: bp._job is None)
+    back["no_selection"] = {"error": bp.error_label.text(), "calls": len(photo_calls)}
+    corner = _BSel()
+    corner.select(0, 0, 60, 40, 255)
+    back_doc.setSelection(corner)
+    bp.photo_strength.setValue(0.7)
+    bp.photo_button.click()
+    process_events_until(lambda: bp._job is None)
+    back["sdxl"] = {"call": photo_calls[-1], "error": bp.error_label.text(),
+                    "layers": top_level(back_doc)}
+    bp.photo_zone_check.setChecked(False)
+    bp.model_menus["photoreal"].setCurrentIndex(bp.model_menus["photoreal"].findData("klein"))
+    bp._klein_missing = False
+    bp.photo_button.click()
+    process_events_until(lambda: bp._job is None)
+    back["klein"] = {"call": photo_calls[-1], "error": bp.error_label.text(),
+                     "improve_enabled": bp.photo_improve_button.isEnabled()}
+    # three passes alternating from SDXL: SDXL, Klein, SDXL, a layer each
+    back["alternate_at_one"] = bp.photo_alternate_check.isEnabled()  # 1 SDXL + 1 Klein
+    bp.model_menus["photoreal"].setCurrentIndex(bp.model_menus["photoreal"].findData("sdxl"))
+    bp.photo_passes.setValue(3)
+    bp.photo_alternate_check.setChecked(True)
+    calls = len(photo_calls)
+    bp.photo_button.click()
+    process_events_until(lambda: bp._job is None)
+    back["passes"] = {"models": ["klein" if c["klein"] else "sdxl" for c in photo_calls[calls:]],
+                      "layers": [n for n in top_level(back_doc) if n.startswith("Back to photo")],
+                      "error": bp.error_label.text()}
+    res["back_to_photo"] = back
+    back_doc.setSelection(None)
+    back_doc.close()
+
+    # A mark's life: a job applies "Touch to remove" first, and once the mark is used up its
+    # pieces and its Refine edge base are forgotten (a later slider move rewrote the old mark)
+    from krita import Selection as _LSel
+    from krita_atelier.operations import mark as _lm, _krita as _lk, jobs as _lj
+    from PyQt5.QtGui import QColor as _LColor, QImage as _LImage
+    life_doc = new_document("mark-life-ui", 120, 80)
+    life_calls = []
+
+    def fake_remove(doc, selection, **kwargs):
+        life_calls.append(1)
+        image = _LImage(120, 80, _LImage.Format_ARGB32)
+        image.fill(_LColor(30, 200, 40))
+        layer = _lk.add_top_layer(doc, "Removed object", image)
+        _lm.consume(doc, "remove", selection)
+        return _lj.OperationResult(layer=layer, recipe=None, recipe_path=None, warnings=[])
+
+    life_ops = SimpleNamespace(**vars(real_ops))
+    life_ops.remove = fake_remove
+    lp2 = make_panel(life_doc, PanelEngine(), ops=life_ops)
+    lp2.show_tab("remove")
+    area = _LSel()
+    area.select(10, 10, 40, 30, 255)
+    life_doc.setSelection(area)
+    lp2.selection_mark_buttons["remove"].click()
+    kind = "mark:remove"
+    lp2._refine_bases[(kind, "remove")] = b"old"  # Refine edge was used on this mark
+    lp2._picking[(kind, "remove")] = b"base"  # Touch to remove was started on it
+    applied = []
+    real_apply = lp2._apply_picks
+    lp2._apply_picks = lambda k: applied.append(k) or real_apply(k)
+    lp2.remove_button.click()
+    process_events_until(lambda: lp2._job is None)
+    res["mark_life_area"] = lp2.area_labels["remove"].text()  # after the job, not stale
+    res["mark_life"] = {"calls": len(life_calls), "applied": applied,
+                        "mark_left": _lm.find_mark(life_doc, "remove") is not None,
+                        "refine_left": [k for k in lp2._refine_bases if k[0] == kind],
+                        "picking_left": [k for k in lp2._picking if k[0] == kind],
+                        "error": lp2.error_label.text()}
+    # a new mark from the selection starts Refine edge again from it
+    life_doc.setSelection(area)
+    lp2._refine_bases[(kind, "remove")] = b"old"
+    lp2.selection_mark_buttons["remove"].click()
+    res["mark_life"]["refine_after_new_mark"] = [k for k in lp2._refine_bases if k[0] == kind]
+    # Klein Remove with no mark and no selection: said at once, no job started
+    lp2.on_clear_mark("remove")
+    life_doc.setSelection(None)
+    lp2.model_menus["remove"].setCurrentIndex(lp2.model_menus["remove"].findData("klein"))
+    lp2._klein_missing = False
+    lp2.remove_what_edit.setText("a lamp")
+    started = []
+    real_busy = lp2._set_busy
+    lp2._set_busy = lambda engine, name=None: (started.append(name) if engine is not None
+                                               else None, real_busy(engine, name))[1]
+    lp2.remove_button.click()
+    process_events_until(lambda: lp2._job is None)
+    lp2._set_busy = real_busy
+    res["mark_life"]["klein_no_area"] = {"error": lp2.error_label.text(), "jobs": started}
+    # the Finish subject belongs to its photo: on another photo (another size) it is forgotten,
+    # and asking for it says "find the subject" instead of a size error
+    from PyQt5.QtGui import QImage as _SImage
+    other_doc = new_document("subject-other-ui", 60, 40)
+    subject = _SImage(120, 80, _SImage.Format_Grayscale8)
+    subject.fill(255)
+    lp2._subject_mask = subject  # found on the 120 x 80 photo
+    lp2._krita = lambda: FakeKrita(other_doc)
+    lp2.show_tab("finish")
+    lp2.colour_combo.setCurrentIndex(lp2.colour_combo.findData("per_object"))
+    lp2.colour_button.click()
+    res["subject_other_photo"] = {"error": lp2.error_label.text(),
+                                  "forgotten": lp2._subject_mask is None}
+    other_doc.close()
+    life_doc.close()
 
     # The docker wraps the panel.
     from krita_atelier.ui import docker

@@ -487,6 +487,21 @@ class Sam3Test(unittest.TestCase):
         self.assertEqual({g[saves[k]]["class_type"] for k in saves}, {"SaveImage"})
         self.assertEqual({n["inputs"]["image"] for _, n in by_type(g, "LoadImage")}, {"photo.png"})
 
+    def test_face_parse_labels_the_crop(self):
+        g = wf.face_parse("face.png")
+        node = one(g, "AtelierFaceParse")[1]["inputs"]
+        self.assertEqual(g[node["image"][0]]["inputs"]["image"], "face.png")
+        self.assertEqual(one(g, "SaveImage")[1]["inputs"]["images"][0],
+                         one(g, "AtelierFaceParse")[0])
+
+    def test_harmonize_runs_pct_net_on_the_crop_and_its_mask(self):
+        g = wf.harmonize("crop.png", "mask.png")
+        node = one(g, "AtelierPCTNet")[1]["inputs"]
+        self.assertEqual(g[node["image"][0]]["inputs"]["image"], "crop.png")
+        self.assertEqual(g[node["mask"][0]]["inputs"], {"image": "mask.png", "channel": "red"})
+        self.assertEqual(one(g, "SaveImage")[1]["inputs"]["images"][0],
+                         one(g, "AtelierPCTNet")[0])
+
     def test_birefnet_mattes_the_image_into_one_mask(self):
         g, save = wf.birefnet("crop.png")
         node = one(g, "AtelierBiRefNet")[1]["inputs"]

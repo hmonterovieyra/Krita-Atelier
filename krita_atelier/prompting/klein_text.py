@@ -193,3 +193,19 @@ def water_instruction(words):
     return (f"Replace the water in image 1 with {words}. Keep the coast, rocks, boats, buildings, "
             "the sky and everything else exactly unchanged, with the same perspective and photo "
             "style.")
+
+
+PHOTO = ("Turn image 1 into a real photograph taken with a camera. Keep the composition, the "
+         "people, their faces and poses, the objects and where everything is. Keep exactly what "
+         "each person wears, or does not wear, as in image 1: do not add, remove or change "
+         "clothing. Remove any "
+         "painted, drawn or pasted look: give the whole scene one consistent light, matching "
+         "shadows and reflections, true-to-life colours, natural texture and detail, and the "
+         "focus and grain of one camera.")
+
+
+def photo_instruction(description=""):
+    """Back to photo: the canvas repainted as one real photograph; `description` (optional)
+    says what it shows."""
+    text = _clean(description).rstrip(".")
+    return f"{PHOTO} It shows {text}." if text else PHOTO

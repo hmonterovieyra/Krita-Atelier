@@ -6,6 +6,8 @@ names the visible techniques ("perro_final_andy-warhol+vincent-van-gogh.png"). E
 never overwritten: a free "-2", "-3"... suffix is chosen instead.
 """
 from dataclasses import dataclass, field
+import hashlib
+import os
 from pathlib import Path
 
 from .catalog.search import normalize
@@ -121,8 +123,41 @@ def save_folder(pictures, document_name, when):
     return folder
 
 
-def recipe_folder(document_name):
-    """The `<document>.atelier` folder the operations write their recipes to; None unsaved."""
+RECIPES = "Recipes"  # "<Pictures>/Krita Atelier/Recipes/<document> · <tag>"
+
+
+def pictures_dir(home=None, environ=None):
+    """The user's Pictures folder: $ATELIER_PICTURES when set (the tests), else the desktop's
+    XDG_PICTURES_DIR (~/.config/user-dirs.dirs: "Imágenes" on a Spanish desktop), else
+    ~/Pictures."""
+    environ = os.environ if environ is None else environ
+    if environ.get("ATELIER_PICTURES"):
+        return Path(environ["ATELIER_PICTURES"])
+    home = Path(home) if home is not None else Path.home()
+    try:
+        for line in (home / ".config" / "user-dirs.dirs").read_text(encoding="utf-8").splitlines():
+            if line.startswith("XDG_PICTURES_DIR="):
+                value = line.split("=", 1)[1].strip().strip('"')
+                return Path(value.replace("$HOME", str(home)))
+    except OSError:
+        pass
+    return home / "Pictures"
+
+
+def recipe_folder(document_name, pictures):
+    """Where a document's recipes go: "<Pictures>/Krita Atelier/Recipes/<document> · <tag>",
+    the tag a short hash of the document's folder (two photos named alike stay apart); None for
+    an unsaved document. They used to go next to the photo, one "<photo>.atelier" folder each,
+    and cluttered the user's Pictures folder."""
+    if not document_name:
+        return None
+    path = Path(document_name)
+    tag = hashlib.sha1(str(path.parent).encode("utf-8")).hexdigest()[:6]
+    return Path(pictures) / SAVE_ROOT / RECIPES / f"{path.stem}{TAG}{tag}"
+
+
+def legacy_recipe_folder(document_name):
+    """The "<document>.atelier" folder next to the document, where older versions wrote."""
     if not document_name:
         return None
     path = Path(document_name)

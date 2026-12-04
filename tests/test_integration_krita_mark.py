@@ -141,12 +141,46 @@ class KritaMarkAndProgressTest(unittest.TestCase):
         # blur brush after the plain one
         e = self.ops["eraser_fake_view"]
         result = lambda mode: {"tool": True, "view": True, "mode": mode}  # noqa: E731
-        self.assertEqual(e["add"], {"eraser_mode": False, "presets": ["BASIC"],
-                                    "result": result("add")})
-        self.assertEqual(e["erase"], {"eraser_mode": True, "presets": ["BASIC"],
-                                      "result": result("erase")})
-        self.assertEqual(e["soften"], {"eraser_mode": False, "presets": ["BASIC", "BLUR"],
-                                       "result": result("soften")})
+        for mode, eraser in (("add", False), ("erase", True)):
+            self.assertEqual((e[mode]["eraser_mode"], e[mode]["presets"], e[mode]["result"]),
+                             (eraser, ["BASIC"], result(mode)))
+        self.assertEqual(e["soften"]["presets"], ["BASIC", "BLUR"])
+        self.assertEqual((e["soften"]["eraser_mode"], e["soften"]["result"]), (False, result("soften")))
+        self.assertEqual(e["add"]["tools"], ["KritaShape/KisToolBrush"])
+
+    def test_mask_line_and_polygon_take_krita_s_own_tools(self):
+        # Line: Krita's polyline in the mask's colour and plain brush (click, click, double-click
+        # ends); Polygon: the polygonal selection tool, the polygon then painted into the mask
+        e = self.ops["eraser_fake_view"]
+        self.assertEqual(e["line"]["tools"], ["KisToolPolyline"])
+        self.assertEqual((e["line"]["eraser_mode"], e["line"]["presets"]), (False, ["BASIC"]))
+        # no brush preset for the polygon: Krita takes the brush back when a preset is chosen
+        # while a selection tool is active (the polygonal selection never showed)
+        self.assertEqual((e["polygon"]["tools"], e["polygon"]["presets"]),
+                         (["KisToolSelectPolygonal"], []))
+        self.assertEqual(e["polygon"]["calls"][-1], "trigger:KisToolSelectPolygonal")
+        self.assertFalse(e["polygon"]["eraser_mode"])
+
+    def test_every_read_of_the_photo_leaves_out_every_helper(self):
+        h = self.ops["helpers_hidden"]
+        for name, value in h["reads"].items():
+            self.assertEqual(value, [200, 30, 30], name)  # the photo only
+        shown = h["shown_after"]
+        # shown again after the job, its own consumed mark excepted
+        self.assertEqual({k: shown[k] for k in ("Atelier face 1 masks", "Atelier preview",
+                                                "Atelier points")},
+                         {"Atelier face 1 masks": True, "Atelier preview": True,
+                          "Atelier points": True})
+        self.assertFalse(shown["Atelier mark: remove"])
+
+    def test_a_polygon_selection_is_painted_into_the_mask(self):
+        f = self.ops["fill_selection"]
+        self.assertEqual((f["empty"], f["painted"]), (False, True))
+        self.assertEqual(f["inside"], [0, 0, 255, 255])  # BGRA: red, opaque
+        self.assertEqual(f["outside"][3], 0)
+        self.assertEqual(f["kept"], [0, 0, 255, 255])
+        self.assertFalse(f["selection_after"])  # deselected, not an empty live selection
+        self.assertEqual((f["erased"], f["taken_away"]), (True, 0))  # Polygon − takes it away
 
     def test_brush_uses_the_operation_colour(self):
         brush = self.ops["brush"]
@@ -178,9 +212,10 @@ class KritaMarkAndProgressTest(unittest.TestCase):
 
     def test_objects_marks_have_the_mask_panel(self):
         p = self.ui["mark_panels"]
-        self.assertEqual(p["ops"], ["add", "cleanup", "integrate", "modify", "remove", "replace",
-                                    "smooth"])
-        self.assertEqual(p["add"], ["Mark with brush"] * 7)
+        # every mark, Enhance details included, has the same mask panel
+        self.assertEqual(p["ops"], ["add", "cleanup", "details", "integrate", "modify", "remove",
+                                    "replace", "smooth"])
+        self.assertEqual(p["add"], ["Mark with brush"] * 8)
         self.assertTrue(p["same_button"])  # Mark with brush is the panel's Add
         e = self.ui["mark_erase"]
         self.assertEqual((e["args"], e["error"]), (["modify", "erase"], ""))

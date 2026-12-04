@@ -17,16 +17,12 @@ from ..workbench import mask_edges
 
 REFINE_DELAY_MS = 200
 POINT_MODES = ("point_add", "point_subtract", "point_find")
-_CSS_COLOURS = {"red": "#ff3c3c", "yellow": "#ffc800", "pink": "#e600c8", "cyan": "#00c8ff",
-                "green": "#28c850", "purple": "#a050ff", "orange": "#ff8c00", "white": "#ffffff",
-                "blue": "#283cff"}
-
 
 class MaskPanel(QGroupBox):
     def __init__(self, t, items, parent=None, show_tooltip_key="portrait_masks_tooltip",
                  show_toggle=True):
         """`t` translates a key (with keyword arguments); `items` is [(key, name, colour name,
-        the Add button's text key)] in the order shown. Without `show_toggle` there is no
+        its (r, g, b) as painted, the Add button's text key)] in the order shown. Without `show_toggle` there is no
         Show/Hide button (a mark: hidden it would not be used), only Hold to compare."""
         super().__init__(t("masks_title"), parent)
         self._t = t
@@ -48,10 +44,11 @@ class MaskPanel(QGroupBox):
         self.show_button.setVisible(show_toggle)
         layout.addLayout(row)
         self.add_buttons, self.erase_buttons, self.soften_buttons, self.chips = {}, {}, {}, {}
+        self.line_buttons, self.polygon_buttons, self.polygon_minus_buttons = {}, {}, {}
         rows = QFormLayout()
-        for key, name, colour, add_key in items:
-            chip = QLabel(f"<span style='color:{_CSS_COLOURS.get(colour, colour)}'>■</span> "
-                          f"{name}", self)
+        for key, name, colour, rgb, add_key in items:
+            chip = QLabel(f"<span style='color:#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}'>■</span> "
+                          f"{name}", self)  # the colour the mask is painted in
             add = QPushButton(t(add_key, colour=t("colour." + colour)), self)
             add.setToolTip(t("portrait_edit_mask_tooltip"))
             add.clicked.connect(lambda _c=False, k=key: self._edit(k, "add"))
@@ -61,22 +58,39 @@ class MaskPanel(QGroupBox):
             soften = QPushButton(t("mask_soften"), self)
             soften.setToolTip(t("mask_soften_tooltip"))
             soften.clicked.connect(lambda _c=False, k=key: self._edit(k, "soften"))
+            line = QPushButton(t("mask_line"), self)
+            line.setToolTip(t("mask_line_tooltip"))
+            line.clicked.connect(lambda _c=False, k=key: self._edit(k, "line"))
+            polygon = QPushButton(t("mask_polygon"), self)
+            polygon.setToolTip(t("mask_polygon_tooltip"))
+            polygon.clicked.connect(lambda _c=False, k=key: self._edit(k, "polygon"))
+            polygon_minus = QPushButton(t("mask_polygon_minus"), self)
+            polygon_minus.setToolTip(t("mask_polygon_minus_tooltip"))
+            polygon_minus.clicked.connect(lambda _c=False, k=key: self._edit(k, "polygon_erase"))
+            polygon_minus.setObjectName("mask_polygon_minus")
             add.setObjectName(add_key)  # like the panel's other buttons: named by their text key
             erase.setObjectName("mask_erase")
             soften.setObjectName("mask_soften")
+            line.setObjectName("mask_line")
+            polygon.setObjectName("mask_polygon")
             buttons = QHBoxLayout()
             buttons.addWidget(add, 1)
             buttons.addWidget(erase)
             buttons.addWidget(soften)
+            buttons.addWidget(line)
+            buttons.addWidget(polygon)
+            buttons.addWidget(polygon_minus)
             rows.addRow(chip, buttons)
             self.chips[key], self.add_buttons[key] = chip, add
             self.erase_buttons[key], self.soften_buttons[key] = erase, soften
+            self.line_buttons[key], self.polygon_buttons[key] = line, polygon
+            self.polygon_minus_buttons[key] = polygon_minus
         layout.addLayout(rows)
         chosen_row = QWidget(self)  # which mask the pieces and Refine edge are for
         chosen = QFormLayout(chosen_row)
         chosen.setContentsMargins(0, 0, 0, 0)
         self.refine_combo = QComboBox(chosen_row)
-        for key, name, _colour, _add in items:
+        for key, name, _colour, _rgb, _add in items:
             self.refine_combo.addItem(name, key)
         self._refining = self.refine_combo.currentData()
         self.refine_combo.currentIndexChanged.connect(self._chosen)

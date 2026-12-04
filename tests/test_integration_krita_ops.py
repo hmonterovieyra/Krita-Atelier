@@ -48,7 +48,8 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         s = self.steps[step]
         self.assertEqual(s["recipe_operation"], step)
         self.assertTrue(s["recipe_path"].endswith(f"-{step}.json"), s["recipe_path"])
-        self.assertIn(os.sep + "ops.atelier" + os.sep, s["recipe_path"])
+        self.assertIn(os.sep + "Krita Atelier" + os.sep + "Recipes" + os.sep + "ops · ",
+                      s["recipe_path"])  # in the Pictures folder, never next to the photo
         self.assertEqual(s["warnings"], [])
 
     def test_generate_adds_layer_at_document_size_with_references(self):
@@ -153,6 +154,9 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(c["lama"], {"graph": "big-lama.pt", "recipe": "big-lama.pt",
                                      "filled": [90, 200, 120],
                                      "default_recipe": "MAT_Places512_G_fp16.safetensors"})
+        self.assertEqual(c["as_remove"], {"layer": "Removed object", "children": ["Removed area"],
+                                          "operation": "remove", "filled": [90, 200, 120],
+                                          "remove_mark_left": False})
         w = c["wide"]  # a large photo is filled at 2048 px and scaled back
         self.assertEqual(w["working_size"], [2048, 280])
         self.assertEqual(w["filled"], [90, 200, 120])
@@ -246,6 +250,19 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertIn("lighting from the right", s["positive"])
         self.assertIn("halo", s["negative"])
         self.assertEqual(s["recipe"], ["integrate", 1.0, "right", 0.4])
+        self.assertEqual(s["colour_method"], "match")  # no PCT-Net on this server
+
+    def test_integrate_harmonizes_with_pct_net_when_comfyui_has_it(self):
+        h = self.result["integrate"]["harmonize"]
+        self.assertEqual(h["full"]["inside"], [20, 100, 240])  # the harmonized crop
+        self.assertEqual((h["full"]["graph"], h["full"]["method"]), (True, "pct-net"))
+        # half the amount: halfway between the object (250, 220, 20) and the harmonized colour
+        for got, want in zip(h["half"]["inside"], (135, 160, 130)):
+            self.assertLessEqual(abs(got - want), 2, h["half"])
+        f = h["failed"]  # weights missing: the colour match, and the recipe says why
+        self.assertEqual(f["method"], "match")
+        self.assertIn("PCT-Net weights not found", f["fallback"])
+        self.assertGreater(f["inside"][2], 100)
         k = self.result["integrate"]["klein"]
         self.assertEqual(k["layer"], "Integrated object")
         self.assertNotIn("Integrated colour", k["top_level"])  # colour match 0: no colour layer
@@ -351,6 +368,21 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual((s["mask_inside"], s["mask_outside"]), (255, 0))
         self.assert_existing_layers_untouched("remove")
         self.assert_recipe("remove")
+
+    def test_a_job_consumes_only_the_area_it_used(self):
+        c = self.result["consume"]
+        # no visible mark: the selection was the area, it goes; the hidden mark stays
+        self.assertEqual(c["selection"], {"mark_left": True, "selection_left": False})
+        # the visible mark was the area, it goes; the selection it did not use stays
+        self.assertEqual(c["mark"], {"mark_left": False, "selection_left": True})
+
+    def test_failures_leave_nothing_half_done_and_marks_in_a_group_are_found(self):
+        b = self.result["small_bugs"]
+        self.assertIn("out of memory", b["details_error"])
+        self.assertEqual(b["details_layers_added"], [])  # the first region's layer went too
+        self.assertTrue(b["details_mark_kept"])  # to try again
+        self.assertEqual(b["integrate"], {"layer": "Integrated object", "warned": True})
+        self.assertEqual(b["group"], {"found": True, "area": True, "helper": True, "marks": 1})
 
     def test_remove_requires_a_selection(self):
         self.assertIn("selection", self.result["remove_without_selection"])

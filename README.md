@@ -45,6 +45,18 @@ limits.
   folder, `Realistic_Vision_V5.1_fp16-no-ema.safetensors` (2.1 GB, from
   [SG161222/Realistic_Vision_V5.1_noVAE](https://huggingface.co/SG161222/Realistic_Vision_V5.1_noVAE))
   in the checkpoints folder, and BiRefNet (above). The weights are CreativeML OpenRAIL-M.
+- Optional: **Portrait** takes the eyes, eyebrows, nose, lips and skin from a face parser when
+  ComfyUI has it (SAM 3.1 finds the parts otherwise). Link `comfyui_nodes/atelier_faceparse`
+  into `ComfyUI/custom_nodes`, put `resnet18.pt` (55 MB) from
+  [yakhyo/face-parsing](https://github.com/yakhyo/face-parsing/releases/tag/weights) (code MIT)
+  into `ComfyUI/models/face_parsing` and restart ComfyUI. Those weights were trained on
+  CelebAMask-HQ, licensed for **non-commercial research use only**: they are never shipped with
+  the plugin, and each user decides whether to download them for their own use.
+- Optional: **Integrate** harmonizes the object's colour and light with PCT-Net when ComfyUI has
+  it (otherwise its colour match is used). Link `comfyui_nodes/atelier_pctnet` into
+  `ComfyUI/custom_nodes`, put `PCTNet_CNN.pth` (8.8 MB) from
+  [rakutentech/pct-net-image-harmonization](https://github.com/rakutentech/pct-net-image-harmonization/tree/main/pretrained_models)
+  (MPL-2.0) into `ComfyUI/models/harmonization` and restart ComfyUI. Nothing is pip-installed.
 - Optional: **Straighten** (Photo) needs GeoCalib in ComfyUI. Link
   `comfyui_nodes/atelier_geocalib` into `ComfyUI/custom_nodes`, run
   `pip install --no-deps git+https://github.com/cvg/GeoCalib` with ComfyUI's Python (torch,
@@ -306,7 +318,7 @@ The **Settings** tab holds the parameters every operation shares:
 | Scheduler | `karras` | `normal`, `karras`, `exponential`, … |
 | Timeout | 600 s | 30–3600; how long one ComfyUI job may take |
 | ComfyUI URL | `http://127.0.0.1:8188` | loopback lets the plugin start the server itself |
-| Save recipes | on | after each job, how it was made (prompt, model, seed, settings) goes to a `<document>.atelier` folder next to the document; off, no folder is created |
+| Save recipes | on | after each job, how it was made (prompt, model, seed, settings) goes to `<Pictures>/Krita Atelier/Recipes/<document> · <tag>` (never next to the photo); off, nothing is written |
 | Start the local model with Krita | on | when Krita opens and Ollama is not running, the plugin starts it once, so prompts are translated from the first job; if it cannot, the **Start** button stays |
 
 **Save settings** writes `~/.config/krita-atelier/settings.json` (or `$XDG_CONFIG_HOME/krita-atelier/`)
@@ -383,8 +395,9 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    (`xinsir-controlnet-union-sdxl-1.0-promax`, installed by Krita AI Diffusion), so a high strength
    changes the painting technique without redrawing the scene; without that file the technique
    repaints without it. Each technique becomes a "Technique: …" layer mixed
-   at its weight, and **Per region** puts the first technique on the subject and the second on the
-   background. The subject is the active selection (drawn by hand, or **Detect → Make it the
+   at its weight, and **Per region** puts the first technique only in the selection (the subject)
+   and a second one, if chosen, outside it; with one technique the rest of the picture stays as it
+   is. The subject is the active selection (drawn by hand, or **Detect → Make it the
    selection** for several people or objects); without a selection, the subject found in **Finish**. The **Description** says what the canvas shows, so the subjects are kept. **Describe** asks the local vision model to write it (only when you press it; read and edit the sentence before applying). Under it, **Techniques** lists each chosen painter or style with its share of the image in percent and what it brings. A description you write is translated like the other texts. With **Keep the image** on, the description may stay empty; otherwise you are asked to write it or press Describe. An empty canvas is refused. **Show technique examples** renders a thumbnail per
    technique. The catalog has 320 painters and graphic artists, 48 periods and 120 styles, among them
    manga, anime, comics, science-fiction concept art, cyberpunk and graphic techniques such as pixel
@@ -394,8 +407,14 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    blue (`Atelier mark: replace`), modify green (`Atelier mark: modify`) and add-object yellow
    (`Atelier mark: add`). The button creates (or shows again) that semi-transparent layer, makes it
    active and switches to Krita's freehand brush with the operation's colour; paint over the target.
+   Every mask panel (marks, Portrait, Landscape) also has **Line** (Krita's polyline in the mask's
+   colour and brush: click the start, each bend, double-click the end; for cables and wires) and
+   **Polygon** / **Polygon −** (Krita's polygonal selection tool: each new closed polygon is
+   painted into the mask, or taken out of it; a selection already there is left alone; it stops
+   when another tool is chosen, the tab changes or a job starts).
    Remove, Replace and Modify use the painted pixels of their own mark as their mask (without a
-   visible mark they use the active selection); Add object takes the feet (bottom centre) and height
+   visible mark they use the active selection). A job that succeeds uses its area up: the mark is
+   deleted, or the selection is deselected (a mark you hid is then kept); Add object takes the feet (bottom centre) and height
    of the object from the yellow mark. Every mark is hidden while a job reads the image; after a
    successful job only that operation's mark is discarded, and a failed or cancelled job keeps it to
    retry. A Phase 1 document with a single `Atelier mark` layer gets it renamed to the operation's
@@ -411,8 +430,23 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    their job, or on demand with **Improve text**; an automatic translation is shown and confirmed
    before the job (once per text), and the recipe keeps the original typed text. **Upscale** offers
    ×2 and ×4.
-6. **Finish**: find the subject, then apply colour (full, black and white, sepia, colour only on the
-   subject) and finishing effects as layers.
+6. **Finish**: choose the subject, then apply colour (full, black and white, sepia, colour only on
+   the subject) and finishing effects as layers. **Find subjects** lists every person and object in
+   the picture with their parts (Detect's own search; the subject field, when filled, says what to
+   look for): click one or several and together they are the subject, coloured on the canvas.
+   **Find subject** still finds one by name, and replaces the picks.
+   Each effect has a **strength** slider (10–200 %). **Develop** works on the whole photo or,
+   with **Only in the selection**, on the selected part only: select it with **Detect → Make it the
+   selection** or by hand, add (Shift) or take away (Alt) parts with Krita's selection tools. The
+   next slider move follows a new or edited selection (**Use the selection again** redraws at once).
+   **Back to photo** repaints the whole picture, or only the selection, as one real camera
+   photograph, so what was added, drawn or changed takes the photo's light, shadows, colour, grain
+   and focus. SDXL repaints at a denoise from the **Strength** (0.2–0.65) keeping the canvas edges
+   with the union ControlNet when installed; FLUX.2 Klein edits the canvas into a photo and the
+   strength is its layer's opacity. The result is a "Back to photo" layer. **Passes** (1–10) run
+   it again on its own result, a layer each; with **Alternate SDXL and Klein** each pass runs both
+   models, the chosen one first (5 is 5 SDXL and 5 Klein passes: a drawing gets to a photo fastest
+   that way).
 7. While a job runs, the progress bar shows its stage (Uploading, Generating 12/30, Refining 5/30,
    Adding layers) and the step of the operation (e.g. "step 2 of 3"); the sampler steps come from
    ComfyUI's websocket, and the bar stays busy when the websocket is not available. The status lines
@@ -447,8 +481,11 @@ it works exactly when something is broken.
 
 `krita_atelier/operations/` holds the use cases that run inside Krita on the active document. Each one
 adds new, named layers made with Krita's tools, never changes existing layers, and returns an
-`OperationResult` (layer, recipe, recipe path, warnings). The recipe is saved to `<document>.atelier/`
-next to the `.kra`; an unsaved document gets the `document_not_saved` warning instead.
+`OperationResult` (layer, recipe, recipe path, warnings). The recipe is saved to
+`<Pictures>/Krita Atelier/Recipes/<document> · <tag>/` (`export_names.recipe_folder`; the tag
+keeps two photos named alike apart; `$ATELIER_PICTURES` overrides the Pictures folder, as the
+tests do); an unsaved document gets the `document_not_saved` warning instead. Save → recipes also
+copies the `<document>.atelier/` folders older versions wrote next to the photo.
 
 | Function | Module | Result |
 |----------|--------|--------|
@@ -480,7 +517,10 @@ The colour and finishing use cases add or remove only their own named layers:
 `selective_color.apply_color(doc, mode, masks, keep_in_colour=True)` adds "Atelier desaturate"
 (Saturation blend) and, for sepia, "Atelier sepia tint" (Color blend), with a transparency mask for
 per-object colour; `finishing.apply_finishing(doc, options, subject_mask)` adds "Atelier tone",
-"Atelier focus", "Atelier depth of field", "Atelier vignette" and "Atelier grain". Focus and depth of
+"Atelier focus", "Atelier depth of field", "Atelier vignette" and "Atelier grain";
+`options.strength` (effect → percent, 10–200, 100 when missing) scales each filter's own values
+through `plan.finishing_settings` (gamma, sharpening amount, blur radius; the vignette's and the
+grain's opacity), the panel's slider beside each effect. Focus and depth of
 field need the subject mask from `vision.segment`; `clear_colour`/`clear_finishing` remove them.
 With DA3-Small in ComfyUI (`models/geometry_estimation/depth_anything_3_small.safetensors`,
 Apache-2.0) `finishing.depth_area` measures the photo's depth and SAM's sky, and depth of field

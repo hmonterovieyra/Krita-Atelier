@@ -16,7 +16,7 @@ from ..comfyui import workflows as wf
 from ..workbench import mask_edges as me
 from ..workbench import mask_pieces as mp
 from ..workbench import nodes
-from . import _krita, sources
+from . import _krita, mask_io, sources
 
 
 @dataclass
@@ -48,10 +48,7 @@ def _region(rect, box):
     return (rect[0] + box[0], rect[1] + box[1], box[2], box[3])
 
 
-def alpha(layer, rect):
-    """The mask a layer holds in `rect`: its alpha, one byte per pixel."""
-    x, y, w, h = rect
-    return bytes(layer.pixelData(x, y, w, h))[3::4]
+alpha = mask_io.alpha  # the mask a layer holds in a rect
 
 
 def write(layer, rect, mask, colour):
@@ -60,12 +57,7 @@ def write(layer, rect, mask, colour):
 
 
 def _write(layer, rect, mask, colour):
-    x, y, w, h = rect
-    image = QImage(w, h, QImage.Format_ARGB32)
-    image.fill(QColor(*colour))
-    image.setAlphaChannel(nodes.gray_image(mask, w, h))
-    layer.setPixelData(QByteArray(nodes.bgra_bytes(image.convertToFormat(QImage.Format_ARGB32))),
-                       x, y, w, h)
+    mask_io.write(layer, rect, mask, colour)
 
 
 def refine(doc, layer, rect, base, values, colour):

@@ -1,10 +1,12 @@
 """Pure helpers behind the Krita operations (sizes, crops, placement, masks, recipes, engine port)."""
 import json
+import os
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
+from krita_atelier import export_names
 from krita_atelier.comfyui import workflows as wf
 from krita_atelier.comfyui.client import ComfyError
 from krita_atelier.operations import jobs, plan
@@ -140,12 +142,35 @@ class MaskCombineTest(unittest.TestCase):
         self.assertEqual(plan.union_masks(2, 2, [a]), a)
         self.assertEqual(plan.union_masks(2, 2, []), b"\x00" * 4)
 
+    def test_intersect_keeps_only_what_both_masks_hold_graded(self):
+        area = bytes([255, 200, 0, 128])  # a graded dark-areas mask
+        zone = bytes([255, 0, 255, 255])  # the user's selection
+        self.assertEqual(plan.intersect_masks(area, zone), bytes([255, 0, 0, 128]))
+        with self.assertRaises(ValueError):
+            plan.intersect_masks(area, zone[:3])
+
     def test_invert(self):
         self.assertEqual(plan.invert_mask(bytes([0, 10, 128, 255])), bytes([255, 245, 127, 0]))
 
     def test_wrong_mask_size_raises(self):
         with self.assertRaises(ValueError):
             plan.union_masks(2, 2, [b"\x00" * 3])
+
+
+class NoiseTest(unittest.TestCase):
+    """Grain: grey noise around mid grey, built in one go (it was set pixel by pixel: 22 s on a
+    12-megapixel photo)."""
+
+    def test_noise_stays_within_its_amount_of_mid_grey(self):
+        noise = plan.noise_bytes(10000, seed=7, amount=28)
+        self.assertEqual(len(noise), 10000)
+        self.assertGreaterEqual(min(noise), 100)
+        self.assertLessEqual(max(noise), 156)
+        self.assertGreater(len(set(noise)), 40)  # it varies, it is not flat
+
+    def test_the_same_seed_gives_the_same_grain(self):
+        self.assertEqual(plan.noise_bytes(500, seed=7, amount=28), plan.noise_bytes(500, seed=7, amount=28))
+        self.assertNotEqual(plan.noise_bytes(500, seed=7, amount=28), plan.noise_bytes(500, seed=8, amount=28))
 
 
 class RadialMaskTest(unittest.TestCase):
@@ -281,8 +306,14 @@ class RemoveMaskTest(unittest.TestCase):
 class SettingsAndRecipesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="atelier-ops-unit-"))
+        self._pictures = os.environ.get("ATELIER_PICTURES")
+        os.environ["ATELIER_PICTURES"] = str(self.tmp / "pics")  # never the user's Pictures
 
     def tearDown(self):
+        if self._pictures is None:
+            os.environ.pop("ATELIER_PICTURES", None)
+        else:
+            os.environ["ATELIER_PICTURES"] = self._pictures
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_settings_build_sampler_with_overrides(self):
@@ -313,12 +344,13 @@ class SettingsAndRecipesTest(unittest.TestCase):
         self.assertEqual((recipe.positive, recipe.negative), ("", ""))
         self.assertEqual(recipe.checkpoint, "OmniSR_X2_DIV2K.safetensors")
 
-    def test_save_recipe_next_to_document(self):
+    def test_save_recipe_in_the_recipes_folder(self):
         doc = self.tmp / "art.kra"
         recipe = jobs.build_recipe("remove", "", enhance("clean background"), jobs.OperationSettings(), 1, {})
         path, warnings = jobs.save_recipe(recipe, str(doc))
         self.assertEqual(warnings, [])
-        self.assertEqual(path.parent, self.tmp / "art.atelier")
+        self.assertEqual(path.parent, export_names.recipe_folder(str(doc), self.tmp / "pics"))
+        self.assertFalse((self.tmp / "art.atelier").exists())  # never next to the photo
         self.assertEqual(json.loads(path.read_text())["operation"], "remove")
 
     def test_save_recipe_writes_nothing_when_recipes_are_off(self):
@@ -326,10 +358,11 @@ class SettingsAndRecipesTest(unittest.TestCase):
         recipe = jobs.build_recipe("remove", "", None, jobs.OperationSettings(), 1, {})
         off = jobs.OperationSettings(save_recipes=False)
         self.assertEqual(jobs.save_recipe(recipe, str(doc), off), (None, []))
-        self.assertFalse((self.tmp / "art.atelier").exists())
+        self.assertFalse((self.tmp / "pics").exists())
         self.assertEqual(jobs.save_recipe(recipe, "", off), (None, []))  # no unsaved-file warning
         path, warnings = jobs.save_recipe(recipe, str(doc), jobs.OperationSettings())
-        self.assertEqual((path.parent, warnings), (self.tmp / "art.atelier", []))
+        self.assertEqual((path.parent, warnings),
+                         (export_names.recipe_folder(str(doc), self.tmp / "pics"), []))
 
     def test_save_recipe_without_file_name_warns(self):
         recipe = jobs.build_recipe("remove", "", None, jobs.OperationSettings(), 1, {})

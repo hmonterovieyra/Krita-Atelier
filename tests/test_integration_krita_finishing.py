@@ -56,6 +56,21 @@ class KritaFinishingTest(unittest.TestCase):
         differences = [max(abs(a - b) for a, b in zip(sample, base)) for _, sample in g["samples"]]
         self.assertGreaterEqual(max(differences), 2, g["samples"])
 
+    def test_strength_scales_each_effect(self):
+        s = self.r["strength"]
+        self.assertEqual(s["layers"]["Atelier vignette"]["opacity"], 240)  # 120 at 100 %
+        self.assertEqual(s["layers"]["Atelier grain"]["opacity"], 45)  # 90 at 100 %
+        self.assertEqual(s["layers"]["Atelier tone"]["opacity"], 255)  # the filter itself, stronger
+        self.assertGreater(sum(s["tone_after"]), sum(s["tone_at_100"]), s)
+
+    def test_focus_sharpens_the_subject_and_more_strength_sharpens_more(self):
+        # Krita's own Unsharp filter, run from a script, ignored its amount and blurred
+        s = self.r["sharpness"]
+        self.assertGreater(s["focus_100"]["inside"], s["before"]["inside"], s)
+        self.assertGreater(s["focus_200"]["inside"], s["focus_100"]["inside"], s)
+        self.assertEqual(s["focus_100"]["outside"], s["before"]["outside"], s)  # only the subject
+        self.assertEqual(s["layers"], ["Atelier focus"])  # no working layer left behind
+
     def test_focus_and_depth_of_field_need_the_subject_mask(self):
         self.assertIn("subject mask", self.r["errors"]["focus_without_mask"])
         self.assertIn("subject mask", self.r["errors"]["dof_without_mask"])
@@ -83,6 +98,12 @@ class KritaFinishingTest(unittest.TestCase):
                                         "DA3Render", "LoadDA3Model", "LoadImage", "MaskToImage",
                                         "SAM3_Detect", "SaveImage"]])
         self.assertIn("120x80", d["bad_mask"])
+
+    def test_each_effect_is_a_stage_of_the_job(self):
+        # the progress bar and its label say which effect is being made, in the order applied
+        self.assertEqual(self.r["stages"], [["tone", 0, 5], ["focus", 1, 5],
+                                            ["depth_of_field", 2, 5], ["vignette", 3, 5],
+                                            ["grain", 4, 5]])
 
     def test_layers_stack_in_a_fixed_order(self):
         self.assertEqual(self.r["checker"]["order"],

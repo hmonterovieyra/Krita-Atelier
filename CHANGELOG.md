@@ -51,6 +51,96 @@ All notable changes to Krita Atelier are documented here. The format follows
   detail with only paint did not. "Paint from a real painting" (on by default) turns it off, and
   the result says which painting was used. 110 of the 163 public-domain painters have a work;
   the others keep the text-only instruction.
+- Portrait: with Krita Atelier's face parsing node in ComfyUI (`comfyui_nodes/atelier_faceparse`,
+  BiSeNet, code MIT; its CelebAMask-HQ weights are non-commercial and user-downloaded) the eyes,
+  eyebrows, nose, lips and skin come from the parser, whose verdict wins for those parts; without
+  it SAM 3.1 finds them as before. On a real photo of two faces cut by the frame, SAM found only
+  skin (and "lips" around an eye); the parser found eyebrows, eyes and nose, and the under-eyes
+  followed.
+
+- Integrate: with Krita Atelier's PCT-Net node in ComfyUI (`comfyui_nodes/atelier_pctnet`,
+  PCT-Net CNN, MPL-2.0, 8.8 MB) the colour step harmonizes the object to the photo's light and
+  colour, dosed by Colour match; without it the colour match is used. On 12 objects recoloured on
+  purpose in real photos the error to the original was 14.1 against 26.0 for the colour match,
+  which left halos and once made the object worse; the recipe says which method ran.
+
+- Back to photo: **Passes** (1–10) run it again on its own result, a layer each; with
+  **Alternate SDXL and Klein** each pass runs both models, the chosen one first (5 is 5 SDXL and
+  5 Klein passes).
+
+- Finish: **Find subjects** lists every person and object in the picture with their parts, the
+  same search as Detect; click one or several and their union is the subject of Focus, Depth of
+  field and per-object colour, coloured on the canvas. Find subject by name still works and
+  replaces the picks.
+- Finish: a **strength** slider beside each effect (10–200 %, 100 % the effect as before), on
+  once its effect is chosen. It scales the filter itself: brighter shadows for Tone, more
+  sharpening for Focus, a wider blur for Depth of field, a darker Vignette, a stronger Grain.
+- Develop: **Only in the selection** limits every control to the selected part of the photo
+  (Detect → Make it the selection, or drawn; edited with Krita's selection tools); the next
+  slider move follows a new or edited selection; unticked, the whole photo again.
+- Painters and styles: **Per region** with one technique paints only the selection and keeps the
+  rest of the picture; its label and help now say so.
+- Masks: **Line** and **Polygon** in every mask panel (marks, Portrait, Landscape). Line takes
+  Krita's polyline in the mask's colour and brush (straight lines for cables and wires); Polygon
+  takes the polygonal selection tool and paints each closed polygon into the mask.
+- Photo: **Back to photo** repaints the whole picture or the selection as one real photograph
+  (SDXL image-to-image with a photo prompt and the canvas edges kept, or FLUX.2 Klein), so added,
+  drawn or changed parts stop looking painted or pasted; a strength and a "Back to photo" layer.
+
+### Fixed
+
+- Back to photo with Klein dressed nude figures of a drawing as it turned them into a photo: its
+  instruction now keeps exactly what each person wears, or does not wear. The SDXL prompt names
+  no clothing (naming it brings clothing in); a low strength keeps the picture closest.
+
+- Recipes cluttered the Pictures folder: every photo got a `<photo>.atelier` folder next to it.
+  They now go to `<Pictures>/Krita Atelier/Recipes/<document> · <tag>`; Save still exports the
+  old folders' recipes. The tests write to a temporary Pictures folder (`$ATELIER_PICTURES`).
+
+- Masks: a job that used the active selection left it selected, and the next job (Per region,
+  Develop) silently took it; it is now deselected. A mark hidden by the user was deleted by a job
+  that used the selection instead; it is now kept. SAM's points and the Portrait/Landscape mask
+  groups could reach the engine; every read of the photo now leaves out all of the plugin's
+  helper layers.
+- Marks: "Touch to remove" only worked for Clean up; every mark job now takes the touched pieces
+  out first. A mark that was used up, cleared or replaced forgets its pieces and its Refine edge
+  base (moving a Refine slider afterwards rewrote the old, consumed mark).
+- Polygon painted a selection already on the canvas into the mask at once and made its mask
+  layer active again four times a second; it now takes only new polygons and finds its mask
+  once. **Polygon −** takes a polygon out of a mask.
+- Mask panels: each colour chip showed a colour of its own table (the Smooth and Replace chips
+  did not match their marks); it now shows the colour the mask is painted in, from one table.
+  Enhance details has the same mask panel as every mark (Erase, Soften, Line, Polygon, points,
+  Refine edge).
+- The area line ("Uses: …") kept saying "the painted mark" after a job used the mark up; it is
+  refreshed after every job. Remove, and Klein's Remove, Replace and Add, said a missing mark or
+  selection only once their job had started; they now say it at once, like Replace with SDXL.
+- A Finish subject found on one photo was used on another and failed with a size error; it is
+  forgotten there. Enhance details left the regions it had done when a later one failed (a
+  retry repainted them twice); it now removes them. Integrate failed as a whole when only its
+  contact shadow failed, after its mark was used up; it keeps the integration and warns. A mark
+  moved into a group was not found: a second one was made and the moved one reached the engine.
+
+- Remove with Klein and "Cover and fill" left a grey band: the mark was covered by a flat grey
+  patch and Klein kept it as an object (on a real photo). With nothing named in "Fill with" the
+  mark is now filled by Clean up's MAT/LaMa fill, which continues the surroundings; Klein paints
+  only what is named there.
+- Polygon left an empty live selection after each polygon: the brush stopped painting and jobs
+  could take it as their area. It now deselects, and stops watching while a job runs.
+
+- Finish: **Focus blurred the subject instead of sharpening it**, whatever its strength: Krita's
+  Unsharp filter, applied from a script, ignores its amount and blurs. Focus now sharpens by
+  unsharp masking built from Krita's Gaussian blur and the Grain extract / Grain merge blend
+  modes (on a 4310×2080 photo, edge detail in the subject 3.5 → 5.1 at 100 %, 6.6 at 200 %; the
+  background unchanged).
+
+- Apply finishing gave no sign of life: Tone, Focus, Vignette and Grain ran outside the job
+  system, Krita froze (33 s on a 12-megapixel photo with all four) and only a last line said it
+  was done. Every finishing is now a job: the job line says it started and ended, and the bar
+  names each effect ("Grain, step 4 of 4"). Grain is built in one go (22 s → 0.2 s) and the
+  vignette's ramp at 512 px, scaled up (4 s → 0.3 s).
+
+### Added
 
 - Refine edge: **Follow the photo** in every mask panel. BiRefNet HR-matting (MIT), through the
   plugin's own ComfyUI node `comfyui_nodes/atelier_birefnet`, mattes the photo around the mask

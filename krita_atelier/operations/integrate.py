@@ -9,15 +9,16 @@ Two layers, so the user can dose each with its opacity:
 
 Requires Krita and PyQt5; import only from code running inside Krita.
 """
-from PyQt5.QtGui import QColor, QImage
+from PyQt5.QtGui import QColor, QImage, QPainter
 
+from ..comfyui import workflows as wf
 from ..prompting import klein_text
 from ..prompting.enhancer import EnhancedPrompt
 from ..workbench import nodes
 from ..workbench import shadow as shadows
 from ..workbench.compose import add_refine_layer
 from ..workbench.geometry import check_light_side
-from . import _krita, jobs, mark, masked, plan
+from . import _krita, jobs, mark, mask_io, masked, plan
 
 OPERATION = "integrate"
 COLOUR_LAYER = ("Integrated colour", "Integrated colour area")
@@ -41,7 +42,7 @@ def mark_from_layer(doc, node):
     Add makes), else what is painted on it (a pasted layer); what the mark held is replaced.
     Returns the mark layer."""
     width, height = doc.width(), doc.height()
-    alpha = bytes(node.pixelData(0, 0, width, height))[3::4]
+    alpha = mask_io.alpha(node, (0, 0, width, height))
     shown = next((child for child in node.childNodes() if child.type() == "transparencymask"),
                  None)
     if shown is not None:
@@ -72,26 +73,55 @@ def _colour_tables(region, mask, amount):
     return plan.colour_match_tables(obj, around, amount)
 
 
-def _match_colour(doc, selection, amount):
-    """Add the "Integrated colour" layer (step 1); returns (layer or None, params)."""
+def _match_colour(doc, selection, amount, engine=None, settings=None):
+    """Add the "Integrated colour" layer (step 1); returns (layer or None, params). With
+    Krita Atelier's PCT-Net node in ComfyUI the object is harmonized by it (a learned colour and
+    light transform; on real photos its error was about half the colour match's, which left
+    halos), mixed in by `amount`; without it, or when it fails, the object takes the mean and
+    spread of the ring around it (plan.colour_match_tables)."""
     bbox = (selection.x(), selection.y(), selection.width(), selection.height())
     crop = plan.crop_box(bbox, doc.width(), doc.height())
     grow, feather = plan.mask_softening(bbox, "modify")  # the object only, soft edge
     mask = _krita.softened_mask(selection, crop, grow, feather)
     with mark.hidden_marks(doc, None):
         region = _krita.projection(doc).copy(*crop)
-    tables = _colour_tables(region, mask, amount)
-    if tables is None:
-        return None, {"colour_skipped": "no surroundings"}
-    data = bytearray(_rgba(region))
-    for channel in range(3):
-        data[channel::4] = bytes(data[channel::4]).translate(tables[channel])
-    width, height = region.width(), region.height()
-    matched = QImage(bytes(data), width, height, width * 4, QImage.Format_RGBA8888).copy()
+    params, matched = {"colour_method": "match"}, None
+    has_node = getattr(engine, "has_node", None)
+    if has_node is not None and has_node(wf.HARMONIZE_NODE):
+        try:
+            matched = _harmonized(region, mask, amount, engine, settings)
+            params["colour_method"] = "pct-net"
+        except Exception as exc:  # noqa: BLE001 - the colour match does it; the recipe says why
+            params["colour_fallback"] = str(exc)
+    if matched is None:
+        tables = _colour_tables(region, mask, amount)
+        if tables is None:
+            return None, {"colour_skipped": "no surroundings"}
+        data = bytearray(_rgba(region))
+        for channel in range(3):
+            data[channel::4] = bytes(data[channel::4]).translate(tables[channel])
+        width, height = region.width(), region.height()
+        matched = QImage(bytes(data), width, height, width * 4, QImage.Format_RGBA8888).copy()
     layer = add_refine_layer(doc, matched.convertToFormat(QImage.Format_ARGB32), mask,
                              x=crop[0], y=crop[1], name=COLOUR_LAYER[0], mask_name=COLOUR_LAYER[1])
     doc.refreshProjection()
-    return layer, {}
+    return layer, params
+
+
+def _harmonized(region, mask, amount, engine, settings):
+    """The crop harmonized by PCT-Net, mixed with the crop by `amount` (0..1)."""
+    engine, settings = _krita.defaults(engine, settings)
+    with _krita.scratch() as folder:
+        image = _krita.upload(engine, region, folder, OPERATION, "harmonize")
+        mask_name = _krita.upload(engine, _krita.engine_mask(mask), folder, OPERATION, "mask")
+    result = _krita.run_image(engine, wf.harmonize(image, mask_name), settings,
+                              region.width(), region.height())
+    out = region.convertToFormat(QImage.Format_ARGB32)
+    painter = QPainter(out)
+    painter.setOpacity(amount)
+    painter.drawImage(0, 0, result.convertToFormat(QImage.Format_ARGB32))
+    painter.end()
+    return out
 
 
 def _check(selection, light_from, colour, strength):
@@ -114,8 +144,8 @@ def integrate(doc, selection, description="", light_from="left", colour=DEFAULT_
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
     described = " ".join(str(description or "").split())
-    colour_layer, colour_params = (_match_colour(doc, selection, colour) if colour > 0
-                                   else (None, {}))
+    colour_layer, colour_params = (_match_colour(doc, selection, colour, engine, settings)
+                                   if colour > 0 else (None, {}))
     extra = dict(colour_params, colour=colour, light_from=light_from,
                  **({"contact_shadow": True} if contact_shadow else {}))
     area = _object_area(selection) if contact_shadow else None
@@ -150,8 +180,13 @@ def _object_area(selection):
 
 
 def _with_shadow(doc, result, area, light_from, engine):
+    """The contact shadow after the integration: the mark is already used up, so a failure here
+    keeps the integration and says so in a warning instead of failing the whole job."""
     if area is not None:
-        _shadow_layer(doc, area, light_from, engine)
+        try:
+            _shadow_layer(doc, area, light_from, engine)
+        except Exception as exc:  # noqa: BLE001 - reported as a warning
+            result.warnings.append(f"the contact shadow could not be made: {exc}")
     return result
 
 

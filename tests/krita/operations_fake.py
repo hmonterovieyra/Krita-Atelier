@@ -6,9 +6,15 @@ import os
 import traceback
 
 FAKE_COLORS = {"generate": (30, 90, 200), "remove": (200, 40, 40), "expand": (40, 200, 90),
-               "upscale": (250, 220, 20), "refine": (150, 60, 160), "cleanup": (90, 200, 120)}
-PAINTERS_COLOR = (10, 200, 200)
-CAMERA_COLOR = (60, 120, 60)  # the moved view of Move the camera  # anything painted by the people's painting model
+               "upscale": (250, 220, 20), "refine": (150, 60, 160), "cleanup": (90, 200, 120),
+               "harmonize": (20, 100, 240)}
+PAINTERS_COLOR = (10, 200, 200)  # anything painted by the people's painting model
+CAMERA_COLOR = (60, 120, 60)  # the moved view of Move the camera
+# the fake face parser's classes, as shares of the crop: eyebrows, eyes, nose, both lips
+FACE_LABELS = {2: (0.25, 0.28, 0.42, 0.31), 3: (0.58, 0.28, 0.75, 0.31),
+               4: (0.28, 0.35, 0.40, 0.40), 5: (0.60, 0.35, 0.72, 0.40),
+               10: (0.46, 0.42, 0.54, 0.60), 12: (0.38, 0.70, 0.62, 0.74),
+               13: (0.38, 0.74, 0.62, 0.78)}
 
 
 class FakeEngine:
@@ -19,6 +25,9 @@ class FakeEngine:
     def __init__(self):
         self.uploads, self.graphs, self._results, self._sizes = [], [], {}, {}
         self.sam_error = None  # e.g. SAM's no-match message: the detection graph fails with it
+        self.nodes = set()  # the optional nodes this server has (has_node), e.g. AtelierPCTNet
+        self.harmonize_error = None  # the AtelierPCTNet graph fails with it (weights missing)
+        self.face_labels = FACE_LABELS  # what the fake face parser finds
         self.camera = {"roll": 10.0, "pitch": 0.0, "focal": 500.0, "vfov": 60.0}  # GeoCalib's
         self.text_error = None  # e.g. ComfyUI without the AtelierGeoCalib node
 
@@ -85,7 +94,29 @@ class FakeEngine:
             key = f"fake-mask-{len(self._results)}.png"
             self._results[key] = bytes(data)
             return [{"filename": key}]
-        if "ReActorFaceSwap" in types:  # the target image keeps its size, the faces change
+        if "AtelierFaceParse" in types:  # a face's class map at the crop's size (CelebAMask-HQ)
+            from PyQt5.QtGui import QColor
+            w, h = self._sizes[types["LoadImage"]["image"]]
+            labels = QImage(w, h, QImage.Format_Grayscale8)
+            labels.fill(QColor(1, 1, 1))  # skin
+            for cls, (x0, y0, x1, y1) in self.face_labels.items():
+                for yy in range(int(y0 * h), int(y1 * h)):
+                    for xx in range(int(x0 * w), int(x1 * w)):
+                        labels.setPixelColor(xx, yy, QColor(cls, cls, cls))
+            data = QByteArray()
+            buf = QBuffer(data)
+            buf.open(QIODevice.WriteOnly)
+            labels.save(buf, "PNG")
+            key = f"fake-labels-{len(self._results)}.png"
+            self._results[key] = bytes(data)
+            return [{"filename": key}]
+        if "AtelierPCTNet" in types and self.harmonize_error:
+            from krita_atelier.comfyui.client import ComfyError
+            raise ComfyError(self.harmonize_error)
+        if "AtelierPCTNet" in types:  # the crop keeps its size; a flat colour marks the result
+            w, h = self._sizes[types["LoadImage"]["image"]]
+            kind = "harmonize"
+        elif "ReActorFaceSwap" in types:  # the target image keeps its size, the faces change
             target = next(n for n in graph.values() if n["class_type"] == "ReActorFaceSwap")
             w, h = self._sizes[graph[target["inputs"]["input_image"][0]]["inputs"]["image"]]
             kind = "refine"
@@ -131,6 +162,9 @@ class FakeEngine:
 
     def download(self, image):
         return self._results[image["filename"]]
+
+    def has_node(self, node):
+        return node in self.nodes
 
     def run_text(self, graph, key, timeout=600):
         """Like Krita Atelier's GeoCalib node: the camera as JSON under `key`."""
@@ -250,7 +284,8 @@ def pixel(node, x, y):
 
 
 def recipes(kra):
-    folder = os.path.splitext(kra)[0] + ".atelier"
+    from krita_atelier import export_names
+    folder = str(export_names.recipe_folder(kra, export_names.pictures_dir()))
     if not os.path.isdir(folder):
         return []
     return [json.load(open(os.path.join(folder, f))) for f in sorted(os.listdir(folder))]
@@ -671,6 +706,8 @@ def build(out_dir):
     res["straighten"] = _straighten(settings)
     res["remove_shadow"] = _remove_shadow()
     res["integrate_layer"] = _integrate_layer()
+    res["consume"] = _consume()
+    res["small_bugs"] = _small_bugs()
     return res
 
 
@@ -709,6 +746,28 @@ def _integrate(settings):
         "positive": graph["prompts"][0], "negative": graph["prompts"][1],
         "recipe": [result.recipe.operation, result.recipe.params.get("colour"),
                    result.recipe.params.get("light_from"), result.recipe.params.get("strength")]}
+    out["sdxl"]["colour_method"] = result.recipe.params.get("colour_method")
+    # PCT-Net in ComfyUI: the colour step is its harmonization, dosed by the colour amount; when
+    # it fails (weights missing) the colour match does it, and the recipe says why
+    harmonized = {}
+    for case, amount, error in (("full", 1.0, None), ("half", 0.5, None),
+                                ("failed", 1.0, "ComfyUI job failed: PCT-Net weights not found")):
+        hdoc = new_document(f"integrate-pct-{case}", 120, 100)
+        wb_nodes.add_paint_layer(hdoc, hdoc.rootNode(), "Object", square,
+                                 above=hdoc.rootNode().childNodes()[0])
+        hengine = FakeEngine()
+        hengine.nodes = {"AtelierPCTNet"}
+        hengine.harmonize_error = error
+        hresult = integrate(hdoc, sel, "a yellow box", light_from="right", colour=amount,
+                            strength=0.4, seed=5, engine=hengine, settings=settings)
+        hcolour = _named(hdoc, "Integrated colour")
+        harmonized[case] = {"inside": pixel(hcolour, 60, 40)[:3],
+                            "graph": [g["types"] for g in hengine.graphs
+                                      if "AtelierPCTNet" in g["types"]] != [],
+                            "method": hresult.recipe.params.get("colour_method"),
+                            "fallback": hresult.recipe.params.get("colour_fallback")}
+        hdoc.close()
+    out["harmonize"] = harmonized
     # a contact shadow: lit from the left, cast to the right on the ground, never on the object
     shaded = new_document("integrate-shadow", 200, 100)
     wb_nodes.add_paint_layer(shaded, shaded.rootNode(), "Object", square.copy(0, 0, 120, 100),
@@ -814,6 +873,18 @@ def _cleanup(settings):
     out["lama"] = {"graph": engine.graphs[-1]["fill_model"], "recipe": lama.recipe.checkpoint,
                    "filled": pixel(lama.layer, 30, 30)[:3], "default_recipe": default.recipe.checkpoint}
     engine.fills = []
+    # Remove with Klein, "Cover and fill" and nothing named: Clean up's fill on the remove mark
+    # (Klein kept the flat grey patch as an object on a real photo)
+    doc.setSelection(corner)
+    mk.mark_from_selection(doc, "remove")
+    removed = cleanup.clean(doc, mk.mask_selection(doc, "remove"), engine=engine,
+                            settings=settings, operation="remove",
+                            layer=("Removed object", "Removed area"))
+    out["as_remove"] = {"layer": removed.layer.name(),
+                        "children": [c.name() for c in removed.layer.childNodes()],
+                        "operation": removed.recipe.operation,
+                        "filled": pixel(removed.layer, 30, 30)[:3],
+                        "remove_mark_left": mk.find_mark(doc, "remove") is not None}
     doc.close()
     wide = new_document("cleanup-wide", 2200, 300)
     wb_nodes.add_paint_layer(wide, wide.rootNode(), "Photo", photo.scaled(2200, 300))
@@ -982,6 +1053,115 @@ def _bounds(node):
 
 def _named(doc, name):
     return next(n for n in doc.rootNode().childNodes() if n.name() == name)
+
+
+def _consume():
+    """A job consumes the area it used: its mark (deleted), or the selection when there was no
+    visible mark (deselected, the mark the user hid kept); the unused one stays."""
+    from krita import Selection
+    from krita_atelier.operations import mark as mk
+    from krita_atelier.operations.jobs import OperationSettings
+    from krita_atelier.operations.remove_object import remove
+    settings = OperationSettings(steps=3, save_recipes=False)
+    out = {}
+    for case in ("selection", "mark"):
+        doc = new_document(f"consume-{case}", 200, 160)
+        sel = Selection()
+        sel.select(20, 20, 40, 40, 255)
+        doc.setSelection(sel)
+        mk.mark_from_selection(doc, "remove")  # a painted mark (the selection is gone)
+        if case == "selection":
+            mk.find_mark(doc, "remove").setVisible(False)  # hidden: the selection is the area
+        other = Selection()
+        other.select(100, 60, 50, 50, 255)
+        doc.setSelection(other)
+        remove(doc, mk.mask_selection(doc, "remove"), seed=1, engine=FakeEngine(),
+               settings=settings)
+        left = mk.find_mark(doc, "remove")
+        out[case] = {"mark_left": left is not None,
+                     "selection_left": mk.mask_io.active_selection(doc) is not None}
+        doc.close()
+    return out
+
+
+def _small_bugs():
+    """Enhance details leaves nothing half done when a region fails; Integrate keeps its result
+    when only the contact shadow fails; a mark moved into a group is still the mark."""
+    from krita import Selection
+    from krita_atelier.operations import details, integrate, masked
+    from krita_atelier.operations import mark as mk
+    from krita_atelier.operations.jobs import OperationSettings
+    settings = OperationSettings(steps=3, save_recipes=False)
+    out = {}
+    doc = new_document("details-fail", 200, 160)
+    two = Selection()
+    two.select(10, 10, 30, 30, 255)
+    doc.setSelection(two)
+    mk.mark_from_selection(doc, "details")
+    two.select(140, 100, 30, 30, 255)
+    doc.setSelection(two)
+    mk.mark_from_selection(doc, "details")  # two separate painted areas: two regions
+    real = masked.inpaint_selection
+    calls = []
+
+    def second_fails(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("ComfyUI job failed: out of memory")
+        return real(*args, **kwargs)
+
+    masked.inpaint_selection = second_fails
+    before = [n.name() for n in doc.rootNode().childNodes()]
+    try:
+        details.enhance_marked(doc, mk.mask_selection(doc, "details"), "hand", engine=FakeEngine(),
+                               settings=settings)
+        out["details_error"] = None
+    except RuntimeError as exc:
+        out["details_error"] = str(exc)
+    finally:
+        masked.inpaint_selection = real
+    out["details_layers_added"] = [n.name() for n in doc.rootNode().childNodes()
+                                   if n.name() not in before]
+    out["details_mark_kept"] = mk.find_mark(doc, "details") is not None
+    doc.close()
+
+    doc = new_document("integrate-shadow", 200, 160)
+    area = Selection()
+    area.select(60, 40, 40, 80, 255)
+    doc.setSelection(area)
+    mk.mark_from_selection(doc, "integrate")
+    real_shadow = integrate._shadow_layer
+    integrate._shadow_layer = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no shadow"))
+    try:
+        result = integrate.integrate(doc, mk.mask_selection(doc, "integrate"), "a chair",
+                                     colour=0, engine=FakeEngine(), settings=settings,
+                                     contact_shadow=True)
+        out["integrate"] = {"layer": result.layer.name(),
+                            "warned": any("shadow" in w for w in result.warnings)}
+    except Exception as exc:  # noqa: BLE001 - reported to the test
+        out["integrate"] = {"error": str(exc)}
+    finally:
+        integrate._shadow_layer = real_shadow
+    doc.close()
+
+    doc = new_document("mark-in-group", 120, 80)
+    area = Selection()
+    area.select(10, 10, 20, 20, 255)
+    doc.setSelection(area)
+    node = mk.mark_from_selection(doc, "remove")
+    group = doc.createGroupLayer("My group")
+    doc.rootNode().addChildNode(group, None)
+    clone = node.duplicate()
+    node.remove()
+    group.addChildNode(clone, None)
+    doc.refreshProjection()
+    out["group"] = {"found": mk.find_mark(doc, "remove") is not None,
+                    "area": mk.mask_selection(doc, "remove") is not None,
+                    "helper": any(n.name() == clone.name() for n in mk.helpers(doc))}
+    mk.ensure_mark(doc, "remove")
+    out["group"]["marks"] = len(mk.marks(doc))  # no second mark made next to it
+    doc.close()
+    return out
 
 
 def __main__(args):

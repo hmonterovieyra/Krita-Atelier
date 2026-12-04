@@ -23,6 +23,14 @@ def checker_document():
     return doc
 
 
+def edge_energy(doc, x0, x1):
+    """Mean step between horizontal neighbours of the projection's red channel, columns x0..x1."""
+    image = doc.projection(0, 0, doc.width(), doc.height())
+    steps = [abs(image.pixelColor(x, y).red() - image.pixelColor(x + 1, y).red())
+             for y in range(doc.height()) for x in range(x0, x1 - 1)]
+    return round(sum(steps) / len(steps), 3)
+
+
 def half_mask(width, height, left=True):
     from PyQt5.QtGui import QColor, QImage
     image = QImage(width, height, QImage.Format_Grayscale8)
@@ -130,6 +138,15 @@ def build(out_dir):
     res["grain"] = {"layers": describe(flat),
                     "samples": [[list(point), projection_pixel(flat, *point)] for point in points],
                     "before": [200, 180, 150]}
+    strong = finishing.Finishing(tone=True, vignette=True, grain=True,
+                                 strength={"tone": 200, "vignette": 200, "grain": 50})
+    finishing.apply_finishing(flat, strong)
+    res["strength"] = {"layers": describe(flat)}
+    finishing.apply_finishing(flat, finishing.Finishing(tone=True, strength={"tone": 200}))
+    res["strength"]["tone_after"] = projection_pixel(flat, 20, 40)  # tone alone: no vignette
+    finishing.apply_finishing(flat, finishing.Finishing(tone=True))
+    res["strength"]["tone_at_100"] = projection_pixel(flat, 20, 40)
+
     res["errors"] = {"focus_without_mask": _error(lambda: finishing.apply_finishing(
         flat, finishing.Finishing(focus=True))),
         "dof_without_mask": _error(lambda: finishing.apply_finishing(
@@ -149,6 +166,24 @@ def build(out_dir):
                       "order": [n.name() for n in checker.rootNode().childNodes()]}
     checker.close()
 
+    soft = checker_document()  # a soft picture: the checker, blurred, so it can get sharper
+    from krita_atelier.workbench import nodes as _nodes
+    _nodes.apply_filter(soft, soft.rootNode().childNodes()[0], "gaussian blur",
+                        {"horizRadius": 3, "vertRadius": 3, "lockAspect": True})
+    soft.refreshProjection()
+    soft.waitForDone()
+    inside, outside = (0, 56), (64, 120)  # the halves, away from the mask's edge at x = 60
+    sharp = {"before": {"inside": edge_energy(soft, *inside), "outside": edge_energy(soft, *outside)}}
+    for strength in (100, 200):
+        finishing.apply_finishing(soft, finishing.Finishing(focus=True, strength={"focus": strength}),
+                                  subject_mask=subject)
+        soft.waitForDone()
+        sharp[f"focus_{strength}"] = {"inside": edge_energy(soft, *inside),
+                                      "outside": edge_energy(soft, *outside)}
+    sharp["layers"] = [n.name() for n in soft.topLevelNodes() if n.name() != "Background"]
+    res["sharpness"] = sharp
+    soft.close()
+
     depth_doc = checker_document()
     engine = DepthEngine()
     area = finishing.depth_area(depth_doc, subject, engine=engine)
@@ -164,9 +199,12 @@ def build(out_dir):
                                                                     engine=engine))}
     depth_doc.close()
 
+    stages = []
     finishing.apply_finishing(flat, finishing.Finishing(focus=True, depth_of_field=True, tone=True,
                                                         grain=True, vignette=True),
-                              subject_mask=half_mask(120, 80))
+                              subject_mask=half_mask(120, 80),
+                              on_progress=lambda e: stages.append([e.stage, e.index, e.count]))
+    res["stages"] = stages
     res["all"] = {"order": [n.name() for n in flat.rootNode().childNodes()],
                   "count": len(describe(flat))}
     res["cleared"] = [finishing.clear_finishing(flat), finishing.clear_finishing(flat)]

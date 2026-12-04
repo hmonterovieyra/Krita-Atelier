@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from ..workbench import nodes
 from . import mark
 
-PREVIEW_LAYER = "Atelier preview"
+PREVIEW_LAYER = mark.PREVIEW_LAYER
 PREVIEW_COLOR = (230, 0, 230)
 PREVIEW_OPACITY = 150
 

@@ -42,6 +42,20 @@ class KritaDevelopTest(unittest.TestCase):
                              [[name, "filterlayer"] for name in LAYERS])
             self.assertNotEqual(d["after"], d["before"], depth)
 
+    def test_a_zone_limits_every_control_to_it_until_it_is_taken_off(self):
+        # XS = 10, 40, 128, 220, 250; the zone is x < 128
+        for depth in ("U8", "U16"):
+            z = self.result[depth]["zone"]
+            self.assertIn("Brightness and contrast", z["names"], depth)
+            for i in (0, 1):  # inside: brighter
+                self.assertGreater(sum(z["zoned"][i]), sum(z["before"][i]), (depth, z))
+            for i in (3, 4):  # outside: untouched, also after a slider moved
+                self.assertEqual(z["zoned"][i], z["before"][i], (depth, z))
+                self.assertEqual(z["live"][i], z["before"][i], (depth, z))
+            self.assertGreater(sum(z["live"][1]), sum(z["zoned"][1]), (depth, z))
+            self.assertGreater(sum(z["whole"][3]), sum(z["before"][3]), (depth, z))  # zone off
+            self.assertEqual(z["groups"], ["Atelier develop"], depth)  # rebuilt, never doubled
+
     def test_moving_a_control_changes_the_same_layers_live(self):
         for depth in ("U8", "U16"):
             d = self.result[depth]

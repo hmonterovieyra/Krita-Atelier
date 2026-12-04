@@ -19,6 +19,12 @@ before any commercial use.
   descriptions.
 - [GeoCalib](https://github.com/cvg/GeoCalib) by Veicht et al., ETH Zurich, through the plugin's
   own node in `comfyui_nodes/atelier_geocalib`.
+- [face-parsing](https://github.com/yakhyo/face-parsing) by Yakhyokhuja Valikhujaev (BiSeNet,
+  code MIT): its model code is shipped in `comfyui_nodes/atelier_faceparse/bisenet` with the
+  changes its README lists. Its weights are not shipped (CelebAMask-HQ, non-commercial).
+- [PCT-Net](https://github.com/rakutentech/pct-net-image-harmonization) by Guerreiro, Nakazawa
+  and Stenger (CVPR 2023), Rakuten Group, MPL-2.0: the files its CNN model needs are shipped in
+  `comfyui_nodes/atelier_pctnet/pctnet` with only their imports changed (see its README).
 
 ## Paintings
 
@@ -37,6 +43,8 @@ read the model's page before you use it.
 | Model | Used by | Licence |
 | --- | --- | --- |
 | GeoCalib `pinhole.tar` | Photo > Straighten | Code Apache-2.0, weights CC BY 4.0 (GeoCalib README) |
+| PCT-Net `PCTNet_CNN.pth` (8.8 MB) | Objects > Integrate (colour step) | MPL-2.0 (PCT-Net repository) |
+| face-parsing `resnet18.pt` (55 MB, optional, user-downloaded) | People > Portrait (face parts) | Code MIT; trained on CelebAMask-HQ: non-commercial research use only, never shipped |
 | `1xDeNoise_realplksr_otf` by Phhofm | Photo > Reduce noise | CC BY 4.0 (its release page) |
 | `1xDeJPG_realplksr_otf`, `4xNomosWebPhoto_RealPLKSR` | Smooth, Upscale | Model card |
 | FLUX.2 Klein 4B (`flux-2-klein-4b-Q4_K_M.gguf`, `qwen_3_4b_fp4_flux2`, `flux2-vae`) | Model menu: FLUX.2 Klein | Apache-2.0 |

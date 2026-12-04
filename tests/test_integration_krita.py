@@ -21,7 +21,8 @@ def run_krita_module(module, out_dir):
     errors_path = Path(out_dir) / "errors.txt"
     env = dict(os.environ, KRITA_EXTRA_PATH=str(REPO / "tests" / "krita"),
                ATELIER_RESULT=str(result_path), ATELIER_OUT_DIR=str(out_dir),
-               ATELIER_MODULE=module, ATELIER_ERRORS=str(errors_path))
+               ATELIER_MODULE=module, ATELIER_ERRORS=str(errors_path),
+               ATELIER_PICTURES=str(Path(out_dir) / "pictures"))  # never the user's Pictures
     proc = subprocess.run(["bash", str(REPO / "scripts" / "krita-headless.sh"), "atelier_runner"],
                           env=env, capture_output=True, text=True, timeout=300)
     errors = errors_path.read_text() if errors_path.exists() else ""

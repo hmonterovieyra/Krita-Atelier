@@ -46,10 +46,10 @@ class Recipe:
         data.pop("version", None)
         return cls(**data)
 
-    def save_next_to(self, document_path, stamp=None):
-        """Write to `<doc stem>.atelier/<stamp>-<operation>.json` without overwriting earlier recipes."""
-        document_path = Path(document_path)
-        folder = document_path.with_name(document_path.stem + ".atelier")
+    def save_in(self, folder, stamp=None):
+        """Write to `<folder>/<stamp>-<operation>.json` without overwriting earlier recipes
+        (export_names.recipe_folder says which folder)."""
+        folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         stamp = stamp or datetime.now().strftime("%Y%m%d-%H%M%S")
         path = folder / f"{stamp}-{self.operation}.json"

@@ -172,7 +172,7 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
             mask = _added(engine, settings, region, patch, mask)
         layer = add_refine_layer(doc, patch, mask, x=cx, y=cy, name=layer_name_,
                                  mask_name=mask_name)
-    mark.discard_mark(doc, kind)
+    mark.consume(doc, kind, selection)
     recipe = jobs.build_recipe(
         kind, text, None, settings, seed,
         _params(doc.width(), doc.height(), size, steps, instruction=instruction,

@@ -58,13 +58,14 @@ STRINGS = {
                                "from its surroundings without it",
         "error_empty_remove_klein": "With FLUX.2 Klein, write what to remove.",
         "remove_fill": "Fill without naming",
-        "remove_fill_tooltip": "FLUX.2 Klein: the mark is covered by a grey patch and filled with "
-                               "the background around it, so nothing has to be named. For what is "
-                               "hard to describe, like an arm cut by the edge of the photo.",
+        "remove_fill_tooltip": "Nothing has to be named: the mark is filled with the background "
+                               "around it (Clean up's MAT or LaMa fill). For what is hard to "
+                               "describe, like an arm cut by the edge of the photo.",
         "remove_fill_with": "Fill with",
         "remove_fill_with_placeholder": "optional, e.g. the beige wall",
-        "remove_fill_with_tooltip": "Fill without naming: what should be there instead. Without "
-                                    "it Klein continues what surrounds the mark, people included.",
+        "remove_fill_with_tooltip": "Optional: what should be there instead, e.g. \"the beige "
+                                    "wall\"; then Klein paints it. Empty, the surroundings are "
+                                    "continued (leave it empty for that, do not write it).",
         "describe_marked": "Describe the mark",
         "describe_marked_tooltip": "The local vision model names what the mark covers; you can "
                                    "correct it before running.",
@@ -198,6 +199,12 @@ STRINGS = {
         "subject": "Subject to find",
         "subject_placeholder": "subject for segmentation (default: the prompt)",
         "find_subject": "Find subject",
+        "find_subjects": "Find subjects",
+        "find_subjects_tooltip": "Lists every person and object in the picture with their parts "
+                                 "(the field above, when filled, is what to look for); click one "
+                                 "or several: together they are the subject of Focus and Depth "
+                                 "of field.",
+        "subjects_picked": "Subject: {names}",
         "subject_none": "Subject: none found",
         "subject_found": "Subject: {name} ({count} match(es))",
         "colour": "Colour",
@@ -212,11 +219,14 @@ STRINGS = {
         "finish_depth_of_field": "Depth of field",
         "finish_vignette": "Vignette",
         "finish_grain": "Grain",
+        "finish_strength_tooltip": "How strong this effect is: 100 % is the usual effect; more "
+                                   "makes the filter itself stronger (more sharpening, more blur, "
+                                   "brighter shadows), not only its layer more opaque.",
         "apply_finishing": "Apply finishing",
         "finishing_done": "Finishing layers: {count}",
         "finishing_depth": "Depth of field followed the photo's depth (Depth Anything 3).",
         "mix": "Mix techniques",
-        "mix_regions": "Per region: first technique on the subject, second on the background",
+        "mix_regions": "Per region: the first technique only in the selection (a second one, outside it)",
         "show_examples": "Show technique examples",
         "rendering_examples": "Rendering technique examples...",
         "examples_done": "Technique examples ready: {count}",
@@ -286,6 +296,11 @@ STRINGS = {
         "stage.cut": "Cutting out",
         "stage.masks": "Building masks",
         "stage.layers": "Adding layers",
+        "stage.tone": "Tone",
+        "stage.focus": "Focus",
+        "stage.depth_of_field": "Depth of field",
+        "stage.vignette": "Vignette",
+        "stage.grain": "Grain",
         "stage_steps": "{stage} {value}/{maximum}",
         "stage_line": "{stage} (step {index} of {count})",
         "tech.oil_impasto": "Oil impasto",
@@ -382,6 +397,31 @@ STRINGS = {
         "upscale_clean_tooltip": "Removes the blocks and halos of JPEG compression before "
                                  "upscaling (1xDeJPG; about 10 s more on a 2.6 MP photo).",
         "tab_finish": "Finish",
+        "tab_photoreal": "Back to photo",
+        "photoreal_intro": "Repaint the picture, or the selected part, as one real photograph: "
+                           "what was added, drawn or changed takes the photo's light, shadows, "
+                           "colour, grain and focus, and stops looking painted or pasted. The "
+                           "result is a new \"Back to photo\" layer.",
+        "photoreal_description": "What it shows",
+        "photoreal_description_placeholder": "Optional, e.g. a woman on a beach at sunset",
+        "photoreal_strength": "Strength",
+        "photoreal_strength_tooltip": "Low only evens out what was added; high makes everything "
+                                      "a photograph but changes more details (faces too). With "
+                                      "Klein it is the result layer's opacity.",
+        "photoreal_zone": "Only in the selection",
+        "photoreal_zone_tooltip": "Only the selected part becomes a photo, the rest stays as it "
+                                  "is. Select it first: Find → Make it the selection, or Krita's "
+                                  "selection tools (Shift adds, Alt takes away).",
+        "photoreal_passes": "Passes",
+        "photoreal_passes_tooltip": "How many times it runs, each pass on the previous result: a "
+                                    "drawing gets closer to a photo each time. Each pass leaves "
+                                    "its own layer. With Alternate, each pass runs both models "
+                                    "(5 is 5 SDXL and 5 Klein passes).",
+        "photoreal_alternate": "Alternate SDXL and Klein",
+        "photoreal_alternate_tooltip": "Each pass runs both models, the one chosen above first "
+                                       "(SDXL, Klein, SDXL, Klein…): in trials it got to a photo "
+                                       "fastest.",
+        "back_to_photo": "Back to photo",
         "tab_portrait": "Portrait",
         "tab_landscape": "Landscape",
         "hint_landscape": "The sky, the vegetation and the water of the photo: their colour, and "
@@ -909,6 +949,24 @@ STRINGS = {
                                  "of an object or of what surrounds it.",
         "refine_followed": "The {part} mask follows the photo's edge. Hide the masks to see "
                            "the result.",
+        "mask_line": "Line",
+        "mask_line_tooltip": "Straight lines on this mask (a cable, a wire, an edge): click where "
+                             "it starts, click at each bend, double-click where it ends. As wide "
+                             "as the brush.",
+        "mask_lining": "Lines on the {part} mask: click the start, each bend, double-click the "
+                       "end. Hide the masks to see the result.",
+        "mask_polygon": "Polygon",
+        "mask_polygon_tooltip": "An exact outline on this mask: click each corner and "
+                                "double-click to close; the polygon is painted into the mask. "
+                                "Draw as many as you need.",
+        "mask_polygoning": "Polygons on the {part} mask: click each corner, double-click to "
+                           "close; each one is painted into the mask.",
+        "mask_polygon_minus": "Polygon −",
+        "mask_polygon_minus_tooltip": "Take an exact outline out of this mask: click each "
+                                      "corner and double-click to close; the polygon is taken "
+                                      "out. Draw as many as you need.",
+        "mask_polygon_erasing": "Taking polygons out of the {part} mask: click each corner, "
+                                "double-click to close.",
         "mask_soften": "Soften edge",
         "mask_soften_tooltip": "A blur brush on this mask: pass it along the edge and the mask "
                                "fades there instead of stopping sharply.",
@@ -1022,6 +1080,16 @@ STRINGS = {
         "hdr.detail": "Gritty detail",
         "develop_vibrance": "Vibrance",
         "develop_vibrance_tooltip": "More or less colour saturation.",
+        "develop_zone": "Only in the selection",
+        "develop_zone_tooltip": "Develop only the selected part of the photo. Select it first: "
+                                "Find → pick the object → Make it the selection, or draw it; "
+                                "Krita's selection tools add (Shift) or take away (Alt) parts.",
+        "develop_zone_update": "Use the selection again",
+        "develop_zone_update_tooltip": "Redraw now with the current selection (moving a slider "
+                                       "also follows a new or edited selection).",
+        "develop_zone_done": "Develop limited to the selection.",
+        "error_no_selection_zone": "Select a part of the photo first (Find → Make it the "
+                                   "selection, or Krita's selection tools).",
         "develop_reset": "Reset",
         "develop_reset_tooltip": "Every control to zero and the develop layers removed. Use it "
                                  "after retouching the photo: the next move reads its dark and "
@@ -1068,7 +1136,7 @@ STRINGS = {
         "technique_people_model_tooltip": "The canvas is repainted a second time with Painter's Checkpoint and its people are kept over the first repaint: the people (faces too) look painted and stay recognisable, while the rest keeps the painter's look. Twice the time when the canvas has people.",
         "technique_people_model_missing": "Needs Painter's Checkpoint (PaintersCheckpoint_1.1.safetensors) in ComfyUI's checkpoints folder.",
         "apply_technique": "Apply to canvas",
-        "mix_regions_tooltip": "The subject is the active selection (draw it, or use Detect → Make it the selection); without a selection, the subject found in the Finish tab.",
+        "mix_regions_tooltip": "The first technique paints only the active selection (draw it, or use Detect → Make it the selection, then add with Shift or take away with Alt using Krita's selection tools); with one technique the rest of the picture stays as it is, a second one paints outside the selection. Without a selection, the subject found in the Finish tab.",
         "error_no_region_subject": "Per region needs a subject: select it (or use Detect → Make it the selection), or find it in the Finish tab.",
         "expand_prompt": "Description",
         "expand_placeholder": "what continues outside, e.g. more beach and sky",
@@ -1280,8 +1348,9 @@ STRINGS = {
                                       "prompts are translated from the first job.",
         "settings_save_recipes": "Save recipes",
         "settings_save_recipes_tooltip": "After each job, write how it was made (prompt, model, seed, "
-                                         "settings) in a <document>.atelier folder next to the "
-                                         "document. Off: no folder is created.",
+                                         "settings) in Pictures/Krita Atelier/Recipes, one folder "
+                                         "per document (never next to the photo). Off: nothing is "
+                                         "written.",
         "settings_auto_model_tooltip": "Photos use a photographic model, painters and styles an artistic one and anime or manga an anime one, among the checkpoints ComfyUI lists. The model above is used when none fits.",
         "models_by_style": "Models in use - photo: {photo}; painting: {art}; anime: {anime}",
         "models_unknown": "Models in use: waiting for the server's list of checkpoints.",
@@ -1348,13 +1417,14 @@ STRINGS = {
                                "rellena la marca con su entorno sin él",
         "error_empty_remove_klein": "Con FLUX.2 Klein, escriba qué quitar.",
         "remove_fill": "Rellenar sin nombrar",
-        "remove_fill_tooltip": "FLUX.2 Klein: lo marcado se tapa con un parche gris y se rellena con "
-                               "el fondo que lo rodea, sin tener que nombrarlo. Para lo que es "
+        "remove_fill_tooltip": "Sin tener que nombrarlo: lo marcado se rellena con el fondo que lo "
+                               "rodea (el relleno MAT o LaMa de Limpiar escena). Para lo que es "
                                "difícil de describir, como un brazo cortado por el borde de la foto.",
         "remove_fill_with": "Rellenar con",
         "remove_fill_with_placeholder": "opcional, p. ej. la pared beige",
-        "remove_fill_with_tooltip": "Rellenar sin nombrar: lo que debería verse en su lugar. Sin "
-                                    "esto Klein continúa lo que rodea la marca, personas incluidas.",
+        "remove_fill_with_tooltip": "Opcional: lo que debería verse en su lugar, p. ej. \"la pared "
+                                    "beige\"; entonces lo pinta Klein. Vacío, se continúa el "
+                                    "entorno (déjelo vacío para eso, no lo escriba).",
         "describe_marked": "Describir lo marcado",
         "describe_marked_tooltip": "El modelo de visión local nombra lo que cubre la marca; puede "
                                    "corregirlo antes de ejecutar.",
@@ -1489,6 +1559,12 @@ STRINGS = {
         "subject": "Sujeto a buscar",
         "subject_placeholder": "sujeto para segmentar (por defecto: el prompt)",
         "find_subject": "Buscar sujeto",
+        "find_subjects": "Buscar sujetos",
+        "find_subjects_tooltip": "Lista todas las personas y objetos de la imagen con sus partes "
+                                 "(el campo de arriba, si tiene texto, dice qué buscar); haga clic "
+                                 "en uno o varios: juntos son el sujeto de Foco y Profundidad de "
+                                 "campo.",
+        "subjects_picked": "Sujeto: {names}",
         "subject_none": "Sujeto: no encontrado",
         "subject_found": "Sujeto: {name} ({count} coincidencia(s))",
         "colour": "Color",
@@ -1503,12 +1579,15 @@ STRINGS = {
         "finish_depth_of_field": "Profundidad de campo",
         "finish_vignette": "Viñeta",
         "finish_grain": "Grano",
+        "finish_strength_tooltip": "Qué tan fuerte es este efecto: 100 % es el efecto habitual; "
+                                   "más hace más fuerte el filtro mismo (más nitidez, más "
+                                   "desenfoque, sombras más claras), no solo más opaca su capa.",
         "apply_finishing": "Aplicar acabado",
         "finishing_done": "Capas de acabado: {count}",
         "finishing_depth": "La profundidad de campo siguió la profundidad de la foto "
                            "(Depth Anything 3).",
         "mix": "Mezclar técnicas",
-        "mix_regions": "Por región: la primera técnica en el sujeto, la segunda en el fondo",
+        "mix_regions": "Por región: la primera técnica solo en la selección (una segunda, fuera de ella)",
         "show_examples": "Ver ejemplos de técnicas",
         "rendering_examples": "Renderizando ejemplos de técnicas...",
         "examples_done": "Ejemplos de técnicas listos: {count}",
@@ -1578,6 +1657,11 @@ STRINGS = {
         "stage.cut": "Recortando",
         "stage.masks": "Creando máscaras",
         "stage.layers": "Agregando capas",
+        "stage.tone": "Tono",
+        "stage.focus": "Foco",
+        "stage.depth_of_field": "Profundidad de campo",
+        "stage.vignette": "Viñeta",
+        "stage.grain": "Grano",
         "stage_steps": "{stage} {value}/{maximum}",
         "stage_line": "{stage} (paso {index} de {count})",
         "tech.oil_impasto": "Óleo empastado",
@@ -1676,6 +1760,32 @@ STRINGS = {
         "upscale_clean_tooltip": "Quita los bloques y halos de la compresión JPEG antes de "
                                  "escalar (1xDeJPG; unos 10 s más en una foto de 2,6 MP).",
         "tab_finish": "Acabado",
+        "tab_photoreal": "Volver a foto",
+        "photoreal_intro": "Repinta la imagen, o la parte seleccionada, como una sola fotografía "
+                           "real: lo agregado, dibujado o cambiado toma la luz, las sombras, el "
+                           "color, el grano y el foco de la foto, y deja de verse pintado o "
+                           "pegado. El resultado es una capa nueva \"Back to photo\".",
+        "photoreal_description": "Qué muestra",
+        "photoreal_description_placeholder": "Opcional, p. ej. una mujer en una playa al atardecer",
+        "photoreal_strength": "Fuerza",
+        "photoreal_strength_tooltip": "Baja solo empareja lo agregado; alta vuelve todo una "
+                                      "fotografía pero cambia más detalles (también las caras). "
+                                      "Con Klein es la opacidad de la capa del resultado.",
+        "photoreal_zone": "Solo en la selección",
+        "photoreal_zone_tooltip": "Solo la parte seleccionada pasa a ser foto, el resto queda "
+                                  "como está. Selecciónela primero: Detectar → Convertir en "
+                                  "selección, o las herramientas de selección de Krita (Mayús "
+                                  "agrega, Alt quita).",
+        "photoreal_passes": "Pasadas",
+        "photoreal_passes_tooltip": "Cuántas veces se corre, cada pasada sobre el resultado "
+                                    "anterior: un dibujo se acerca más a una foto cada vez. Cada "
+                                    "pasada deja su propia capa. Con Alternar, cada pasada corre "
+                                    "los dos modelos (5 son 5 pasadas de SDXL y 5 de Klein).",
+        "photoreal_alternate": "Alternar SDXL y Klein",
+        "photoreal_alternate_tooltip": "Cada pasada corre los dos modelos, primero el elegido arriba "
+                                       "(SDXL, Klein, SDXL, Klein…): en las pruebas fue lo que más "
+                                       "rápido llegó a una foto.",
+        "back_to_photo": "Volver a foto",
         "tab_portrait": "Retrato",
         "tab_landscape": "Paisaje",
         "hint_landscape": "El cielo, la vegetación y el agua de la foto: su color y un cielo "
@@ -2221,6 +2331,24 @@ STRINGS = {
                                  "máscara de un objeto o de lo que lo rodea.",
         "refine_followed": "La máscara de {part} sigue el borde de la foto. Oculte las máscaras "
                            "para ver el resultado.",
+        "mask_line": "Línea",
+        "mask_line_tooltip": "Líneas rectas en esta máscara (un cable, un alambre, un borde): "
+                             "clic donde empieza, clic en cada quiebre, doble clic donde termina. "
+                             "Del ancho del pincel.",
+        "mask_lining": "Líneas en la máscara de {part}: clic en el inicio, en cada quiebre y "
+                       "doble clic en el final. Oculte las máscaras para ver el resultado.",
+        "mask_polygon": "Polígono",
+        "mask_polygon_tooltip": "Un contorno exacto en esta máscara: clic en cada esquina y doble "
+                                "clic para cerrar; el polígono se pinta en la máscara. Dibuje "
+                                "todos los que necesite.",
+        "mask_polygoning": "Polígonos en la máscara de {part}: clic en cada esquina y doble clic "
+                           "para cerrar; cada uno se pinta en la máscara.",
+        "mask_polygon_minus": "Polígono −",
+        "mask_polygon_minus_tooltip": "Quita un contorno exacto de esta máscara: clic en cada "
+                                      "esquina y doble clic para cerrar; el polígono se quita. "
+                                      "Dibuje todos los que necesite.",
+        "mask_polygon_erasing": "Quitando polígonos de la máscara de {part}: clic en cada "
+                                "esquina y doble clic para cerrar.",
         "mask_soften": "Suavizar borde",
         "mask_soften_tooltip": "Un pincel que difumina esta máscara: páselo por el borde y la "
                                "máscara se desvanece ahí en vez de cortar en seco.",
@@ -2338,6 +2466,18 @@ STRINGS = {
         "hdr.detail": "Detalle marcado",
         "develop_vibrance": "Viveza",
         "develop_vibrance_tooltip": "Más o menos saturación del color.",
+        "develop_zone": "Solo en la selección",
+        "develop_zone_tooltip": "Revela solo la parte seleccionada de la foto. Selecciónela "
+                                "primero: Detectar → elija el objeto → Convertir en selección, o "
+                                "dibújela; las herramientas de selección de Krita agregan "
+                                "(Mayús) o quitan (Alt) partes.",
+        "develop_zone_update": "Volver a tomar la selección",
+        "develop_zone_update_tooltip": "Redibuja ahora con la selección actual (mover un "
+                                       "deslizador también sigue una selección nueva o editada).",
+        "develop_zone_done": "Revelado limitado a la selección.",
+        "error_no_selection_zone": "Primero seleccione una parte de la foto (Detectar → "
+                                   "Convertir en selección, o las herramientas de selección de "
+                                   "Krita).",
         "develop_reset": "Restablecer",
         "develop_reset_tooltip": "Todos los controles a cero y las capas de revelado quitadas. "
                                  "Úselo después de retocar la foto: el próximo cambio vuelve a "
@@ -2385,7 +2525,7 @@ STRINGS = {
         "technique_people_model_tooltip": "El lienzo se repinta una segunda vez con Painter's Checkpoint y se toman de ahí las personas: quedan pintadas (caras incluidas) y reconocibles, mientras el resto conserva el estilo del pintor. Tarda el doble cuando hay personas.",
         "technique_people_model_missing": "Requiere Painter's Checkpoint (PaintersCheckpoint_1.1.safetensors) en la carpeta de checkpoints de ComfyUI.",
         "apply_technique": "Aplicar al lienzo",
-        "mix_regions_tooltip": "El sujeto es la selección activa (dibújela, o use Detectar → Convertir en selección); sin selección, el sujeto encontrado en la pestaña Acabado.",
+        "mix_regions_tooltip": "La primera técnica pinta solo la selección activa (dibújela, o use Detectar → Convertir en selección, y luego agregue con Mayús o quite con Alt con las herramientas de selección de Krita); con una sola técnica el resto de la imagen queda como está, una segunda pinta fuera de la selección. Sin selección, el sujeto encontrado en la pestaña Acabado.",
         "error_no_region_subject": "Por región necesita un sujeto: selecciónelo (o use Detectar → Convertir en selección), o búsquelo en la pestaña Acabado.",
         "expand_prompt": "Descripción",
         "expand_placeholder": "qué continúa afuera, p. ej. más playa y cielo",
@@ -2600,9 +2740,9 @@ STRINGS = {
                                       "que los prompts se traduzcan desde el primer trabajo.",
         "settings_save_recipes": "Guardar recetas",
         "settings_save_recipes_tooltip": "Después de cada trabajo, guarda cómo se hizo (prompt, "
-                                         "modelo, semilla, ajustes) en una carpeta "
-                                         "<documento>.atelier junto al documento. Desactivado: no se "
-                                         "crea ninguna carpeta.",
+                                         "modelo, semilla, ajustes) en Imágenes/Krita Atelier/Recipes, "
+                                         "una carpeta por documento (nunca junto a la foto). "
+                                         "Desactivado: no se escribe nada.",
         "settings_auto_model_tooltip": "Las fotos usan un modelo fotográfico, los pintores y estilos uno artístico y el anime o manga uno de anime, entre los checkpoints que lista ComfyUI. Si ninguno corresponde, se usa el modelo de arriba.",
         "models_by_style": "Modelos en uso - foto: {photo}; pintura: {art}; anime: {anime}",
         "models_unknown": "Modelos en uso: esperando la lista de checkpoints del servidor.",

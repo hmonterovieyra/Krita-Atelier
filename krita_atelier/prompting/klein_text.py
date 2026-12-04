@@ -5,6 +5,7 @@ thing to change; it ignores a mark painted on a second image (checked on real im
 operations send a crop centred on the mark and keep only the masked area of the result. Reference
 images follow image 1. The user's own words are kept as written: Klein reads any language.
 """
+import re
 
 KEEP = "Keep everything else unchanged, with the same lighting, perspective and style."
 _MARKED = {
@@ -79,6 +80,22 @@ def style_instruction(phrase, description=""):
             "their poses and the faces of the people; change only the painting technique.")
 
 
+# A catalog phrase names what the painter painted ("sensual stylized figures", "ballet dancers"):
+# with Klimt's, Klein painted his figures into a plain background, with or without the painting
+# (seeds 3, 7, 11, 2026-12-04); without that clause and with the painting it did not.
+_PEOPLE = re.compile(
+    r"\b(?:figures?|people|persons?|nudes?|wom[ae]n|m[ae]n|faces?|heads|bodies|limbs|"
+    r"(?:self-)?portraits?|peasants?|dancers?|dances?|eyebrows|bathers?|crowds?|children|kids|beauties|bijin-ga|"
+    r"saints?|madonnas?|angels?|workers|somnambulists?)\b", re.IGNORECASE)
+
+
+def _paint_only(phrase):
+    """`phrase` without the clauses that name people; the first one ("painting in the style of
+    …") always stays, a painter's name may hold such a word."""
+    head, *rest = [part.strip() for part in _clean(phrase).split(",")]
+    return ", ".join([head] + [part for part in rest if part and not _PEOPLE.search(part)])
+
+
 def painting_instruction(phrase, description=""):
     """Repaint image 1 with the paint of image 2, a detail of a real painting (catalog.paintings):
     its brushwork and palette, nothing of what it shows. The whole painting leaked its content and
@@ -86,7 +103,7 @@ def painting_instruction(phrase, description=""):
     described = _clean(description)
     about = f" Description of the picture: {described}." if described else ""
     return ("Image 2 is a detail of a painting. Repaint image 1 with the brushwork, colour palette, "
-            f"texture and paint handling of image 2 ({_clean(phrase)}).{about} Keep the "
+            f"texture and paint handling of image 2 ({_paint_only(phrase)}).{about} Keep the "
             "composition, the subjects, their poses and the faces of the people of image 1; take "
             "nothing else from image 2.")
 

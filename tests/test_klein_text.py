@@ -52,6 +52,29 @@ class OtherInstructionsTest(unittest.TestCase):
         self.assertIn("take nothing else from image 2", text)
         self.assertNotIn("Description", kt.painting_instruction("x", ""))
 
+    def test_painting_instruction_drops_the_people_the_phrase_names(self):
+        # "sensual stylized figures" made Klein paint Klimt's figures into a plain background,
+        # with or without the painting (seeds 3, 7, 11); the detail already carries the paint
+        text = kt.painting_instruction(
+            "painting in the style of Gustav Klimt, gold leaf patterns, mosaic-like ornament, "
+            "sensual stylized figures", "a woman, front")
+        self.assertIn("(painting in the style of Gustav Klimt, gold leaf patterns, mosaic-like "
+                      "ornament)", text)
+        self.assertNotIn("figures", text)
+        self.assertIn("Description of the picture: a woman, front.", text)  # the user's words stay
+        for phrase, kept in (
+                ("painting in the style of Edgar Degas, ballet dancers, pastel textures",
+                 "painting in the style of Edgar Degas, pastel textures"),
+                ("painting in the style of Rembrandt, introspective faces, thick impasto",
+                 "painting in the style of Rembrandt, thick impasto"),
+                ("painting in the style of Frida Kahlo, intense self-portraits, joined eyebrows, "
+                 "lush plants", "painting in the style of Frida Kahlo, lush plants")):
+            self.assertIn(f"({kept})", kt.painting_instruction(phrase))
+
+    def test_the_text_only_style_instruction_keeps_the_whole_phrase(self):
+        text = kt.style_instruction("painting in the style of Gustav Klimt, sensual stylized figures")
+        self.assertIn("sensual stylized figures", text)
+
     def test_face_instruction_takes_the_face_of_image_2(self):
         text = kt.face_instruction()
         self.assertIn("image 2", text)

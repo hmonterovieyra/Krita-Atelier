@@ -89,6 +89,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Painters and styles with FLUX.2 Klein no longer paint new people into the picture when the
+  painter is painted from a detail of their painting: the painter's catalog phrase names what
+  they painted ("sensual stylized figures" for Klimt), and Klein filled a plain background with
+  those figures. The instruction now keeps only the clauses about the paint; the detail of the
+  painting already carries the brushwork and the palette. A painter described in words only can
+  still add figures of their own.
 - The Light Lab's AI relight lost focus and detail: Krita's blur radius is a third of its number
   as a Gaussian's sigma, so the relit picture (about one megapixel, scaled up) brought its own
   soft details and a halo formed at strong edges. The plugin's new light transfer node

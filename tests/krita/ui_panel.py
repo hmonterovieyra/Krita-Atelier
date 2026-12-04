@@ -2492,6 +2492,46 @@ def build(out_dir):
     res["background_tab"] = back
     bg_doc.close()
 
+    # From another image: refused without another image, or without an object there; the
+    # reference's selection lands in the picture in front, inside the picture's selection.
+    import transfer as tr_scene
+    tr_target = tr_scene.picture("transfer-picture")
+    tr_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                for k, v in vars(real_ops).items()})
+    tp = make_panel(tr_target, PanelEngine(), ops=tr_ops)
+    tp.show_tab("transfer")
+    trans = {}
+    tp.refresh_transfer_sources()
+    reference = None
+    if tp.transfer_source_combo.count() == 0:
+        tp.transfer_button.click()
+        process_events_until(lambda: tp._job is None, 3000)
+        trans["no_source"] = tp.error_label.text()
+    reference = bg_scene.photo_document("transfer-reference")
+    tp.refresh_transfer_sources()
+    names = [tp.transfer_source_combo.itemText(i) for i in range(tp.transfer_source_combo.count())]
+    trans["sources_have_reference"] = "transfer-reference" in names
+    trans["sources_skip_front"] = "transfer-picture" not in names
+    tp.transfer_source_combo.setCurrentIndex(names.index("transfer-reference"))
+    tp.transfer_button.click()
+    process_events_until(lambda: tp._job is None, 3000)
+    trans["no_object"] = {"error": tp.error_label.text(), "calls": len(tr_ops.transfer.calls)}
+    ref_sel = _BgSel()
+    ref_sel.select(*bg_scene.SUBJECT, 255)
+    reference.setSelection(ref_sel)
+    box_sel = _BgSel()
+    box_sel.select(10, 20, 100, 60, 255)
+    tr_target.setSelection(box_sel)
+    tp.transfer_button.click()
+    process_events_until(lambda: tp._job is None, 3000)
+    call = tr_ops.transfer.calls[-1] if tr_ops.transfer.calls else {}
+    trans["brought"] = {"top": top_level(tr_target), "error": tp.error_label.text(),
+                        "box": list(call.get("box") or []), "refine": call.get("refine"),
+                        "result": tp.result_label.text()}
+    res["transfer_tab"] = trans
+    reference.close()
+    tr_target.close()
+
     # The docker wraps the panel.
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()

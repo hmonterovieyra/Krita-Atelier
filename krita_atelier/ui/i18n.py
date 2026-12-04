@@ -571,6 +571,27 @@ STRINGS = {
         "error_background_no_subject": "There is no subject: find it or select it first.",
         "error_background_no_photo": "Choose the background photo first.",
         "error_background_no_text": "Describe the new background first.",
+        "tab_transfer": "From another image",
+        "hint_transfer": "Bring an object from another open image into the picture in front: "
+                         "select it there (or name it), come back to the picture and press Bring. "
+                         "It lands on its own layer: move or scale it with the Transform tool "
+                         "(Ctrl+T), then Integrate → Mark the active layer and Integrate match "
+                         "its light.",
+        "transfer_source": "Take from",
+        "transfer_refresh": "Refresh",
+        "transfer_open": "Open an image…",
+        "transfer_opened": "Opened {name}: select the object there (or name it below), then come back to the picture.",
+        "transfer_unnamed": "(unnamed image)",
+        "transfer_what": "Object",
+        "transfer_what_placeholder": "the lamp, the dog… (empty: that image's selection)",
+        "transfer_refine": "Refine the object's edge with BiRefNet",
+        "transfer_bring": "Bring to the picture",
+        "transfer_done": "Move or scale it with the Transform tool (Ctrl+T), then Integrate → "
+                         "Mark the active layer and Integrate to match its light and shadows.",
+        "error_transfer_no_object": "There is no object: select it or name it in the other image first.",
+        "error_transfer_no_source": "Open another image to take the object from (Open an image…).",
+        "error_transfer_not_found": "That object was not found in the other image.",
+        "error_transfer_open": "Krita could not open {path}.",
         "error_integrate_no_added": "The added object's layer is gone: mark the object or use "
                                     "Mark the active layer.",
         "points_title": "Points",
@@ -1595,6 +1616,27 @@ STRINGS = {
         "error_background_no_subject": "No hay sujeto: búsquelo o selecciónelo primero.",
         "error_background_no_photo": "Elija primero la foto del fondo.",
         "error_background_no_text": "Describa primero el fondo nuevo.",
+        "tab_transfer": "Desde otra imagen",
+        "hint_transfer": "Traiga un objeto de otra imagen abierta a la imagen del frente: "
+                         "selecciónelo allí (o nómbrelo), vuelva a la imagen y pulse Traer. "
+                         "Llega en su propia capa: muévalo o escálelo con la herramienta "
+                         "Transformar (Ctrl+T); luego Integrar → Marcar la capa activa e "
+                         "Integrar igualan su luz.",
+        "transfer_source": "Tomar de",
+        "transfer_refresh": "Actualizar",
+        "transfer_open": "Abrir una imagen…",
+        "transfer_opened": "Se abrió {name}: seleccione allí el objeto (o nómbrelo abajo) y vuelva a la imagen.",
+        "transfer_unnamed": "(imagen sin nombre)",
+        "transfer_what": "Objeto",
+        "transfer_what_placeholder": "la lámpara, el perro… (vacío: la selección de esa imagen)",
+        "transfer_refine": "Afinar el borde del objeto con BiRefNet",
+        "transfer_bring": "Traer a la imagen",
+        "transfer_done": "Muévalo o escálelo con la herramienta Transformar (Ctrl+T); luego "
+                         "Integrar → Marcar la capa activa e Integrar para igualar su luz y sombras.",
+        "error_transfer_no_object": "No hay objeto: selecciónelo o nómbrelo primero en la otra imagen.",
+        "error_transfer_no_source": "Abra otra imagen de la que tomar el objeto (Abrir una imagen…).",
+        "error_transfer_not_found": "No se encontró ese objeto en la otra imagen.",
+        "error_transfer_open": "Krita no pudo abrir {path}.",
         "error_integrate_no_added": "La capa del objeto agregado ya no está: marque el objeto o "
                                     "use Marcar la capa activa.",
         "points_title": "Puntos",

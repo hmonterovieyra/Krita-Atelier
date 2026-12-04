@@ -54,12 +54,12 @@ def _subject_bytes(doc, subject):
     return data
 
 
-def _photo(doc):
+def visible_photo(doc):
     with mark.hidden_marks(doc, None):  # never a mark in the picture
         return _krita.projection(doc)
 
 
-def refined(doc, mask, engine, settings):
+def refined(doc, mask, engine, settings, operation=REMOVE):
     """`mask` (document-sized gray bytes) with BiRefNet's matte of the photo in the band around
     its edge (workbench.mask_edges.follow): the core and the far outside stay."""
     has_node = getattr(engine, "has_node", None)
@@ -71,7 +71,8 @@ def refined(doc, mask, engine, settings):
         raise NoSubject("there is no subject: find it or select it first")
     x, y, w, h = box
     with _krita.scratch() as folder:
-        image = _krita.upload(engine, _photo(doc).copy(x, y, w, h), folder, REMOVE, "photo")
+        image = _krita.upload(engine, visible_photo(doc).copy(x, y, w, h), folder, operation,
+                              "photo")
     graph, save = wf.birefnet(image)
     result = engine.run_nodes(graph, timeout=settings.timeout)
     if result.error is not None:
@@ -105,7 +106,7 @@ def remove(doc, subject, refine=False, engine=None, settings=None, on_progress=N
     if refine:
         mask = refined(doc, mask, engine, settings)
     stages.start("layers")
-    layer = _subject_layer(doc, _photo(doc), mask)
+    layer = _subject_layer(doc, visible_photo(doc), mask)
     hidden = []
     for node in nodes.top_level(doc):
         if node != layer and node.visible():
@@ -177,7 +178,8 @@ def _light_layer(doc, photo, mask, amount):
         return nodes._packed(_krita.scaled(image, sw, sh).convertToFormat(QImage.Format_RGBA8888), 4)
     small_mask = nodes.gray_bytes(_krita.scaled(nodes.gray_image(mask, width, height), sw, sh)
                                   .convertToFormat(QImage.Format_Grayscale8))
-    tables = bd.light_tables(small_rgba(photo), small_rgba(_photo(doc)), small_mask, sw, sh, amount)
+    tables = bd.light_tables(small_rgba(photo), small_rgba(visible_photo(doc)), small_mask, sw, sh,
+                             amount)
     if tables is None:
         return None
     data = bytearray(nodes._packed(photo.convertToFormat(QImage.Format_RGBA8888), 4))
@@ -217,7 +219,7 @@ def change(doc, subject, backdrop, light=DEFAULT_LIGHT, light_from="left", shado
     mask = _subject_bytes(doc, subject)
     if refine:
         mask = refined(doc, mask, engine, settings)
-    photo = _photo(doc)
+    photo = visible_photo(doc)
     if backdrop.kind != "generated" or klein:
         stages.start("background")
     created = []

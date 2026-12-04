@@ -132,6 +132,18 @@ the subject's edge to the photo's, hair included (the plugin's ComfyUI node
 
 To blur the background instead, use **Photo > Finish > Depth of field**.
 
+## Bringing an object from another image
+
+**Objects > From another image** takes an object out of another open image and brings it into
+the picture in front. Open the other image (**Open an image…** opens it in Krita), select the
+object there with any Krita tool (or write its name in **Object** and SAM 3 finds it), come back
+to the picture and press **Bring to the picture**. With **Refine the object's edge with BiRefNet**
+its edge follows the photo first. The object lands on its own "Transferred object" layer (a
+transparency mask holds its edge), inside the picture's selection when there is one, else low in
+the middle at no more than its own size, and becomes the active layer. Move, scale, rotate or
+put it in perspective with Krita's Transform tool (Ctrl+T), then **Integrate > Mark the active
+layer** and **Integrate** match its light and add its shadow. Neither image's layers change.
+
 ## Choosing the model: SDXL or FLUX.2 Klein
 
 Every tab that generates starts with a **Model** menu: **SDXL** (the default, the pipeline
@@ -365,6 +377,7 @@ next to the `.kra`; an unsaved document gets the `document_not_saved` warning in
 | `mix(doc, prompt, choices, masks, source="prompt", strength=0.7, fidelity=None)` | `technique_mix` | one "Technique: …" layer per chosen technique, mixed at its weight; `source="canvas"` repaints the visible canvas (image-to-image) instead of generating from the prompt, and `fidelity` (0–1) keeps its edges through the SDXL union ControlNet |
 | `background.remove(doc, subject, refine=False)` | `background` | "Subject" layer (the picture with a transparency mask from the subject's Grayscale8 mask, optionally refined by BiRefNet) on top; the other top-level layers hidden |
 | `background.change(doc, subject, backdrop, light=0.5, light_from="left", shadow=False, refine=False, klein=False)` | `background` | "New background" (`workbench.backdrop.Backdrop`: colour, gradient, image or generated), "Contact shadow", "Subject" and "Subject light" over the untouched photo |
+| `transfer.transfer(source, mask, target, refine=False, box=None)` | `transfer` | "Transferred object" layer in `target`: the object (a Grayscale8 mask over `source`) cut out of `source`, scaled into `box` or set low in the middle, made the active layer |
 
 `mark.mask_selection(doc, operation)` gives the selection for remove / replace / modify: the painted
 pixels of that operation's visible mark (`mark.ensure_mark(doc, operation)`,

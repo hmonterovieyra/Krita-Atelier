@@ -70,7 +70,7 @@ GROUPS = (("create", ("create", "references", "techniques", "expand")),
           ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "upscale")),
           ("people", ("portrait", "details", "faceswap")),
           ("landscape", ("landscape", "scene_cleanup")),
-          ("objects", ("detect", "background", "remove", "replace", "modify", "add", "integrate")),
+          ("objects", ("detect", "background", "transfer", "remove", "replace", "modify", "add", "integrate")),
           ("output", ("save", "settings")))
 
 EXPAND_SIDES = ("left", "top", "right", "bottom")
@@ -132,6 +132,7 @@ def default_operations():
     from ..operations import denoise as denoising
     from ..operations import mask_points
     from ..operations import background
+    from ..operations import transfer
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
                             swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png)
@@ -204,7 +205,8 @@ def default_operations():
                            show_preview=preview.show,
                            clear_preview=preview.clear,
                            background_remove=background.remove,
-                           background_change=background.change)
+                           background_change=background.change,
+                           transfer=transfer.transfer)
 
 
 def _describe_canvas(png, client):
@@ -335,6 +337,7 @@ class AtelierPanel(QWidget):
                            ("finish", self._build_finish_tab),
                            ("detect", self._build_detect_tab),
                            ("background", self._build_background_tab),
+                           ("transfer", self._build_transfer_tab),
                            ("details", self._build_details_tab),
                            ("faceswap", self._build_faceswap_tab),
                            ("portrait", self._build_portrait_tab),
@@ -391,6 +394,8 @@ class AtelierPanel(QWidget):
                                self.landscape_analyze_button,  # the rest: only once analyzed
                                self.background_find_button, self.background_remove_button,
                                self.background_change_button]  # its source fields: by source
+        self.action_buttons += [self.transfer_open_button, self.transfer_refresh_button,
+                                self.transfer_button]
         self._update_estimate()
 
     def _build_groups(self):
@@ -1067,6 +1072,106 @@ class AtelierPanel(QWidget):
         if klein and self.background_source_combo.currentData() == "generated":
             return self._klein_run("background_change", job)
         self._run("background_change", job)
+
+    def _build_transfer_tab(self, page, layout):
+        """Take an object out of another open image (its selection, or what Find finds there) and
+        bring it into the picture in front, on its own layer."""
+        form = QFormLayout()
+        self.transfer_source_combo = QComboBox(page)
+        self.transfer_source_combo.setObjectName("transfer_source")
+        self.transfer_refresh_button = self._button("transfer_refresh", self.refresh_transfer_sources)
+        form.addRow(self._t("transfer_source"),
+                    self._field_row(page, self.transfer_source_combo, self.transfer_refresh_button))
+        self.transfer_open_button = self._button("transfer_open", self.on_transfer_open)
+        form.addRow("", self.transfer_open_button)
+        self.transfer_what_edit = QLineEdit(page)
+        self.transfer_what_edit.setPlaceholderText(self._t("transfer_what_placeholder"))
+        form.addRow(self._t("transfer_what"), self.transfer_what_edit)
+        self.transfer_refine_check = QCheckBox(self._t("transfer_refine"), page)
+        self.transfer_refine_check.setToolTip(self._t("background_refine_tooltip"))
+        form.addRow("", self.transfer_refine_check)
+        layout.addLayout(form)
+        self.transfer_button = self._primary(self._button("transfer_bring", self.on_transfer))
+        layout.addWidget(self.transfer_button)
+        self._transfer_sources = []
+        self.refresh_transfer_sources()
+
+    def refresh_transfer_sources(self):
+        """The open images other than the one in front, by name."""
+        try:
+            krita = self._krita()
+            active = krita.activeDocument()
+            documents = [d for d in krita.documents() if d is not None and d != active]
+        except Exception:  # noqa: BLE001 - no Krita yet: an empty list
+            documents = []
+        current = self.transfer_source_combo.currentText()
+        self._transfer_sources = documents
+        self.transfer_source_combo.clear()
+        for doc in documents:
+            name = Path(doc.fileName()).name if doc.fileName() else doc.name()
+            self.transfer_source_combo.addItem(name or self._t("transfer_unnamed"))
+        index = self.transfer_source_combo.findText(current)
+        if index >= 0:
+            self.transfer_source_combo.setCurrentIndex(index)
+
+    def on_transfer_open(self):
+        path, _ = QFileDialog.getOpenFileName(self, self._t("choose_image"), "", payload.IMAGE_FILTER)
+        if not path:
+            return
+        krita = self._krita()
+        doc = krita.openDocument(path)
+        if doc is None:
+            return self._show_error(self._t("error_transfer_open", path=path))
+        window = krita.activeWindow()
+        if window is not None:
+            window.addView(doc)
+        self.refresh_transfer_sources()
+        name = Path(doc.fileName()).name if doc.fileName() else doc.name()
+        self.transfer_source_combo.setCurrentIndex(self.transfer_source_combo.findText(name))
+        self.result_label.setText(self._t("transfer_opened", name=name))
+
+    def _transfer_source(self):
+        index = self.transfer_source_combo.currentIndex()
+        if index < 0 or index >= len(self._transfer_sources):
+            raise _InputError("error_transfer_no_source")
+        return self._transfer_sources[index]
+
+    @staticmethod
+    def _selection_mask(doc):
+        """The document's selection as a document-sized Grayscale8 mask, or None."""
+        selection = doc.selection()
+        if selection is None or selection.width() <= 0 or selection.height() <= 0:
+            return None
+        width, height = doc.width(), doc.height()
+        data = bytes(selection.pixelData(0, 0, width, height))
+        return QImage(data, width, height, width, QImage.Format_Grayscale8).copy()
+
+    def on_transfer(self):
+        def job(doc, engine, progress):
+            source = self._transfer_source()
+            what = self.transfer_what_edit.text().strip()
+            if what:
+                found = self._ops.find_subject(source, what, engine=engine,
+                                               settings=self._settings, on_progress=progress)
+                mask = max(found, key=lambda o: o.bbox[2] * o.bbox[3]).mask if found else None
+                if mask is None:
+                    raise _InputError("error_transfer_not_found")
+            else:
+                mask = self._selection_mask(source)
+            selection = doc.selection()
+            box = None
+            if selection is not None and selection.width() > 0 and selection.height() > 0:
+                box = (selection.x(), selection.y(), selection.width(), selection.height())
+            return self._ops.transfer(source, mask, doc,
+                                      refine=self.transfer_refine_check.isChecked(), box=box,
+                                      engine=engine, settings=self._settings, on_progress=progress)
+
+        def done(result):
+            lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                         self.lang)
+            self.result_label.setText("\n".join(lines + [self._t("transfer_done")]))
+        self.refresh_transfer_sources()
+        self._run("transfer_bring", job, done=done)
 
     def _build_expand_tab(self, page, layout):
         form = QFormLayout()

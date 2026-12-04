@@ -8,6 +8,11 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Objects > From another image: an object selected (or named, found by SAM 3) in another open
+  image is brought into the picture on its own layer, inside the picture's selection or low in
+  the middle, its edge optionally refined by BiRefNet; then Krita's Transform tool and Integrate
+  finish it.
+
 - Objects > Background: **Remove background** puts the subject (the selection, or Find
   subject's) on its own layer over transparency, the other layers hidden, not changed;
   **Change background** puts a colour, a gradient, the user's photo or one described in words

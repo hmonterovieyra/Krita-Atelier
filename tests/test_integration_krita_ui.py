@@ -493,7 +493,7 @@ class KritaPanelTest(unittest.TestCase):
                               "upscale"),
                     "people": ("portrait", "details", "faceswap"),
                     "landscape": ("landscape", "scene_cleanup"),
-                    "objects": ("detect", "background", "remove", "replace", "modify", "add", "integrate"),
+                    "objects": ("detect", "background", "transfer", "remove", "replace", "modify", "add", "integrate"),
                     "output": ("save", "settings")}
         self.assertEqual(self.r["sections"], {
             g: [tr("tab_" + k, "en") for k in keys] if keys else None
@@ -509,7 +509,8 @@ class KritaPanelTest(unittest.TestCase):
                          ("integrate", "integrate"),
                          ("expand", "expand"), ("upscale", "upscale_x2"),
                          ("finish", "apply_finishing"), ("faceswap", "swap_faces"),
-                         ("develop", "develop_auto"), ("background", "background_change")):
+                         ("develop", "develop_auto"), ("background", "background_change"),
+                         ("transfer", "transfer_bring")):
             self.assertIn(run, buttons[tab], tab)
         for tab in ("replace", "modify", "add", "integrate"):
             self.assertEqual(buttons[tab].count("mark_brush"), 1, tab)
@@ -545,6 +546,20 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(b["no_text"], {"error": tr("error_background_no_text", "en"),
                                         "calls": 0})
         self.assertEqual(b["no_photo"], tr("error_background_no_photo", "en"))
+
+    def test_transfer_tab_brings_the_other_images_selection_into_the_picture(self):
+        t = self.r["transfer_tab"]
+        if "no_source" in t:  # only when no other image was open before the reference
+            self.assertEqual(t["no_source"], tr("error_transfer_no_source", "en"))
+        self.assertTrue(t["sources_have_reference"])
+        self.assertTrue(t["sources_skip_front"])
+        self.assertEqual(t["no_object"], {"error": tr("error_transfer_no_object", "en"),
+                                          "calls": 1})
+        b = t["brought"]
+        self.assertEqual(b["error"], "")
+        self.assertEqual(b["top"], ["Picture", "Transferred object"])
+        self.assertEqual((b["box"], b["refine"]), ([10, 20, 100, 60], False))
+        self.assertIn(tr("transfer_done", "en"), b["result"])
 
     def test_change_face_puts_the_reference_face_on_every_face_or_the_selected_ones(self):
         self.assertEqual(self.r["faceswap_no_reference"],

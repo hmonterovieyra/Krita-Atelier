@@ -227,6 +227,16 @@ def iclight_size(width, height):
     return tuple(max(256, min(1024, round(side * scale / 64) * 64)) for side in (width, height))
 
 
+TRANSFER_SPREAD = 6  # the light transfer smooths over this many of the relit picture's pixels
+
+
+def transfer_radius(width, engine_width):
+    """The light transfer's radius (px of the `width` photo) for a relit picture `engine_width`
+    wide: its pixels scaled up are soft and carry the model's own details, so the light is
+    smoothed over TRANSFER_SPREAD of them and the photo's detail finer than that comes back."""
+    return max(2, round(TRANSFER_SPREAD * width / engine_width))
+
+
 def iclight_position(direction):
     """The IC-Light LightSource gradient for a light from `direction`; None for front or back,
     which no gradient draws (IC-Light then starts from noise)."""

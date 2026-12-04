@@ -157,6 +157,11 @@ class IcLightTest(unittest.TestCase):
         self.assertEqual(lt.iclight_size(4225, 1948), (1024, 448))
         self.assertEqual(lt.iclight_size(3000, 4000), (640, 832))
 
+    def test_the_transfer_radius_grows_with_the_scale_up(self):
+        self.assertEqual(lt.transfer_radius(4225, 1504), 17)  # Klein's picture, 2.8 times up
+        self.assertEqual(lt.transfer_radius(4225, 1024), 25)  # IC-Light's, 4.1 times up
+        self.assertEqual(lt.transfer_radius(500, 1504), 2)  # never under 2 px
+
     def test_a_side_light_becomes_its_gradient_and_front_or_back_none(self):
         self.assertEqual(lt.iclight_position("left"), "Left Light")
         self.assertEqual(lt.iclight_position("top_right"), "Top Right Light")

@@ -7,10 +7,12 @@
   transparency mask is the light's field (workbench.light.light_field: its direction, elevation,
   hardness and, when given, the picture's depth, near things catching more light). Every layer
   can be dimmed, recoloured, moved or turned off afterwards.
-- AI relight (FLUX.2 Klein): the picture repainted with the light in words; an "Atelier relight"
-  group keeps Klein's picture only as the low frequencies ("Relit light", blurred) and brings the
-  photo's own detail back ("Original detail", its high pass in Grain merge), so skin, texture,
-  edges, faces and identity stay.
+- AI relight (FLUX.2 Klein or IC-Light): the picture repainted with the light in words; an
+  "Atelier relight" group keeps the relit picture only as light ("Relit light") and brings the
+  photo's own detail back ("Original detail", in Grain merge), so skin, texture, edges, faces and
+  identity stay. With the plugin's light transfer node in ComfyUI both are split along the photo's
+  edges (a guided filter: no halo, nothing of the model's own detail); without it Krita's
+  Gaussian blur and high pass split them.
 
 Both can be limited to a region: the subject, the background (the subject's mask inverted) or a
 selection, as the group's transparency mask. Requires Krita and PyQt5.
@@ -37,6 +39,7 @@ LIGHT_NAMES = {"key": "Key light", "fill": "Fill light", "rim": "Rim light"}
 SHADOW_COLOUR = (40, 40, 60)
 STEPS = 4
 STAGES = ("upload", "edit", "layers")
+INVERT = bytes(range(255, -1, -1))  # a bytes.translate table: white becomes black
 
 
 def _mask_bytes(mask, width, height):
@@ -137,20 +140,55 @@ def detail_radius(width, height):
     return max(2, round(max(width, height) / 250))
 
 
-def _relit_group(doc, picture, relit, radius, area, detail=None):
-    """The "Atelier relight" group: `relit` (a document-sized QImage) blurred as the low
-    frequencies, the photo's high pass over it in Grain merge (limited to `detail`, gray bytes,
-    when given) and `area` as the group's mask."""
+def _transfer(engine, settings, picture, relit, radius):
+    """(light, detail) document-sized QImages from the plugin's light transfer node, or None when
+    ComfyUI lacks it (then Krita's blur and high pass split them)."""
+    has_node = getattr(engine, "has_node", None)
+    if has_node is None or not has_node(wf.LIGHT_TRANSFER_NODE):
+        return None
+    with _krita.scratch() as folder:
+        photo = _krita.upload(engine, picture, folder, RELIGHT, "photo")
+        light = _krita.upload(engine, relit, folder, RELIGHT, "relit")
+    graph, saves = wf.light_transfer(photo, light, radius)
+    result = engine.run_nodes(graph, timeout=settings.timeout)
+    if result.error is not None:
+        raise RuntimeError(f"ComfyUI job failed: {result.error[1]}")
+    width, height = picture.width(), picture.height()
+    return tuple(_krita.scaled(QImage.fromData(engine.download(result.outputs[saves[key]][0]),
+                                               "PNG").convertToFormat(QImage.Format_ARGB32),
+                               width, height) for key in ("light", "detail"))
+
+
+def _relit_group(doc, picture, relit, radius, area, detail=None, split=None):
+    """The "Atelier relight" group: the light, the photo's detail over it in Grain merge (limited
+    to `detail`, gray bytes, when given: there `relit` itself shows as "New background") and
+    `area` as the group's mask. `split` is the light transfer node's (light, detail); without it
+    `relit` (a document-sized QImage) is blurred as the light and the photo's high pass is the
+    detail."""
     width, height = doc.width(), doc.height()
     group = nodes.add_group(doc, doc.rootNode(), RELIT_GROUP, above=_top(doc))
     group.setVisible(False)
     try:
-        low = nodes.add_paint_layer(doc, group, "Relit light", relit)
-        nodes.apply_filter(doc, low, "gaussian blur", {"horizRadius": radius,
-                                                       "vertRadius": radius, "lockAspect": True})
-        high = nodes.add_paint_layer(doc, group, "Original detail",
-                                     picture.convertToFormat(QImage.Format_ARGB32), above=low)
-        nodes.apply_filter(doc, high, "gaussianhighpass", {"blurAmount": radius})
+        if split is not None:
+            low = nodes.add_paint_layer(doc, group, "Relit light", split[0])
+        else:
+            low = nodes.add_paint_layer(doc, group, "Relit light", relit)
+            nodes.apply_filter(doc, low, "gaussian blur", {"horizRadius": radius,
+                                                           "vertRadius": radius,
+                                                           "lockAspect": True})
+        under = low
+        if detail is not None:  # the new background as painted: blurring it only softens it
+            under = nodes.add_paint_layer(doc, group, "New background",
+                                          relit.convertToFormat(QImage.Format_ARGB32), above=low)
+            nodes.add_transparency_mask(doc, under, "Background", nodes.gray_image(
+                bytes(detail).translate(INVERT), width, height))
+        if split is not None:
+            high = nodes.add_paint_layer(doc, group, "Original detail", split[1], above=under)
+        else:
+            high = nodes.add_paint_layer(doc, group, "Original detail",
+                                         picture.convertToFormat(QImage.Format_ARGB32),
+                                         above=under)
+            nodes.apply_filter(doc, high, "gaussianhighpass", {"blurAmount": radius})
         nodes.style(high, blend="grain_merge")
         if detail is not None:
             nodes.add_transparency_mask(doc, high, "Subject detail",
@@ -165,6 +203,16 @@ def _relit_group(doc, picture, relit, radius, area, detail=None):
     return group
 
 
+def _split(engine, settings, picture, relit, given, width, height, size):
+    """The light transfer node's (light, detail) or None, and the radius used: the one `given`,
+    else one that suits the node (workbench.light.transfer_radius) or Krita's blur."""
+    radius = lt.transfer_radius(width, size[0]) if given is None else max(1, int(given))
+    split = _transfer(engine, settings, picture, relit, radius)
+    if split is None and given is None:
+        radius = detail_radius(width, height)
+    return split, radius
+
+
 def relight(doc, setup, words="", region="whole", mask=None, seed=None, engine=None,
             settings=None, on_progress=None, radius=None):
     """FLUX.2 Klein relights the picture as `setup` and `words` describe; only its low frequencies
@@ -172,7 +220,7 @@ def relight(doc, setup, words="", region="whole", mask=None, seed=None, engine=N
     width, height = doc.width(), doc.height()
     area = region_mask(region, mask, width, height)
     instruction = lt.relight_instruction(lt.relight_phrase(setup, words))
-    radius = detail_radius(width, height) if radius is None else max(1, int(radius))
+    given = radius
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
     stages = progress.Stages(on_progress, STAGES)
@@ -185,9 +233,11 @@ def relight(doc, setup, words="", region="whole", mask=None, seed=None, engine=N
     relit = _run(engine, settings, seed, STEPS, instruction, size, [name], (width, height),
                  stages.start("edit"))
     stages.start("layers")
-    group = _relit_group(doc, picture, relit, radius, area)
+    split, radius = _split(engine, settings, picture, relit, given, width, height, size)
+    group = _relit_group(doc, picture, relit, radius, area, split=split)
     params = _params(width, height, size, STEPS, instruction=instruction, setup=lt.to_dict(setup),
-                     region=region, detail_radius=radius)
+                     region=region, detail_radius=radius,
+                     detail_transfer="gaussian" if split is None else "guided")
     recipe = jobs.build_recipe(RELIGHT, words, None, settings, seed, params, model=wf.KLEIN_UNET)
     return _krita.finish(doc, group, recipe, [], settings)
 
@@ -206,7 +256,7 @@ def iclight_relight(doc, setup, words="", region="whole", mask=None, keep_backgr
     light and its detail comes back everywhere."""
     width, height = doc.width(), doc.height()
     area = region_mask(region, mask, width, height)
-    radius = detail_radius(width, height) if radius is None else max(1, int(radius))
+    given = radius
     engine, settings = _krita.defaults(engine, settings)
     missing = list(engine.iclight_missing())
     has_node = getattr(engine, "has_node", None)
@@ -241,10 +291,12 @@ def iclight_relight(doc, setup, words="", region="whole", mask=None, keep_backgr
         detail = bytes(nodes.gray_bytes(_krita.scaled(
             matte.convertToFormat(QImage.Format_Grayscale8), width, height)))
     stages.start("layers")
-    group = _relit_group(doc, picture, relit, radius, area, detail)
+    split, radius = _split(engine, settings, picture, relit, given, width, height, size)
+    group = _relit_group(doc, picture, relit, radius, area, detail, split)
     params = {"prompt": prompt, "setup": lt.to_dict(setup), "region": region,
               "keep_background": bool(keep_background), "light_position": position,
-              "colour": colour, "size": list(size), "detail_radius": radius, "steps": 25,
+              "colour": colour, "size": list(size), "detail_radius": radius,
+              "detail_transfer": "gaussian" if split is None else "guided", "steps": 25,
               "cfg": 2.0, "sampler": "dpmpp_2m", "scheduler": "karras",
               "iclight": wf.ICLIGHT_FBC if keep_background else wf.ICLIGHT_FC,
               "width": width, "height": height}

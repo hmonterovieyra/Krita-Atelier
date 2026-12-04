@@ -89,6 +89,13 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- The Light Lab's AI relight lost focus and detail: Krita's blur radius is a third of its number
+  as a Gaussian's sigma, so the relit picture (about one megapixel, scaled up) brought its own
+  soft details and a halo formed at strong edges. The plugin's new light transfer node
+  (`comfyui_nodes/atelier_lighttransfer`, a guided filter on the GPU) splits the light and the
+  photo's detail along the photo's own edges, over a radius that grows with the scale up; Krita's
+  blur stays as the fallback. IC-Light's new background is no longer blurred.
+
 - Back to photo with Klein dressed nude figures of a drawing as it turned them into a photo: its
   instruction now keeps exactly what each person wears, or does not wear. The SDXL prompt names
   no clothing (naming it brings clothing in); a low strength keeps the picture closest.

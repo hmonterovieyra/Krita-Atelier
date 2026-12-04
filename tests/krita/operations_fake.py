@@ -10,6 +10,7 @@ FAKE_COLORS = {"generate": (30, 90, 200), "remove": (200, 40, 40), "expand": (40
                "harmonize": (20, 100, 240)}
 PAINTERS_COLOR = (10, 200, 200)  # anything painted by the people's painting model
 CAMERA_COLOR = (60, 120, 60)  # the moved view of Move the camera
+LIGHT_COLOR = (70, 50, 140)  # the light of Light Lab's light transfer node (its detail is grey)
 # the fake face parser's classes, as shares of the crop: eyebrows, eyes, nose, both lips
 FACE_LABELS = {2: (0.25, 0.28, 0.42, 0.31), 3: (0.58, 0.28, 0.75, 0.31),
                4: (0.28, 0.35, 0.40, 0.40), 5: (0.60, 0.35, 0.72, 0.40),
@@ -192,6 +193,8 @@ class FakeEngine:
             return NodeResults({}, (detect, self.sam_error))
         if any(n["class_type"] == "AtelierReproject" for n in graph.values()):
             return NodeResults(self._camera(graph))  # Move the camera: the view and its holes
+        if any(n["class_type"] == "AtelierLightTransfer" for n in graph.values()):
+            return NodeResults(self._light_transfer(graph))  # Light Lab: light and detail
         if any(n["class_type"] == "INPAINT_InpaintWithModel" for n in graph.values()):
             return NodeResults(self._mat(graph))  # Clean up: one filled image per tile
         images = self.run(graph, timeout)
@@ -219,6 +222,30 @@ class FakeEngine:
             buf.open(QIODevice.WriteOnly)
             img.save(buf, "PNG")
             key = f"fake-tile-{len(self._results)}.png"
+            self._results[key] = bytes(data)
+            outputs[nid] = [{"filename": key}]
+        return outputs
+
+    def _light_transfer(self, graph):
+        """The light is flat LIGHT_COLOR and the detail flat mid grey, at the photo's size."""
+        from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+        from PyQt5.QtGui import QColor, QImage
+        types = {n["class_type"]: n["inputs"] for n in graph.values()}
+        self.graphs.append({"types": sorted(types), "prompts": [], "denoises": [],
+                            "inputs": {k: _plain(v) for k, v in types.items()}})
+        node = types["AtelierLightTransfer"]
+        w, h = self._sizes[graph[node["photo"][0]]["inputs"]["image"]]
+        outputs = {}
+        for nid, save in graph.items():
+            if save["class_type"] != "SaveImage":
+                continue
+            img = QImage(w, h, QImage.Format_ARGB32)
+            img.fill(QColor(*(LIGHT_COLOR if save["inputs"]["images"][1] == 0 else (128,) * 3)))
+            data = QByteArray()
+            buf = QBuffer(data)
+            buf.open(QIODevice.WriteOnly)
+            img.save(buf, "PNG")
+            key = f"fake-light-{len(self._results)}.png"
             self._results[key] = bytes(data)
             outputs[nid] = [{"filename": key}]
         return outputs

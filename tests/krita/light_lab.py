@@ -8,7 +8,7 @@ import os
 import traceback
 
 from background import SUBJECT, photo_document, subject_mask
-from operations_fake import FAKE_COLORS, FakeEngine, tree
+from operations_fake import FAKE_COLORS, LIGHT_COLOR, FakeEngine, tree
 
 
 def digest(doc, name):
@@ -73,8 +73,25 @@ def build():
                       "operation": result.recipe.operation, "model": result.recipe.checkpoint,
                       "instruction": result.recipe.params["instruction"],
                       "radius": result.recipe.params["detail_radius"],
+                      "transfer": result.recipe.params["detail_transfer"],
                       "edits": sum("EmptyFlux2LatentImage" in g["types"] for g in engine.graphs),
                       "kept": digest(doc, "Photo") == before}
+    result.layer.remove()
+
+    engine = FakeEngine()
+    engine.nodes = ["AtelierLightTransfer"]
+    result = light_lab.relight(doc, lt.preset("time", "golden_hour"), seed=5, engine=engine,
+                               settings=settings)
+    transfer = next(g for g in engine.graphs if "AtelierLightTransfer" in g["types"])
+    out["relight_guided"] = {"tree": names(doc), "flat": seen(doc, 5, 5),
+                             "light": list(LIGHT_COLOR),
+                             "blends": {c.name(): c.blendingMode()
+                                        for c in result.layer.childNodes()},
+                             "transfer": result.recipe.params["detail_transfer"],
+                             "radius": result.recipe.params["detail_radius"],
+                             "node": transfer["inputs"]["AtelierLightTransfer"],
+                             "uploads": [u["size"] for u in engine.uploads],
+                             "kept": digest(doc, "Photo") == before}
     result.layer.remove()
 
     result = light_lab.relight(doc, lt.preset("time", "sunset"), region="background",
@@ -92,7 +109,9 @@ def build():
     result = light_lab.iclight_relight(doc, lt.preset("time", "sunset"), "warm haze", seed=4,
                                        engine=engine, settings=settings)
     high = next(c for c in result.layer.childNodes() if c.name() == "Original detail")
+    background = next(c for c in result.layer.childNodes() if c.name() == "New background")
     out["iclight"] = {"tree": names(doc), "detail_masks": [c.name() for c in high.childNodes()],
+                      "background_masks": [c.name() for c in background.childNodes()],
                       "upload": engine.uploads[0]["size"],
                       "operation": result.recipe.operation, "model": result.recipe.checkpoint,
                       "params": result.recipe.params, "seed": result.recipe.seed,

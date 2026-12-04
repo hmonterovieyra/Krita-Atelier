@@ -37,6 +37,10 @@ limits.
   `comfyui_nodes/atelier_judge` into `ComfyUI/custom_nodes` and restart ComfyUI. Identity uses
   InsightFace's `buffalo_l`, already installed with ReActor (its licence is non-commercial
   research use, see CREDITS); without it the judge measures only the seam and the drift.
+- Optional, recommended for the Light Lab's AI relight: the plugin's light transfer node keeps
+  the photo in focus under the new light: link `comfyui_nodes/atelier_lighttransfer` into
+  `ComfyUI/custom_nodes` and restart ComfyUI (it only uses torch). Without it Krita's blur and
+  high pass split the light and the detail, softer and with halos at strong edges.
 - Optional: the **IC-Light** engine of the Light Lab needs
   [kijai/ComfyUI-IC-Light](https://github.com/kijai/ComfyUI-IC-Light) (Apache-2.0; it only needs
   opencv) cloned into `ComfyUI/custom_nodes`, `iclight_sd15_fc.safetensors` and
@@ -205,13 +209,16 @@ picture, the subject (Find subject), the background or the selection. Three engi
   by depth (DA3)** near things catch more light than far ones. Dim, recolour or turn off any of
   them afterwards.
 - **AI relight (FLUX.2 Klein)**: Klein repaints the picture with the light in words (**Mood**
-  adds your own); an "Atelier relight" group keeps Klein's picture only as the low frequencies
-  ("Relit light") and brings the photo's own detail back ("Original detail", its high pass in
-  Grain merge), so skin, texture and faces stay.
+  adds your own); an "Atelier relight" group keeps Klein's picture only as light ("Relit
+  light") and brings the photo's own detail back ("Original detail", in Grain merge), so skin,
+  texture and faces stay. With the light transfer node (see Requirements) both are split along
+  the photo's own edges: a new shadow keeps the shape of what casts it, nothing of Klein's own
+  detail (other freckles, a shifted contour) comes through and no halo forms at strong edges.
 - **AI relight (IC-Light, SD 1.5)**: faster (about 20 s against Klein's 40 s on a 4K photo) and
   more cinematic. BiRefNet finds the subject; by default IC-Light starts from the key light's
   gradient and paints a new background to match, and the photo's detail comes back only on the
-  subject ("Subject detail" mask). **Keep the background** lights the subject to match the
+  subject ("Subject detail" mask); elsewhere IC-Light's background shows as painted ("New
+  background"). **Keep the background** lights the subject to match the
   photo's own background instead (little changes in front of a plain wall). Same "Atelier
   relight" group as Klein. Klein keeps the person more faithfully; IC-Light may soften or
   reshape the face where the detail layer does not reach. Needs its files (see Requirements).

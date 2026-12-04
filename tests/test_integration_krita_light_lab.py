@@ -71,6 +71,20 @@ class KritaLightLabTest(unittest.TestCase):
         self.assertTrue(r["instruction"].startswith("Relight image 1 with a "))
         self.assertIn("warm haze", r["instruction"])
         self.assertGreaterEqual(r["radius"], 2)
+        self.assertEqual(r["transfer"], "gaussian")  # no light transfer node: Krita's blur
+        self.assertTrue(r["kept"])
+
+    def test_relight_splits_light_and_detail_along_the_photo_s_edges_with_the_node(self):
+        r = self.r["relight_guided"]
+        self.assertEqual(r["tree"], [["Photo", []],
+                                     ["Atelier relight", ["Relit light", "Original detail"]]])
+        self.assertEqual(r["blends"], {"Relit light": "normal", "Original detail": "grain_merge"})
+        # the node's light as it is (no blur on top) and its detail (flat grey here) adds nothing
+        for got, want in zip(r["flat"], r["light"]):
+            self.assertLessEqual(abs(got - want), 1, r["flat"])
+        self.assertEqual(r["transfer"], "guided")
+        self.assertEqual((r["node"]["radius"], r["node"]["eps"]), (r["radius"], 0.004))
+        self.assertEqual(r["uploads"][-2:], [[200, 120], [200, 120]])  # photo and relit, full size
         self.assertTrue(r["kept"])
 
     def test_relight_of_the_background_keeps_the_subject(self):
@@ -91,8 +105,11 @@ class KritaLightLabTest(unittest.TestCase):
     def test_iclight_new_light_keeps_the_photo_s_detail_on_the_subject(self):
         r = self.r["iclight"]
         self.assertEqual(r["tree"], [["Photo", []],
-                                     ["Atelier relight", ["Relit light", "Original detail"]]])
+                                     ["Atelier relight", ["Relit light", "New background",
+                                                          "Original detail"]]])
         self.assertEqual(r["detail_masks"], ["Subject detail"])
+        # IC-Light's own background, not blurred, where the photo's detail does not come back
+        self.assertEqual(r["background_masks"], ["Background"])
         self.assertEqual(r["upload"], [960, 576])  # the 200 x 120 photo at IC-Light's size
         self.assertEqual((r["operation"], r["model"], r["seed"]),
                          ("relight_iclight", "Realistic_Vision_V5.1_fp16-no-ema.safetensors", 4))

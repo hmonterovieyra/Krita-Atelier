@@ -689,6 +689,24 @@ def camera_move(image, yaw=0.0, pitch=0.0, dolly=0.0, truck_x=0.0, truck_y=0.0, 
     return g.nodes, saves
 
 
+LIGHT_TRANSFER_NODE = "AtelierLightTransfer"  # comfyui_nodes/atelier_lighttransfer (torch only)
+LIGHT_TRANSFER_EPS = 0.004  # edges weaker than about 0.06 on 0..1 are smoothed over
+
+
+def light_transfer(photo, relit, radius, eps=LIGHT_TRANSFER_EPS, prefix="atelier_light"):
+    """One graph: the plugin's light transfer node splits the uploaded relit picture's light and
+    the uploaded photo's detail along the photo's edges. Returns (graph, {"light": SaveImage id,
+    "detail": SaveImage id}); the detail is around mid grey, for Krita's Grain merge."""
+    g = Graph()
+    split = g.add(LIGHT_TRANSFER_NODE, photo=g.out(g.add("LoadImage", image=photo)),
+                  relit=g.out(g.add("LoadImage", image=relit)), radius=int(radius),
+                  eps=float(eps))
+    saves = {"light": g.add("SaveImage", images=g.out(split, 0), filename_prefix=prefix),
+             "detail": g.add("SaveImage", images=g.out(split, 1),
+                             filename_prefix=prefix + "_detail")}
+    return g.nodes, saves
+
+
 JUDGE_NODE = "AtelierJudge"  # comfyui_nodes/atelier_judge (torch; InsightFace for identity)
 
 

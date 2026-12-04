@@ -692,3 +692,16 @@ class JudgeWorkflowTest(unittest.TestCase):
         self.assertEqual(by_type(g, "ImageBatch"), [])
         with self.assertRaises(ValueError):
             wf.judge("o.png", [], "m.png")
+
+
+class LightTransferWorkflowTest(unittest.TestCase):
+    def test_the_relit_light_and_the_photo_s_detail_are_two_saves(self):
+        g, saves = wf.light_transfer("photo.png", "relit.png", 17)
+        node = g[node_id(g, wf.LIGHT_TRANSFER_NODE)]["inputs"]
+        loads = {g[node[key][0]]["inputs"]["image"] for key in ("photo", "relit")}
+        self.assertEqual(loads, {"photo.png", "relit.png"})
+        self.assertEqual((node["radius"], node["eps"]), (17, wf.LIGHT_TRANSFER_EPS))
+        self.assertEqual(sorted(saves), ["detail", "light"])
+        self.assertEqual(g[saves["light"]]["inputs"]["images"][1], 0)
+        self.assertEqual(g[saves["detail"]]["inputs"]["images"][1], 1)
+        self.assertEqual(len(by_type(g, "SaveImage")), 2)

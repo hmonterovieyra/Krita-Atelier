@@ -1519,6 +1519,8 @@ class AtelierPanel(QWidget):
         self.look_widgets[kind] = w
         if kind == "expression":
             self._expression_changed()  # no emotion yet: no strength
+        if kind == "hair":  # a colour that needs length is not offered with a short cut
+            w.choice.currentIndexChanged.connect(lambda *_: self._hair_changed())
         if kind == "wardrobe":  # the looks follow the garment; a garment photo replaces them
             w.garment.currentIndexChanged.connect(lambda *_: self._wardrobe_changed())
             w.photo.textChanged.connect(lambda *_: self._wardrobe_changed())
@@ -1539,6 +1541,20 @@ class AtelierPanel(QWidget):
             else:
                 combo.addItem(self._t("look." + key), key)
         return combo
+
+    def _hair_changed(self):
+        """The colours the chosen hairstyle can show, the current one kept when it still fits."""
+        from ..catalog import looks as cat
+        w = self.look_widgets["hair"]
+        allowed = cat.hair_colours(w.choice.currentData())
+        current = w.colour.currentData()
+        w.colour.blockSignals(True)
+        w.colour.clear()
+        w.colour.addItem(self._t("look_none"), None)
+        for key in allowed:
+            w.colour.addItem(self._t("look." + key), key)
+        w.colour.setCurrentIndex(max(0, w.colour.findData(current)) if current in allowed else 0)
+        w.colour.blockSignals(False)
 
     def _wardrobe_changed(self):
         """The looks the chosen garment offers (the outfits for all the clothes), the current one

@@ -702,6 +702,12 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(h["top"], ["Photo", "Atelier hair variants"])
         self.assertIn(tr("look_variants_done", "en"), h["result"])
         self.assertEqual(lk["colour_only"], ["the same hairstyle, natural grey"])
+        from krita_atelier.catalog import looks as hair_cat
+        hc = lk["hair_coherence"]
+        self.assertEqual(hc["buzz_colours"], [None] + list(hair_cat.hair_colours("buzz_cut")))
+        self.assertEqual(hc["colour"], None)
+        self.assertEqual(hc["long_colours"], [None] + list(hair_cat.HAIR_COLOURS))
+        self.assertEqual(hc["kept"], "blue")
         e = lk["expression"]
         self.assertEqual((e["error"], e["args"], e["region"], e["has_room"]),
                          ("", ["a warm, gentle smile"], True, False))

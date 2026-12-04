@@ -203,5 +203,24 @@ class WardrobeCoherenceTest(unittest.TestCase):
         self.assertNotIn(" and the garment shown", text)
 
 
+
+class HairCoherenceTest(unittest.TestCase):
+    """A colour that needs length (an ombre, a balayage) is not offered with a short cut."""
+
+    def test_colours_that_need_length_are_not_offered_with_short_cuts(self):
+        self.assertEqual(looks.hair_colours(None), tuple(looks.HAIR_COLOURS))  # length unknown
+        self.assertEqual(looks.hair_colours("long_waves"), tuple(looks.HAIR_COLOURS))
+        for cut in ("buzz_cut", "crew_cut"):
+            for colour in ("highlights", "balayage", "ombre"):
+                self.assertNotIn(colour, looks.hair_colours(cut), (cut, colour))
+        for cut in ("pixie", "undercut", "mohawk", "quiff", "side_part", "kids_bowl"):
+            self.assertIn("highlights", looks.hair_colours(cut), cut)
+            for colour in ("balayage", "ombre"):
+                self.assertNotIn(colour, looks.hair_colours(cut), (cut, colour))
+        self.assertIn("blue", looks.hair_colours("buzz_cut"))
+        with self.assertRaises(ValueError):
+            looks.hair_colours("dreadlocks")
+
+
 if __name__ == "__main__":
     unittest.main()

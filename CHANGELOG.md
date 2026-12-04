@@ -8,6 +8,8 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Hair does not offer colours that need length (ombre, balayage; highlights on a buzz or crew
+  cut) with a short cut.
 - Wardrobe offers whole outfits only for all the clothes and each garment's own kinds otherwise
   (shirts, jackets, coats, dresses, trousers, skirts, shoes, hats); a garment photo replaces the
   catalogue look instead of being added to it with "and".

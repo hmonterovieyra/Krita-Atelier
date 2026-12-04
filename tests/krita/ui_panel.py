@@ -2699,6 +2699,18 @@ def build(out_dir):
     hw.variants.setValue(1)
     _look_click("hair")
     looks_res["colour_only"] = lk_ops.look_hair.calls[-1].get("args")
+    hw.colour.setCurrentIndex(hw.colour.findData("ombre"))
+    hw.choice.setCurrentIndex(hw.choice.findData("buzz_cut"))  # too short: the ombre is dropped
+    looks_res["hair_coherence"] = {
+        "buzz_colours": [hw.colour.itemData(i) for i in range(hw.colour.count())],
+        "colour": hw.colour.currentData()}
+    hw.colour.setCurrentIndex(hw.colour.findData("blue"))
+    hw.choice.setCurrentIndex(hw.choice.findData("long_waves"))
+    looks_res["hair_coherence"]["long_colours"] = [hw.colour.itemData(i)
+                                                   for i in range(hw.colour.count())]
+    looks_res["hair_coherence"]["kept"] = hw.colour.currentData()
+    hw.choice.setCurrentIndex(0)
+    hw.colour.setCurrentIndex(0)
     lk_sel = _BgSel()
     lk_sel.select(*bg_scene.SUBJECT, 255)
     lk_doc.setSelection(lk_sel)

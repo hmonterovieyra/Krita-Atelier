@@ -128,6 +128,20 @@ HAIR_COLOURS = {
     "pastel_pink": "pastel pink",
     "blue": "vivid blue",
 }
+# Colours that need length: not offered with cuts too short to show them.
+VERY_SHORT = ("buzz_cut", "crew_cut")
+SHORT = ("pixie", "undercut", "side_part", "quiff", "mohawk", "kids_bowl")
+NEEDS_LENGTH = {"very_short": {"highlights", "balayage", "ombre"},
+                "short": {"balayage", "ombre"}}
+
+
+def hair_colours(hairstyle):
+    """The colours offered with `hairstyle` (None: the same hairstyle, length unknown: all)."""
+    if hairstyle is not None and hairstyle not in HAIRSTYLES:
+        raise ValueError(f"unknown hairstyle {hairstyle!r}")
+    left_out = (NEEDS_LENGTH["very_short"] if hairstyle in VERY_SHORT
+                else NEEDS_LENGTH["short"] if hairstyle in SHORT else set())
+    return tuple(key for key in HAIR_COLOURS if key not in left_out)
 
 # Expression is two choices: the emotion (its strength said in words) and, optionally, what the
 # eyes or the mouth do. An action that contradicts or repeats the emotion is not offered with it.

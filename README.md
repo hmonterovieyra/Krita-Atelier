@@ -194,7 +194,8 @@ ends with its score out of 100, from how well the face keeps its identity (Insig
 embedding against the original), how invisible the edge of the region is and how little changed
 outside it. Without the judge they stay in seed order and the result says so. Wardrobe changes clothes into
 other clothes: words that remove or reduce clothing are refused, in English or Spanish.
-Hair shows a thumbnail of each hairstyle. Expression is two choices: the **Expression** itself,
+Hair shows a thumbnail of each hairstyle (the cut, not the chosen colour), and colours that need
+length (an ombre, a balayage, highlights on a buzz cut) are not offered with a short cut. Expression is two choices: the **Expression** itself,
 with a **Strength** from a barely visible hint to an exaggerated expression, and optionally **Eyes
 and mouth** (looking left, a wink, the mouth open…), which also works alone. Only actions that fit
 the expression are offered: a sad face does not wink, and a surprised one already raises its

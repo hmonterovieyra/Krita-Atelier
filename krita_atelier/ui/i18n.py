@@ -815,7 +815,7 @@ STRINGS = {
         "look_intensity.4": "Pronounced",
         "look_intensity.5": "Exaggerated",
         "look_hair_preview_tooltip": "How the chosen hairstyle looks (an example painted by "
-                                     "FLUX.2 Klein).",
+                                     "FLUX.2 Klein; the colour chosen below is not shown).",
         "look_hair_no_preview": "No hairstyle chosen",
         "look_details": "Details",
         "look_details_placeholder_wardrobe": "navy, with gold buttons… (any language)",
@@ -2263,7 +2263,7 @@ STRINGS = {
         "look_intensity.4": "Marcada",
         "look_intensity.5": "Exagerada",
         "look_hair_preview_tooltip": "Cómo se ve el peinado elegido (un ejemplo pintado por "
-                                     "FLUX.2 Klein).",
+                                     "FLUX.2 Klein; no muestra el color elegido abajo).",
         "look_hair_no_preview": "Ningún peinado elegido",
         "look_details": "Detalles",
         "look_details_placeholder_wardrobe": "azul marino, con botones dorados… (cualquier idioma)",

@@ -131,6 +131,18 @@ def skin_tone_instruction(words):
             "else exactly unchanged, with the same lighting and photo style.")
 
 
+def background_instruction(words):
+    """Background Studio's generated background: Klein repaints the photo with a new background
+    and the subject as it is (the subject's own layer stays over it)."""
+    words = _clean(words).rstrip(".")
+    if not words:
+        raise ValueError("a new background needs its words")
+    return (f"Replace the background behind the main subject of image 1 with {words}. Keep the "
+            "subject exactly unchanged: the same pose, face, hair, clothes, size, position and "
+            "edges. Light the new background so it matches the subject, with the same "
+            "perspective and photo style.")
+
+
 def sky_instruction(words):
     """Landscape's new sky: Klein repaints the photo with that sky (only its sky is kept)."""
     words = _clean(words).rstrip(".")

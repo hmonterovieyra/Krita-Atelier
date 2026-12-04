@@ -15,8 +15,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from PyQt5.QtCore import QLocale, QSize, Qt, QTimer
-from PyQt5.QtGui import QIcon, QImage
-from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+from PyQt5.QtGui import QColor, QIcon, QImage
+from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QColorDialog, QComboBox,
+                             QDoubleSpinBox, QFileDialog,
                              QFormLayout, QListWidget, QListWidgetItem,
                              QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                              QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
@@ -69,7 +70,7 @@ GROUPS = (("create", ("create", "references", "techniques", "expand")),
           ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "upscale")),
           ("people", ("portrait", "details", "faceswap")),
           ("landscape", ("landscape", "scene_cleanup")),
-          ("objects", ("detect", "remove", "replace", "modify", "add", "integrate")),
+          ("objects", ("detect", "background", "remove", "replace", "modify", "add", "integrate")),
           ("output", ("save", "settings")))
 
 EXPAND_SIDES = ("left", "top", "right", "bottom")
@@ -77,8 +78,11 @@ MAX_EXPAND = 4096
 # Tabs with a model menu (SDXL or FLUX.2 Klein), and tabs whose function exists only in SDXL
 # (their menu shows SDXL and cannot change).
 MODEL_TABS = ("create", "techniques", "remove", "replace", "modify", "add", "integrate",
-              "faceswap")
+              "faceswap", "background")
 SDXL_ONLY_TABS = ("expand", "details")
+BACKGROUND_SOURCES = ("colour", "gradient", "image", "generated")  # workbench.backdrop.SOURCES
+BACKGROUND_COLOURS = ((255, 255, 255), (40, 44, 60))  # a plain white, or white to a dark blue-grey
+BACKGROUND_LIGHT = 0.5  # operations.background.DEFAULT_LIGHT
 KLEIN_STRENGTH_RANGE = (0.1, 1.0)  # operations.klein_edit.mix: the opacity of its repaint
 PROGRESS_SCALE = 1000  # progress bar range: overall advance of the job in thousandths
 MIN_ADD_HEIGHT = 8  # px: the smallest object Size from the scene asks for
@@ -127,6 +131,7 @@ def default_operations():
     from ..operations import sharpen as sharpening
     from ..operations import denoise as denoising
     from ..operations import mask_points
+    from ..operations import background
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
                             swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png)
@@ -197,7 +202,9 @@ def default_operations():
                            flatten_all=sources.flatten_all,
                            image_sources=sources.image_sources, consolidate=sources.consolidate,
                            show_preview=preview.show,
-                           clear_preview=preview.clear)
+                           clear_preview=preview.clear,
+                           background_remove=background.remove,
+                           background_change=background.change)
 
 
 def _describe_canvas(png, client):
@@ -327,6 +334,7 @@ class AtelierPanel(QWidget):
                            ("sharpen", self._build_sharpen_tab),
                            ("finish", self._build_finish_tab),
                            ("detect", self._build_detect_tab),
+                           ("background", self._build_background_tab),
                            ("details", self._build_details_tab),
                            ("faceswap", self._build_faceswap_tab),
                            ("portrait", self._build_portrait_tab),
@@ -380,7 +388,9 @@ class AtelierPanel(QWidget):
                                self.develop_reset_button,
                                self.smooth_find_button, self.smooth_button,
                                self.portrait_analyze_button,  # the rest: only with a face picked
-                               self.landscape_analyze_button]  # the rest: only once analyzed
+                               self.landscape_analyze_button,  # the rest: only once analyzed
+                               self.background_find_button, self.background_remove_button,
+                               self.background_change_button]  # its source fields: by source
         self._update_estimate()
 
     def _build_groups(self):
@@ -895,6 +905,168 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.integrate_layer_button)
         self.integrate_button = self._primary(self._button("integrate", self.on_integrate))
         layout.addWidget(self.integrate_button)
+
+    def _build_background_tab(self, page, layout):
+        """Remove the background behind the subject, or put a new one there: a colour, a
+        gradient, the user's photo or one generated from words (SDXL or Klein)."""
+        form = QFormLayout()
+        self.background_subject_edit = QLineEdit(page)
+        self.background_subject_edit.setPlaceholderText(self._t("background_subject_placeholder"))
+        self.background_find_button = self._button("find_subject", self.on_background_find,
+                                                   name="background_find")
+        form.addRow(self._t("background_subject"),
+                    self._field_row(page, self.background_subject_edit, self.background_find_button))
+        self.background_subject_label = QLabel(self._t("background_subject_hint"), page)
+        self.background_subject_label.setWordWrap(True)
+        form.addRow("", self.background_subject_label)
+        self.background_refine_check = QCheckBox(self._t("background_refine"), page)
+        self.background_refine_check.setToolTip(self._t("background_refine_tooltip"))
+        form.addRow("", self.background_refine_check)
+        layout.addLayout(form)
+        self.background_remove_button = self._button("background_remove", self.on_background_remove)
+        self.background_remove_button.setToolTip(self._t("background_remove_tooltip"))
+        layout.addWidget(self.background_remove_button)
+        form = QFormLayout()
+        self.background_source_combo = QComboBox(page)
+        for source in BACKGROUND_SOURCES:
+            self.background_source_combo.addItem(self._t("background_source." + source), source)
+        self.background_source_combo.currentIndexChanged.connect(
+            lambda _index: self._background_source_changed())
+        form.addRow(self._t("background_source"), self.background_source_combo)
+        self.background_colours = [QColor(*BACKGROUND_COLOURS[0]), QColor(*BACKGROUND_COLOURS[1])]
+        self.background_colour_buttons = []
+        for index, key in enumerate(("background_colour", "background_colour_bottom")):
+            button = self._button(key, lambda _checked=False, i=index: self.on_background_colour(i),
+                                  name=f"background_colour_{index}")
+            self.background_colour_buttons.append(button)
+            form.addRow(self._t(key), button)
+        self.background_photo_edit = QLineEdit(page)
+        self.background_photo_edit.setPlaceholderText(self._t("background_photo_placeholder"))
+        self.background_browse_button = self._button("choose_image", self.on_background_browse,
+                                                     name="background_browse")
+        form.addRow(self._t("background_photo"),
+                    self._field_row(page, self.background_photo_edit, self.background_browse_button))
+        self.background_text_edit = QLineEdit(page)
+        self.background_text_edit.setPlaceholderText(self._t("background_text_placeholder"))
+        form.addRow(self._t("background_text"), self.background_text_edit)
+        self.background_light = QDoubleSpinBox(page)
+        self.background_light.setRange(0.0, 1.0)
+        self.background_light.setSingleStep(0.05)
+        self.background_light.setDecimals(2)
+        self.background_light.setValue(BACKGROUND_LIGHT)
+        self.background_light.setToolTip(self._t("background_light_tooltip"))
+        form.addRow(self._t("background_light"), self.background_light)
+        self.background_light_combo = QComboBox(page)
+        for side in LIGHT_SIDES:
+            self.background_light_combo.addItem(self._t("light." + side), side)
+        self.background_light_combo.setToolTip(self._t("light_from_tooltip"))
+        form.addRow(self._t("light_from"), self.background_light_combo)
+        self.background_shadow_check = QCheckBox(self._t("integrate_shadow"), page)
+        self.background_shadow_check.setChecked(False)  # a portrait cut by the frame: no ground
+        self.background_shadow_check.setToolTip(self._t("integrate_shadow_tooltip"))
+        form.addRow("", self.background_shadow_check)
+        layout.addLayout(form)
+        self.background_change_button = self._primary(
+            self._button("background_change", self.on_background_change))
+        layout.addWidget(self.background_change_button)
+        self._paint_background_colours()
+        self._background_source_changed()
+
+    def _paint_background_colours(self):
+        for button, colour in zip(self.background_colour_buttons, self.background_colours):
+            text = "#000000" if colour.lightness() > 128 else "#ffffff"
+            button.setStyleSheet(f"background-color: {colour.name()}; color: {text};")
+            button.setText(colour.name())
+
+    def _background_source_changed(self):
+        """Only the fields of the chosen source are enabled."""
+        source = self.background_source_combo.currentData()
+        self.background_colour_buttons[0].setEnabled(source in ("colour", "gradient"))
+        self.background_colour_buttons[1].setEnabled(source == "gradient")
+        for widget in (self.background_photo_edit, self.background_browse_button):
+            widget.setEnabled(source == "image")
+        self.background_text_edit.setEnabled(source == "generated")
+
+    def on_background_colour(self, index):
+        colour = QColorDialog.getColor(self.background_colours[index], self,
+                                       self._t("background_colour"))
+        if colour.isValid():
+            self.background_colours[index] = colour
+            self._paint_background_colours()
+
+    def on_background_browse(self):
+        path, _ = QFileDialog.getOpenFileName(self, self._t("choose_image"),
+                                              self.background_photo_edit.text().strip(),
+                                              payload.IMAGE_FILTER)
+        if path:
+            self.background_photo_edit.setText(path)
+
+    def on_background_find(self):
+        def job(doc, engine, progress):
+            text = self.background_subject_edit.text().strip() or self._prompt(required=False)
+            if not text:
+                raise _InputError("error_empty_subject")
+            return self._ops.find_subject(doc, text, engine=engine, settings=self._settings,
+                                          on_progress=progress)
+
+        def done(objects):
+            self._subject_found(objects)
+            self.background_subject_label.setText(self.subject_label.text())
+        self._run("find_subject", job, done=done)
+
+    def on_background_remove(self):
+        def job(doc, engine, progress):
+            return self._ops.background_remove(
+                doc, self._background_subject(doc), refine=self.background_refine_check.isChecked(),
+                engine=engine, settings=self._settings, on_progress=progress)
+
+        def done(result):
+            lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                         self.lang)
+            self.result_label.setText("\n".join(lines + [self._t("background_removed")]))
+        self._run("background_remove", job, done=done)
+
+    def _background_subject(self, doc):
+        """The active selection, else what Find subject found."""
+        try:
+            return self._region_subject(doc)
+        except _InputError:
+            raise _InputError("error_background_no_subject") from None
+
+    def _backdrop(self):
+        from ..workbench.backdrop import Backdrop
+        source = self.background_source_combo.currentData()
+        first, second = (tuple(c.getRgb()[:3]) for c in self.background_colours)
+        if source == "image":
+            path = self.background_photo_edit.text().strip()
+            if not path:
+                raise _InputError("error_background_no_photo")
+            return Backdrop("image", path=path)
+        if source == "generated":
+            text = self.background_text_edit.text().strip()
+            if not text:
+                raise _InputError("error_background_no_text")
+            return Backdrop("generated", text=text)
+        return Backdrop(source, first=first, second=second)
+
+    def on_background_change(self):
+        klein = self._klein("background")
+
+        def job(doc, engine, progress):
+            backdrop = self._backdrop()
+            settings = self._settings
+            if backdrop.kind == "generated" and not klein:
+                settings = self._edit_settings(doc, backdrop.text)
+            return self._ops.background_change(
+                doc, self._background_subject(doc), backdrop,
+                light=round(self.background_light.value(), 2),
+                light_from=self.background_light_combo.currentData(),
+                shadow=self.background_shadow_check.isChecked(),
+                refine=self.background_refine_check.isChecked(), klein=klein, seed=self._seed(),
+                engine=engine, settings=settings, on_progress=progress)
+        if klein and self.background_source_combo.currentData() == "generated":
+            return self._klein_run("background_change", job)
+        self._run("background_change", job)
 
     def _build_expand_tab(self, page, layout):
         form = QFormLayout()

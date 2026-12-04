@@ -113,6 +113,25 @@ change slightly. It needs the `ComfyUI-ReActor` custom node in ComfyUI, `inswapp
 `ComfyUI/models/insightface` and `codeformer-v0.1.0.pth` in `ComfyUI/models/facerestore_models`;
 without them the tab says what is missing. Use it with faces of people who agree to it.
 
+## Removing or changing the background
+
+**Objects > Background** works on the subject: the active selection, else the subject that
+**Find subject** finds (in this tab or in Finish). **Refine the edge with BiRefNet** first moves
+the subject's edge to the photo's, hair included (the plugin's ComfyUI node
+`comfyui_nodes/atelier_birefnet`). The photo is never changed:
+
+- **Remove background**: the subject on a new "Subject" layer with a transparency mask, and every
+  other top-level layer hidden (not changed). Export as PNG to keep the transparency.
+- **Change background**: a **Colour**, a **Gradient** (top to bottom), **My photo** (placed behind
+  the subject, covering the picture) or one **Described in words** (SDXL fills everything but the
+  subject; FLUX.2 Klein repaints the photo with the new background). The layers, bottom to top:
+  "New background", "Contact shadow" (with **Contact shadow**, off by default: for a subject
+  standing on a ground, not a portrait cut by the frame), "Subject", and "Subject light", the
+  subject's colour moved towards the new background around it by **Match the light** (0 leaves it
+  out). Each is its own layer, to dose with its opacity or turn off.
+
+To blur the background instead, use **Photo > Finish > Depth of field**.
+
 ## Choosing the model: SDXL or FLUX.2 Klein
 
 Every tab that generates starts with a **Model** menu: **SDXL** (the default, the pipeline
@@ -344,6 +363,8 @@ next to the `.kra`; an unsaved document gets the `document_not_saved` warning in
 | `replace(doc, selection, prompt)` | `replace_object` | "Replaced object" layer (the old object removed) with a "Replaced area" transparency mask, then the new object as an "Added object" group and its "AI refine" layer |
 | `modify(doc, selection, prompt, strength=0.55)` | `modify_area` | "Modified area" layer (inpaint at denoise = strength, 0.2–0.9, guided by the existing content) with a "Modified area mask" |
 | `mix(doc, prompt, choices, masks, source="prompt", strength=0.7, fidelity=None)` | `technique_mix` | one "Technique: …" layer per chosen technique, mixed at its weight; `source="canvas"` repaints the visible canvas (image-to-image) instead of generating from the prompt, and `fidelity` (0–1) keeps its edges through the SDXL union ControlNet |
+| `background.remove(doc, subject, refine=False)` | `background` | "Subject" layer (the picture with a transparency mask from the subject's Grayscale8 mask, optionally refined by BiRefNet) on top; the other top-level layers hidden |
+| `background.change(doc, subject, backdrop, light=0.5, light_from="left", shadow=False, refine=False, klein=False)` | `background` | "New background" (`workbench.backdrop.Backdrop`: colour, gradient, image or generated), "Contact shadow", "Subject" and "Subject light" over the untouched photo |
 
 `mark.mask_selection(doc, operation)` gives the selection for remove / replace / modify: the painted
 pixels of that operation's visible mark (`mark.ensure_mark(doc, operation)`,

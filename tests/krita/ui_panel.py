@@ -2432,6 +2432,66 @@ def build(out_dir):
     res["landscape_tab"] = land
     ls_doc.close()
 
+    # Background: refused without a subject; removed over the selection; a gradient behind it.
+    import background as bg_scene
+    from krita import Selection as _BgSel
+    from krita_atelier.export_names import untag as _untag_name
+
+    def _untag_bg(name):
+        return _untag_name(name)[0]
+    bg_doc = bg_scene.photo_document("background-ui")
+    bg_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection" else v
+                                for k, v in vars(real_ops).items()})
+    bp = make_panel(bg_doc, PanelEngine(), ops=bg_ops)
+    bp.show_tab("background")
+    back = {"sources": [bp.background_source_combo.itemData(i)
+                        for i in range(bp.background_source_combo.count())],
+            "colour_fields": [b.isEnabled() for b in bp.background_colour_buttons]}
+    bp.background_remove_button.click()
+    process_events_until(lambda: bp._job is None, 3000)
+    back["no_subject"] = {"error": bp.error_label.text(),
+                          "calls": len(bg_ops.background_remove.calls)}
+    bg_sel = _BgSel()
+    bg_sel.select(*bg_scene.SUBJECT, 255)
+    bg_doc.setSelection(bg_sel)
+    bp.background_remove_button.click()
+    process_events_until(lambda: bp._job is None, 3000)
+    back["removed"] = {"top": top_level(bg_doc), "result": bp.result_label.text(),
+                       "error": bp.error_label.text(),
+                       "photo_visible": next(n for n in bg_doc.rootNode().childNodes()
+                                             if _untag_bg(n.name()) == "Photo").visible()}
+    bp.background_source_combo.setCurrentIndex(bp.background_source_combo.findData("gradient"))
+    back["gradient_fields"] = {"colours": [b.isEnabled() for b in bp.background_colour_buttons],
+                               "photo": bp.background_photo_edit.isEnabled(),
+                               "text": bp.background_text_edit.isEnabled()}
+    bp.background_colours[0], bp.background_colours[1] = QColor(255, 0, 0), QColor(0, 0, 255)
+    bp.background_light.setValue(0.3)
+    bp.background_shadow_check.setChecked(False)
+    bp.background_change_button.click()
+    process_events_until(lambda: bp._job is None, 3000)
+    call = bg_ops.background_change.calls[-1] if bg_ops.background_change.calls else {}
+    from krita_atelier.export_names import untag as _untag
+    new_bg = next((n for n in bg_doc.rootNode().childNodes()
+                   if _untag(n.name())[0] == "New background"), None)
+    back["changed"] = {"top": top_level(bg_doc), "error": bp.error_label.text(),
+                       "light": call.get("light"), "shadow": call.get("shadow"),
+                       "klein": call.get("klein"),
+                       "top_pixel": list(bytes(new_bg.pixelData(5, 0, 1, 1))) if new_bg else None,
+                       "bottom_pixel": list(bytes(new_bg.pixelData(5, bg_scene.H - 1, 1, 1)))
+                       if new_bg else None}
+    bp.background_source_combo.setCurrentIndex(bp.background_source_combo.findData("generated"))
+    before = len(bg_ops.background_change.calls)
+    bp.background_change_button.click()
+    process_events_until(lambda: bp._job is None, 3000)
+    back["no_text"] = {"error": bp.error_label.text(),
+                       "calls": len(bg_ops.background_change.calls) - before}
+    bp.background_source_combo.setCurrentIndex(bp.background_source_combo.findData("image"))
+    bp.background_change_button.click()
+    process_events_until(lambda: bp._job is None, 3000)
+    back["no_photo"] = bp.error_label.text()
+    res["background_tab"] = back
+    bg_doc.close()
+
     # The docker wraps the panel.
     from krita_atelier.ui import docker
     dock = docker.AtelierDocker()

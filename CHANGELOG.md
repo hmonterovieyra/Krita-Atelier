@@ -8,6 +8,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Objects > Background: **Remove background** puts the subject (the selection, or Find
+  subject's) on its own layer over transparency, the other layers hidden, not changed;
+  **Change background** puts a colour, a gradient, the user's photo or one described in words
+  (SDXL or FLUX.2 Klein) behind it, with the subject's light matched to it and a contact shadow,
+  each on its own layer. **Refine the edge with BiRefNet** follows the photo's edge first.
+
 - Painters and styles with FLUX.2 Klein paints a public-domain painter from a detail of one of
   their real paintings (Wikimedia Commons, public domain), read as image 2: closer brushwork and
   palette. The whole painting leaked its content and the painter's face into the picture; a

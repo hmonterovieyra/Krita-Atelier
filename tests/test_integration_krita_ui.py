@@ -493,7 +493,7 @@ class KritaPanelTest(unittest.TestCase):
                               "upscale"),
                     "people": ("portrait", "details", "faceswap"),
                     "landscape": ("landscape", "scene_cleanup"),
-                    "objects": ("detect", "remove", "replace", "modify", "add", "integrate"),
+                    "objects": ("detect", "background", "remove", "replace", "modify", "add", "integrate"),
                     "output": ("save", "settings")}
         self.assertEqual(self.r["sections"], {
             g: [tr("tab_" + k, "en") for k in keys] if keys else None
@@ -509,7 +509,7 @@ class KritaPanelTest(unittest.TestCase):
                          ("integrate", "integrate"),
                          ("expand", "expand"), ("upscale", "upscale_x2"),
                          ("finish", "apply_finishing"), ("faceswap", "swap_faces"),
-                         ("develop", "develop_auto")):
+                         ("develop", "develop_auto"), ("background", "background_change")):
             self.assertIn(run, buttons[tab], tab)
         for tab in ("replace", "modify", "add", "integrate"):
             self.assertEqual(buttons[tab].count("mark_brush"), 1, tab)
@@ -522,6 +522,29 @@ class KritaPanelTest(unittest.TestCase):
         for button in ("cleanup", "cleanup_find", "smooth", "smooth_find"):
             self.assertIn(button, scene)
         self.assertNotIn("mark_brush", buttons["create"])
+
+    def test_background_tab_removes_and_changes_the_background_behind_the_subject(self):
+        b = self.r["background_tab"]
+        self.assertEqual(b["sources"], ["colour", "gradient", "image", "generated"])
+        self.assertEqual(b["colour_fields"], [True, False])  # a colour: only the first one
+        self.assertEqual(b["no_subject"], {"error": tr("error_background_no_subject", "en"),
+                                           "calls": 0})
+        self.assertEqual(b["removed"]["top"], ["Photo", "Subject"])
+        self.assertFalse(b["removed"]["photo_visible"])
+        self.assertIn(tr("background_removed", "en"), b["removed"]["result"])
+        self.assertEqual(b["removed"]["error"], "")
+        self.assertEqual(b["gradient_fields"], {"colours": [True, True], "photo": False,
+                                                "text": False})
+        c = b["changed"]
+        self.assertEqual(c["error"], "")
+        self.assertEqual(c["top"], ["Photo", "Subject", "New background", "Subject",
+                                    "Subject light"])
+        self.assertEqual((c["light"], c["shadow"], c["klein"]), (0.3, False, False))
+        self.assertEqual(c["top_pixel"], [0, 0, 255, 255])  # BGRA: red at the top
+        self.assertEqual(c["bottom_pixel"], [255, 0, 0, 255])  # blue at the bottom
+        self.assertEqual(b["no_text"], {"error": tr("error_background_no_text", "en"),
+                                        "calls": 0})
+        self.assertEqual(b["no_photo"], tr("error_background_no_photo", "en"))
 
     def test_change_face_puts_the_reference_face_on_every_face_or_the_selected_ones(self):
         self.assertEqual(self.r["faceswap_no_reference"],
@@ -944,8 +967,8 @@ class KritaPanelTest(unittest.TestCase):
     def test_model_menus_choose_klein_per_tab(self):
         m = self.r["model_menus"]
         self.assertEqual(m["tabs"], ["create", "techniques", "remove", "replace", "modify", "add",
-                                     "integrate", "expand", "details", "faceswap"])
-        self.assertEqual(m["defaults"], ["sdxl"] * 10)
+                                     "integrate", "expand", "background", "details", "faceswap"])
+        self.assertEqual(m["defaults"], ["sdxl"] * 11)
         self.assertEqual(m["fixed"], ["expand", "details"])
         self.assertEqual(m["klein_item_missing"], False)
         self.assertEqual(m["klein_tooltip_missing"], tr("model_klein_missing", "en", files=(

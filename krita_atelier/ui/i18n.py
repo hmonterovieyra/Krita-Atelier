@@ -536,6 +536,41 @@ STRINGS = {
         "error_integrate_no_layer": "Choose the layer with the object (a paint layer) in Krita's "
                                     "Layers docker first.",
         "error_integrate_layer_empty": "That layer has nothing painted to integrate.",
+        "tab_background": "Background",
+        "hint_background": "Find the subject (or select it), then remove the background or put a "
+                           "new one behind it: a colour, a gradient, your photo or one described "
+                           "in words. The photo is never changed: every result is new layers. To "
+                           "blur the background, use Photo → Finish → Depth of field.",
+        "background_subject": "Subject",
+        "background_subject_placeholder": "person, dog, car… (default: the prompt)",
+        "background_subject_hint": "Uses the active selection, else the subject found here or in Finish.",
+        "background_refine": "Refine the edge with BiRefNet (hair included)",
+        "background_refine_tooltip": "BiRefNet (ComfyUI node atelier_birefnet) moves the subject's "
+                                     "edge to the photo's before cutting it out.",
+        "background_remove": "Remove background",
+        "background_remove_tooltip": "The subject on its own layer over transparency; the other "
+                                     "layers are hidden, not changed. Export as PNG to keep it.",
+        "background_removed": "Background removed: the other layers are hidden, not changed. "
+                              "Export as PNG to keep the transparency.",
+        "background_source": "New background",
+        "background_source.colour": "Colour",
+        "background_source.gradient": "Gradient",
+        "background_source.image": "My photo",
+        "background_source.generated": "Described in words",
+        "background_colour": "Colour",
+        "background_colour_bottom": "Bottom colour",
+        "background_photo": "Photo",
+        "background_photo_placeholder": "a photo file, placed behind the subject",
+        "background_text": "Description",
+        "background_text_placeholder": "a quiet beach at sunset",
+        "background_light": "Match the light",
+        "background_light_tooltip": "How much the subject takes the colour and light of the new "
+                                    "background (0 keeps it as it is). Its own layer: dose it with "
+                                    "the opacity.",
+        "background_change": "Change background",
+        "error_background_no_subject": "There is no subject: find it or select it first.",
+        "error_background_no_photo": "Choose the background photo first.",
+        "error_background_no_text": "Describe the new background first.",
         "error_integrate_no_added": "The added object's layer is gone: mark the object or use "
                                     "Mark the active layer.",
         "points_title": "Points",
@@ -1526,6 +1561,40 @@ STRINGS = {
         "error_integrate_no_layer": "Elija primero la capa con el objeto (una capa de pintura) en "
                                     "el panel de Capas de Krita.",
         "error_integrate_layer_empty": "Esa capa no tiene nada pintado para integrar.",
+        "tab_background": "Fondo",
+        "hint_background": "Busque el sujeto (o selecciónelo); luego quite el fondo o ponga uno "
+                           "nuevo detrás: un color, un degradado, su foto o uno descrito con "
+                           "palabras. La foto nunca cambia: cada resultado son capas nuevas. Para "
+                           "desenfocar el fondo, use Foto → Acabado → Profundidad de campo.",
+        "background_subject": "Sujeto",
+        "background_subject_placeholder": "persona, perro, auto… (por defecto: el prompt)",
+        "background_subject_hint": "Usa la selección activa; si no hay, el sujeto encontrado aquí o en Acabado.",
+        "background_refine": "Afinar el borde con BiRefNet (cabello incluido)",
+        "background_refine_tooltip": "BiRefNet (nodo de ComfyUI atelier_birefnet) lleva el borde "
+                                     "del sujeto al de la foto antes de recortarlo.",
+        "background_remove": "Quitar fondo",
+        "background_remove_tooltip": "El sujeto en su propia capa sobre transparencia; las demás "
+                                     "capas se ocultan, no se modifican. Exporte como PNG para conservarla.",
+        "background_removed": "Fondo quitado: las demás capas están ocultas, no modificadas. "
+                              "Exporte como PNG para conservar la transparencia.",
+        "background_source": "Fondo nuevo",
+        "background_source.colour": "Color",
+        "background_source.gradient": "Degradado",
+        "background_source.image": "Mi foto",
+        "background_source.generated": "Descrito con palabras",
+        "background_colour": "Color",
+        "background_colour_bottom": "Color de abajo",
+        "background_photo": "Foto",
+        "background_photo_placeholder": "un archivo de foto, puesto detrás del sujeto",
+        "background_text": "Descripción",
+        "background_text_placeholder": "una playa tranquila al atardecer",
+        "background_light": "Igualar la luz",
+        "background_light_tooltip": "Cuánto toma el sujeto el color y la luz del fondo nuevo (0 lo "
+                                    "deja como está). Es su propia capa: dósela con la opacidad.",
+        "background_change": "Cambiar fondo",
+        "error_background_no_subject": "No hay sujeto: búsquelo o selecciónelo primero.",
+        "error_background_no_photo": "Elija primero la foto del fondo.",
+        "error_background_no_text": "Describa primero el fondo nuevo.",
         "error_integrate_no_added": "La capa del objeto agregado ya no está: marque el objeto o "
                                     "use Marcar la capa activa.",
         "points_title": "Puntos",

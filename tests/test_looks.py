@@ -73,6 +73,19 @@ class InstructionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             kt.wardrobe_instruction(" ")
 
+    def test_wardrobe_names_the_garment_it_changes(self):
+        # without it Klein repainted the whole outfit and the garment's mask cut a piece of it
+        text = kt.wardrobe_instruction("a black leather jacket over a t-shirt", garment="skirt")
+        self.assertTrue(text.startswith("Change only the skirt of the person in image 1 to a "
+                                        "black leather jacket over a t-shirt."), text)
+        self.assertIn("Keep the rest of the clothes", text)
+        self.assertIn("The new skirt covers the body at least as much as the original one.", text)
+        self.assertEqual(kt.wardrobe_instruction("a red coat", garment="clothes"),
+                         kt.wardrobe_instruction("a red coat"))  # all the clothes: as before
+        with_ref = kt.wardrobe_instruction("", reference=True, garment="jacket")
+        self.assertIn("Change only the jacket of the person in image 1 to the garment shown in "
+                      "image 2.", with_ref)
+
     def test_hair_changes_only_the_hair(self):
         text = kt.hair_instruction("a short pixie cut, platinum blonde")
         self.assertTrue(text.startswith("Change only the hair of the person in image 1 to a short "

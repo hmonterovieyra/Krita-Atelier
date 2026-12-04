@@ -104,6 +104,40 @@ def build():
                        "references": len(result.recipe.references or [])}
     result.layer.remove()
 
+    # the new clothes or hair Klein painted are found in its result and added to the mask, so a
+    # longer garment or hairstyle is kept whole (the fake SAM finds the middle half of any image)
+    from PyQt5.QtGui import QColor as _QColor
+    small = QImage(doc.width(), doc.height(), QImage.Format_Grayscale8)
+    small.fill(_QColor(0, 0, 0))
+    for yy in range(50, 70):
+        for xx in range(90, 110):
+            small.setPixelColor(xx, yy, _QColor(255, 255, 255))
+
+    def mask_of(result):
+        mask_node = next(n for n in result.layer.childNodes() if n.type() == "transparencymask")
+        data = bytes(mask_node.pixelData(0, 0, doc.width(), doc.height()))
+        return {"white": sum(1 for v in data if v > 127),
+                "new_part": data[42 * doc.width() + 82] > 127,  # inside the found new part only
+                "far": data[5 * doc.width() + 5] > 127}
+    for kind, run in (("wardrobe", lambda e: looks.wardrobe(doc, "a red coat", garment="jacket",
+                                                             region=bytes(small.bits().asstring(
+                                                                 doc.width() * doc.height())),
+                                                             room=0, seed=3, engine=e,
+                                                             settings=settings)),
+                      ("hair", lambda e: looks.hair(doc, "a long bob", region=bytes(
+                          small.bits().asstring(doc.width() * doc.height())), room=0, seed=3,
+                          engine=e, settings=settings)),
+                      ("expression", lambda e: looks.expression(doc, "a smile", region=bytes(
+                          small.bits().asstring(doc.width() * doc.height())), seed=3, engine=e,
+                          settings=settings))):
+        engine = FakeEngine()
+        result = run(engine)
+        out[f"grown_{kind}"] = dict(mask_of(result),
+                                    sam=[g["prompts"] for g in engine.graphs
+                                         if "SAM3_Detect" in g["types"]],
+                                    added=result.recipe.params.get("new_part"))
+        result.layer.remove()
+
     engine = FakeEngine()  # humanize: SAM looks for the user's word, Klein gets the ladder
     result = looks.humanize(doc, "cat", "animal", 75, seed=7, engine=engine, settings=settings)
     out["humanize"] = {"tree": names(doc), "layer": result.layer.name(),

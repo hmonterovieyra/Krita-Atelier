@@ -38,6 +38,10 @@ ROOM = {WARDROBE: 0.05, HAIR: 0.15, EXPRESSION: 0.0, HUMANIZE: 0.1}
 # whole photo with a small cat in it, and the cat hardly changed; a tight crop changed it step by
 # step (checked on real images, 2026-12-04)
 CONTEXT = {HUMANIZE: 0.08}
+# where the new part is searched for in Klein's result and added to the region's mask: new clothes
+# or a new hairstyle are often longer or wider than the old ones, and the old outline cut them
+# with a hard edge (seen on real photos, 2026-12-04)
+GROWS = {WARDROBE, HAIR}
 # the shape changes (standing upright, human proportions): only the kept traits and colours
 # still tell it is the same animal or object
 SHAPE_CHANGED = "humanize_shape_changed"
@@ -89,7 +93,8 @@ def wardrobe(doc, words, garment="clothes", reference=None, region=None, room=No
     (or the selection, `region`)."""
     if catalog.reduces_clothing(words):
         raise ReducesClothing()
-    instruction = klein_text.wardrobe_instruction(words, reference=bool(reference))
+    instruction = klein_text.wardrobe_instruction(words, reference=bool(reference),
+                                                  garment=garment)
     return change(doc, WARDROBE, instruction, words, part=garment, region=region, room=room,
                   references=[reference] if reference else (), variants=variants, seed=seed,
                   engine=engine, settings=settings, on_progress=on_progress)
@@ -174,6 +179,10 @@ def change(doc, operation, instruction, words, part, region=None, room=None, ref
     for i, each in enumerate(seeds):
         patches.append(_run(engine, settings, each, STEPS, instruction, size, names + uploaded,
                             (cw, ch), stages.start("edit") if i == 0 else None))
+    masks, added = [mask] * len(patches), None
+    if operation in GROWS:
+        grown = [_with_new_part(engine, settings, patch, mask, part, feather) for patch in patches]
+        masks, added = [m for m, _ in grown], max(n for _, n in grown)
     scores = None
     if len(patches) > 1:
         ranked = judge.rank(engine, settings, original, patches, mask, operation)
@@ -181,34 +190,72 @@ def change(doc, operation, instruction, words, part, region=None, room=None, ref
             warnings = list(warnings) + [judge.MISSING]
         else:
             patches = [patches[i] for i, _ in ranked]
+            masks = [masks[i] for i, _ in ranked]
             seeds = [seeds[i] for i, _ in ranked]
             scores = [score for _, score in ranked]
     stages.start("layers")
-    layers = _layers(doc, operation, patches, mask, cx, cy, layer_name, mask_name, scores)
+    layers = _layers(doc, operation, patches, masks, cx, cy, layer_name, mask_name, scores)
     params = _params(width, height, size, STEPS, instruction=instruction, region=list(bbox),
                      context=CONTEXT.get(operation, 0.5),
                      crop=list(crop), grow=grow, feather=feather, room=room, found=found,
                      variants=len(seeds), seeds=seeds)
     if scores is not None:
         params["scores"] = scores
+    if added is not None:
+        params["new_part"] = added
     params.update(extra or {})
     recipe = jobs.build_recipe(operation, words, None, settings, seed, params,
                                _entries(refs, uploaded), model=wf.KLEIN_UNET)
     return _krita.finish(doc, layers[0], recipe, warnings, settings)
 
 
-def _layers(doc, operation, patches, mask, x, y, name, mask_name, scores=None):
-    """One layer, or a group of numbered variants with only the first shown; with the quality
-    judge's `scores` (best first), each name ends with its score."""
+def _with_new_part(engine, settings, patch, mask, part, feather):
+    """(mask, pixels added): `mask` (the crop's grey region) with what SAM 3 finds for `part` in
+    Klein's `patch` added, only the pieces that touch the region (not another person's clothes),
+    softened like the region."""
+    from PyQt5.QtCore import QByteArray
+    width, height = patch.width(), patch.height()
+    with _krita.scratch() as folder:
+        name, _size = segment.upload_canvas(engine, patch, folder, "looks_new_part")
+    pngs = segment.masks_or_none(engine, wf.sam3_detect(name, text=part), settings.timeout)
+    old = bytes(nodes.gray_bytes(mask))
+    union = mask.convertToFormat(QImage.Format_RGB32)
+    painter = QPainter(union)
+    painter.setCompositionMode(QPainter.CompositionMode_Lighten)
+    added = False
+    for obj in segment._objects(pngs, part, (width, height)):
+        found = bytes(nodes.gray_bytes(obj.mask))
+        if not any(a > 127 and b > 127 for a, b in zip(found, old)):
+            continue
+        soft = obj.mask
+        if feather:
+            sel = Selection()
+            sel.setPixelData(QByteArray(found), 0, 0, width, height)
+            sel.feather(feather)
+            soft = nodes.gray_image(sel.pixelData(0, 0, width, height), width, height)
+        painter.drawImage(0, 0, soft.convertToFormat(QImage.Format_RGB32))
+        added = True
+    painter.end()
+    if not added:
+        return mask, 0
+    grown = union.convertToFormat(QImage.Format_Grayscale8)
+    new = bytes(nodes.gray_bytes(grown))
+    return grown, sum(1 for a, b in zip(new, old) if a > 127 >= b)
+
+
+def _layers(doc, operation, patches, masks, x, y, name, mask_name, scores=None):
+    """One layer, or a group of numbered variants with only the first shown, each with its own
+    mask; with the quality judge's `scores` (best first), each name ends with its score."""
     if len(patches) == 1:
-        return [add_refine_layer(doc, patches[0], mask, x=x, y=y, name=name, mask_name=mask_name)]
+        return [add_refine_layer(doc, patches[0], masks[0], x=x, y=y, name=name,
+                                 mask_name=mask_name)]
     root = doc.rootNode()
     existing = root.childNodes()
     group = nodes.add_group(doc, root, GROUPS[operation], above=existing[-1] if existing else None)
     layers = []
     for i, patch in enumerate(patches, 1):
         label = f"{name} {i}" + (f" ({scores[i - 1]})" if scores is not None else "")
-        layer = add_refine_layer(doc, patch, mask, x=x, y=y, name=label,
+        layer = add_refine_layer(doc, patch, masks[i - 1], x=x, y=y, name=label,
                                  mask_name=f"{mask_name} {i}", parent=group)
         layer.setVisible(i == 1)
         layers.append(layer)

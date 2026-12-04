@@ -104,6 +104,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Wardrobe's new clothes did not match their mask: FLUX.2 Klein was told to change "the clothes"
+  whatever garment was chosen, so it repainted the whole outfit and the garment's outline kept a
+  cut piece of it, and a longer garment or hairstyle was cut by the old outline with a hard
+  edge. The instruction now names the garment ("Change only the skirt…"), and in Wardrobe and
+  Hair SAM 3 finds the new garment or hair in Klein's result and adds it to the mask (only the
+  pieces touching the region, softened like it).
 - Painters and styles with FLUX.2 Klein no longer paint new people into the picture when the
   painter is painted from a detail of their painting: the painter's catalog phrase names what
   they painted ("sensual stylized figures" for Klimt), and Klein filled a plain background with

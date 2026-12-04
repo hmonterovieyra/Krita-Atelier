@@ -30,6 +30,18 @@ class KritaLooksTest(unittest.TestCase):
         self.assertTrue(self.result.get("ok"), self.result.get("error"))
         self.r = self.result
 
+    def test_the_new_clothes_and_hair_klein_painted_are_kept_whole(self):
+        region = 20 * 20
+        for kind, part in (("wardrobe", "jacket"), ("hair", "hair")):
+            g = self.r[f"grown_{kind}"]
+            self.assertEqual(g["sam"], [[f"{part}:8"]])  # on Klein's result, not the photo
+            self.assertTrue(g["new_part"], kind)
+            self.assertGreater(g["white"], region * 3, kind)
+            self.assertFalse(g["far"], kind)  # only where the new part is
+            self.assertGreater(g["added"], 0, kind)
+        e = self.r["grown_expression"]  # a face keeps its place: no search on the result
+        self.assertEqual((e["sam"], e["new_part"], e["added"]), ([], False, None))
+
     def test_humanize_finds_the_subject_and_climbs_the_ladder(self):
         from krita_atelier.workbench import humanize as hz
         h = self.r["humanize"]
@@ -58,8 +70,8 @@ class KritaLooksTest(unittest.TestCase):
     def test_hair_changes_the_hair_sam_finds_with_room_around_it(self):
         h = self.r["hair"]
         self.assertEqual(h["tree"], [["Photo", []], ["New hair", ["New hair area"]]])
-        self.assertEqual(len(h["sam"]), 1)
-        self.assertTrue(h["sam"][0][0].startswith("hair:"))
+        self.assertEqual(len(h["sam"]), 2)  # the photo's hair, then the new hair in Klein's result
+        self.assertTrue(all(prompts[0].startswith("hair:") for prompts in h["sam"]))
         self.assertEqual(h["inside"], self.r["generated"])
         self.assertEqual(h["outside"], [100, 100, 100])
         self.assertEqual((h["operation"], h["model"], h["seed"]), ("hair", KLEIN, 7))
@@ -101,7 +113,9 @@ class KritaLooksTest(unittest.TestCase):
     def test_wardrobe_takes_a_garment_photo_as_image_2(self):
         w = self.r["wardrobe"]
         self.assertEqual(w["tree"], [["Photo", []], ["New clothes", ["New clothes area"]]])
-        self.assertEqual(w["uploads"], 3)  # the SAM canvas, the crop and the garment photo
+        # the SAM canvas, the crop, the garment photo and Klein's result for the new garment
+        self.assertEqual(w["uploads"], 4)
+        self.assertIn("Change only the jacket of the person", w["instruction"])
         self.assertIn("the garment shown in image 2", w["instruction"])
         self.assertEqual(w["found"], "jacket")
         self.assertEqual(w["references"], 1)

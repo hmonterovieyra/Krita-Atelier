@@ -184,8 +184,10 @@ hairstyles and 14 hair colours; 16 expressions and eye directions), add your own
 what SAM 3 finds: the garment chosen in **Change** (all the clothes, a jacket, a dress…), the hair
 or the face. **Room around** grows it (by default 15 % for hair, 5 % for clothes) so a longer
 hairstyle or a wider garment fits. Wardrobe can also take a **Garment photo**, which Klein reads
-as image 2. Each result is a new "New clothes", "New hair" or "New expression" layer whose
-transparency mask is the region, over the untouched photo; with **Variants** above 1 each version
+as image 2. Klein is told which garment to change ("Change only the skirt…"), and in Wardrobe and
+Hair SAM 3 looks for the new garment or hair in Klein's result and adds it to the region, so
+longer clothes or a longer hairstyle are kept whole. Each result is a new "New clothes", "New
+hair" or "New expression" layer whose transparency mask is that region, over the untouched photo; with **Variants** above 1 each version
 (a different seed) is a layer in a group, only the first shown. With the quality judge installed
 (see Requirements) the variants are ranked: the best is first and shown, and each layer's name
 ends with its score out of 100, from how well the face keeps its identity (InsightFace's ArcFace

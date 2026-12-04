@@ -160,13 +160,21 @@ def background_instruction(words):
             "perspective and photo style.")
 
 
-def wardrobe_instruction(words, reference=False):
-    """Wardrobe: new clothes on the person, the rest kept; `reference`: a garment photo is image 2."""
+def wardrobe_instruction(words, reference=False, garment="clothes"):
+    """Wardrobe: new clothes on the person, the rest kept; `reference`: a garment photo is image 2.
+    A `garment` other than all the clothes is named: told only "the clothes", Klein repainted the
+    whole outfit and the garment's mask kept a cut piece of it (seen on real photos)."""
     words = _clean(words).rstrip(".")
     if not words and not reference:
         raise ValueError("new clothes need their words or a garment photo")
-    garment = " and ".join(filter(None, [words, "the garment shown in image 2" if reference else ""]))
-    return (f"Change the clothes of the person in image 1 to {garment}. Keep the face, hair, "
+    new = " and ".join(filter(None, [words, "the garment shown in image 2" if reference else ""]))
+    if garment and garment != "clothes":
+        return (f"Change only the {garment} of the person in image 1 to {new}. Keep the rest of "
+                "the clothes, the face, hair, hands, skin, pose, body shape and background "
+                "exactly unchanged; the folds and shadows of the new garment follow the body and "
+                f"the light of the photo. The new {garment} covers the body at least as much as "
+                "the original one.")
+    return (f"Change the clothes of the person in image 1 to {new}. Keep the face, hair, "
             "hands, skin, pose, body shape and background exactly unchanged; the folds and "
             "shadows of the new clothes follow the body and the light of the photo. The new "
             "clothes cover the body at least as much as the original clothes.")

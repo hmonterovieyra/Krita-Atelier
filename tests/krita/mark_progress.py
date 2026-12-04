@@ -428,8 +428,9 @@ def panel_checks(out_dir):
                              for key, value in vars(real).items()})
     panel = make_panel(doc, engine, ops=ops)
     res["idle"] = {"bar_hidden": panel.progress_bar.isHidden(), "label": panel.progress_label.text()}
-    res["mark_buttons"] = {"remove": [panel.mark_buttons[op].text() for op in mark.OPERATIONS],
-                           "clear": [panel.clear_mark_buttons[op].text() for op in mark.OPERATIONS],
+    sections = [op for op in mark.OPERATIONS if op != "who"]  # who: one button per look tab
+    res["mark_buttons"] = {"remove": [panel.mark_buttons[op].text() for op in sections],
+                           "clear": [panel.clear_mark_buttons[op].text() for op in sections],
                            "aliases": [panel.mark_button is panel.mark_buttons["remove"],
                                        panel.clear_mark_button is panel.clear_mark_buttons["remove"]]}
 

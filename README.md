@@ -186,7 +186,7 @@ or the face. **Room around** grows it (by default 15 % for hair, 5 % for clothes
 hairstyle or a wider garment fits. Wardrobe can also take a **Garment photo**, which Klein reads
 as image 2. Klein is told which garment to change ("Change only the skirt…"), and in Wardrobe and
 Hair SAM 3 looks for the new garment or hair in Klein's result and adds it to the region, so
-longer clothes or a longer hairstyle are kept whole. Each result is a new "New clothes", "New
+longer clothes or a longer hairstyle are kept whole. With more than one person, paint a dab on the one to change with **Mark who** (a lime "Atelier mark: who" layer): it only says who, it is not a mask. SAM 3 then keeps only the garment, hair or face the dab touches, and a piece found in Klein's result is added only when at least half of it overlaps that region, so a neighbour's clothes stay out. A dab that touches none says so; clear it to change everyone. Each result is a new "New clothes", "New
 hair" or "New expression" layer whose transparency mask is that region, over the untouched photo; with **Variants** above 1 each version
 (a different seed) is a layer in a group, only the first shown. With the quality judge installed
 (see Requirements) the variants are ranked: the best is first and shown, and each layer's name

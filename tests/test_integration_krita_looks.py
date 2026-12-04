@@ -30,6 +30,21 @@ class KritaLooksTest(unittest.TestCase):
         self.assertTrue(self.result.get("ok"), self.result.get("error"))
         self.r = self.result
 
+    def test_a_neighbour_s_garment_that_grazes_the_region_is_not_added(self):
+        n = self.r["neighbour"]
+        self.assertTrue(n["new_part"])  # the person's own new garment is
+        self.assertFalse(n["neighbour"])
+
+    def test_the_who_mark_picks_the_person_without_being_the_mask(self):
+        w = self.r["who"]
+        x, y, width, height = w["right"]["region"]
+        self.assertEqual((x, width), (120, 60))  # the right person's whole jacket, not the stroke
+        self.assertGreater(height, 6)
+        self.assertTrue(w["right"]["mark_kept"])  # kept to change the same person again
+        self.assertEqual(w["none"]["region"][0], 10)  # no stroke: both jackets, as before
+        self.assertEqual(w["none"]["region"][2], 170)
+        self.assertIn("the mark touches no jacket", w["nobody"]["error"])
+
     def test_the_new_clothes_and_hair_klein_painted_are_kept_whole(self):
         region = 20 * 20
         for kind, part in (("wardrobe", "jacket"), ("hair", "hair")):

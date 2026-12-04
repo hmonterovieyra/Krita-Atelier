@@ -681,6 +681,14 @@ class KritaPanelTest(unittest.TestCase):
                          (False, False, "object"))
         self.assertNotIn("skin", o["enabled"])
 
+    def test_each_look_tab_marks_who_to_change(self):
+        w = self.r["looks_tab"]["who"]
+        self.assertEqual(w["layer"], "Atelier mark: who")
+        self.assertEqual(w["buttons"], [tr("look_who_mark", "en")] * 3)
+        self.assertEqual(w["tooltip"], tr("look_who_tooltip", "en"))
+        self.assertTrue(w["busy"])  # off while a job runs
+        self.assertTrue(w["cleared"])
+
     def test_each_hairstyle_shows_its_thumbnail_and_the_chosen_one_a_preview(self):
         from krita_atelier.catalog import looks
         lr = self.r["looks_tab"]

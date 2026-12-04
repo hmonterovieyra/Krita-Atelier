@@ -138,6 +138,48 @@ def build():
                                     added=result.recipe.params.get("new_part"))
         result.layer.remove()
 
+    # two people: SAM finds two jackets; a stroke on the "who" mark picks the one it touches,
+    # without being the mask; a stroke on nobody says so; no stroke changes both, as before
+    from krita_atelier.operations import mark as marks
+
+    def paint_who(x, y, w, h):
+        node = marks.ensure_mark(doc, "who")
+        node.setPixelData(QByteArray(bytes([0, 200, 0, 255]) * (w * h)), x, y, w, h)
+        doc.refreshProjection()
+    from PyQt5.QtCore import QByteArray
+    two = [(0.05, 0.2, 0.3, 0.6), (0.6, 0.2, 0.3, 0.6)]  # left person 10..70, right 120..180
+    who = {}
+    for label, stroke in (("right", (140, 50, 6, 6)), ("none", None), ("nobody", (90, 5, 6, 6))):
+        if stroke is not None:
+            paint_who(*stroke)
+        engine = FakeEngine()
+        engine.sam_boxes = two
+        try:
+            result = looks.wardrobe(doc, "a red coat", garment="jacket", room=0, seed=3,
+                                    engine=engine, settings=settings)
+            who[label] = {"region": result.recipe.params["region"],
+                          "mark_kept": marks.find_mark(doc, "who") is not None,
+                          "mark_seen_by_sam": any("SAM3_Detect" in g["types"] for g in engine.graphs)
+                          and None}
+            result.layer.remove()
+        except Exception as exc:  # noqa: BLE001 - the message is the observed effect
+            who[label] = {"error": f"{type(exc).__name__}: {exc}"}
+        marks.clear_mark(doc, "who")
+    out["who"] = who
+
+    # a neighbour's garment in Klein's result that only grazes the region is not added
+    engine = FakeEngine()
+    engine.sam_boxes = [(0.25, 0.25, 0.5, 0.5), (0.6, 0.1, 0.4, 0.8)]
+    result = looks.wardrobe(doc, "a red coat", garment="jacket",
+                            region=bytes(small.bits().asstring(doc.width() * doc.height())),
+                            room=0, seed=3, engine=engine, settings=settings)
+    neighbour = mask_of(result)
+    node = next(n for n in result.layer.childNodes() if n.type() == "transparencymask")
+    data = bytes(node.pixelData(0, 0, doc.width(), doc.height()))
+    neighbour["neighbour"] = data[60 * doc.width() + 133] > 127  # only in the grazing box
+    out["neighbour"] = neighbour
+    result.layer.remove()
+
     engine = FakeEngine()  # humanize: SAM looks for the user's word, Klein gets the ladder
     result = looks.humanize(doc, "cat", "animal", 75, seed=7, engine=engine, settings=settings)
     out["humanize"] = {"tree": names(doc), "layer": result.layer.name(),

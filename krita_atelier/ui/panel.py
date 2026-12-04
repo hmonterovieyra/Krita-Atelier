@@ -443,6 +443,7 @@ class AtelierPanel(QWidget):
         self.action_buttons += [self.transfer_open_button, self.transfer_refresh_button,
                                 self.transfer_button]
         self.action_buttons += [w.run_button for w in self.look_widgets.values()]
+        self.action_buttons += [b for w in self.look_widgets.values() for b in (w.who, w.who_clear)]
         self.action_buttons += [self.light_run_button]
         self._update_estimate()
 
@@ -1556,6 +1557,15 @@ class AtelierPanel(QWidget):
         w.variants.setRange(1, MAX_VARIANTS)
         w.variants.setToolTip(self._t("look_variants_tooltip"))
         form.addRow(self._t("look_variants"), w.variants)
+        w.who = self._button("look_who_mark", lambda _c=False: self.on_mark("who"),
+                             name=f"look_who_{kind}")
+        w.who.setToolTip(self._t("look_who_tooltip"))
+        w.who_clear = self._button("clear_mark", lambda _c=False: self.on_clear_mark("who"),
+                                   name=f"look_who_clear_{kind}")
+        who_row = QHBoxLayout()
+        who_row.addWidget(w.who)
+        who_row.addWidget(w.who_clear)
+        form.addRow(self._t("look_who"), who_row)
         region = QLabel(self._t("look_region_hint_" + kind), page)
         region.setWordWrap(True)
         form.addRow("", region)

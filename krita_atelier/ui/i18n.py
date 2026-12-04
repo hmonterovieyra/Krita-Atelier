@@ -824,6 +824,14 @@ STRINGS = {
         "look_choice_expression": "Expression",
         "look_hair_colour": "Colour",
         "look_none": "(my words only)",
+        "look_who": "Who",
+        "look_who_mark": "Mark the person",
+        "look_who_tooltip": "With several people, paint a stroke on the one to change: only "
+                            "their clothes, hair or face found by SAM 3 change. The stroke only "
+                            "says who; it is not the area. Without it, everyone found changes. "
+                            "The mark stays, to change the same person again.",
+        "error_look_not_marked": "The mark touches none of what was looked for: paint it on the "
+                                 "person to change, or clear it to change everyone.",
         "look_intensity": "Strength",
         "look_intensity_tooltip": "How strong the new expression is: from a barely visible hint "
                                   "to an exaggerated one. FLUX.2 Klein reads it as words, so the "
@@ -1317,6 +1325,7 @@ STRINGS = {
         "error_no_mask_smooth": "Find artifacts, paint the pink mark or select what to smooth "
                                 "first.",
         "colour.pink": "pink",
+        "colour.lime": "lime green",
         "cleanup_not_seen": "The local model did not see: {kinds} (not looked for).",
         "cleanup_none_seen": "The local model sees none of the ticked kinds in the photo: nothing "
                              "was looked for. Paint the mark with the brush if something is there.",
@@ -2255,6 +2264,14 @@ STRINGS = {
         "look_choice_expression": "Expresión",
         "look_hair_colour": "Color",
         "look_none": "(solo mis palabras)",
+        "look_who": "A quién",
+        "look_who_mark": "Marcar a la persona",
+        "look_who_tooltip": "Si hay varias personas, pinte un trazo sobre la que quiere cambiar: "
+                            "solo cambian su ropa, su pelo o su cara encontrados por SAM 3. El "
+                            "trazo solo indica a quién; no es el área. Sin trazo, cambian todas. "
+                            "La marca queda, para volver a cambiar a la misma persona.",
+        "error_look_not_marked": "La marca no toca nada de lo buscado: píntela sobre la persona "
+                                 "que quiere cambiar, o bórrela para cambiar a todas.",
         "look_intensity": "Fuerza",
         "look_intensity_tooltip": "Qué tan marcada es la nueva expresión: desde un leve indicio "
                                   "hasta una exagerada. FLUX.2 Klein la lee como palabras, así "
@@ -2763,6 +2780,7 @@ STRINGS = {
         "error_no_mask_smooth": "Primero Buscar artefactos, pinte la marca rosa o seleccione lo que "
                                 "hay que suavizar.",
         "colour.pink": "rosa",
+        "colour.lime": "verde lima",
         "cleanup_not_seen": "El modelo local no vio: {kinds} (no se buscó).",
         "cleanup_none_seen": "El modelo local no ve en la foto ninguno de los tipos marcados: no se "
                              "buscó nada. Si hay algo, pinte la marca con el pincel.",

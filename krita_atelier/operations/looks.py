@@ -42,6 +42,12 @@ CONTEXT = {HUMANIZE: 0.08}
 # or a new hairstyle are often longer or wider than the old ones, and the old outline cut them
 # with a hard edge (seen on real photos, 2026-12-04)
 GROWS = {WARDROBE, HAIR}
+# a piece found in Klein's result is the person's own when at least this share of the smaller of
+# it and the region overlap: a neighbour's jacket that only touched the region was added before
+# (two people side by side, 2026-12-04)
+OVERLAP = 0.5
+# the operations that change one person among several: a stroke on the "who" mark picks them
+WHO = {WARDROBE, HAIR, EXPRESSION}
 # the shape changes (standing upright, human proportions): only the kept traits and colours
 # still tell it is the same animal or object
 SHAPE_CHANGED = "humanize_shape_changed"
@@ -57,6 +63,14 @@ class NoRegion(ValueError):
         super().__init__(f"the {part} was not found: select it or describe it differently")
 
 
+class NotMarked(ValueError):
+    ui_key = "error_look_not_marked"
+
+    def __init__(self, part):
+        super().__init__(f"the mark touches no {part}: paint it on the person to change, or "
+                         "clear it to change everyone")
+
+
 class ReducesClothing(ValueError):
     ui_key = "error_wardrobe_reduces"
 
@@ -65,11 +79,35 @@ class ReducesClothing(ValueError):
                          "them")
 
 
-def find_region(doc, part, engine=None, settings=None, on_progress=None):
-    """Everything SAM 3 finds for `part`, as one document-sized Grayscale8 mask."""
+def who_marked(doc):
+    """The "who" mark's painted pixels as a document-sized bytes mask (non-zero where painted),
+    or None: it says which person to change, never what to change."""
+    painted = mark._painted(doc, "who")
+    if painted is None:
+        return None
+    alpha, x, y, width, height = painted
+    doc_w, doc_h = doc.width(), doc.height()
+    out = bytearray(doc_w * doc_h)
+    for row in range(max(0, -y), min(height, doc_h - y)):
+        line = alpha[row * width:(row + 1) * width]
+        start, end = max(0, -x), min(width, doc_w - x)
+        if start < end:
+            offset = (y + row) * doc_w + x
+            out[offset + start:offset + end] = line[start:end]
+    return bytes(out)
+
+
+def find_region(doc, part, engine=None, settings=None, on_progress=None, near=None):
+    """Everything SAM 3 finds for `part`, as one document-sized Grayscale8 mask; with `near` (a
+    document-sized bytes mask, the "who" mark), only what it touches."""
     objects = segment.find(doc, part, engine=engine, settings=settings, on_progress=on_progress)
     if not objects:
         raise NoRegion(part)
+    if near is not None:
+        objects = [obj for obj in objects
+                   if any(a > 127 and b for a, b in zip(bytes(nodes.gray_bytes(obj.mask)), near))]
+        if not objects:
+            raise NotMarked(part)
     if len(objects) == 1:
         return bytes(nodes.gray_bytes(objects[0].mask))
     union = objects[0].mask.convertToFormat(QImage.Format_RGB32)
@@ -152,7 +190,9 @@ def change(doc, operation, instruction, words, part, region=None, room=None, ref
     found = None
     if region is None:
         found = part
-        region = find_region(doc, part, engine, settings)
+        near = who_marked(doc) if operation in WHO else None  # read while it is shown
+        with mark.hidden_marks(doc, None):  # the marks never reach SAM
+            region = find_region(doc, part, engine, settings, near=near)
     width, height = doc.width(), doc.height()
     selection = _selection(_mask_bytes(region), width, height)
     masked.check_selection(selection, f"{operation} needs the {part}: select it first")
@@ -211,8 +251,8 @@ def change(doc, operation, instruction, words, part, region=None, room=None, ref
 
 def _with_new_part(engine, settings, patch, mask, part, feather):
     """(mask, pixels added): `mask` (the crop's grey region) with what SAM 3 finds for `part` in
-    Klein's `patch` added, only the pieces that touch the region (not another person's clothes),
-    softened like the region."""
+    Klein's `patch` added, only the pieces mostly over the region (OVERLAP of the smaller of the
+    two), not the clothes of a person next to it; softened like the region."""
     from PyQt5.QtCore import QByteArray
     width, height = patch.width(), patch.height()
     with _krita.scratch() as folder:
@@ -223,10 +263,13 @@ def _with_new_part(engine, settings, patch, mask, part, feather):
     painter = QPainter(union)
     painter.setCompositionMode(QPainter.CompositionMode_Lighten)
     added = False
+    region_area = sum(1 for b in old if b > 127)
     for obj in segment._objects(pngs, part, (width, height)):
         found = bytes(nodes.gray_bytes(obj.mask))
-        if not any(a > 127 and b > 127 for a, b in zip(found, old)):
-            continue
+        overlap = sum(1 for a, b in zip(found, old) if a > 127 and b > 127)
+        area = sum(1 for a in found if a > 127)
+        if not overlap or overlap < OVERLAP * min(area, region_area):
+            continue  # another person's garment next to the region only grazes it
         soft = obj.mask
         if feather:
             sel = Selection()

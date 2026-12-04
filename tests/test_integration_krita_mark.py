@@ -82,7 +82,8 @@ class KritaMarkAndProgressTest(unittest.TestCase):
                                         "modify": [40, 170, 90], "add": [235, 190, 30],
                                         "details": [240, 140, 20],
                                         "integrate": [150, 70, 210],
-                                        "cleanup": [0, 200, 220], "smooth": [255, 90, 170]},
+                                        "cleanup": [0, 200, 220], "smooth": [255, 90, 170],
+                                        "who": [150, 230, 40]},
                              "names": {"remove": "Atelier mark: remove",
                                        "replace": "Atelier mark: replace",
                                        "modify": "Atelier mark: modify",
@@ -90,7 +91,8 @@ class KritaMarkAndProgressTest(unittest.TestCase):
                                        "details": "Atelier mark: details",
                                        "integrate": "Atelier mark: integrate",
                                        "cleanup": "Atelier mark: cleanup",
-                                       "smooth": "Atelier mark: smooth"}})
+                                       "smooth": "Atelier mark: smooth",
+                                       "who": "Atelier mark: who"}})
         self.assertEqual(self.ops["mark_selection"], L_BOX)
         self.assertEqual(self.ops["remove_bbox"], L_BOX)
 
@@ -120,8 +122,9 @@ class KritaMarkAndProgressTest(unittest.TestCase):
 
     def test_clear_mark_removes_only_that_operation(self):
         self.assertEqual(self.ops["clear_replace"], [True, True, True])
-        self.assertEqual(self.ops["clear"], [True, False, True, True, False, False, False, False])
-        self.assertEqual(self.ops["clear_again"], [False] * 8)
+        self.assertEqual(self.ops["clear"], [True, False, True, True, False, False, False, False,
+                                            False])
+        self.assertEqual(self.ops["clear_again"], [False] * 9)
         self.assertEqual(self.ops["marks_left"], [])
 
     def test_failed_job_keeps_the_mark_and_adds_nothing(self):

@@ -2735,6 +2735,16 @@ def build(out_dir):
                              "garment": call.get("garment"),
                              "reference": call.get("reference") == garment_png,
                              "room": call.get("room")}
+    ww = kp.look_widgets["wardrobe"]
+    kp.show_tab("wardrobe")
+    ww.who.click()
+    from krita_atelier.operations import mark as _marks
+    who_layer = _marks.find_mark(lk_doc, "who")
+    looks_res["who"] = {"layer": who_layer.name() if who_layer is not None else None,
+                        "buttons": [kp.look_widgets[k].who.text() for k in sorted(kp.look_widgets)],
+                        "tooltip": ww.who.toolTip(), "busy": ww.who in kp.action_buttons}
+    ww.who_clear.click()
+    looks_res["who"]["cleared"] = _marks.find_mark(lk_doc, "who") is None
     res["looks_tab"] = looks_res
     hz_res = {}
     hm = kp.humanize_widgets

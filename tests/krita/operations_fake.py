@@ -26,6 +26,8 @@ class FakeEngine:
     def __init__(self):
         self.uploads, self.graphs, self._results, self._sizes = [], [], {}, {}
         self.sam_error = None  # e.g. SAM's no-match message: the detection graph fails with it
+        # SAM's objects as (x, y, w, h) fractions of the image; None: one box in the middle half
+        self.sam_boxes = None
         self.nodes = set()  # the optional nodes this server has (has_node), e.g. AtelierPCTNet
         self.harmonize_error = None  # the AtelierPCTNet graph fails with it (weights missing)
         self.face_labels = FACE_LABELS  # what the fake face parser finds
@@ -83,18 +85,21 @@ class FakeEngine:
         if "SAM3_Detect" in types:  # a white box in the middle, like a segmented subject
             from PyQt5.QtGui import QColor
             w, h = self._sizes[types["LoadImage"]["image"]]
-            mask = QImage(w, h, QImage.Format_Grayscale8)
-            mask.fill(QColor(0, 0, 0))
-            for yy in range(h // 4, h * 3 // 4):
-                for xx in range(w // 4, w * 3 // 4):
-                    mask.setPixelColor(xx, yy, QColor(255, 255, 255))
-            data = QByteArray()
-            buf = QBuffer(data)
-            buf.open(QIODevice.WriteOnly)
-            mask.save(buf, "PNG")
-            key = f"fake-mask-{len(self._results)}.png"
-            self._results[key] = bytes(data)
-            return [{"filename": key}]
+            saved = []
+            for fx, fy, fw, fh in self.sam_boxes or [(0.25, 0.25, 0.5, 0.5)]:
+                mask = QImage(w, h, QImage.Format_Grayscale8)
+                mask.fill(QColor(0, 0, 0))
+                for yy in range(round(fy * h), round((fy + fh) * h)):
+                    for xx in range(round(fx * w), round((fx + fw) * w)):
+                        mask.setPixelColor(xx, yy, QColor(255, 255, 255))
+                data = QByteArray()
+                buf = QBuffer(data)
+                buf.open(QIODevice.WriteOnly)
+                mask.save(buf, "PNG")
+                key = f"fake-mask-{len(self._results)}.png"
+                self._results[key] = bytes(data)
+                saved.append({"filename": key})
+            return saved
         if "AtelierFaceParse" in types:  # a face's class map at the crop's size (CelebAMask-HQ)
             from PyQt5.QtGui import QColor
             w, h = self._sizes[types["LoadImage"]["image"]]

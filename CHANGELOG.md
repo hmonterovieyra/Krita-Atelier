@@ -8,6 +8,8 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Wardrobe, Hair and Expression: a "Mark who" brush dab picks the person to change when the photo
+  has several; it is only a reference, not a mask, and a dab that touches nobody says so.
 - Objects > Humanize: FLUX.2 Klein gives an animal or an object human traits from a 0-100 %
   control that adds concrete changes in order (eyes, smile, face, arms and hands, standing
   upright, proportions, skin, clothes), each of which can be switched off, keeping the animal's

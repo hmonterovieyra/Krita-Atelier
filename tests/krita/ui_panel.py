@@ -142,6 +142,27 @@ class FakeLlm:
                               '"negative": "LLM NEGATIVE"}')
 
 
+class KindLlm(FakeLlm):
+    """Answers each preparation in its own shape: FLUX.2 Klein's instruction, SAM 3's concept,
+    SDXL's prompt; `kinds` records which one each call asked for."""
+
+    def __init__(self, instruction="turn it into a watercolour painting", concept="blue shirt"):
+        super().__init__(status="ready")
+        self.instruction, self.concept, self.kinds = instruction, concept, []
+
+    def chat(self, messages, json_mode=False, temperature=0.4):
+        self.calls.append(messages)
+        system = messages[0]["content"]
+        if '"instruction"' in system:
+            self.kinds.append("klein")
+            return json.dumps({"instruction": self.instruction})
+        if '"concept"' in system:
+            self.kinds.append("concept")
+            return json.dumps({"concept": self.concept})
+        self.kinds.append("sdxl")
+        return '{"positive": "LLM POSITIVE a red apple", "negative": "LLM NEGATIVE"}'
+
+
 def ref_red_path(out_dir):
     """A small red PNG in out_dir (written once)."""
     from PyQt5.QtGui import QColor, QImage
@@ -3174,6 +3195,111 @@ def build(out_dir):
                                   "forgotten": lp2._subject_mask is None}
     other_doc.close()
     life_doc.close()
+
+    # One preparation for every free text (S2): Klein texts and SAM 3 concepts are prepared too,
+    # the check shows whenever the model changed the text (any language), "Keep my text" runs
+    # the user's words and is remembered, Improve follows the tab's model.
+    prep_doc = new_document("prepare-all-ui", 120, 80)
+    prep_ops = SimpleNamespace(**{k: Recorder(v) if callable(v) and k != "placement_from_selection"
+                                  else v for k, v in vars(real_ops).items()})
+    prep_ops.klein = SimpleNamespace(**{k: Recorder(v) for k, v in vars(real_ops.klein).items()})
+    kind_llm = KindLlm()
+    pa = make_panel(prep_doc, PanelEngine(), ops=prep_ops, llm_client=lambda: kind_llm)
+    process_events_until(lambda: pa.llm_toggle.isChecked())
+    pa._klein_missing = False
+    prepared = {}
+
+    def confirm(button):
+        shown = process_events_until(lambda: not pa.translation_box.isHidden())
+        box = {"shown": shown, "original": pa.translation_original.text(),
+               "prepared": pa.translation_text.text()}
+        if shown and button is not None:
+            button.click()
+        process_events_until(lambda: pa._job is None)
+        return box
+
+    pa.model_menus["modify"].setCurrentIndex(pa.model_menus["modify"].findData("klein"))
+    pa.modify_edit.setText("hazlo acuarela")
+    edits = len(prep_ops.klein.edit.calls)
+    pa.modify_button.click()
+    box = confirm(pa.use_translation_button)
+    call = prep_ops.klein.edit.calls[-1] if len(prep_ops.klein.edit.calls) > edits else {}
+    prepared["klein_spanish"] = dict(box, kinds=kind_llm.kinds[-1:], field=pa.modify_edit.text(),
+                                     text=call.get("args", [None])[0])
+    kind_llm.instruction = "make the whole picture deep blue"
+    pa.modify_edit.setText("make it blue")
+    edits, asked = len(prep_ops.klein.edit.calls), len(kind_llm.calls)
+    pa.modify_button.click()
+    box = confirm(getattr(pa, "keep_text_button", None))
+    call = prep_ops.klein.edit.calls[-1] if len(prep_ops.klein.edit.calls) > edits else {}
+    prepared["klein_keep"] = dict(box, field=pa.modify_edit.text(),
+                                  asked=len(kind_llm.calls) - asked, text=call.get("args", [None])[0],
+                                  notice_hidden=pa.notice_label.isHidden())
+    edits, asked = len(prep_ops.klein.edit.calls), len(kind_llm.calls)
+    pa.modify_button.click()  # the kept text is remembered: no second preparation, no check
+    process_events_until(lambda: len(prep_ops.klein.edit.calls) > edits)
+    process_events_until(lambda: pa._job is None)
+    call = prep_ops.klein.edit.calls[-1] if len(prep_ops.klein.edit.calls) > edits else {}
+    prepared["klein_keep_again"] = {"box_hidden": pa.translation_box.isHidden(),
+                                    "asked": len(kind_llm.calls) - asked,
+                                    "text": call.get("args", [None])[0]}
+    # Improve follows the tab's model: Klein's instruction on Klein, SDXL's prompt on SDXL
+    pa.model_menus["replace"].setCurrentIndex(pa.model_menus["replace"].findData("klein"))
+    kind_llm.instruction = "replace it with a tall blue ceramic vase"
+    pa.replace_edit.setText("un jarrón azul")
+    pa.replace_improve_button.click()
+    process_events_until(lambda: pa.replace_edit.text() != "un jarrón azul")
+    prepared["improve_klein"] = {"field": pa.replace_edit.text(), "kinds": kind_llm.kinds[-1:]}
+    pa.model_menus["replace"].setCurrentIndex(pa.model_menus["replace"].findData("sdxl"))
+    pa.replace_edit.setText("un jarrón azul")
+    pa.replace_improve_button.click()
+    process_events_until(lambda: pa.replace_edit.text() != "un jarrón azul")
+    prepared["improve_sdxl"] = {"field": pa.replace_edit.text(), "kinds": kind_llm.kinds[-1:]}
+    # an English SDXL text the model rewrote is shown too (it used to run silently)
+    from krita import Selection
+    area = Selection()
+    area.select(20, 20, 30, 30, 255)
+    prep_doc.setSelection(area)
+    pa.replace_edit.setText("a blue vase")
+    replaces = len(prep_ops.replace.calls)
+    pa.replace_button.click()
+    box = confirm(pa.use_translation_button)
+    call = prep_ops.replace.calls[-1] if len(prep_ops.replace.calls) > replaces else {}
+    prepared["sdxl_english"] = dict(box, enhanced=getattr(call.get("enhanced"), "positive", None))
+    prep_doc.setSelection(Selection())
+    # a SAM 3 concept: Find subject looks for the English noun phrase
+    pa.subject_edit.setText("camisa azul")
+    finds = len(prep_ops.find_subject.calls)
+    pa.find_subject_button.click()
+    box = confirm(pa.use_translation_button)
+    call = prep_ops.find_subject.calls[-1] if len(prep_ops.find_subject.calls) > finds else {}
+    prepared["concept"] = dict(box, kinds=kind_llm.kinds[-1:], field=pa.subject_edit.text(),
+                               text=call.get("args", [None])[0])
+    # the look details go to Klein prepared
+    kind_llm.instruction = "with a side part"
+    hair = pa.look_widgets["hair"]
+    hair.choice.setCurrentIndex(max(1, hair.choice.findData("bob")))
+    hair.details.setText("con raya al costado")
+    looks = len(prep_ops.look_hair.calls)
+    pa.on_look("hair")
+    box = confirm(pa.use_translation_button)
+    call = prep_ops.look_hair.calls[-1] if len(prep_ops.look_hair.calls) > looks else {}
+    prepared["look_details"] = dict(box, kinds=kind_llm.kinds[-1:],
+                                    words=(call.get("args") or [None])[0])
+    # with the local model off nothing is prepared: Klein reads the words as written
+    pa.llm_toggle.setChecked(False)
+    pa.modify_edit.setText("hazlo sepia")
+    edits, asked = len(prep_ops.klein.edit.calls), len(kind_llm.calls)
+    pa.modify_button.click()
+    process_events_until(lambda: len(prep_ops.klein.edit.calls) > edits)
+    process_events_until(lambda: pa._job is None)
+    call = prep_ops.klein.edit.calls[-1] if len(prep_ops.klein.edit.calls) > edits else {}
+    prepared["model_off"] = {"asked": len(kind_llm.calls) - asked,
+                             "box_hidden": pa.translation_box.isHidden(),
+                             "text": call.get("args", [None])[0]}
+    prepared["keep_label"] = getattr(pa, "keep_text_button", None) and pa.keep_text_button.text()
+    res["prepare_all"] = prepared
+    prep_doc.close()
 
     # The docker wraps the panel.
     from krita_atelier.ui import docker

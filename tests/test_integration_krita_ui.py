@@ -142,6 +142,56 @@ class KritaPanelTest(unittest.TestCase):
     def test_the_mark_message_names_the_operation_colour(self):
         self.assertIn(tr("colour.blue", "en"), self.r["prep_mark_replace"])
 
+    def test_every_free_text_is_prepared_the_same_way(self):
+        p = self.r["prepare_all"]
+        k = p["klein_spanish"]  # a Klein text is translated and improved in Klein's own phrasing
+        self.assertTrue(k["shown"])
+        self.assertEqual(k["original"], tr("translation_original", "en", text="hazlo acuarela"))
+        self.assertEqual(k["prepared"], tr("translation_text", "en",
+                                           text="turn it into a watercolour painting"))
+        self.assertEqual(k["kinds"], ["klein"])
+        self.assertEqual((k["field"], k["text"]), ("turn it into a watercolour painting",) * 2)
+        c = p["concept"]  # a SAM 3 field looks for the English noun phrase
+        self.assertTrue(c["shown"])
+        self.assertEqual(c["kinds"], ["concept"])
+        self.assertEqual((c["field"], c["text"]), ("blue shirt", "blue shirt"))
+        d = p["look_details"]
+        self.assertTrue(d["shown"])
+        self.assertEqual(d["kinds"], ["klein"])
+        self.assertIn("with a side part", d["words"])
+        self.assertNotIn("con raya al costado", d["words"])
+
+    def test_the_check_shows_whenever_the_model_changed_the_text(self):
+        e = self.r["prepare_all"]["sdxl_english"]
+        self.assertTrue(e["shown"])  # English too: it used to run silently
+        self.assertEqual(e["original"], tr("translation_original", "en", text="a blue vase"))
+        self.assertEqual(e["enhanced"], "LLM POSITIVE a red apple")
+
+    def test_keep_my_text_runs_the_users_words_and_is_remembered(self):
+        p = self.r["prepare_all"]
+        self.assertEqual(p["keep_label"], tr("keep_text", "en"))
+        self.assertEqual((tr("keep_text", "en"), tr("keep_text", "es")),
+                         ("Keep my text", "Usar mi texto"))
+        k = p["klein_keep"]
+        self.assertTrue(k["shown"])
+        self.assertEqual(k["prepared"], tr("translation_text", "en",
+                                           text="make the whole picture deep blue"))
+        self.assertEqual((k["field"], k["text"], k["asked"]), ("make it blue", "make it blue", 1))
+        self.assertTrue(k["notice_hidden"])
+        self.assertEqual(p["klein_keep_again"], {"box_hidden": True, "asked": 0,
+                                                 "text": "make it blue"})
+
+    def test_improve_follows_the_tabs_model(self):
+        p = self.r["prepare_all"]
+        self.assertEqual(p["improve_klein"], {"field": "replace it with a tall blue ceramic vase",
+                                              "kinds": ["klein"]})
+        self.assertEqual(p["improve_sdxl"], {"field": "LLM POSITIVE a red apple",
+                                             "kinds": ["sdxl"]})
+
+    def test_with_the_model_off_klein_reads_the_words_as_written(self):
+        self.assertEqual(self.r["prepare_all"]["model_off"],
+                         {"asked": 0, "box_hidden": True, "text": "hazlo sepia"})
+
     def test_editing_the_translation_keeps_it_in_the_field_without_running(self):
         e = self.r["translation_edit"]
         self.assertTrue(e["box_hidden"])

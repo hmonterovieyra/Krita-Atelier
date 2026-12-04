@@ -13,8 +13,9 @@ limits.
 
 - Krita 5.2+ (tested with the 5.3.4.1 AppImage in `~/Applications`).
 - Krita AI Diffusion with its local managed server, `http://127.0.0.1:8188`.
-- Optional: Ollama with `gemma3:4b` for translation, prompt rewriting, reference analysis and the
-  canvas description. Without it the rule-based enhancer runs and nothing is translated.
+- Optional: Ollama with `gemma3:4b` for preparing the texts you write (translated and improved),
+  reference analysis and the canvas description. Without it the rule-based enhancer runs for SDXL
+  and nothing is translated.
 - Optional: FLUX.2 Klein 4B for the **Model** menu of the tabs, in the ComfyUI models folder:
   `diffusion_models/flux-2-klein-4b-Q4_K_M.gguf` (unsloth/FLUX.2-klein-4B-GGUF),
   `text_encoders/qwen_3_4b_fp4_flux2.safetensors` and `vae/flux2-vae.safetensors`
@@ -266,8 +267,10 @@ and cannot change; Upscale, Detect, Finish, Save, References and Settings have n
 the server lacks the Klein files, Klein is disabled in the menus and its tooltip names the
 missing ones.
 
-With Klein the text goes as written, in any language (Klein's Qwen3 text encoder reads it, nothing
-is translated), and up to three images of the **References** tab guide the result (their role,
+With Klein and the local model on, the text is prepared like every other text (see
+[Text preparation](#text-preparation)): one clear English instruction for Klein, checked before
+the job; with the local model off it goes as written, in any language (Klein's Qwen3 text encoder
+reads it). Up to three images of the **References** tab guide the result (their role,
 weight and the shared mood are SDXL options). Options that only exist in SDXL are disabled while
 Klein is chosen (fidelity, people and faces in Painters and styles; strength in Modify; restore,
 detail, tone and texture in Change face).
@@ -366,14 +369,13 @@ with the canvas still in view.
 
 The panel has one tab per operation, each with its own inputs and its own run button: **Create**,
 **References**, **Painters and styles**, **Remove**, **Replace**, **Modify**, **Add object**,
-**Expand**, **Upscale**, **Finish**, **Detect**, **Enhance details**, **Save** and **Settings**. Above the tabs sit the local-model switch and
-the translation check; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
-bar and the status lines, shared by every tab. The progress bar starts at the click: while the local model translates a text or describes the canvas it says so, Cancel drops that preparation, and a translation to confirm appears under the tabs, scrolled into view.
+**Expand**, **Upscale**, **Finish**, **Detect**, **Enhance details**, **Save** and **Settings**. Above the tabs sits the local-model switch; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
+bar and the status lines, shared by every tab. The progress bar starts at the click: while the local model prepares a text or describes the canvas it says so, Cancel drops that preparation, and the box to check a prepared text appears under the tabs, scrolled into view.
 
 1. **Create**: write a prompt and press **Enhance**: the positive and negative prompts appear and can
    be edited. With **Use the local LLM (Ollama)** ticked the local model translates and rewrites it
    (off the GUI thread) and a notice says which engine wrote the prompts; without it, a prompt that
-   is not in English is kept as written. Choose **Photorealism** (the photographic model, RealVisXL) or
+   is not in English is used as written. Choose **Photorealism** (the photographic model, RealVisXL) or
    **Drawing or painting** (the artistic model, ZavyChroma XL; Nova Anime XL for anime or manga).
    With a drawing or painting, tick **Use the chosen painters and styles** to generate with the
    painters and styles chosen in their tab.
@@ -454,9 +456,10 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    keeps the mark.
 5. The texts of **Replace** (the new object), **Modify** (the change, with **Strength** 0.2–0.9,
    default 0.55), **Add object** (with the light side) and **Expand** (an optional description of what
-   continues outside, plus the pixels per side) are translated and improved automatically before
-   their job, or on demand with **Improve text**; an automatic translation is shown and confirmed
-   before the job (once per text), and the recipe keeps the original typed text. **Upscale** offers
+   continues outside, plus the pixels per side) are prepared automatically before
+   their job, or on demand with **Improve text**, for the model the tab runs on (SDXL or FLUX.2
+   Klein); the prepared text is checked before the job (once per text, see
+   [Text preparation](#text-preparation)), and the recipe keeps the original typed text. **Upscale** offers
    ×2 and ×4.
 6. **Finish**: choose the subject, then apply colour (full, black and white, sepia, colour only on
    the subject) and finishing effects as layers. **Find subjects** lists every person and object in
@@ -622,9 +625,29 @@ phrase (translated on its own when needed); nothing is added in the user's langu
 
 ## Local LLM (optional)
 
-The local model powers prompt translation and enhancement, reference analysis, the vision check and
-the interview. It is optional: without it the rule-based enhancer runs and nothing is translated (the
+The local model powers text preparation, reference analysis, the vision check and the interview.
+It is optional: without it the rule-based enhancer runs for SDXL and nothing is translated (the
 docker says so).
+
+### Text preparation
+
+With **Use the local LLM (Ollama)** on, every text you write is prepared the same way, whatever its
+language: translated when needed and improved for the model that reads it.
+
+- SDXL texts (the prompt, Replace, Modify, Add object, Expand, Back to photo with SDXL, the
+  description of Painters and styles) become an English prompt with its negative.
+- FLUX.2 Klein texts (Replace, Modify, Remove and Add object on Klein, Back to photo with Klein
+  alone, the look details of Wardrobe, Hair and Expression, the generated background, the Light Lab
+  words for Klein and IC-Light) become one clear English instruction, never a list of tags.
+- SAM 3 texts, what to find (the Background and Finish subject, Transfer's and Integrate's object,
+  the Humanize subject), become a short English noun phrase ("camisa azul" → "blue shirt").
+
+When the prepared text differs from what you wrote, the box under the tabs shows both before the
+job: **Use prepared text** runs it, **Keep my text** runs your words as written and remembers that
+choice for that exact text, and **Edit text** leaves the prepared text in the field to correct.
+**Improve text** prepares the field on demand for the tab's model. With the local model off, SDXL
+texts are improved by the rules and Klein and SAM 3 texts are used as written; when the model does
+not answer, the notice says your text is used as written.
 
 This machine has a **user-space** install, no sudo and no systemd service:
 

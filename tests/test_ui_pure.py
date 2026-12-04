@@ -187,7 +187,7 @@ if __name__ == "__main__":
 class SpanishFormTest(unittest.TestCase):
     def test_the_spanish_panel_addresses_the_user_as_usted(self):
         from krita_atelier.ui.i18n import tr
-        self.assertEqual(tr("translation_title", "es"), "Revise la traducción")
+        self.assertEqual(tr("translation_title", "es"), "Revise el texto preparado")
 
 
 class AreaSourceTest(unittest.TestCase):

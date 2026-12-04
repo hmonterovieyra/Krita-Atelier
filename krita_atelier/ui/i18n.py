@@ -11,8 +11,10 @@ STRINGS = {
         "prompt_placeholder": "Describe the image (works best in English)",
         "enhance": "Enhance",
         "llm_toggle": "Use the local LLM (Ollama)",
-        "llm_tooltip": "Translate and rewrite the prompt with the local model; it falls back to "
-                       "the rules when Ollama is not running.",
+        "llm_tooltip": "Prepare every text you write with the local model: translated when "
+                       "needed and improved for the model that reads it (SDXL, FLUX.2 Klein or "
+                       "SAM 3); you check the result before the job. Without Ollama, SDXL texts "
+                       "use the rules and the others are used as written.",
         "llm_unknown": "Local model: checking...",
         "llm_ready": "Local model ready ({model})",
         "llm_missing": "Local model missing ({model}): pull it with ollama pull {model}",
@@ -20,10 +22,11 @@ STRINGS = {
         "llm_starting": "Starting the local model...",
         "llm_start_failed": "The local model did not start; run scripts/ollama.sh start",
         "start_llm": "Start local model",
-        "translation_title": "Check the translation",
-        "translation_original": "Original: {text}",
-        "translation_text": "Translation: {text}",
-        "use_translation": "Use translation",
+        "translation_title": "Check the prepared text",
+        "translation_original": "You wrote: {text}",
+        "translation_text": "Prepared (translated and improved): {text}",
+        "use_translation": "Use prepared text",
+        "keep_text": "Keep my text",
         "edit_translation": "Edit text",
         "enhancing": "Enhancing with the local model...",
         "improve": "Improve text",
@@ -32,8 +35,11 @@ STRINGS = {
         "notice_llm_fallback": "The local model is not available: the rule-based enhancer was used.",
         "positive": "Positive prompt",
         "negative": "Negative prompt",
-        "notice_not_english": "Your prompt is not in English: it is kept as written. "
-                              "Prompts work best in English.",
+        "notice_not_english": "Your text is not in English and the local model is off: it is used "
+                              "as written. Turn the local model on to translate and improve it.",
+        "notice_text_kept": "The local model is off or did not answer: your text is used as "
+                            "written.",
+        "text_prepared": "Text prepared with the local model.",
         "style": "Style",
         "photo": "Photo",
         "painting": "Painting",
@@ -280,7 +286,7 @@ STRINGS = {
         "colour.yellow": "yellow",
         "prepare.translate": "Preparing: the local model translates and improves the text...",
         "prepare.describe": "Preparing: the local model describes the canvas...",
-        "prepare.confirm": "Waiting for you: check the translation under the tabs and confirm it.",
+        "prepare.confirm": "Waiting for you: check the prepared text under the tabs and choose.",
         "job_preparing": "Job: {job} preparing...",
         "mark_ready_place": "Paint where the object should stand on the {colour} mark layer "
                             "(feet at the bottom of the paint).",
@@ -1446,8 +1452,10 @@ STRINGS = {
         "prompt_placeholder": "Describa la imagen (funciona mejor en inglés)",
         "enhance": "Mejorar",
         "llm_toggle": "Usar el LLM local (Ollama)",
-        "llm_tooltip": "Traduce y reescribe el prompt con el modelo local; si Ollama no está "
-                       "corriendo, usa las reglas.",
+        "llm_tooltip": "Prepara con el modelo local cada texto que escriba: lo traduce si hace "
+                       "falta y lo mejora para el modelo que lo lee (SDXL, FLUX.2 Klein o SAM 3); "
+                       "usted revisa el resultado antes del trabajo. Sin Ollama, los textos de "
+                       "SDXL usan las reglas y los demás se usan tal como fueron escritos.",
         "llm_unknown": "Modelo local: comprobando...",
         "llm_ready": "Modelo local listo ({model})",
         "llm_missing": "Falta el modelo local ({model}): bajalo con ollama pull {model}",
@@ -1455,10 +1463,11 @@ STRINGS = {
         "llm_starting": "Arrancando el modelo local...",
         "llm_start_failed": "El modelo local no arrancó; ejecutá scripts/ollama.sh start",
         "start_llm": "Arrancar modelo local",
-        "translation_title": "Revise la traducción",
-        "translation_original": "Original: {text}",
-        "translation_text": "Traducción: {text}",
-        "use_translation": "Usar traducción",
+        "translation_title": "Revise el texto preparado",
+        "translation_original": "Usted escribió: {text}",
+        "translation_text": "Preparado (traducido y mejorado): {text}",
+        "use_translation": "Usar texto preparado",
+        "keep_text": "Usar mi texto",
         "edit_translation": "Editar texto",
         "enhancing": "Mejorando con el modelo local...",
         "improve": "Mejorar texto",
@@ -1467,8 +1476,12 @@ STRINGS = {
         "notice_llm_fallback": "El modelo local no está disponible: se usó el mejorador por reglas.",
         "positive": "Prompt positivo",
         "negative": "Prompt negativo",
-        "notice_not_english": "El prompt no está en inglés: se conserva tal como fue escrito. "
-                              "Los prompts funcionan mejor en inglés.",
+        "notice_not_english": "Su texto no está en inglés y el modelo local está apagado: "
+                              "se usa tal como fue escrito. Active el modelo local para traducirlo y "
+                              "mejorarlo.",
+        "notice_text_kept": "El modelo local está apagado o no respondió: su texto se usa tal "
+                            "como fue escrito.",
+        "text_prepared": "Texto preparado con el modelo local.",
         "style": "Estilo",
         "photo": "Fotografía",
         "painting": "Pintura",
@@ -1717,7 +1730,8 @@ STRINGS = {
         "colour.yellow": "amarilla",
         "prepare.translate": "Preparando: el modelo local traduce y mejora el texto...",
         "prepare.describe": "Preparando: el modelo local describe el lienzo...",
-        "prepare.confirm": "Esperando su confirmación: revise la traducción bajo las pestañas y confírmela.",
+        "prepare.confirm": "Esperando su decisión: revise el texto preparado bajo las pestañas "
+                           "y elija.",
         "job_preparing": "Trabajo: {job} en preparación...",
         "mark_ready_place": "Pinte dónde debe ubicarse el objeto en la capa de marca {colour} "
                             "(pies en la parte inferior de la marca).",

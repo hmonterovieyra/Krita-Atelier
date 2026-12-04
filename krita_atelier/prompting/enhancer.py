@@ -49,7 +49,7 @@ class EnhancedPrompt:
     negative: str
     language: str
     warnings: list = field(default_factory=list)
-    source: str = "rules"  # "rules", "llm" or "user" (edited in the docker)
+    source: str = "rules"  # "rules", "llm" or "user" (the user's words: edited or kept)
 
 
 def detect_language(text):

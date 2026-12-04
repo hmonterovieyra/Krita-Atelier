@@ -113,6 +113,16 @@ All notable changes to Krita Atelier are documented here. The format follows
   (SDXL image-to-image with a photo prompt and the canvas edges kept, or FLUX.2 Klein), so added,
   drawn or changed parts stop looking painted or pasted; a strength and a "Back to photo" layer.
 
+### Changed
+
+- Every free text is prepared the same way, whatever its language, when the local model is on:
+  translated when needed and improved. FLUX.2 Klein texts (Replace, Modify, Remove, Add object,
+  Back to photo, the look details, the generated background, the Light Lab words) become one
+  English instruction, and the SAM 3 fields (what to find) a short English noun phrase; they used
+  to go as written. **Improve text** follows the tab's model. The check box now shows whenever the
+  model changed the text, English included, and its new **Keep my text** button runs your own
+  words and remembers that choice.
+
 ### Fixed
 
 - Light Lab no longer asks for a preset's mood ("red-orange sunset light") once the light

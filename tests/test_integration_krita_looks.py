@@ -57,6 +57,22 @@ class KritaLooksTest(unittest.TestCase):
         self.assertEqual(v["region"], self.r["subject"])
         self.assertEqual(v["layer"], "New expression 1")
 
+    def test_the_quality_judge_shows_the_best_variant_first_with_each_score(self):
+        j = self.r["judged"]
+        # identities 0.3, 0.8, 0.5 for seeds 10, 11, 12: seed 11 first
+        self.assertEqual(j["seeds"], [11, 12, 10])
+        self.assertEqual(j["scores"], [100, 76, 52])
+        self.assertEqual(j["names"], ["New expression 1 (100)", "New expression 2 (76)",
+                                      "New expression 3 (52)"])
+        self.assertEqual(j["visible"], [True, False, False])
+        self.assertEqual(j["layer"], "New expression 1 (100)")
+        self.assertEqual((j["key"], j["warnings"]), ("measures", []))
+
+    def test_without_the_judge_the_variants_keep_their_order_and_say_so(self):
+        self.assertEqual(self.r["unjudged_warnings"],
+                         ["the quality judge is not installed in ComfyUI: the variants are in "
+                          "seed order"])
+
     def test_wardrobe_takes_a_garment_photo_as_image_2(self):
         w = self.r["wardrobe"]
         self.assertEqual(w["tree"], [["Photo", []], ["New clothes", ["New clothes area"]]])

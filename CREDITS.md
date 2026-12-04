@@ -50,6 +50,7 @@ read the model's page before you use it.
 | BiRefNet HR-matting (ZhengPeng7/BiRefNet_HR-matting) | Refine edge: Follow the photo | MIT (model card) |
 | IC-Light `iclight_sd15_fc`, `iclight_sd15_fbc` by lllyasviel | Light Lab: IC-Light | CreativeML OpenRAIL-M (lllyasviel/ic-light model card); code Apache-2.0 |
 | Realistic Vision V5.1 (`Realistic_Vision_V5.1_fp16-no-ema`) by SG161222 | Light Lab: IC-Light base model | CreativeML OpenRAIL-M (SG161222/Realistic_Vision_V5.1_noVAE model card) |
+| InsightFace `buffalo_l` (detection and ArcFace `w600k_r50`) | Quality judge: identity | Non-commercial research use (InsightFace model zoo); installed with ReActor |
 | LaMa `big-lama.pt` | Clean up (Fill with LaMa) | Apache-2.0 (advimman/lama on GitHub) |
 | OmniSR X2/X4 | Upscale fallback | Model card |
 | Depth Anything V2 Small | Depth guide for SDXL | Model card |

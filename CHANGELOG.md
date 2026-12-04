@@ -8,6 +8,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- A local quality judge for the variants of Wardrobe, Hair and Expression: the plugin's ComfyUI
+  node (`comfyui_nodes/atelier_judge`) measures the face's identity, the seam at the region's
+  edge and the change outside it; the best variant comes first and every layer shows its score.
+
 - Photo > Move the camera: orbit, tilt, dolly or step the camera of a finished photo. Depth
   Anything 3's depth reprojects it in the plugin's own ComfyUI node
   (`comfyui_nodes/atelier_reproject`) and FLUX.2 Klein fills only what the move uncovered.

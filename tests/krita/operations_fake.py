@@ -143,6 +143,11 @@ class FakeEngine:
                                                                .get("image"), ()))})
         if self.text_error:
             raise ComfyError(self.text_error)
+        if "AtelierJudge" in types:  # the quality judge: `judge_identity` per variant
+            batch = sum(n["class_type"] == "LoadImage" for n in graph.values()) - 2
+            identity = list(getattr(self, "judge_identity", [0.5] * batch))
+            return [_json.dumps([{"identity": v, "seam": 0.0, "drift": 0.0}
+                                 for v in identity[:batch]])]
         return [_json.dumps(self.camera)]
 
     def run_nodes(self, graph, timeout=600):

@@ -19,7 +19,7 @@ from ..prompting import klein_text
 from ..vision import segment
 from ..workbench import nodes
 from ..workbench.compose import add_refine_layer
-from . import _krita, jobs, mark, masked, plan, progress
+from . import _krita, jobs, judge, mark, masked, plan, progress
 from .background import _selection
 from .klein_edit import _entries, _params, _references, _run, _upload_references
 
@@ -133,7 +133,8 @@ def change(doc, operation, instruction, words, part, region=None, room=None, ref
     with mark.hidden_marks(doc, None):
         stages.start("upload")
         with _krita.scratch() as folder:
-            crop_image = _krita.scaled(_krita.projection(doc).copy(*crop), *size)
+            original = _krita.projection(doc).copy(*crop)
+            crop_image = _krita.scaled(original, *size)
             names = [_krita.upload(engine, crop_image, folder, operation, "image")]
     uploaded = _upload_references(engine, refs, operation)
     seeds = [seed + i for i in range(int(variants))]
@@ -141,18 +142,30 @@ def change(doc, operation, instruction, words, part, region=None, room=None, ref
     for i, each in enumerate(seeds):
         patches.append(_run(engine, settings, each, STEPS, instruction, size, names + uploaded,
                             (cw, ch), stages.start("edit") if i == 0 else None))
+    scores = None
+    if len(patches) > 1:
+        ranked = judge.rank(engine, settings, original, patches, mask, operation)
+        if ranked is None:
+            warnings = list(warnings) + [judge.MISSING]
+        else:
+            patches = [patches[i] for i, _ in ranked]
+            seeds = [seeds[i] for i, _ in ranked]
+            scores = [score for _, score in ranked]
     stages.start("layers")
-    layers = _layers(doc, operation, patches, mask, cx, cy, layer_name, mask_name)
+    layers = _layers(doc, operation, patches, mask, cx, cy, layer_name, mask_name, scores)
     params = _params(width, height, size, STEPS, instruction=instruction, region=list(bbox),
                      crop=list(crop), grow=grow, feather=feather, room=room, found=found,
                      variants=len(seeds), seeds=seeds)
+    if scores is not None:
+        params["scores"] = scores
     recipe = jobs.build_recipe(operation, words, None, settings, seed, params,
                                _entries(refs, uploaded), model=wf.KLEIN_UNET)
     return _krita.finish(doc, layers[0], recipe, warnings, settings)
 
 
-def _layers(doc, operation, patches, mask, x, y, name, mask_name):
-    """One layer, or a group of numbered variants with only the first shown."""
+def _layers(doc, operation, patches, mask, x, y, name, mask_name, scores=None):
+    """One layer, or a group of numbered variants with only the first shown; with the quality
+    judge's `scores` (best first), each name ends with its score."""
     if len(patches) == 1:
         return [add_refine_layer(doc, patches[0], mask, x=x, y=y, name=name, mask_name=mask_name)]
     root = doc.rootNode()
@@ -160,7 +173,8 @@ def _layers(doc, operation, patches, mask, x, y, name, mask_name):
     group = nodes.add_group(doc, root, GROUPS[operation], above=existing[-1] if existing else None)
     layers = []
     for i, patch in enumerate(patches, 1):
-        layer = add_refine_layer(doc, patch, mask, x=x, y=y, name=f"{name} {i}",
+        label = f"{name} {i}" + (f" ({scores[i - 1]})" if scores is not None else "")
+        layer = add_refine_layer(doc, patch, mask, x=x, y=y, name=label,
                                  mask_name=f"{mask_name} {i}", parent=group)
         layer.setVisible(i == 1)
         layers.append(layer)

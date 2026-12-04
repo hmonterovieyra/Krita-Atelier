@@ -33,6 +33,10 @@ limits.
 - Optional: **Move the camera** (Photo) needs the plugin's reprojection node: link
   `comfyui_nodes/atelier_reproject` into `ComfyUI/custom_nodes` and restart ComfyUI (it only
   uses torch), plus Depth Anything 3 Small as for Depth of field.
+- Optional: the **quality judge** (ranks variants) needs the plugin's node: link
+  `comfyui_nodes/atelier_judge` into `ComfyUI/custom_nodes` and restart ComfyUI. Identity uses
+  InsightFace's `buffalo_l`, already installed with ReActor (its licence is non-commercial
+  research use, see CREDITS); without it the judge measures only the seam and the drift.
 - Optional: the **IC-Light** engine of the Light Lab needs
   [kijai/ComfyUI-IC-Light](https://github.com/kijai/ComfyUI-IC-Light) (Apache-2.0; it only needs
   opencv) cloned into `ComfyUI/custom_nodes`, `iclight_sd15_fc.safetensors` and
@@ -166,7 +170,11 @@ or the face. **Room around** grows it (by default 15 % for hair, 5 % for clothes
 hairstyle or a wider garment fits. Wardrobe can also take a **Garment photo**, which Klein reads
 as image 2. Each result is a new "New clothes", "New hair" or "New expression" layer whose
 transparency mask is the region, over the untouched photo; with **Variants** above 1 each version
-(a different seed) is a layer in a group, only the first shown. Wardrobe changes clothes into
+(a different seed) is a layer in a group, only the first shown. With the quality judge installed
+(see Requirements) the variants are ranked: the best is first and shown, and each layer's name
+ends with its score out of 100, from how well the face keeps its identity (InsightFace's ArcFace
+embedding against the original), how invisible the edge of the region is and how little changed
+outside it. Without the judge they stay in seed order and the result says so. Wardrobe changes clothes into
 other clothes: words that remove or reduce clothing are refused, in English or Spanish.
 
 ## Changing the light

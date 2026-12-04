@@ -654,3 +654,22 @@ def camera_move(image, yaw=0.0, pitch=0.0, dolly=0.0, truck_x=0.0, truck_y=0.0, 
     holes = g.add("MaskToImage", mask=g.out(moved, 1))
     saves["holes"] = g.add("SaveImage", images=g.out(holes), filename_prefix=prefix + "_holes")
     return g.nodes, saves
+
+
+JUDGE_NODE = "AtelierJudge"  # comfyui_nodes/atelier_judge (torch; InsightFace for identity)
+
+
+def judge(original, variants, mask):
+    """One graph: the quality judge's measures of each uploaded variant against the uploaded
+    original inside the uploaded grey region `mask`; the node shows them as JSON under
+    "measures"."""
+    if not variants:
+        raise ValueError("the judge needs at least one variant")
+    g = Graph()
+    base = g.add("LoadImage", image=original)
+    batch = g.out(g.add("LoadImage", image=variants[0]))
+    for name in variants[1:]:
+        batch = g.out(g.add("ImageBatch", image1=batch, image2=g.out(g.add("LoadImage", image=name))))
+    region = g.add("ImageToMask", image=g.out(g.add("LoadImage", image=mask)), channel="red")
+    g.add(JUDGE_NODE, original=g.out(base), candidates=batch, mask=g.out(region))
+    return g.nodes

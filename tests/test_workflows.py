@@ -648,3 +648,20 @@ class CameraWorkflowTest(unittest.TestCase):
         self.assertEqual(sorted(saves), ["holes", "moved"])
         self.assertEqual(g[g[saves["holes"]]["inputs"]["images"][0]]["class_type"], "MaskToImage")
         self.assertEqual(one(g, "LoadImage")[1]["inputs"]["image"], "photo.png")
+
+
+class JudgeWorkflowTest(unittest.TestCase):
+    def test_the_variants_go_in_one_batch_with_the_original_and_the_region(self):
+        g = wf.judge("original.png", ["v1.png", "v2.png", "v3.png"], "mask.png")
+        node = one(g, "AtelierJudge")[1]["inputs"]
+        self.assertEqual(g[node["original"][0]]["inputs"]["image"], "original.png")
+        self.assertEqual(g[node["mask"][0]]["class_type"], "ImageToMask")
+        self.assertEqual(len(by_type(g, "ImageBatch")), 2)
+        loads = sorted(n["inputs"]["image"] for _, n in by_type(g, "LoadImage"))
+        self.assertEqual(loads, ["mask.png", "original.png", "v1.png", "v2.png", "v3.png"])
+
+    def test_one_variant_needs_no_batch_and_none_is_an_error(self):
+        g = wf.judge("o.png", ["v.png"], "m.png")
+        self.assertEqual(by_type(g, "ImageBatch"), [])
+        with self.assertRaises(ValueError):
+            wf.judge("o.png", [], "m.png")

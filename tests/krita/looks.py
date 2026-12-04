@@ -66,7 +66,23 @@ def build():
                        "edits": sum("EmptyFlux2LatentImage" in g["types"] for g in engine.graphs),
                        "sam": sum("SAM3_Detect" in g["types"] for g in engine.graphs),
                        "layer": result.layer.name()}
+    out_unjudged_warnings = list(result.warnings)
     group.remove()
+
+    engine = FakeEngine()
+    engine.nodes, engine.judge_identity = ["AtelierJudge"], [0.3, 0.8, 0.5]
+    result = looks.expression(doc, "a warm, gentle smile", region=subject_mask(), variants=3,
+                              seed=10, engine=engine, settings=settings)
+    group = doc.rootNode().childNodes()[-1]
+    judged = next(g for g in engine.graphs if "AtelierJudge" in g["types"])
+    out["judged"] = {"names": [n.name() for n in group.childNodes()],
+                     "visible": [n.visible() for n in group.childNodes()],
+                     "seeds": result.recipe.params["seeds"],
+                     "scores": result.recipe.params["scores"],
+                     "layer": result.layer.name(), "key": judged["key"],
+                     "warnings": list(result.warnings)}
+    group.remove()
+    out["unjudged_warnings"] = out_unjudged_warnings
 
     garment = os.path.join(os.environ.get("ATELIER_OUT_DIR", "/tmp"), "garment.png")
     image = QImage(40, 40, QImage.Format_ARGB32)

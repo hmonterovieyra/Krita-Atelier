@@ -190,6 +190,14 @@ class SpanishFormTest(unittest.TestCase):
         self.assertEqual(tr("translation_title", "es"), "Revise el texto preparado")
 
 
+class SectionNameTest(unittest.TestCase):
+    def test_a_section_is_not_named_like_its_tab(self):
+        # Landscape > Clean up the scene holds Remove clutter and Smooth artifacts
+        from krita_atelier.ui.i18n import tr
+        self.assertEqual(tr("cleanup_title", "en"), "Remove clutter")
+        self.assertEqual(tr("cleanup_title", "es"), "Quitar estorbos")
+
+
 class AreaSourceTest(unittest.TestCase):
     """The line under each marked tab: which area the operation will use."""
 

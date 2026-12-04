@@ -1,4 +1,4 @@
-"""What dirties a photo, for Remove -> Clean up the photo (pure Python, stdlib only).
+"""What dirties a photo, for Landscape > Clean up the scene > Remove clutter (pure Python, stdlib only).
 
 Each category is looked for with SAM 3.1 through its concepts (English nouns SAM knows); the
 found masks become the cleanup mark, which the user retouches before the fill.

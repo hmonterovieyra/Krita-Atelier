@@ -634,7 +634,7 @@ class KritaPanelTest(unittest.TestCase):
         for tab in ("replace", "modify", "add", "integrate"):
             self.assertEqual(buttons[tab].count("mark_brush"), 1, tab)
             self.assertEqual(buttons[tab].count("clear_mark"), 1, tab)
-        # Remove holds its own mark; Clean up the photo and Smooth artifacts moved to Landscape
+        # Remove holds its own mark; Remove clutter and Smooth artifacts moved to Landscape
         self.assertEqual(buttons["remove"].count("mark_brush"), 1)
         self.assertNotIn("cleanup", buttons["remove"])
         scene = buttons["scene_cleanup"]

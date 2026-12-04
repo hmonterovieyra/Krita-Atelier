@@ -1952,7 +1952,7 @@ def build(out_dir):
     integ_res["no_area"] = rp.error_label.text()
     res["integrate_tab"] = integ_res
 
-    # Clean up the photo, in Landscape > Clean up the scene: find paints the cyan mark, Clean up fills it.
+    # Remove clutter, in Landscape > Clean up the scene: find paints the cyan mark, Clean up fills it.
     from krita_atelier.operations import mark as mark_ops
     rp.show_tab("scene_cleanup")
     clean = {"ticked": {key: box.isChecked() for key, box in rp.cleanup_checks.items()},

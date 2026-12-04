@@ -115,6 +115,8 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Changed
 
+- Landscape > Clean up the scene: its first section, Clean up the photo, is now Remove clutter
+  (Quitar estorbos), so it is no longer named like the tab that holds it.
 - The Create prompt and the Painters and styles description on FLUX.2 Klein are prepared like
   every other free text when the local model is on.
 - One name per concept: the Find tab is Detect and Change is Modify (as the hints already said),

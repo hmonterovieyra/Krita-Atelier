@@ -370,7 +370,8 @@ with the canvas still in view.
 The panel groups its tabs by subject, each tab with its own inputs and its own run button:
 **Create** (Create, References, Painters and styles, Expand); **Photo** (Straighten, Develop,
 Reduce noise, Sharpen, Finish, Back to photo, Light Lab, Upscale); **People** (Portrait, Enhance
-details, Change face, Wardrobe, Hair, Expression); **Landscape** (Landscape, Clean up the scene);
+details, Change face, Wardrobe, Hair, Expression); **Landscape** (Landscape, Clean up the scene,
+with Remove clutter and Smooth artifacts);
 **Objects** (Detect, Background, From another image, Remove, Replace, Modify, Humanize, Add
 object, Integrate); **Output** (Save, Settings). Above the tabs sits the local-model switch; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
 bar and the status lines, shared by every tab. The progress bar starts at the click: while the local model prepares a text or describes the canvas it says so, Cancel drops that preparation, and the box to check a prepared text appears under the tabs, scrolled into view.

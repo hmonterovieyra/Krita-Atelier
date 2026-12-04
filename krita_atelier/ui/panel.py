@@ -867,7 +867,7 @@ class AtelierPanel(QWidget):
         self._build_smooth(page, layout)
 
     def _build_cleanup(self, page, layout):
-        """Clean up the photo: tick what to look for, Find paints it into the cyan cleanup mark,
+        """Remove clutter: tick what to look for, Find paints it into the cyan cleanup mark,
         retouch it, Clean up fills it with the Fill with model (no prompt)."""
         box = QGroupBox(self._t("cleanup_title"), page)
         column = QVBoxLayout(box)

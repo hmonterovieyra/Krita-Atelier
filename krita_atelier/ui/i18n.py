@@ -1296,7 +1296,7 @@ STRINGS = {
         "error_no_mask_details": "Paint the details mark (or select) over what to enhance first.",
         "colour.orange": "orange",
         "colour.purple": "purple",
-        "cleanup_title": "Clean up the photo",
+        "cleanup_title": "Remove clutter",
         "hint_cleanup": "Tick what dirties the photo and press Find: it is painted in cyan. Add "
                         "what was missed with the brush, take out what must stay with the eraser, "
                         "then Clean up fills it from its surroundings.",
@@ -2769,7 +2769,7 @@ STRINGS = {
         "error_no_mask_details": "Primero pinte la marca de detalles (o seleccione) sobre lo que quiere mejorar.",
         "colour.orange": "naranja",
         "colour.purple": "violeta",
-        "cleanup_title": "Limpiar la foto",
+        "cleanup_title": "Quitar estorbos",
         "hint_cleanup": "Marque lo que ensucia la foto y pulse Buscar: se pinta en cian. Agregue "
                         "lo que falte con el pincel, quite con la goma lo que deba quedar y luego "
                         "Limpiar lo rellena con lo que lo rodea.",

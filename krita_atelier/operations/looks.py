@@ -71,6 +71,25 @@ class NotMarked(ValueError):
                          "clear it to change everyone")
 
 
+class WholeImage(ValueError):
+    ui_key = "error_look_whole_image"
+
+    def __init__(self, part):
+        super().__init__(f"what was found for the {part} covers almost the whole picture: select "
+                         "it and try again")
+
+
+WHOLE = 0.9  # a find covering more of the picture than this is SAM 3 taking all of it (a "dress")
+
+
+def _covers(mask_bytes):
+    """The share of the picture a Grayscale8 mask covers, 0 to 1."""
+    return mask_bytes.translate(_ON).count(1) / max(1, len(mask_bytes))
+
+
+_ON = bytes(1 if v > 127 else 0 for v in range(256))
+
+
 class ReducesClothing(ValueError):
     ui_key = "error_wardrobe_reduces"
 
@@ -103,6 +122,9 @@ def find_region(doc, part, engine=None, settings=None, on_progress=None, near=No
     objects = segment.find(doc, part, engine=engine, settings=settings, on_progress=on_progress)
     if not objects:
         raise NoRegion(part)
+    objects = [obj for obj in objects if _covers(bytes(nodes.gray_bytes(obj.mask))) <= WHOLE]
+    if not objects:
+        raise WholeImage(part)
     if near is not None:
         objects = [obj for obj in objects
                    if any(a > 127 and b for a, b in zip(bytes(nodes.gray_bytes(obj.mask)), near))]

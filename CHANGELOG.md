@@ -115,6 +115,9 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Changed
 
+- Wardrobe, Hair, Expression and Humanize leave out what SAM 3 finds when it covers almost the
+  whole picture (it sometimes took all of it for "dress"); when that is all it found, the panel
+  asks to select the part instead of changing the whole photo.
 - The language guess weighs Spanish against English words, accents and endings, so short
   fields such as "camisa azul" or "pelo corto rizado" are seen as Spanish (they passed as
   English and went untranslated), while a Spanish name in an English text (Coyoacán) does not

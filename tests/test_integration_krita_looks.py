@@ -145,6 +145,12 @@ class KritaLooksTest(unittest.TestCase):
         self.assertEqual(self.r["no_region"],
                          "NoRegion: the hair was not found: select it or describe it differently")
 
+    def test_a_find_that_takes_the_whole_picture_is_refused(self):
+        self.assertEqual(self.r["whole"],
+                         "WholeImage: what was found for the dress covers almost the whole "
+                         "picture: select it and try again")
+        self.assertEqual(self.r["whole_beside"], 0.25)  # only the real find, a quarter
+
     def test_the_photo_is_never_changed(self):
         self.assertTrue(self.r["photo_kept"])
 

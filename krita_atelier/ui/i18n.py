@@ -851,6 +851,8 @@ STRINGS = {
         "look_variants_done": "Compare the variants turning their layers on and off in the group.",
         "error_look_empty": "Choose a look or describe it first.",
         "error_look_no_region": "That part was not found: select it or describe it differently.",
+        "error_look_whole_image": "What was found covers almost the whole picture: select the part "
+                                  "to change and try again.",
         "error_wardrobe_reduces": "Wardrobe changes clothes into other clothes; it never removes or reduces them.",
         "garment.clothes": "All the clothes",
         "garment.shirt": "Shirt or top",
@@ -2311,6 +2313,8 @@ STRINGS = {
         "look_variants_done": "Compare las variantes activando y desactivando sus capas en el grupo.",
         "error_look_empty": "Elija un aspecto o descríbalo primero.",
         "error_look_no_region": "No se encontró esa parte: selecciónela o descríbala de otra manera.",
+        "error_look_whole_image": "Lo encontrado cubre casi toda la imagen: seleccione la parte "
+                                  "que quiere cambiar e inténtelo de nuevo.",
         "error_wardrobe_reduces": "Vestuario cambia ropa por otra ropa; nunca la quita ni la reduce.",
         "garment.clothes": "Toda la ropa",
         "garment.shirt": "Camisa o blusa",

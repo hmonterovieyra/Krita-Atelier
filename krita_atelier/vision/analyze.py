@@ -223,8 +223,8 @@ def name_pointed(source, client=None, pointer="stroke"):
     message = {"role": "user", "content": f"What does the green {pointer} point at?",
                "images": [base64.b64encode(raw).decode()]}
     try:
-        content = client.chat([{"role": "system", "content": _POINTED_SYSTEM[pointer] + _POINTED_ASK},
-                               message], json_mode=True)
+        system = {"role": "system", "content": _POINTED_SYSTEM[pointer] + _POINTED_ASK}
+        content = client.chat([system, message], json_mode=True)
         name = _text(parse_json_object(content).get("object"))
     except LlmError as exc:
         raise VisionError(f"vision model failed: {exc}") from exc

@@ -793,8 +793,8 @@ STRINGS = {
                                  "size: standing upright makes it taller.",
         "humanize_hint": "Region: the selection if there is one, else the animal or object found "
                          "in the photo (only the marked ones, with Mark which). Left empty, the "
-                         "word is written by the local model from the mark or the selection. The result goes "
-                         "on a new layer; the photo is not changed.",
+                         "word is written by the local model from the mark or the selection. The "
+                         "result goes on a new layer; the photo is not changed.",
         "humanize_run": "Humanize",
         "error_humanize_name_failed": "The local model could not name what is marked: write "
                                       "which animal or object to humanize.",
@@ -2269,10 +2269,10 @@ STRINGS = {
         "humanize_trait.tail": "Cola",
         "humanize_room_tooltip": "Espacio extra alrededor del animal u objeto, como parte de su "
                                  "tamaño: ponerse de pie lo hace más alto.",
-        "humanize_hint": "Región: la selección si la hay; si no, el animal u objeto encontrado en "
-                         "la foto (solo los marcados, con Marcar cuál). Si la palabra queda vacía, "
-                         "el modelo local la escribe a partir de la marca o la selección. El resultado va en una "
-                         "capa nueva; la foto no cambia.",
+        "humanize_hint": "Región: la selección si la hay; si no, el animal u objeto encontrado "
+                         "en la foto (solo los marcados, con Marcar cuál). Si la palabra queda "
+                         "vacía, el modelo local la escribe a partir de la marca o la selección. "
+                         "El resultado va en una capa nueva; la foto no cambia.",
         "humanize_run": "Humanizar",
         "error_humanize_name_failed": "El modelo local no pudo nombrar lo marcado: escriba qué "
                                       "animal u objeto humanizar.",

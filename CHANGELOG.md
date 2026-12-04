@@ -115,6 +115,11 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Changed
 
+- One name per concept: the Find tab is Detect and Change is Modify (as the hints already said),
+  Enhance is Improve text like on every other tab, a tone's Intensity is Strength, Change face's
+  selection option says it means the faces in it; in Spanish, Peinado is Pelo (it also changes
+  the colour) and the expressions are nouns (Tristeza, Sorpresa…). The README lists the panel's
+  groups.
 - Every free text is prepared the same way, whatever its language, when the local model is on:
   translated when needed and improved. FLUX.2 Klein texts (Replace, Modify, Remove, Add object,
   Back to photo, the look details, the generated background, the Light Lab words) become one

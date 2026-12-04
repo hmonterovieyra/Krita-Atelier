@@ -219,7 +219,7 @@ untouched photo, with **Variants** as in Wardrobe. From standing upright on, its
 lot and the result says so: the colours and the traits kept are what still make it the same
 animal or object.
 
-## Changing the light
+## Changing the light (Light Lab)
 
 **Photo > Light Lab** changes the lighting of a photo or a drawing. Choose a **Family** (time of
 day, weather, studio portrait, indoor, cinematic, colour gels, or your own) and a **Preset**: it
@@ -279,7 +279,7 @@ detail, tone and texture in Change face).
 - **Painters and styles**: each technique repaints the visible canvas, one layer each, mixed at
   their weights and per region like with SDXL. **Strength** (0.1–1) is how much of the repaint
   shows: Klein's distilled model cannot repaint part way (a partial denoise gives the photo back,
-  checked on real images), so below 1 the layers go in a **Klein techniques** group at that
+  checked on real images), so below 1 the layers go in a "Klein techniques" group at that
   opacity, which you can still change in Krita.
 - **Remove, Replace, Modify, Add object**: the same crop around the mark and the same softened
   mask as SDXL; Klein edits the crop, centred on the mark, from a plain instruction, and only the
@@ -367,12 +367,15 @@ monitor) and widen it past 900 px and it switches to the wide layout: the groups
 the left, the section in the middle and the seed, progress and status in a column on the right,
 with the canvas still in view.
 
-The panel has one tab per operation, each with its own inputs and its own run button: **Create**,
-**References**, **Painters and styles**, **Remove**, **Replace**, **Modify**, **Add object**,
-**Expand**, **Upscale**, **Finish**, **Detect**, **Enhance details**, **Save** and **Settings**. Above the tabs sits the local-model switch; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
+The panel groups its tabs by subject, each tab with its own inputs and its own run button:
+**Create** (Create, References, Painters and styles, Expand); **Photo** (Straighten, Develop,
+Reduce noise, Sharpen, Finish, Back to photo, Light Lab, Upscale); **People** (Portrait, Enhance
+details, Change face, Wardrobe, Hair, Expression); **Landscape** (Landscape, Clean up the scene);
+**Objects** (Detect, Background, From another image, Remove, Replace, Modify, Humanize, Add
+object, Integrate); **Output** (Save, Settings). Above the tabs sits the local-model switch; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
 bar and the status lines, shared by every tab. The progress bar starts at the click: while the local model prepares a text or describes the canvas it says so, Cancel drops that preparation, and the box to check a prepared text appears under the tabs, scrolled into view.
 
-1. **Create**: write a prompt and press **Enhance**: the positive and negative prompts appear and can
+1. **Create**: write a prompt and press **Improve text**: the positive and negative prompts appear and can
    be edited. With **Use the local LLM (Ollama)** ticked the local model translates and rewrites it
    (off the GUI thread) and a notice says which engine wrote the prompts; without it, a prompt that
    is not in English is used as written. Choose **Photorealism** (the photographic model, RealVisXL) or
@@ -485,7 +488,7 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    unsaved-document warning) and errors. **Cancel** interrupts the running ComfyUI job.
 
 Note: **Generate** uses your edited positive/negative prompts as long as the prompt, style and
-techniques are unchanged since **Enhance**; otherwise it enhances again and refreshes both fields.
+techniques are unchanged since **Improve text**; otherwise it improves it again and refreshes both fields.
 
 ### When the server is not running
 

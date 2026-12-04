@@ -1165,9 +1165,7 @@ class AtelierPanel(QWidget):
         self.light_keep_background_check.setToolTip(self._t("light_keep_background_tooltip"))
         self.light_keep_background_check.setEnabled(False)
         form.addRow("", self.light_keep_background_check)
-        self.light_engine_combo.currentIndexChanged.connect(
-            lambda _: self.light_keep_background_check.setEnabled(
-                self.light_engine_combo.currentData() == "iclight"))
+        self.light_engine_combo.currentIndexChanged.connect(lambda _: self._light_engine_changed())
         self.light_family_combo = QComboBox(page)
         self.light_family_combo.setObjectName("light_family")
         self.light_preset_combo = QComboBox(page)
@@ -1213,6 +1211,7 @@ class AtelierPanel(QWidget):
         form.addRow("", self.light_depth_check)
         self.light_words_edit = QLineEdit(page)
         self.light_words_edit.setPlaceholderText(self._t("light_words_placeholder"))
+        self.light_gel_check.toggled.connect(lambda on: self.light_kelvin.setEnabled(not on))
         form.addRow(self._t("light_words"), self.light_words_edit)
         layout.addLayout(form)
         self.light_run_button = self._primary(self._button("light_run", self.on_light))
@@ -1230,6 +1229,7 @@ class AtelierPanel(QWidget):
         self.light_preset_combo.currentIndexChanged.connect(lambda _i: self._light_preset_changed())
         self._fill_light_families()
         self._paint_light_gel()
+        self._light_engine_changed()
 
     def _light_presets_path(self):
         return str(settings_file.path(self._config_path).with_name("light_presets.json"))
@@ -1262,6 +1262,14 @@ class AtelierPanel(QWidget):
             self.light_preset_combo.setCurrentIndex(max(0, self.light_preset_combo.findData(name)))
         self.light_preset_combo.blockSignals(False)
         self._light_preset_changed()
+
+    def _light_engine_changed(self):
+        """Each engine's own controls: keep background for IC-Light, words for the AI relights
+        (Klein, IC-Light), the depth for the light layers."""
+        kind = self.light_engine_combo.currentData()
+        self.light_keep_background_check.setEnabled(kind == "iclight")
+        self.light_words_edit.setEnabled(kind in ("klein", "iclight"))
+        self.light_depth_check.setEnabled(kind == "layers")
 
     def _light_preset_changed(self):
         """The chosen preset fills the controls (its key light, ambient, shadow, fill and rim)."""
@@ -1328,9 +1336,10 @@ class AtelierPanel(QWidget):
             if wanted[role]:
                 lights.append(next((light for light in setup.lights
                                     if light.role == role and light is not key), defaults[role]))
-        return _replace(setup, lights=tuple(lights[:lt.MAX_LIGHTS]),
-                        ambient=self.light_ambient.value() / 100,
-                        shadow=self.light_shadow.value() / 100)
+        setup = _replace(setup, lights=tuple(lights[:lt.MAX_LIGHTS]),
+                         ambient=self.light_ambient.value() / 100,
+                         shadow=self.light_shadow.value() / 100)
+        return lt.fitted_mood(self._light_base, setup)  # a contradicted mood is not said
 
     def _light_region(self, doc):
         region = self.light_region_combo.currentData()

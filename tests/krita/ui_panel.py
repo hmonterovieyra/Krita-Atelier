@@ -2909,6 +2909,28 @@ def build(out_dir):
     process_events_until(lambda: lip._job is None, 3000)
     light_res["iclight"] = {"error": lip.error_label.text(), "top": top_level(li_doc),
                             "calls": len(li_ops.iclight_relight.calls)}
+    # Coherence: a preset's mood goes once the light contradicts it; the gel replaces the colour
+    # temperature; words only reach the AI engines and depth only the light layers.
+    lip.light_family_combo.setCurrentIndex(lip.light_family_combo.findData("time"))
+    lip.light_preset_combo.setCurrentIndex(lip.light_preset_combo.findData("sunset"))
+    coherence = {"sunset_mood": lip.light_setup().mood}
+    lip.light_kelvin.setValue(9000)
+    coherence["cold_mood"] = lip.light_setup().mood
+    lip.light_gel_check.setChecked(True)
+    coherence["gel_kelvin"] = lip.light_kelvin.isEnabled()
+    lip.light_gel_check.setChecked(False)
+    coherence["kelvin_back"] = lip.light_kelvin.isEnabled()
+    coherence["engines"] = {}
+    for kind in ("layers", "klein", "iclight"):
+        lip.light_engine_combo.setCurrentIndex(lip.light_engine_combo.findData(kind))
+        coherence["engines"][kind] = [lip.light_words_edit.isEnabled(),
+                                      lip.light_depth_check.isEnabled()]
+    light_res["coherence"] = coherence
+    lip.light_family_combo.setCurrentIndex(lip.light_family_combo.findData("studio"))
+    lip.light_preset_combo.setCurrentIndex(lip.light_preset_combo.findData("loop"))
+    lip.light_engine_combo.setCurrentIndex(lip.light_engine_combo.findData("iclight"))
+    lip.light_direction_combo.setCurrentIndex(lip.light_direction_combo.findData("right"))
+    lip.light_kelvin.setValue(3200)
     lip.light_save_name.setText(" my loop ")
     lip.light_save_button.click()
     light_res["saved"] = {"families": [lip.light_family_combo.itemData(i)

@@ -251,6 +251,12 @@ picture, the subject (Find subject), the background or the selection. Three engi
 **Before / after** turns the last light off and on; **Save preset** keeps the controls under a
 name in My presets (`light_presets.json` next to the settings file).
 
+The controls stay coherent with each other: a preset's words for the AI relights ("red-orange
+sunset light") are left out once the light contradicts them (a gel, more than 500 K colder or
+warmer, the sun more than 15° higher or lower); a gel replaces the colour temperature, so
+**Kelvin** is off with it; **Words** only reach Klein and IC-Light, and the depth only the light
+layers, so each is off for the other engines.
+
 ## Choosing the model: SDXL or FLUX.2 Klein
 
 Every tab that generates starts with a **Model** menu: **SDXL** (the default, the pipeline

@@ -635,6 +635,13 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual((r["error"], r["args"], r["region"]), ("", ["warm haze"], "whole"))
         self.assertEqual(r["top"], ["Photo", "Atelier light", "Atelier relight"])
         self.assertEqual(li["keep_enabled"], [False, True])  # IC-Light only
+        from krita_atelier.workbench import light as lt
+        co = li["coherence"]
+        self.assertEqual(co["sunset_mood"], lt.preset("time", "sunset").mood)
+        self.assertEqual(co["cold_mood"], "")  # 9000 K contradicts "red-orange sunset light"
+        self.assertEqual((co["gel_kelvin"], co["kelvin_back"]), (False, True))
+        self.assertEqual(co["engines"], {"layers": [False, True], "klein": [True, False],
+                                         "iclight": [True, False]})
         m = li["iclight_missing"]
         self.assertEqual((m["error"], m["keep"]), (tr("error_iclight_missing", "en"), True))
         self.assertEqual(m["top"], ["Photo", "Atelier light", "Atelier relight"])

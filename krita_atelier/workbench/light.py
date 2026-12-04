@@ -392,6 +392,25 @@ def with_key(setup, **changes):
     return replace(setup, lights=lights)
 
 
+MOOD_KELVIN = 500  # K the key light may move before the preset's mood words no longer fit
+MOOD_ELEVATION = 15  # degrees
+
+
+def mood_fits(base, setup):
+    """True while `setup`'s key light still says what `base`'s mood words say: the same gel or
+    a colour within MOOD_KELVIN, the sun within MOOD_ELEVATION degrees (direction, intensity and
+    hardness do not change a mood)."""
+    was, now = base.key(), setup.key()
+    return (now.colour == was.colour and abs(now.kelvin - was.kelvin) <= MOOD_KELVIN
+            and abs(now.elevation - was.elevation) <= MOOD_ELEVATION)
+
+
+def fitted_mood(base, setup):
+    """`setup` keeping `base`'s mood only while it still fits (a sunset mood under a cold
+    9000 K light would contradict it)."""
+    return setup if mood_fits(base, setup) else replace(setup, mood="")
+
+
 def to_dict(setup):
     """A setup as plain data (the user's saved presets)."""
     return {"lights": [{k: (list(v) if isinstance(v, tuple) else v)

@@ -17,7 +17,7 @@ Objective: review the whole plugin so every concept sits well in each tab and me
 | T2 | S3 | inline | done: Expression = emotion + Eyes and mouth, clashes not offered, strength on the emotion only, neutral hint, 4 Klein-checked mixes (L4); test_looks RED then GREEN, UI IT GREEN | this commit |
 | T3 | S3 | inline | done: wardrobe_choices per garment (GARMENT_LOOKS), photo first and the outfit list off with a photo; test_looks and UI IT RED then GREEN | this commit |
 | T4 | S3 | inline | done: hair_colours by cut length, preview tooltip says it shows the cut only; test_looks and UI IT RED then GREEN | this commit |
-| T5 | S3 | inline | pending: Light Lab: a preset's mood dropped once its controls change; gel gates kelvin; words and depth gated by engine | - |
+| T5 | S3 | inline | done: lt.mood_fits/fitted_mood (500 K, 15°, gel), gel turns Kelvin off, words and depth by engine; test_light and UI IT RED then GREEN | this commit |
 | T6 | S3 | inline | pending: Painters and styles: a conflict table (grisaille vs fauvism, pixel art vs fresco…), mixes checked with Klein | - |
 | T7 | S2 | inline | pending: one preparation for all free text: Klein and SAM 3 fields translated (and Klein text improved in Klein's style), the Improve button follows the engine, the check shows whenever the text changed, docs match | - |
 | T8 | S1 | inline | pending: one name per concept, en and es, README tab list as the panel's groups | - |

@@ -111,6 +111,9 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Light Lab no longer asks for a preset's mood ("red-orange sunset light") once the light
+  contradicts it (a cold 9000 K light, a gel, a high sun); Kelvin is off while a gel is on, and
+  Words and the depth are off for the engines that ignore them.
 - Wardrobe's new clothes did not match their mask: FLUX.2 Klein was told to change "the clothes"
   whatever garment was chosen, so it repainted the whole outfit and the garment's outline kept a
   cut piece of it, and a longer garment or hairstyle was cut by the old outline with a hard

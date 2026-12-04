@@ -2736,6 +2736,43 @@ def build(out_dir):
                              "reference": call.get("reference") == garment_png,
                              "room": call.get("room")}
     res["looks_tab"] = looks_res
+    hz_res = {}
+    hm = kp.humanize_widgets
+    kp.show_tab("humanize")
+    hz_res["defaults"] = {"kind": hm.kind.currentData(), "percent": hm.percent.value(),
+                          "room": hm.room.value(),
+                          "aspects": [k for k, box in hm.aspects.items() if box.isChecked()],
+                          "keep": [k for k, box in hm.keep.items() if box.isChecked()]}
+    hz_res["summary_50"] = hm.summary.text()
+    hm.run_button.click()
+    process_events_until(lambda: kp._job is None, 3000)
+    hz_res["empty_error"] = kp.error_label.text()
+    hm.percent.setValue(5)
+    hz_res["nothing_summary"] = hm.summary.text()
+    hm.subject.setText(" dog ")
+    hm.percent.setValue(80)
+    hm.aspects["clothing"].setChecked(False)
+    hm.keep["ears"].setChecked(False)
+    hm.variants.setValue(2)
+    hm.run_button.click()
+    process_events_until(lambda: kp._job is None, 3000)
+    call = lk_ops.look_humanize.calls[-1] if lk_ops.look_humanize.calls else {}
+    hz_res["error"] = kp.error_label.text()
+    hz_res["call"] = {"args": call.get("args"), "kind": call.get("kind"),
+                      "percent": call.get("percent"), "room": call.get("room"),
+                      "variants": call.get("variants"),
+                      "enabled": list(call.get("enabled") or []), "keep": list(call.get("keep") or [])}
+    hz_res["result"] = kp.result_label.text()
+    hm.kind.setCurrentIndex(hm.kind.findData("object"))
+    hm.subject.setText("teapot")
+    hm.variants.setValue(1)
+    hm.run_button.click()
+    process_events_until(lambda: kp._job is None, 3000)
+    call = lk_ops.look_humanize.calls[-1] if lk_ops.look_humanize.calls else {}
+    hz_res["object"] = {"skin_enabled": hm.aspects["skin"].isEnabled(),
+                        "keep_enabled": any(b.isEnabled() for b in hm.keep.values()),
+                        "call_kind": call.get("kind"), "enabled": list(call.get("enabled") or [])}
+    res["humanize_tab"] = hz_res
     lk_doc.close()
 
     # Light Lab: a preset fills the controls; the controls make the setup; light layers, the

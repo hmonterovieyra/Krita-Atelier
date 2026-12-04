@@ -104,6 +104,30 @@ def build():
                        "references": len(result.recipe.references or [])}
     result.layer.remove()
 
+    engine = FakeEngine()  # humanize: SAM looks for the user's word, Klein gets the ladder
+    result = looks.humanize(doc, "cat", "animal", 75, seed=7, engine=engine, settings=settings)
+    out["humanize"] = {"tree": names(doc), "layer": result.layer.name(),
+                       "operation": result.recipe.operation,
+                       "params": {k: result.recipe.params.get(k)
+                                  for k in ("kind", "percent", "aspects", "keep", "room", "found", "context",
+                                            "instruction")},
+                       "sam": [g["prompts"] for g in engine.graphs if "SAM3_Detect" in g["types"]],
+                       "prompts": [p for g in engine.graphs if "SAM3_Detect" not in g["types"]
+                                   for p in g["prompts"]],
+                       "warnings": list(result.warnings), "kept": digest(doc, "Photo") == before}
+    result.layer.remove()
+    engine = FakeEngine()
+    result = looks.humanize(doc, "teapot", "object", 25, region=subject_mask(), seed=7,
+                            engine=engine, settings=settings)
+    out["humanize_object"] = {"keep": result.recipe.params["keep"],
+                              "aspects": result.recipe.params["aspects"],
+                              "sam": sum("SAM3_Detect" in g["types"] for g in engine.graphs),
+                              "warnings": list(result.warnings)}
+    result.layer.remove()
+    out["humanize_nothing"] = failure(lambda: looks.humanize(doc, "cat", "animal", 5,
+                                                             engine=FakeEngine(),
+                                                             settings=settings))
+
     before_tree = names(doc)
     out["reduces"] = failure(lambda: looks.wardrobe(doc, "a red bikini", engine=FakeEngine(),
                                                     settings=settings))

@@ -536,7 +536,8 @@ class KritaPanelTest(unittest.TestCase):
                     "people": ("portrait", "details", "faceswap", "wardrobe", "hair",
                                "expression"),
                     "landscape": ("landscape", "scene_cleanup"),
-                    "objects": ("detect", "background", "transfer", "remove", "replace", "modify", "add", "integrate"),
+                    "objects": ("detect", "background", "transfer", "remove", "replace", "modify",
+                                "humanize", "add", "integrate"),
                     "output": ("save", "settings")}
         self.assertEqual(self.r["sections"], {
             g: [tr("tab_" + k, "en") for k in keys] if keys else None
@@ -658,6 +659,27 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual((m["error"], m["move"]), ("", [10.0, 0.2]))
         self.assertEqual(m["top"], ["Photo", "Atelier camera"])
         self.assertIn(tr("camera_done", "en"), m["result"])
+
+    def test_humanize_sends_the_subject_the_level_and_the_options(self):
+        from krita_atelier.workbench import humanize as hz
+        h = self.r["humanize_tab"]
+        self.assertEqual(h["empty_error"], tr("error_humanize_subject", "en"))
+        self.assertEqual(h["defaults"], {"kind": "animal", "percent": 50, "room": 10,
+                                         "aspects": list(hz.ASPECTS), "keep": list(hz.TRAITS)})
+        self.assertEqual(h["summary_50"], tr("humanize_summary", "en", percent=50, changes=", ".join(
+            tr("humanize_aspect." + a, "en") for a in hz.included(50, "animal"))))
+        self.assertEqual(h["nothing_summary"], tr("humanize_nothing", "en"))
+        c = h["call"]
+        self.assertEqual(h["error"], "")
+        self.assertEqual((c["args"], c["kind"], c["percent"], c["room"], c["variants"]),
+                         (["dog"], "animal", 80, 0.1, 2))
+        self.assertEqual(c["enabled"], [a for a in hz.ASPECTS if a != "clothing"])
+        self.assertEqual(c["keep"], ["fur", "tail"])
+        self.assertIn(tr("humanize_shape_changed", "en"), h["result"])
+        o = h["object"]
+        self.assertEqual((o["skin_enabled"], o["keep_enabled"], o["call_kind"]),
+                         (False, False, "object"))
+        self.assertNotIn("skin", o["enabled"])
 
     def test_each_hairstyle_shows_its_thumbnail_and_the_chosen_one_a_preview(self):
         from krita_atelier.catalog import looks

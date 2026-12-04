@@ -192,6 +192,24 @@ ends with its score out of 100, from how well the face keeps its identity (Insig
 embedding against the original), how invisible the edge of the region is and how little changed
 outside it. Without the judge they stay in seed order and the result says so. Wardrobe changes clothes into
 other clothes: words that remove or reduce clothing are refused, in English or Spanish.
+Hair shows a thumbnail of each hairstyle, and Expression has a **Strength** from a barely visible
+hint to an exaggerated expression.
+
+## Humanizing an animal or an object
+
+**Objects > Humanize** gives an animal or an object human traits with FLUX.2 Klein. Write which one
+(the word SAM 3 looks for, English works best) or select it, say whether it is **An animal** or
+**An object**, and set **How human** from 0 to 100 %. Klein cannot regenerate a picture part way,
+so the percentage adds concrete changes in order: human eyes (10 %), a smile (20 %), a human face
+(40 %), arms and hands (50 %), standing upright (70 %), human proportions (80 %), human skin (90 %,
+animals only) and clothes (100 %); the line under the slider lists what changes at that level.
+**What may change** switches any of them off, and **Keep** names the animal's fur and colours,
+ears and tail once it stands upright. An object stays made of the same material and colours. The
+crop Klein sees is kept tight around the subject (with the usual context a small cat hardly
+changed), **Room around** is 10 % by default, and the result is a new "Humanized" layer over the
+untouched photo, with **Variants** as in Wardrobe. From standing upright on, its shape changes a
+lot and the result says so: the colours and the traits kept are what still make it the same
+animal or object.
 
 ## Changing the light
 

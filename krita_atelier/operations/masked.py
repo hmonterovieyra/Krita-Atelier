@@ -15,11 +15,12 @@ def check_selection(selection, message):
         raise ValueError(message)
 
 
-def marked_region(doc, selection, operation="remove"):
+def marked_region(doc, selection, operation="remove", context=0.5):
     """(bbox, crop, grow, feather, mask) of a marked area: the selection's box, the crop around it
-    with context, and the softened mask of the crop (plan.mask_softening for `operation`)."""
+    with `context` (a share of its long side on each side, plan.crop_box), and the softened mask
+    of the crop (plan.mask_softening for `operation`)."""
     bbox = (selection.x(), selection.y(), selection.width(), selection.height())
-    crop = plan.crop_box(bbox, doc.width(), doc.height())
+    crop = plan.crop_box(bbox, doc.width(), doc.height(), margin_ratio=context)
     grow, feather = plan.mask_softening(bbox, operation)
     return bbox, crop, grow, feather, _krita.softened_mask(selection, crop, grow, feather)
 

@@ -8,6 +8,11 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Objects > Humanize: FLUX.2 Klein gives an animal or an object human traits from a 0-100 %
+  control that adds concrete changes in order (eyes, smile, face, arms and hands, standing
+  upright, proportions, skin, clothes), each of which can be switched off, keeping the animal's
+  fur and colours, ears and tail as chosen. Separate words for animals and objects, a tight crop
+  around the subject, and a note when its shape changes a lot.
 - Expression has a Strength control, from a barely visible hint to an exaggerated expression
   (5 steps, Natural in the middle as before). FLUX.2 Klein's distilled model cannot change a face
   part way, so the strength is said in words in its instruction and the steps are approximate;

@@ -30,6 +30,25 @@ class KritaLooksTest(unittest.TestCase):
         self.assertTrue(self.result.get("ok"), self.result.get("error"))
         self.r = self.result
 
+    def test_humanize_finds_the_subject_and_climbs_the_ladder(self):
+        from krita_atelier.workbench import humanize as hz
+        h = self.r["humanize"]
+        self.assertEqual((h["layer"], h["operation"]), ("Humanized", "humanize"))
+        self.assertTrue(h["kept"])  # the photo is never painted on
+        self.assertEqual(h["sam"], [["cat:8"]])  # the fake records text:max objects
+        p = h["params"]
+        self.assertEqual((p["kind"], p["percent"], p["keep"], p["room"], p["found"]),
+                         ("animal", 75, ["fur", "ears", "tail"], 0.1, "cat"))
+        self.assertEqual(p["aspects"], ["eyes", "expression", "face", "limbs", "posture"])
+        self.assertEqual(p["context"], 0.08)  # a tight crop: the subject fills what Klein sees
+        self.assertEqual(p["instruction"], hz.instruction("cat", "animal", 75))
+        self.assertEqual(h["prompts"], [p["instruction"], ""])  # and the empty negative
+        self.assertEqual(h["warnings"], ["humanize_shape_changed"])
+        o = self.r["humanize_object"]
+        self.assertEqual((o["keep"], o["aspects"], o["sam"], o["warnings"]),
+                         ([], ["eyes", "expression"], 0, []))  # the selection: no SAM
+        self.assertIn("nothing changes at 5 %", self.r["humanize_nothing"])
+
     def test_the_expression_s_intensity_reaches_klein_and_the_recipe(self):
         i = self.r["intensity"]
         self.assertEqual(i["recipe"], 5)

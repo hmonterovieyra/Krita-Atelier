@@ -73,7 +73,8 @@ GROUPS = (("create", ("create", "references", "techniques", "expand")),
                      "light", "camera", "upscale")),
           ("people", ("portrait", "details", "faceswap", "wardrobe", "hair", "expression")),
           ("landscape", ("landscape", "scene_cleanup")),
-          ("objects", ("detect", "background", "transfer", "remove", "replace", "modify", "add", "integrate")),
+          ("objects", ("detect", "background", "transfer", "remove", "replace", "modify", "humanize",
+                       "add", "integrate")),
           ("output", ("save", "settings")))
 
 EXPAND_SIDES = ("left", "top", "right", "bottom")
@@ -229,7 +230,7 @@ def default_operations():
                            background_change=background.change,
                            transfer=transfer.transfer,
                            look_wardrobe=looks.wardrobe, look_hair=looks.hair,
-                           look_expression=looks.expression,
+                           look_expression=looks.expression, look_humanize=looks.humanize,
                            light_layers=light_lab.light_layers, relight=light_lab.relight,
                            iclight_relight=light_lab.iclight_relight,
                            camera_move=camera.move,
@@ -373,6 +374,7 @@ class AtelierPanel(QWidget):
                            ("wardrobe", lambda p, l: self._build_look_tab("wardrobe", p, l)),
                            ("hair", lambda p, l: self._build_look_tab("hair", p, l)),
                            ("expression", lambda p, l: self._build_look_tab("expression", p, l)),
+                           ("humanize", self._build_humanize_tab),
                            ("portrait", self._build_portrait_tab),
                            ("landscape", self._build_landscape_tab),
                            ("scene_cleanup", self._build_scene_cleanup_tab),
@@ -1595,6 +1597,128 @@ class AtelierPanel(QWidget):
         image = QImage(str(path)).scaled(HAIR_PREVIEW, HAIR_PREVIEW, Qt.KeepAspectRatio,
                                          Qt.SmoothTransformation)
         w.preview.setPixmap(QPixmap.fromImage(image))
+
+    def _build_humanize_tab(self, page, layout):
+        """Humanize an animal or an object: FLUX.2 Klein adds human traits in order up to the
+        percentage (workbench.humanize), among the aspects left on, keeping the animal's traits."""
+        from ..operations.looks import MAX_VARIANTS, ROOM
+        from ..workbench import humanize as hz
+        w = SimpleNamespace()
+        form = QFormLayout()
+        w.subject = QLineEdit(page)
+        w.subject.setObjectName("humanize_subject")
+        w.subject.setPlaceholderText(self._t("humanize_subject_placeholder"))
+        form.addRow(self._t("humanize_subject"), w.subject)
+        w.kind = QComboBox(page)
+        w.kind.setObjectName("humanize_kind")
+        for kind in hz.KINDS:
+            w.kind.addItem(self._t("humanize_kind." + kind), kind)
+        form.addRow(self._t("humanize_kind"), w.kind)
+        w.percent = QSlider(Qt.Horizontal, page)
+        w.percent.setObjectName("humanize_percent")
+        w.percent.setRange(0, 100)
+        w.percent.setSingleStep(5)
+        w.percent.setPageStep(10)
+        w.percent.setTickInterval(10)
+        w.percent.setTickPosition(QSlider.TicksBelow)
+        w.percent.setValue(50)
+        w.percent.setToolTip(self._t("humanize_percent_tooltip"))
+        form.addRow(self._t("humanize_percent"), w.percent)
+        w.summary = QLabel(page)
+        w.summary.setWordWrap(True)
+        form.addRow("", w.summary)
+        w.aspects = {}
+        grid = QGridLayout()
+        for i, aspect in enumerate(hz.ASPECTS):
+            box = QCheckBox(self._t("humanize_aspect." + aspect), page)
+            box.setChecked(True)
+            box.toggled.connect(lambda *_: self._humanize_changed())
+            grid.addWidget(box, i // 2, i % 2)
+            w.aspects[aspect] = box
+        form.addRow(self._t("humanize_aspects"), grid)
+        w.keep = {}
+        keep_row = QHBoxLayout()
+        for trait in hz.TRAITS:
+            box = QCheckBox(self._t("humanize_trait." + trait), page)
+            box.setChecked(True)
+            keep_row.addWidget(box)
+            w.keep[trait] = box
+        keep_row.addStretch(1)
+        form.addRow(self._t("humanize_keep"), keep_row)
+        w.room = QSpinBox(page)
+        w.room.setRange(0, 60)
+        w.room.setSuffix(" %")
+        w.room.setValue(round(100 * ROOM["humanize"]))
+        w.room.setToolTip(self._t("humanize_room_tooltip"))
+        form.addRow(self._t("look_room"), w.room)
+        w.variants = QSpinBox(page)
+        w.variants.setRange(1, MAX_VARIANTS)
+        w.variants.setToolTip(self._t("look_variants_tooltip"))
+        form.addRow(self._t("look_variants"), w.variants)
+        hint = QLabel(self._t("humanize_hint"), page)
+        hint.setWordWrap(True)
+        form.addRow("", hint)
+        layout.addLayout(form)
+        w.run_button = self._primary(self._button("humanize_run", lambda _c=False: self.on_humanize(),
+                                                  name="humanize_run"))
+        layout.addWidget(w.run_button)
+        self.humanize_widgets = w
+        w.percent.valueChanged.connect(lambda *_: self._humanize_changed())
+        w.kind.currentIndexChanged.connect(lambda *_: self._humanize_changed())
+        self._humanize_changed()
+
+    def _humanize_enabled(self):
+        w = self.humanize_widgets
+        return tuple(a for a, box in w.aspects.items() if box.isChecked() and box.isEnabled())
+
+    def _humanize_changed(self):
+        """Skin and the traits to keep are for animals; the line under the slider says what
+        changes at this level."""
+        from ..workbench import humanize as hz
+        w = self.humanize_widgets
+        kind = w.kind.currentData()
+        w.aspects["skin"].setEnabled(kind == "animal")
+        for box in w.keep.values():
+            box.setEnabled(kind == "animal")
+        changes = hz.included(w.percent.value(), kind, self._humanize_enabled())
+        if not changes:
+            w.summary.setText(self._t("humanize_nothing"))
+            return
+        w.summary.setText(self._t("humanize_summary").format(
+            percent=w.percent.value(),
+            changes=", ".join(self._t("humanize_aspect." + a) for a in changes)))
+
+    def on_humanize(self):
+        """Run Humanize on the selection, else on what SAM 3 finds for the subject's word."""
+        from ..operations.looks import SHAPE_CHANGED
+        from ..workbench import humanize as hz
+        self._clear_error()
+        w = self.humanize_widgets
+        subject = " ".join(w.subject.text().split())
+        if not subject:
+            return self._show_error(self._t("error_humanize_subject"))
+        kind, percent = w.kind.currentData(), w.percent.value()
+        enabled = self._humanize_enabled()
+        if not hz.included(percent, kind, enabled):
+            return self._show_error(self._t("humanize_nothing"))
+        keep = tuple(t for t, box in w.keep.items() if box.isChecked())
+        variants, room = w.variants.value(), w.room.value() / 100
+
+        def job(doc, engine, progress):
+            return self._ops.look_humanize(doc, subject, kind=kind, percent=percent,
+                                           enabled=enabled, keep=keep,
+                                           region=self._selected_region(doc), room=room,
+                                           variants=variants, seed=self._seed(), engine=engine,
+                                           settings=self._settings, on_progress=progress)
+
+        def done(result):
+            lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                         self.lang)
+            if SHAPE_CHANGED in result.warnings:
+                lines.append(self._t("humanize_shape_changed"))
+            lines.append(self._t("look_variants_done") if variants > 1 else self._t("look_done"))
+            self.result_label.setText("\n".join(lines))
+        self._klein_run("humanize", job, done=done)
 
     def on_look_browse(self):
         field = self.look_widgets["wardrobe"].photo

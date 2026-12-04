@@ -17,19 +17,30 @@ from ..catalog import looks as catalog
 from ..comfyui import workflows as wf
 from ..prompting import klein_text
 from ..vision import segment
+from ..workbench import humanize as humanizing
 from ..workbench import nodes
 from ..workbench.compose import add_refine_layer
 from . import _krita, jobs, judge, mark, masked, plan, progress
 from .background import _selection
 from .klein_edit import _entries, _params, _references, _run, _upload_references
 
-WARDROBE, HAIR, EXPRESSION = "wardrobe", "hair", "expression"
+WARDROBE, HAIR, EXPRESSION, HUMANIZE = "wardrobe", "hair", "expression", "humanize"
 LAYERS = {WARDROBE: ("New clothes", "New clothes area"),
           HAIR: ("New hair", "New hair area"),
-          EXPRESSION: ("New expression", "New expression area")}
+          EXPRESSION: ("New expression", "New expression area"),
+          HUMANIZE: ("Humanized", "Humanized area")}
 GROUPS = {WARDROBE: "Atelier wardrobe variants", HAIR: "Atelier hair variants",
-          EXPRESSION: "Atelier expression variants"}
-ROOM = {WARDROBE: 0.05, HAIR: 0.15, EXPRESSION: 0.0}  # default room around the region
+          EXPRESSION: "Atelier expression variants", HUMANIZE: "Atelier humanize variants"}
+# default room around the region; Humanize keeps it small so the subject fills Klein's crop
+# (with 0.3 a real cat hardly changed below 100 %, with 0.1 it did, 2026-12-04)
+ROOM = {WARDROBE: 0.05, HAIR: 0.15, EXPRESSION: 0.0, HUMANIZE: 0.1}
+# context around the region in Klein's crop: the usual half of its long side made Klein see the
+# whole photo with a small cat in it, and the cat hardly changed; a tight crop changed it step by
+# step (checked on real images, 2026-12-04)
+CONTEXT = {HUMANIZE: 0.08}
+# the shape changes (standing upright, human proportions): only the kept traits and colours
+# still tell it is the same animal or object
+SHAPE_CHANGED = "humanize_shape_changed"
 MAX_VARIANTS = 4
 STEPS = 4
 STAGES = ("region", "upload", "edit", "layers")
@@ -102,6 +113,24 @@ def expression(doc, words, region=None, room=None, variants=1, seed=None, engine
                   extra={"intensity": intensity})
 
 
+def humanize(doc, subject, kind="animal", percent=50, enabled=humanizing.ASPECTS,
+             keep=humanizing.TRAITS, region=None, room=None, variants=1, seed=None, engine=None,
+             settings=None, on_progress=None):
+    """Human traits for the animal or object `subject` (SAM finds it, or the selection): the
+    changes up to `percent` among the `enabled` aspects, the animal's `keep` traits kept."""
+    instruction = humanizing.instruction(subject, kind, percent, enabled, keep)
+    aspects = humanizing.included(percent, kind, enabled)
+    result = change(doc, HUMANIZE, instruction, subject, part=subject, region=region, room=room,
+                    variants=variants, seed=seed, engine=engine, settings=settings,
+                    on_progress=on_progress,
+                    extra={"kind": kind, "percent": percent, "aspects": aspects,
+                           "keep": [t for t in humanizing.TRAITS if t in keep]
+                           if kind == "animal" else []})
+    if {"posture", "proportions"} & set(aspects):
+        result.warnings.append(SHAPE_CHANGED)
+    return result
+
+
 def change(doc, operation, instruction, words, part, region=None, room=None, references=(),
            variants=1, seed=None, engine=None, settings=None, on_progress=None, extra=None):
     """Klein follows `instruction` inside the region (the selection's mask, else SAM's `part`)."""
@@ -128,7 +157,8 @@ def change(doc, operation, instruction, words, part, region=None, room=None, ref
         whole = Selection()  # never past the document's edges
         whole.select(0, 0, width, height, 255)
         selection.intersect(whole)
-    bbox, crop, grow, feather, mask = masked.marked_region(doc, selection, "modify")
+    bbox, crop, grow, feather, mask = masked.marked_region(doc, selection, "modify",
+                                                           CONTEXT.get(operation, 0.5))
     cx, cy, cw, ch = crop
     size = plan.klein_size(cw, ch)
     layer_name, mask_name = LAYERS[operation]
@@ -156,6 +186,7 @@ def change(doc, operation, instruction, words, part, region=None, room=None, ref
     stages.start("layers")
     layers = _layers(doc, operation, patches, mask, cx, cy, layer_name, mask_name, scores)
     params = _params(width, height, size, STEPS, instruction=instruction, region=list(bbox),
+                     context=CONTEXT.get(operation, 0.5),
                      crop=list(crop), grow=grow, feather=feather, room=room, found=found,
                      variants=len(seeds), seeds=seeds)
     if scores is not None:

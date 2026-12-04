@@ -9,7 +9,6 @@ FAKE_COLORS = {"generate": (30, 90, 200), "remove": (200, 40, 40), "expand": (40
                "upscale": (250, 220, 20), "refine": (150, 60, 160), "cleanup": (90, 200, 120),
                "harmonize": (20, 100, 240)}
 PAINTERS_COLOR = (10, 200, 200)  # anything painted by the people's painting model
-CAMERA_COLOR = (60, 120, 60)  # the moved view of Move the camera
 LIGHT_COLOR = (70, 50, 140)  # the light of Light Lab's light transfer node (its detail is grey)
 # the fake face parser's classes, as shares of the crop: eyebrows, eyes, nose, both lips
 FACE_LABELS = {2: (0.25, 0.28, 0.42, 0.31), 3: (0.58, 0.28, 0.75, 0.31),
@@ -196,8 +195,6 @@ class FakeEngine:
         if self.sam_error:
             detect = next(nid for nid, n in graph.items() if n["class_type"] == "SAM3_Detect")
             return NodeResults({}, (detect, self.sam_error))
-        if any(n["class_type"] == "AtelierReproject" for n in graph.values()):
-            return NodeResults(self._camera(graph))  # Move the camera: the view and its holes
         if any(n["class_type"] == "AtelierLightTransfer" for n in graph.values()):
             return NodeResults(self._light_transfer(graph))  # Light Lab: light and detail
         if any(n["class_type"] == "INPAINT_InpaintWithModel" for n in graph.values()):
@@ -251,39 +248,6 @@ class FakeEngine:
             buf.open(QIODevice.WriteOnly)
             img.save(buf, "PNG")
             key = f"fake-light-{len(self._results)}.png"
-            self._results[key] = bytes(data)
-            outputs[nid] = [{"filename": key}]
-        return outputs
-
-    def _camera(self, graph):
-        """The moved view is flat CAMERA_COLOR; its holes are the left quarter (none when
-        `camera_holes` is False)."""
-        from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
-        from PyQt5.QtGui import QColor, QImage
-        types = {n["class_type"]: n["inputs"] for n in graph.values()}
-        self.graphs.append({"types": sorted(types), "prompts": [], "denoises": [],
-                            "inputs": {k: _plain(v) for k, v in types.items()}})
-        w, h = self._sizes[types["LoadImage"]["image"]]
-        outputs = {}
-        for nid, node in graph.items():
-            if node["class_type"] != "SaveImage":
-                continue
-            if node["inputs"]["filename_prefix"].endswith("_holes"):
-                img = QImage(w, h, QImage.Format_ARGB32)
-                img.fill(QColor(0, 0, 0))
-                if getattr(self, "camera_holes", True):
-                    for y in range(h):
-                        for x in range(w // 4):
-                            img.setPixelColor(x, y, QColor(255, 255, 255))
-            else:  # the moved view, or its holes filled by MAT or LaMa
-                img = QImage(w, h, QImage.Format_ARGB32)
-                fill = node["inputs"]["filename_prefix"].endswith("_fill")
-                img.fill(QColor(*(FAKE_COLORS["cleanup"] if fill else CAMERA_COLOR)))
-            data = QByteArray()
-            buf = QBuffer(data)
-            buf.open(QIODevice.WriteOnly)
-            img.save(buf, "PNG")
-            key = f"fake-camera-{len(self._results)}.png"
             self._results[key] = bytes(data)
             outputs[nid] = [{"filename": key}]
         return outputs

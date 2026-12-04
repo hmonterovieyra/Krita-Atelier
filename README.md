@@ -30,9 +30,6 @@ limits.
   [ZhengPeng7/BiRefNet_HR-matting](https://huggingface.co/ZhengPeng7/BiRefNet_HR-matting) (MIT)
   into `ComfyUI/models/birefnet/BiRefNet_HR-matting` and restart ComfyUI. The node runs that
   folder's own `birefnet.py`.
-- Optional: **Move the camera** (Photo) needs the plugin's reprojection node: link
-  `comfyui_nodes/atelier_reproject` into `ComfyUI/custom_nodes` and restart ComfyUI (it only
-  uses torch), plus Depth Anything 3 Small as for Depth of field.
 - Optional: the **quality judge** (ranks variants) needs the plugin's node: link
   `comfyui_nodes/atelier_judge` into `ComfyUI/custom_nodes` and restart ComfyUI. Identity uses
   InsightFace's `buffalo_l`, already installed with ReActor (its licence is non-commercial
@@ -245,22 +242,6 @@ picture, the subject (Find subject), the background or the selection. Three engi
 
 **Before / after** turns the last light off and on; **Save preset** keeps the controls under a
 name in My presets (`light_presets.json` next to the settings file).
-
-## Moving the camera
-
-**Photo > Move the camera** shows the photo from a slightly moved camera. Choose a **Move**
-(orbit left or right, from higher or lower, closer, farther, a step left or right) and adjust it:
-**Orbit** and **Height** in degrees around the subject, **Closer**, **Sideways** and **Up** as a
-share of the distance to the subject. Depth Anything 3 Small measures the photo's depth, the
-plugin's ComfyUI node draws every pixel again from the new camera (near things shift more than
-far ones) and FLUX.2 Klein fills only what the camera did not see before. An "Atelier camera"
-group over the untouched photo holds Klein's "Filled" picture under the "Moved view", whose
-"Seen area" mask keeps the photo's own pixels wherever the camera saw them.
-
-It is honest for small and medium moves: what was never in the photo (the far side of a face, a
-room behind a wall) is Klein's invention, and the bigger the move the more of it there is. The
-reprojection works at up to 2048 px on the longest side. Needs the plugin's node and DA3-Small
-(see Requirements) and FLUX.2 Klein for the fill.
 
 ## Choosing the model: SDXL or FLUX.2 Klein
 
@@ -531,7 +512,6 @@ copies the `<document>.atelier/` folders older versions wrote next to the photo.
 | `looks.hair(doc, words, region=None, room=None, variants=1)` / `looks.expression(...)` | `looks` | "New hair" / "New expression" layer limited to the hair or the face; with `variants` > 1 a group of numbered layers, the first shown |
 | `light_lab.light_layers(doc, setup, region="whole", mask=None, depth=None)` | `light_lab` | "Atelier light" group: "Shadows" and one layer per light of `setup` (workbench.light.Setup), shaped by its field and the depth, limited to the region |
 | `light_lab.relight(doc, setup, words="", region="whole", mask=None, seed=None)` | `light_lab` | "Atelier relight" group: Klein's relit picture as low frequencies, the photo's high pass in Grain merge |
-| `camera.move(doc, camera_move, seed=None)` | `camera` | "Atelier camera" group: the photo reprojected from the moved camera (workbench.camera.Move) over Klein's fill of the uncovered areas |
 | `light_lab.iclight_relight(doc, setup, words="", region="whole", mask=None, keep_background=False, seed=None)` | `light_lab` | The same group from IC-Light (SD 1.5): new light and background (the detail only on the subject) or the photo's own background kept |
 
 `mark.mask_selection(doc, operation)` gives the selection for remove / replace / modify: the painted

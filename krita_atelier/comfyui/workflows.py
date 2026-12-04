@@ -658,37 +658,6 @@ def iclight_relight(image, prompt, position, colour, width, height, seed, keep_b
     return g.nodes, saves
 
 
-REPROJECT_NODE = "AtelierReproject"  # comfyui_nodes/atelier_reproject (torch only)
-CAMERA_DEPTH_RESOLUTION = 1008  # DA3 at twice its default: sharper edges between near and far
-
-
-def camera_move(image, yaw=0.0, pitch=0.0, dolly=0.0, truck_x=0.0, truck_y=0.0, fov=50.0,
-                prefix="atelier_camera", resolution=CAMERA_DEPTH_RESOLUTION, fill_model=MAT_MODEL,
-                seed=0):
-    """One graph: DA3-Small's depth of `image`, the plugin's reprojection node sees the photo
-    from the moved camera, and an inpaint model (MAT or LaMa) fills what it uncovered, which
-    FLUX.2 Klein would otherwise keep as black. Returns (graph, {"moved": SaveImage id,
-    "holes": SaveImage id of the uncovered areas, white, "filled": SaveImage id})."""
-    g = Graph()
-    img = g.add("LoadImage", image=image)
-    model = g.add("LoadDA3Model", model_name=DEPTH3_MODEL, weight_dtype="fp16")
-    geometry = g.add("DA3Inference", da3_model=g.out(model), image=g.out(img),
-                     resolution=int(resolution), resize_method="upper_bound_resize", mode="mono")
-    depth = g.add("DA3Render", da3_geometry=g.out(geometry), output="depth",
-                  **{"output.normalization": "min_max", "output.apply_sky_clip": False})
-    moved = g.add(REPROJECT_NODE, image=g.out(img), depth=g.out(depth), yaw=float(yaw),
-                  pitch=float(pitch), dolly=float(dolly), truck_x=float(truck_x),
-                  truck_y=float(truck_y), fov=float(fov))
-    saves = {"moved": g.add("SaveImage", images=g.out(moved, 0), filename_prefix=prefix)}
-    holes = g.add("MaskToImage", mask=g.out(moved, 1))
-    saves["holes"] = g.add("SaveImage", images=g.out(holes), filename_prefix=prefix + "_holes")
-    model = g.add("INPAINT_LoadInpaintModel", model_name=fill_model)
-    filled = g.add("INPAINT_InpaintWithModel", inpaint_model=g.out(model), image=g.out(moved, 0),
-                   mask=g.out(moved, 1), seed=int(seed))
-    saves["filled"] = g.add("SaveImage", images=g.out(filled), filename_prefix=prefix + "_fill")
-    return g.nodes, saves
-
-
 LIGHT_TRANSFER_NODE = "AtelierLightTransfer"  # comfyui_nodes/atelier_lighttransfer (torch only)
 LIGHT_TRANSFER_EPS = 0.004  # edges weaker than about 0.06 on 0..1 are smoothed over
 

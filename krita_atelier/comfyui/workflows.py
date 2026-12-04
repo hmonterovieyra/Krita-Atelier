@@ -663,10 +663,12 @@ CAMERA_DEPTH_RESOLUTION = 1008  # DA3 at twice its default: sharper edges betwee
 
 
 def camera_move(image, yaw=0.0, pitch=0.0, dolly=0.0, truck_x=0.0, truck_y=0.0, fov=50.0,
-                prefix="atelier_camera", resolution=CAMERA_DEPTH_RESOLUTION):
-    """One graph: DA3-Small's depth of `image`, then the plugin's reprojection node sees the
-    photo from the moved camera. Returns (graph, {"moved": SaveImage id, "holes": SaveImage id
-    of the uncovered areas, white})."""
+                prefix="atelier_camera", resolution=CAMERA_DEPTH_RESOLUTION, fill_model=MAT_MODEL,
+                seed=0):
+    """One graph: DA3-Small's depth of `image`, the plugin's reprojection node sees the photo
+    from the moved camera, and an inpaint model (MAT or LaMa) fills what it uncovered, which
+    FLUX.2 Klein would otherwise keep as black. Returns (graph, {"moved": SaveImage id,
+    "holes": SaveImage id of the uncovered areas, white, "filled": SaveImage id})."""
     g = Graph()
     img = g.add("LoadImage", image=image)
     model = g.add("LoadDA3Model", model_name=DEPTH3_MODEL, weight_dtype="fp16")
@@ -680,6 +682,10 @@ def camera_move(image, yaw=0.0, pitch=0.0, dolly=0.0, truck_x=0.0, truck_y=0.0, 
     saves = {"moved": g.add("SaveImage", images=g.out(moved, 0), filename_prefix=prefix)}
     holes = g.add("MaskToImage", mask=g.out(moved, 1))
     saves["holes"] = g.add("SaveImage", images=g.out(holes), filename_prefix=prefix + "_holes")
+    model = g.add("INPAINT_LoadInpaintModel", model_name=fill_model)
+    filled = g.add("INPAINT_InpaintWithModel", inpaint_model=g.out(model), image=g.out(moved, 0),
+                   mask=g.out(moved, 1), seed=int(seed))
+    saves["filled"] = g.add("SaveImage", images=g.out(filled), filename_prefix=prefix + "_fill")
     return g.nodes, saves
 
 

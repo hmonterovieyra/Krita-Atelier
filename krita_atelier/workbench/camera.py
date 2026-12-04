@@ -35,10 +35,11 @@ class Move:
         return all(getattr(self, name) == 0 for name in LIMITS)
 
 
-PRESETS = {"orbit_left": Move(yaw=-15.0), "orbit_right": Move(yaw=15.0),
-           "higher": Move(pitch=12.0), "lower": Move(pitch=-12.0),
-           "closer": Move(dolly=0.25), "farther": Move(dolly=-0.25),
-           "step_left": Move(truck_x=-0.15), "step_right": Move(truck_x=0.15)}
+# Small on purpose: on a real portrait 1 m from a wall, 15° of orbit uncovered 43 % of the frame.
+PRESETS = {"orbit_left": Move(yaw=-8.0), "orbit_right": Move(yaw=8.0),
+           "higher": Move(pitch=6.0), "lower": Move(pitch=-6.0),
+           "closer": Move(dolly=0.2), "farther": Move(dolly=-0.15),
+           "step_left": Move(truck_x=-0.08), "step_right": Move(truck_x=0.08)}
 
 
 def working_size(width, height, cap=MAX_SIDE):
@@ -49,11 +50,13 @@ def working_size(width, height, cap=MAX_SIDE):
 
 
 def fill_instruction():
-    """FLUX.2 Klein's instruction: fill only what the moved camera did not see."""
-    return ("Image 1 is a photo seen from a slightly moved camera; the pure black areas are what "
-            "the camera could not see before. Fill only the black areas with what this scene "
-            "shows there, continuing the surfaces, textures, light and perspective around them, "
-            "with no new objects or people. Keep everything else exactly unchanged.")
+    """FLUX.2 Klein's instruction: repaint only what the moved camera did not see, which an
+    inpaint model has already filled in roughly (Klein kept pure black as part of the picture)."""
+    return ("Image 1 is a photo seen from a slightly moved camera; some areas, mostly at the edges "
+            "and beside the subject, were filled in automatically and look smeared or blurred. "
+            "Repaint those areas as natural, sharp photo detail that continues the surfaces, "
+            "textures, light and perspective around them, with no new objects or people. Keep "
+            "the people, their faces and everything else exactly unchanged.")
 
 
 def to_dict(move):

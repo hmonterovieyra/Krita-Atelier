@@ -37,7 +37,9 @@ class KritaCameraTest(unittest.TestCase):
                                                          ["Moved view", [["Seen area", []]]]]]])
         self.assertEqual(m["hole"], self.r["generated"])  # Klein where the camera saw nothing
         self.assertEqual(m["seen"], self.r["moved"])  # the reprojected photo elsewhere
-        self.assertEqual(m["klein_upload_centre"], self.r["moved"])  # Klein got the moved view
+        # Klein got the moved view with its holes filled by MAT or LaMa first, never black
+        self.assertEqual(m["klein_upload_centre"], self.r["filled_by_model"])
+        self.assertEqual(m["params"]["fill_model"], "MAT_Places512_G_fp16.safetensors")
         self.assertEqual((m["node"]["yaw"], m["node"]["dolly"], m["node"]["fov"]),
                          (-12.0, 0.1, 50.0))
         self.assertEqual(m["edits"], 1)

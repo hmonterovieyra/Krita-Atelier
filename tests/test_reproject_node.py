@@ -97,6 +97,20 @@ class ReprojectTest(unittest.TestCase):
             self.assertLess(abs((columns[0] + columns[-1]) / 2 - centre), 6)
         self.assertFalse(torch.allclose(left, right))
 
+    def test_pixels_on_a_depth_edge_are_dropped_not_stretched(self):
+        image, depth = scene()
+        # a soft depth edge, as DA3's depth scaled up has: a 3 px ramp right of the square (the
+        # side the move uncovers), whose pixels (0.15) belong neither to the square nor the wall
+        rows, right = slice(22, 42), 48 + 10
+        for i, d in enumerate((0.8, 0.55, 0.3)):
+            depth[0, rows, right + i, :] = d
+            image[0, rows, right + i, :] = 0.15
+        moved, holes = self.move(image, depth, truck_x=0.2)
+        streak = ((moved[0, :, :, 0] - 0.15).abs() < 0.02).sum()
+        self.assertEqual(int(streak), 0)
+        still, still_holes = self.move(image, depth)
+        self.assertTrue(torch.allclose(still, image, atol=1e-4))  # no move drops nothing
+
     def test_the_node_returns_an_image_and_a_mask(self):
         image, depth = scene()
         node = self.node.AtelierReproject()

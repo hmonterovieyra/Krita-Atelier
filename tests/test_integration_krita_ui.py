@@ -637,7 +637,7 @@ class KritaPanelTest(unittest.TestCase):
         c = self.r["camera_tab"]
         self.assertEqual(c["presets"], ["still", "orbit_left", "orbit_right", "higher", "lower",
                                         "closer", "farther", "step_left", "step_right"])
-        self.assertEqual(c["orbit_left"], [-15, 0, 0])
+        self.assertEqual(c["orbit_left"], [-8, 0, 0])
         self.assertEqual(c["still"], {"error": tr("error_camera_still", "en"), "calls": 0})
         self.assertEqual(c["missing"], {"error": tr("error_camera_missing", "en"), "calls": 1})
         m = c["moved"]

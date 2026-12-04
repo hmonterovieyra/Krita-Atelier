@@ -30,10 +30,16 @@ class MoveTest(unittest.TestCase):
         self.assertEqual(cam.working_size(1000, 800), (1000, 800))
         self.assertEqual(cam.working_size(1500, 3000), (1024, 2048))
 
-    def test_klein_fills_only_the_black_areas(self):
+    def test_klein_repaints_only_the_filled_areas(self):
         text = cam.fill_instruction()
-        self.assertIn("black", text)
+        self.assertIn("filled in automatically", text)
         self.assertIn("unchanged", text)
+
+    def test_presets_stay_small_enough_for_a_portrait(self):
+        for name, move in cam.PRESETS.items():
+            self.assertLessEqual(abs(move.yaw), 8, name)
+            self.assertLessEqual(abs(move.pitch), 6, name)
+            self.assertLessEqual(abs(move.truck_x), 0.08, name)
 
     def test_a_move_round_trips_through_plain_data(self):
         move = cam.Move(yaw=-12, dolly=0.2)

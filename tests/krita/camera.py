@@ -49,7 +49,8 @@ def build():
     from krita_atelier.operations.jobs import OperationSettings
     from krita_atelier.workbench import camera as cam
     settings = OperationSettings(save_recipes=False)
-    out = {"ok": True, "generated": list(FAKE_COLORS["generate"]), "moved": list(CAMERA_COLOR)}
+    out = {"ok": True, "generated": list(FAKE_COLORS["generate"]), "moved": list(CAMERA_COLOR),
+           "filled_by_model": list(FAKE_COLORS["cleanup"])}
     doc = photo_document("camera")  # 200 x 120
     before = digest(doc, "Photo")
 

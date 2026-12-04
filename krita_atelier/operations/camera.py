@@ -1,7 +1,7 @@
 """Move the camera: the photo seen from a slightly moved camera. Depth Anything 3 Small's depth
 lifts every pixel to 3D and the plugin's ComfyUI node (comfyui_nodes/atelier_reproject) draws it
 again from the new camera (workbench.camera.Move: orbit, tilt, dolly, a step sideways or up);
-FLUX.2 Klein fills only what the move uncovered. An "Atelier camera" group over the untouched
+MAT or LaMa fills what the move uncovered and FLUX.2 Klein repaints that fill as photo detail. An "Atelier camera" group over the untouched
 photo holds Klein's "Filled" picture under the "Moved view", whose "Seen area" mask (feathered a
 little into the holes) keeps the photo's own pixels wherever the camera saw them.
 
@@ -67,19 +67,23 @@ def move(doc, camera_move, seed=None, engine=None, settings=None, on_progress=No
     with _krita.scratch() as folder:
         name = _krita.upload(engine, _krita.scaled(picture, *work), folder, OPERATION, "photo")
     stages.start("move")
-    graph, saves = wf.camera_move(name, **cam.to_dict(camera_move))
+    listing = getattr(engine, "inpaint_models", None)
+    fill_model = wf.LAMA_MODEL if wf.LAMA_MODEL in (listing() if listing else []) else wf.MAT_MODEL
+    graph, saves = wf.camera_move(name, fill_model=fill_model, seed=seed,
+                                  **cam.to_dict(camera_move))
     result = engine.run_nodes(graph, timeout=settings.timeout)
     if result.error is not None:
         raise RuntimeError(f"ComfyUI job failed: {result.error[1]}")
     moved = QImage.fromData(engine.download(result.outputs[saves["moved"]][0]), "PNG")
     holes = QImage.fromData(engine.download(result.outputs[saves["holes"]][0]), "PNG")
+    rough = QImage.fromData(engine.download(result.outputs[saves["filled"]][0]), "PNG")
     share = _share(holes)
     filled, size, instruction = None, None, None
     if share > 0:
         instruction = cam.fill_instruction()
         size = plan.klein_size(width, height)
         with _krita.scratch() as folder:
-            klein_name = _krita.upload(engine, _krita.scaled(moved, *size), folder, OPERATION,
+            klein_name = _krita.upload(engine, _krita.scaled(rough, *size), folder, OPERATION,
                                        "moved")
         filled = _run(engine, settings, seed, STEPS, instruction, size, [klein_name],
                       (width, height), stages.start("edit"))
@@ -103,6 +107,7 @@ def move(doc, camera_move, seed=None, engine=None, settings=None, on_progress=No
     group.setVisible(True)
     params = {"move": cam.to_dict(camera_move), "holes": round(share, 4),
               "working_size": list(work), "depth_resolution": wf.CAMERA_DEPTH_RESOLUTION,
+              "fill_model": fill_model,
               "width": width, "height": height}
     if filled is not None:
         params.update(_params(width, height, size, STEPS, instruction=instruction))

@@ -14,11 +14,26 @@ import math
 
 NEAR = 0.15  # depth 1.0 (nearest) is 1 / (NEAR + 1) away, depth 0 (farthest) 1 / NEAR
 LIMITS = {"yaw": 45.0, "pitch": 45.0, "dolly": 0.6, "truck": 0.6}
+EDGE = 0.05  # a pixel whose distance jumps more than this share to a neighbour sits on a depth
+# edge: its colour mixes the near and the far thing, so a move would stretch it into a streak
 
 
 def _distance(depth):
     """Distance per pixel from DA3's 0..1 relative depth (near is bright)."""
     return 1.0 / (NEAR + depth.clamp(0.0, 1.0))
+
+
+def _steady(z):
+    """True where the distance does not jump to a neighbour (no depth edge)."""
+    import torch
+    jump = torch.zeros_like(z)
+    dx = (z[:, 1:] - z[:, :-1]).abs()
+    dy = (z[1:, :] - z[:-1, :]).abs()
+    jump[:, 1:] = torch.maximum(jump[:, 1:], dx)
+    jump[:, :-1] = torch.maximum(jump[:, :-1], dx)
+    jump[1:, :] = torch.maximum(jump[1:, :], dy)
+    jump[:-1, :] = torch.maximum(jump[:-1, :], dy)
+    return jump / z <= EDGE
 
 
 def reproject(image, depth, yaw=0.0, pitch=0.0, dolly=0.0, truck_x=0.0, truck_y=0.0, fov=50.0):
@@ -59,6 +74,8 @@ def reproject(image, depth, yaw=0.0, pitch=0.0, dolly=0.0, truck_x=0.0, truck_y=
     v = (ys[None] + offsets[:, 1, None, None]).reshape(-1)
     zz = z[None].expand(4, -1, -1).reshape(-1)
     rgb = colour[None].expand(4, -1, -1, -1).reshape(-1, 3)
+    moving = any(value != 0 for value in (yaw, pitch, dolly, truck_x, truck_y))
+    steady = _steady(z)[None].expand(4, -1, -1).reshape(-1) if moving else None
 
     points = torch.stack([(u - cx) * zz / f, (v - cy) * zz / f, zz], dim=1)
     points[:, 2] -= pivot
@@ -72,6 +89,8 @@ def reproject(image, depth, yaw=0.0, pitch=0.0, dolly=0.0, truck_x=0.0, truck_y=
     points -= torch.tensor([truck_x * pivot, -truck_y * pivot, dolly * pivot], device=device)
 
     ahead = points[:, 2] > 1e-3
+    if steady is not None:
+        ahead &= steady
     points, rgb = points[ahead], rgb[ahead]
     tu = torch.round(points[:, 0] * f / points[:, 2] + cx).long()
     tv = torch.round(points[:, 1] * f / points[:, 2] + cy).long()

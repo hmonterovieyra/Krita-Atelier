@@ -9,6 +9,10 @@ def by_type(graph, class_type):
     return [(nid, n) for nid, n in graph.items() if n["class_type"] == class_type]
 
 
+def node_id(graph, class_type):
+    return one(graph, class_type)[0]
+
+
 def one(graph, class_type):
     nodes = by_type(graph, class_type)
     assert len(nodes) == 1, f"expected one {class_type}, got {len(nodes)}"
@@ -660,7 +664,15 @@ class CameraWorkflowTest(unittest.TestCase):
         self.assertEqual((node["yaw"], node["pitch"], node["dolly"], node["truck_x"],
                           node["truck_y"], node["fov"]), (-12.0, 3.0, 0.2, 0.1, -0.05, 55.0))
         self.assertEqual(g[node["depth"][0]]["class_type"], "DA3Render")
-        self.assertEqual(sorted(saves), ["holes", "moved"])
+        self.assertEqual(sorted(saves), ["filled", "holes", "moved"])
+        fill = one(g, "INPAINT_InpaintWithModel")[1]["inputs"]
+        self.assertEqual((fill["image"], fill["mask"]), ([node_id(g, "AtelierReproject"), 0],
+                                                         [node_id(g, "AtelierReproject"), 1]))
+        self.assertEqual(one(g, "INPAINT_LoadInpaintModel")[1]["inputs"]["model_name"],
+                         wf.MAT_MODEL)
+        g2, _ = wf.camera_move("photo.png", yaw=5.0, fill_model=wf.LAMA_MODEL)
+        self.assertEqual(one(g2, "INPAINT_LoadInpaintModel")[1]["inputs"]["model_name"],
+                         wf.LAMA_MODEL)
         self.assertEqual(g[g[saves["holes"]]["inputs"]["images"][0]]["class_type"], "MaskToImage")
         self.assertEqual(one(g, "LoadImage")[1]["inputs"]["image"], "photo.png")
 

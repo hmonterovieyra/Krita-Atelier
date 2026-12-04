@@ -243,9 +243,10 @@ class FakeEngine:
                     for y in range(h):
                         for x in range(w // 4):
                             img.setPixelColor(x, y, QColor(255, 255, 255))
-            else:
+            else:  # the moved view, or its holes filled by MAT or LaMa
                 img = QImage(w, h, QImage.Format_ARGB32)
-                img.fill(QColor(*CAMERA_COLOR))
+                fill = node["inputs"]["filename_prefix"].endswith("_fill")
+                img.fill(QColor(*(FAKE_COLORS["cleanup"] if fill else CAMERA_COLOR)))
             data = QByteArray()
             buf = QBuffer(data)
             buf.open(QIODevice.WriteOnly)

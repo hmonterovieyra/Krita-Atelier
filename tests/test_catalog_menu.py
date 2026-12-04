@@ -37,6 +37,40 @@ class MenuTreeTest(unittest.TestCase):
             menu.tree("color", "en")
 
 
+class PaintingMarkTest(unittest.TestCase):
+    """A painter with a reference painting (catalog.paintings) says so, with the painting."""
+
+    def test_a_painter_with_a_painting_names_it_in_both_trees(self):
+        gogh = find(menu.tree("painter", "en"), "vincent_van_gogh")
+        self.assertEqual(gogh.painting, "The Starry Night (1889)")
+        self.assertTrue(all(f.painting == gogh.painting for f in gogh.children))  # his facets too
+        post = find(menu.tree("style", "en"), "post_impressionism")
+        self.assertEqual(find(post.children, "vincent_van_gogh").painting, "The Starry Night (1889)")
+
+    def test_painters_without_one_and_styles_have_none(self):
+        tree = menu.tree("painter", "en")
+        self.assertEqual(find(tree, "agnes_martin").painting, "")
+        self.assertEqual(find(menu.tree("style", "en"), "surrealism").painting, "")
+        marked = [n for n in tree if n.painting]
+        self.assertGreaterEqual(len(marked), 100)
+        self.assertLess(len(marked), len(tree))
+
+    def test_search_results_carry_the_mark(self):
+        results = menu.search("van gogh", "en")
+        self.assertTrue(all(r.painting for r in results if r.id.startswith("vincent_van_gogh")))
+
+    def test_the_painting_of_a_chosen_item(self):
+        self.assertEqual(menu.painting_of("vincent_van_gogh:arles_period"), "The Starry Night (1889)")
+        self.assertEqual(menu.painting_of("watercolor"), "")
+
+    def test_the_mark_is_explained_in_both_languages(self):
+        for lang in ("en", "es"):
+            for key in ("catalog_painting_legend", "catalog_painting_tooltip",
+                        "catalog_no_painting_tooltip"):
+                self.assertIn(key, STRINGS[lang])
+            self.assertIn("{painting}", STRINGS[lang]["catalog_painting_tooltip"])
+
+
 class MenuSearchTest(unittest.TestCase):
     def test_search_returns_flat_results_with_ids(self):
         results = menu.search("tauromancia", "es")

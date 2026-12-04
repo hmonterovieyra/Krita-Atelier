@@ -89,6 +89,22 @@ class InstructionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             kt.expression_instruction("")
 
+    def test_the_expression_s_intensity_is_said_in_words(self):
+        # Klein's distilled model cannot change a face part way: the strength is in the words
+        smile = "a warm, gentle smile"
+        self.assertEqual(kt.expression_instruction(smile, intensity=3),
+                         kt.expression_instruction(smile))  # the middle is today's instruction
+        self.assertEqual(kt.EXPRESSION_INTENSITIES, (1, 2, 3, 4, 5))
+        self.assertIn(f"a barely visible hint of {smile}", kt.expression_instruction(smile, 1))
+        self.assertIn(f"a subtle, slight version of {smile}", kt.expression_instruction(smile, 2))
+        self.assertIn(f"a clear, pronounced version of {smile}",
+                      kt.expression_instruction(smile, 4))
+        self.assertIn(f"a strong, exaggerated, very intense version of {smile}",
+                      kt.expression_instruction(smile, 5))
+        for wrong in (0, 6, 2.5, "3"):
+            with self.assertRaises(ValueError):
+                kt.expression_instruction(smile, wrong)
+
 
 if __name__ == "__main__":
     unittest.main()

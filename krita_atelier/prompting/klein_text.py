@@ -182,11 +182,25 @@ def hair_instruction(words):
             "the background exactly unchanged; the hair is lit like the rest of the photo.")
 
 
-def expression_instruction(words):
-    """Expression: a new facial expression, the identity and the rest kept."""
+# How strong the new expression is, 1 to 5 (3 the words as they are): Klein's distilled model
+# cannot change a face part way (a partial denoise gives the photo back), so it is said in words.
+EXPRESSION_INTENSITIES = (1, 2, 3, 4, 5)
+_INTENSITY = {1: "a barely visible hint of {words}, almost the same expression as before",
+              2: "a subtle, slight version of {words}",
+              3: "{words}",
+              4: "a clear, pronounced version of {words}",
+              5: "a strong, exaggerated, very intense version of {words}"}
+
+
+def expression_instruction(words, intensity=3):
+    """Expression: a new facial expression, the identity and the rest kept; `intensity` 1 (a
+    hint) to 5 (exaggerated)."""
+    if type(intensity) is not int or intensity not in _INTENSITY:
+        raise ValueError(f"intensity must be one of {EXPRESSION_INTENSITIES}, got {intensity!r}")
     words = _clean(words).rstrip(".")
     if not words:
         raise ValueError("a new expression needs its words")
+    words = _INTENSITY[intensity].format(words=words)
     return (f"Change only the facial expression of the person in image 1: {words}. Keep the "
             "identity, face shape and features, the hair, the skin, the head position, the "
             "light and the background exactly unchanged.")

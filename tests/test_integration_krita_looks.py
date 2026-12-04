@@ -30,6 +30,12 @@ class KritaLooksTest(unittest.TestCase):
         self.assertTrue(self.result.get("ok"), self.result.get("error"))
         self.r = self.result
 
+    def test_the_expression_s_intensity_reaches_klein_and_the_recipe(self):
+        i = self.r["intensity"]
+        self.assertEqual(i["recipe"], 5)
+        self.assertTrue(any("a strong, exaggerated, very intense version of a warm, gentle smile"
+                            in p for p in i["prompts"]), i["prompts"])
+
     def test_hair_changes_the_hair_sam_finds_with_room_around_it(self):
         h = self.r["hair"]
         self.assertEqual(h["tree"], [["Photo", []], ["New hair", ["New hair area"]]])

@@ -5,6 +5,7 @@ No Qt here, so it is unit-tested with the system Python; `catalog_picker.py` ren
 from dataclasses import dataclass, field
 
 from .. import catalog
+from ..catalog import paintings
 from ..catalog import search as catalog_search
 
 MODES = ("style", "painter")
@@ -18,6 +19,16 @@ class MenuNode:
     kind: str  # "style" | "artist" | "facet"
     detail: str = ""
     children: list = field(default_factory=list)
+    painting: str = ""  # "Title (year)" when FLUX.2 Klein paints it from a reference painting
+
+
+def painting_of(item_id):
+    """"Title (year)" of the reference painting of a painter or of a facet's painter; "" for a
+    style or a painter without one."""
+    work = paintings.for_technique(item_id)
+    if work is None:
+        return ""
+    return f"{work.title} ({work.year})" if work.year else work.title
 
 
 def _local(entry, lang, attr="name"):
@@ -26,8 +37,10 @@ def _local(entry, lang, attr="name"):
 
 
 def _artist_node(artist, lang, with_facets):
-    facets = [MenuNode(f.id, _local(f, lang), "facet", f.years) for f in artist.facets] if with_facets else []
-    return MenuNode(artist.id, artist.name, "artist", artist.years, facets)
+    painting = painting_of(artist.id)
+    facets = ([MenuNode(f.id, _local(f, lang), "facet", f.years, painting=painting)
+               for f in artist.facets] if with_facets else [])
+    return MenuNode(artist.id, artist.name, "artist", artist.years, facets, painting)
 
 
 def tree(mode, lang="en"):
@@ -44,7 +57,8 @@ def tree(mode, lang="en"):
 def search(query, lang="en", limit=40):
     if not query.strip():
         return []
-    return [MenuNode(r.id, r.name, r.kind) for r in catalog_search.search(query, limit=limit, lang=lang)]
+    return [MenuNode(r.id, r.name, r.kind, painting="" if r.kind == "style" else painting_of(r.id))
+            for r in catalog_search.search(query, limit=limit, lang=lang)]
 
 
 def display_name(item_id, lang="en"):

@@ -84,6 +84,13 @@ def build():
     group.remove()
     out["unjudged_warnings"] = out_unjudged_warnings
 
+    engine = FakeEngine()  # the expression's intensity reaches Klein's words and the recipe
+    result = looks.expression(doc, "a warm, gentle smile", region=subject_mask(), seed=10,
+                              engine=engine, settings=settings, intensity=5)
+    out["intensity"] = {"recipe": result.recipe.params.get("intensity"),
+                        "prompts": [p for g in engine.graphs for p in g["prompts"]]}
+    result.layer.remove()
+
     garment = os.path.join(os.environ.get("ATELIER_OUT_DIR", "/tmp"), "garment.png")
     image = QImage(40, 40, QImage.Format_ARGB32)
     image.fill(QColor(200, 30, 30))

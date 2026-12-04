@@ -43,6 +43,13 @@ STRINGS = {
         "by_painter": "By painter",
         "catalog_add": "Add selected",
         "catalog_selected": "Chosen painters and styles (weight)",
+        "catalog_painting_legend": "◆ FLUX.2 Klein paints this painter from a detail of one of "
+                                   "their real paintings. Without ◆, from the name and "
+                                   "description only.",
+        "catalog_painting_tooltip": "Reference painting: {painting}. FLUX.2 Klein paints from a "
+                                    "detail of it.",
+        "catalog_no_painting_tooltip": "No reference painting: FLUX.2 Klein paints from the name "
+                                       "and description only.",
         "references": "References",
         "add_reference": "Add reference...",
         "remove_reference": "Remove",
@@ -781,6 +788,18 @@ STRINGS = {
         "look_choice_expression": "Expression",
         "look_hair_colour": "Colour",
         "look_none": "(my words only)",
+        "look_intensity": "Strength",
+        "look_intensity_tooltip": "How strong the new expression is: from a barely visible hint "
+                                  "to an exaggerated one. FLUX.2 Klein reads it as words, so the "
+                                  "steps are approximate.",
+        "look_intensity.1": "Barely",
+        "look_intensity.2": "Subtle",
+        "look_intensity.3": "Natural",
+        "look_intensity.4": "Pronounced",
+        "look_intensity.5": "Exaggerated",
+        "look_hair_preview_tooltip": "How the chosen hairstyle looks (an example painted by "
+                                     "FLUX.2 Klein).",
+        "look_hair_no_preview": "No hairstyle chosen",
         "look_details": "Details",
         "look_details_placeholder_wardrobe": "navy, with gold buttons… (any language)",
         "look_details_placeholder_hair": "with a side part… (any language)",
@@ -1402,6 +1421,13 @@ STRINGS = {
         "by_painter": "Por pintor",
         "catalog_add": "Agregar seleccionado",
         "catalog_selected": "Pintores y estilos elegidos (peso)",
+        "catalog_painting_legend": "◆ FLUX.2 Klein pinta a este pintor a partir de un detalle de "
+                                   "una de sus pinturas reales. Sin ◆, solo a partir del nombre y "
+                                   "la descripción.",
+        "catalog_painting_tooltip": "Pintura de referencia: {painting}. FLUX.2 Klein pinta a partir "
+                                    "de un detalle de ella.",
+        "catalog_no_painting_tooltip": "Sin pintura de referencia: FLUX.2 Klein pinta solo a partir "
+                                       "del nombre y la descripción.",
         "references": "Referencias",
         "add_reference": "Agregar referencia...",
         "remove_reference": "Quitar",
@@ -2157,6 +2183,18 @@ STRINGS = {
         "look_choice_expression": "Expresión",
         "look_hair_colour": "Color",
         "look_none": "(solo mis palabras)",
+        "look_intensity": "Fuerza",
+        "look_intensity_tooltip": "Qué tan marcada es la nueva expresión: desde un leve indicio "
+                                  "hasta una exagerada. FLUX.2 Klein la lee como palabras, así "
+                                  "que los pasos son aproximados.",
+        "look_intensity.1": "Apenas",
+        "look_intensity.2": "Sutil",
+        "look_intensity.3": "Natural",
+        "look_intensity.4": "Marcada",
+        "look_intensity.5": "Exagerada",
+        "look_hair_preview_tooltip": "Cómo se ve el peinado elegido (un ejemplo pintado por "
+                                     "FLUX.2 Klein).",
+        "look_hair_no_preview": "Ningún peinado elegido",
         "look_details": "Detalles",
         "look_details_placeholder_wardrobe": "azul marino, con botones dorados… (cualquier idioma)",
         "look_details_placeholder_hair": "con raya al costado… (cualquier idioma)",

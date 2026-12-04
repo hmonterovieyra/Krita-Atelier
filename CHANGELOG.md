@@ -8,6 +8,16 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Expression has a Strength control, from a barely visible hint to an exaggerated expression
+  (5 steps, Natural in the middle as before). FLUX.2 Klein's distilled model cannot change a face
+  part way, so the strength is said in words in its instruction and the steps are approximate;
+  the recipe keeps the chosen strength.
+- Hair shows a thumbnail of each hairstyle in its list and a larger preview of the chosen one;
+  the 27 thumbnails were painted once by FLUX.2 Klein on the same neutral head
+  (`scripts/render_hairstyles.py`, run again when the hairstyles change).
+- The painter and style picker marks with ◆ each painter that FLUX.2 Klein paints from a detail
+  of one of their real paintings; the tooltip names the painting, a painter without one says it
+  is painted from the name and description only, and a line under the list explains the mark.
 - A local quality judge for the variants of Wardrobe, Hair and Expression: the plugin's ComfyUI
   node (`comfyui_nodes/atelier_judge`) measures the face's identity, the seam at the region's
   edge and the change outside it; the best variant comes first and every layer shows its score.

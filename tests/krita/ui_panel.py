@@ -682,6 +682,24 @@ def build(out_dir):
     dp.catalog_picker.choose("vincent_van_gogh", 0.7)
     dp.catalog_picker.choose("watercolor", 0.3)
     res["technique_summary"] = dp.technique_summary.text()
+    picker = dp.catalog_picker
+    picker.search_edit.setText("van gogh")  # the browse tree shows the mark on the painters
+
+    def tree_item(item_id):
+        for i in range(picker.tree.topLevelItemCount()):
+            item = picker.tree.topLevelItem(i)
+            if item.data(0, 0x0100) == item_id:  # Qt.UserRole, the picker's ID_ROLE
+                return {"text": item.text(0), "tip": item.toolTip(0)}
+        return None
+    from PyQt5.QtWidgets import QLabel as _QLabel
+    res["painting_mark"] = {
+        "gogh": tree_item("vincent_van_gogh"),
+        "legend": picker.painting_legend.text(), "legend_shown": not picker.painting_legend.isHidden(),
+        "chosen": [(label.text(), label.toolTip())
+                   for row, _spin in picker._rows.values() for label in row.findChildren(_QLabel)]}
+    picker.search_edit.setText("agnes martin")
+    res["painting_mark"]["agnes"] = tree_item("agnes_martin")
+    picker.search_edit.setText("")
     dp.mix_button.click()  # empty description, no ControlNet: asks for one, describes nothing
     res["mix_not_described"] = {"error": dp.error_label.text(), "described": len(seen),
                                 "calls": len(described_ops.mix.calls)}
@@ -2652,7 +2670,20 @@ def build(out_dir):
     looks_res["reduces"] = {"error": _look_click("wardrobe"),
                             "calls": len(lk_ops.look_wardrobe.calls)}
     hw = kp.look_widgets["hair"]
+    looks_res["hair_preview_none"] = {"text": hw.preview.text(),
+                                      "pixmap": hw.preview.pixmap() is not None
+                                      and not hw.preview.pixmap().isNull()}
     hw.choice.setCurrentIndex(hw.choice.findData("bob"))
+    bob = hw.choice.findData("bob")
+    looks_res["hair_preview"] = {
+        "icons": sum(1 for i in range(1, hw.choice.count()) if not hw.choice.itemIcon(i).isNull()),
+        "items": hw.choice.count() - 1, "none_icon": not hw.choice.itemIcon(0).isNull(),
+        "bob_icon": not hw.choice.itemIcon(bob).isNull(),
+        "size": [hw.preview.pixmap().width(), hw.preview.pixmap().height()]
+        if hw.preview.pixmap() is not None else None,
+        "tooltip": hw.preview.toolTip(),
+        "wardrobe_icons": sum(1 for i in range(ward.choice.count())
+                              if not ward.choice.itemIcon(i).isNull())}
     hw.colour.setCurrentIndex(hw.colour.findData("blonde"))
     hw.details.setText(" with a side part. ")
     hw.room.setValue(20)
@@ -2673,11 +2704,23 @@ def build(out_dir):
     lk_doc.setSelection(lk_sel)
     ew = kp.look_widgets["expression"]
     ew.choice.setCurrentIndex(ew.choice.findData("smile"))
+    looks_res["intensity_default"] = {"value": ew.intensity.value(),
+                                      "range": [ew.intensity.minimum(), ew.intensity.maximum()],
+                                      "label": ew.intensity_label.text(),
+                                      "tooltip": ew.intensity.toolTip(),
+                                      "others": [kp.look_widgets[k].intensity is None
+                                                 for k in ("wardrobe", "hair")]}
     error = _look_click("expression")
     call = lk_ops.look_expression.calls[-1] if lk_ops.look_expression.calls else {}
     looks_res["expression"] = {"error": error, "args": call.get("args"),
                                "region": call.get("region") is not None,
-                               "has_room": "room" in call, "result": kp.result_label.text()}
+                               "has_room": "room" in call, "result": kp.result_label.text(),
+                               "intensity": call.get("intensity")}
+    ew.intensity.setValue(5)
+    looks_res["intensity_strong_label"] = ew.intensity_label.text()
+    _look_click("expression")
+    looks_res["intensity_strong"] = lk_ops.look_expression.calls[-1].get("intensity")
+    ew.intensity.setValue(3)
     lk_doc.setSelection(None)
     ward.details.setText("")
     ward.garment.setCurrentIndex(ward.garment.findData("jacket"))

@@ -93,15 +93,17 @@ def hair(doc, words, region=None, room=None, variants=1, seed=None, engine=None,
 
 
 def expression(doc, words, region=None, room=None, variants=1, seed=None, engine=None,
-               settings=None, on_progress=None):
-    """A new facial expression on the face SAM finds (or the selection)."""
-    return change(doc, EXPRESSION, klein_text.expression_instruction(words), words, part="face",
-                  region=region, room=room, variants=variants, seed=seed, engine=engine,
-                  settings=settings, on_progress=on_progress)
+               settings=None, on_progress=None, intensity=3):
+    """A new facial expression on the face SAM finds (or the selection); `intensity` 1 (a hint)
+    to 5 (exaggerated), 3 the words as they are."""
+    return change(doc, EXPRESSION, klein_text.expression_instruction(words, intensity), words,
+                  part="face", region=region, room=room, variants=variants, seed=seed,
+                  engine=engine, settings=settings, on_progress=on_progress,
+                  extra={"intensity": intensity})
 
 
 def change(doc, operation, instruction, words, part, region=None, room=None, references=(),
-           variants=1, seed=None, engine=None, settings=None, on_progress=None):
+           variants=1, seed=None, engine=None, settings=None, on_progress=None, extra=None):
     """Klein follows `instruction` inside the region (the selection's mask, else SAM's `part`)."""
     if not 1 <= int(variants) <= MAX_VARIANTS:
         raise ValueError(f"variants must be 1 to {MAX_VARIANTS}, got {variants!r}")
@@ -158,6 +160,7 @@ def change(doc, operation, instruction, words, part, region=None, room=None, ref
                      variants=len(seeds), seeds=seeds)
     if scores is not None:
         params["scores"] = scores
+    params.update(extra or {})
     recipe = jobs.build_recipe(operation, words, None, settings, seed, params,
                                _entries(refs, uploaded), model=wf.KLEIN_UNET)
     return _krita.finish(doc, layers[0], recipe, warnings, settings)

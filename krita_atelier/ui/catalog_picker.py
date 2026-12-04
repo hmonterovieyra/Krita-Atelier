@@ -8,6 +8,11 @@ from . import catalog_menu, payload
 from .i18n import tr
 
 ID_ROLE = Qt.UserRole
+PAINTING_MARK = "◆"  # a painter FLUX.2 Klein paints from a detail of a real painting
+
+
+def _marked(name, painting):
+    return f"{PAINTING_MARK} {name}" if painting else name
 
 
 class CatalogPicker(QWidget):
@@ -36,6 +41,9 @@ class CatalogPicker(QWidget):
         self.tree.setHeaderHidden(True)
         self.tree.setMinimumHeight(180)
         layout.addWidget(self.tree)
+        self.painting_legend = QLabel(tr("catalog_painting_legend", lang), self)
+        self.painting_legend.setWordWrap(True)
+        layout.addWidget(self.painting_legend)
         self.add_button = QPushButton(tr("catalog_add", lang), self)
         layout.addWidget(self.add_button)
 
@@ -61,12 +69,21 @@ class CatalogPicker(QWidget):
             self.tree.addTopLevelItem(self._item(node))
 
     def _item(self, node):
-        label = f"{node.name}  ({node.detail})" if node.detail else node.name
+        name = _marked(node.name, node.painting)
+        label = f"{name}  ({node.detail})" if node.detail else name
         item = QTreeWidgetItem([label])
         item.setData(0, ID_ROLE, node.id)
+        tip = self._painting_tip(node.kind, node.painting)
+        if tip:
+            item.setToolTip(0, tip)
         for child in node.children:
             item.addChild(self._item(child))
         return item
+
+    def _painting_tip(self, kind, painting):
+        if painting:
+            return tr("catalog_painting_tooltip", self.lang).format(painting=painting)
+        return "" if kind == "style" else tr("catalog_no_painting_tooltip", self.lang)
 
     def visible_ids(self):
         ids = []
@@ -100,7 +117,11 @@ class CatalogPicker(QWidget):
         spin.valueChanged.connect(lambda value: self._reweight(item_id, value))
         remove = QPushButton(tr("remove_reference", self.lang), row)
         remove.clicked.connect(lambda: self.unchoose(item_id))
-        line.addWidget(QLabel(catalog_menu.display_name(item_id, self.lang), row), 1)
+        painting = catalog_menu.painting_of(item_id)
+        label = QLabel(_marked(catalog_menu.display_name(item_id, self.lang), painting), row)
+        if painting:
+            label.setToolTip(self._painting_tip("artist", painting))
+        line.addWidget(label, 1)
         line.addWidget(spin)
         line.addWidget(remove)
         self._selected_layout.addWidget(row)

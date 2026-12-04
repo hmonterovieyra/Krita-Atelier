@@ -260,6 +260,20 @@ class KritaPanelTest(unittest.TestCase):
         self.assertIn("30 % Watercolor", text)
         self.assertIn("swirling", text)  # each technique's own description
 
+    def test_painters_with_a_reference_painting_are_marked(self):
+        m = self.r["painting_mark"]
+        self.assertEqual(m["gogh"]["text"], "\u25c6 Vincent van Gogh")
+        self.assertEqual(m["gogh"]["tip"], tr("catalog_painting_tooltip", "en",
+                                              painting="The Starry Night (1889)"))
+        self.assertEqual(m["agnes"]["text"], "Agnes Martin")
+        self.assertEqual(m["agnes"]["tip"], tr("catalog_no_painting_tooltip", "en"))
+        self.assertEqual(m["legend"], tr("catalog_painting_legend", "en"))
+        self.assertTrue(m["legend_shown"])
+        self.assertIn(["\u25c6 Vincent van Gogh", tr("catalog_painting_tooltip", "en",
+                                                      painting="The Starry Night (1889)")],
+                      m["chosen"])  # JSON: lists
+        self.assertIn(["Watercolor", ""], m["chosen"])
+
     def test_describe_runs_only_on_request(self):
         n = self.r["mix_not_described"]
         self.assertEqual(n["error"], tr("error_describe_canvas", "en"))
@@ -645,6 +659,19 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(m["top"], ["Photo", "Atelier camera"])
         self.assertIn(tr("camera_done", "en"), m["result"])
 
+    def test_each_hairstyle_shows_its_thumbnail_and_the_chosen_one_a_preview(self):
+        from krita_atelier.catalog import looks
+        lr = self.r["looks_tab"]
+        self.assertEqual(lr["hair_preview_none"], {"text": tr("look_hair_no_preview", "en"),
+                                                   "pixmap": False})
+        p = lr["hair_preview"]
+        self.assertEqual((p["icons"], p["items"]), (len(looks.HAIRSTYLES), len(looks.HAIRSTYLES)))
+        self.assertFalse(p["none_icon"])  # "(my words only)" has no picture
+        self.assertTrue(p["bob_icon"])
+        self.assertEqual(p["size"], [128, 128])
+        self.assertEqual(p["tooltip"], tr("look_hair_preview_tooltip", "en"))
+        self.assertEqual(p["wardrobe_icons"], 0)  # only the hairstyles have thumbnails
+
     def test_wardrobe_hair_and_expression_tabs_send_the_look_and_the_region(self):
         lk = self.r["looks_tab"]
         self.assertEqual(lk["tabs"], ["expression", "hair", "wardrobe"])
@@ -661,6 +688,12 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual((e["error"], e["args"], e["region"], e["has_room"]),
                          ("", ["a warm, gentle smile"], True, False))
         self.assertIn(tr("look_done", "en"), e["result"])
+        self.assertEqual(e["intensity"], 3)
+        self.assertEqual(lk["intensity_default"],
+                         {"value": 3, "range": [1, 5], "label": tr("look_intensity.3", "en"),
+                          "tooltip": tr("look_intensity_tooltip", "en"), "others": [True, True]})
+        self.assertEqual(lk["intensity_strong_label"], tr("look_intensity.5", "en"))
+        self.assertEqual(lk["intensity_strong"], 5)
         w = lk["wardrobe"]
         self.assertEqual((w["error"], w["args"], w["garment"], w["reference"], w["room"]),
                          ("", [""], "jacket", True, 0.05))

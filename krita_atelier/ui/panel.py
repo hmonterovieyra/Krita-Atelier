@@ -15,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from PyQt5.QtCore import QLocale, QSize, Qt, QTimer
-from PyQt5.QtGui import QColor, QIcon, QImage
+from PyQt5.QtGui import QColor, QIcon, QImage, QPixmap
 from PyQt5.QtWidgets import (QAbstractItemView, QBoxLayout, QButtonGroup, QCheckBox,
                              QColorDialog, QComboBox,
                              QDoubleSpinBox, QFileDialog,
@@ -95,6 +95,9 @@ MIN_ADD_HEIGHT = 8  # px: the smallest object Size from the scene asks for
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 LOOK_FOLDERS = {"sky": "skies", "water": "waters"}  # their thumbnails (scripts/render_skies.py)
 LOOK_ICON = (72, 48)
+HAIR_FOLDER = "hairstyles"  # the hairstyles' thumbnails (scripts/render_hairstyles.py)
+HAIR_ICON = 40  # in the list
+HAIR_PREVIEW = 128  # the chosen one, beside the list
 OWN_PHOTO = "own"
 LANDSCAPE_MASK_COLOURS = {"sky": "red", "vegetation": "yellow", "water": "pink"}
 PORTRAIT_MASK_COLOURS = {"eyes": "cyan", "eyebrows": "green", "nose": "yellow", "lips": "pink",
@@ -1493,8 +1496,21 @@ class AtelierPanel(QWidget):
                 w.garment.addItem(self._t("garment." + garment), garment)
             form.addRow(self._t("look_garment"), w.garment)
         table = {"wardrobe": cat.OUTFITS, "hair": cat.HAIRSTYLES, "expression": cat.EXPRESSIONS}[kind]
-        w.choice = self._look_combo(page, table, "look_choice_" + kind)
-        form.addRow(self._t("look_choice_" + kind), w.choice)
+        w.choice = self._look_combo(page, table, "look_choice_" + kind,
+                                    HAIR_FOLDER if kind == "hair" else None)
+        w.preview = None
+        if kind == "hair":
+            w.preview = QLabel(page)
+            w.preview.setObjectName("look_hair_preview")
+            w.preview.setFixedSize(HAIR_PREVIEW, HAIR_PREVIEW)
+            w.preview.setToolTip(self._t("look_hair_preview_tooltip"))
+            w.choice.currentIndexChanged.connect(lambda *_: self._show_hair_preview())
+            column = QVBoxLayout()
+            column.addWidget(w.choice)
+            column.addWidget(w.preview)
+            form.addRow(self._t("look_choice_" + kind), column)
+        else:
+            form.addRow(self._t("look_choice_" + kind), w.choice)
         w.colour = None
         if kind == "hair":
             w.colour = self._look_combo(page, cat.HAIR_COLOURS, "look_hair_colour")
@@ -1509,6 +1525,23 @@ class AtelierPanel(QWidget):
             w.photo.setPlaceholderText(self._t("look_photo_placeholder"))
             w.browse = self._button("choose_image", self.on_look_browse, name="look_browse")
             form.addRow(self._t("look_photo"), self._field_row(page, w.photo, w.browse))
+        w.intensity = w.intensity_label = None
+        if kind == "expression":
+            w.intensity = QSlider(Qt.Horizontal, page)
+            w.intensity.setObjectName("look_intensity")
+            w.intensity.setRange(1, 5)
+            w.intensity.setPageStep(1)
+            w.intensity.setTickPosition(QSlider.TicksBelow)
+            w.intensity.setValue(3)
+            w.intensity.setToolTip(self._t("look_intensity_tooltip"))
+            w.intensity_label = QLabel(self._t("look_intensity.3"), page)
+            w.intensity_label.setMinimumWidth(90)
+            w.intensity.valueChanged.connect(
+                lambda value: w.intensity_label.setText(self._t(f"look_intensity.{value}")))
+            row = QHBoxLayout()
+            row.addWidget(w.intensity, 1)
+            row.addWidget(w.intensity_label)
+            form.addRow(self._t("look_intensity"), row)
         w.room = None
         if ROOM[kind]:
             w.room = QSpinBox(page)
@@ -1532,14 +1565,36 @@ class AtelierPanel(QWidget):
         if not hasattr(self, "look_widgets"):
             self.look_widgets = {}
         self.look_widgets[kind] = w
+        if kind == "hair":
+            self._show_hair_preview()
 
-    def _look_combo(self, page, table, name):
+    def _look_combo(self, page, table, name, folder=None):
+        """A catalogue's choices; with `folder`, each shows its thumbnail (assets/<folder>)."""
         combo = QComboBox(page)
         combo.setObjectName(name)
         combo.addItem(self._t("look_none"), None)
+        if folder:
+            combo.setIconSize(QSize(HAIR_ICON, HAIR_ICON))
         for key in table:
-            combo.addItem(self._t("look." + key), key)
+            path = ASSETS / folder / f"{key}.jpg" if folder else None
+            if path is not None and path.is_file():
+                combo.addItem(QIcon(str(path)), self._t("look." + key), key)
+            else:
+                combo.addItem(self._t("look." + key), key)
         return combo
+
+    def _show_hair_preview(self):
+        """The chosen hairstyle's thumbnail beside the list; empty for none."""
+        w = self.look_widgets["hair"]
+        key = w.choice.currentData()
+        path = ASSETS / HAIR_FOLDER / f"{key}.jpg" if key else None
+        if path is None or not path.is_file():
+            w.preview.clear()
+            w.preview.setText(self._t("look_hair_no_preview"))
+            return
+        image = QImage(str(path)).scaled(HAIR_PREVIEW, HAIR_PREVIEW, Qt.KeepAspectRatio,
+                                         Qt.SmoothTransformation)
+        w.preview.setPixmap(QPixmap.fromImage(image))
 
     def on_look_browse(self):
         field = self.look_widgets["wardrobe"].photo
@@ -1591,6 +1646,8 @@ class AtelierPanel(QWidget):
                           engine=engine, settings=self._settings, on_progress=progress)
             if w.room is not None:
                 common["room"] = w.room.value() / 100
+            if w.intensity is not None:
+                common["intensity"] = w.intensity.value()
             if kind == "wardrobe":
                 return self._ops.look_wardrobe(doc, words, garment=w.garment.currentData(),
                                                reference=photo or None, **common)

@@ -137,9 +137,19 @@ BOTH_REPLACE = ("The arms replace its front legs and the legs replace its hind l
                 "animal legs or paws left, only two arms and two legs.")
 
 
+def strengths(strength, kind, enabled=DEFAULT_ASPECTS):
+    """{trait: strength} of the traits that change, in their order: `strength` is one strength
+    for every `enabled` trait, or a {trait: strength} of its own (then `enabled` is not read)."""
+    given = dict(strength) if isinstance(strength, dict) else dict.fromkeys(enabled, strength)
+    for value in given.values():
+        level(value)
+    return {aspect: given[aspect] for aspect in chosen(kind, given)}
+
+
 def instruction(subject, kind, strength, enabled=DEFAULT_ASPECTS, keep=TRAITS, medium=None):
-    """Klein's instruction to give `subject` (the user's word, e.g. "cat") of `kind` the `enabled`
-    traits at `strength` (1 to 100 %); `keep` are the animal traits to keep (ignored for an
+    """Klein's instruction to give `subject` (the user's word, e.g. "cat") of `kind` human traits:
+    the `enabled` ones at `strength` (1 to 100 %), or each trait at its own strength when
+    `strength` is a {trait: strength}; `keep` are the animal traits to keep (ignored for an
     object); `medium` (a Medium) names the picture's style."""
     subject = " ".join(str(subject or "").split()).strip(" .")
     if not subject:
@@ -147,22 +157,23 @@ def instruction(subject, kind, strength, enabled=DEFAULT_ASPECTS, keep=TRAITS, m
     unknown = sorted(set(keep) - set(TRAITS))
     if unknown:
         raise ValueError(f"unknown traits to keep {unknown}; expected some of {TRAITS}")
-    step = level(strength)
-    aspects = chosen(kind, enabled)
+    levels = {aspect: level(value) for aspect, value in strengths(strength, kind, enabled).items()}
+    aspects = list(levels)
     if not aspects:
         raise ValueError("humanize needs at least one trait to change")
+    step = max(levels.values())  # the strongest trait says how far the whole change goes
     words = _ANIMAL if kind == "animal" else _OBJECT
     lead = (_LEADS if kind == "animal" else _OBJECT_LEADS)[step - 1]
     listed = aspects
-    if kind == "animal" and "posture" in aspects and step >= 3:
+    if kind == "animal" and levels.get("posture", 0) >= 3:
         lead, listed = _UPRIGHT, [a for a in aspects if a != "posture"]
-        if "legs" in aspects:  # it stands on the human legs, not on the hind legs they replace
+        if levels.get("legs", 0) >= 2:  # it stands on the human legs, not the hind legs
             lead = lead.replace("on its hind legs", "on its two human legs")
     lead = lead.format(s=subject)
-    traits = [words[aspect][step - 1] for aspect in listed]
+    traits = [words[aspect][levels[aspect] - 1] for aspect in listed]
     parts = [f"{lead}: {_listed(traits)}." if traits else f"{lead}."]
-    if kind == "animal" and step >= 2:
-        arms, legs = "limbs" in aspects, "legs" in aspects
+    if kind == "animal":
+        arms, legs = levels.get("limbs", 0) >= 2, levels.get("legs", 0) >= 2
         if arms or legs:
             parts.append(BOTH_REPLACE if arms and legs else ARMS_REPLACE if arms else LEGS_REPLACE)
     if kind == "object":

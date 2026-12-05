@@ -1659,8 +1659,8 @@ class AtelierPanel(QWidget):
         w.preview.setPixmap(QPixmap.fromImage(image))
 
     def _build_humanize_tab(self, page, layout):
-        """Humanize an animal or an object: FLUX.2 Klein adds human traits in order up to the
-        percentage (workbench.humanize), among the aspects left on, keeping the animal's traits."""
+        """Humanize an animal or an object: FLUX.2 Klein adds each ticked human trait at the
+        strength of its own slider (workbench.humanize), keeping the animal's traits."""
         from ..operations.looks import MAX_VARIANTS, ROOM
         from ..workbench import humanize as hz
         w = SimpleNamespace()
@@ -1674,25 +1674,30 @@ class AtelierPanel(QWidget):
         for kind in hz.KINDS:
             w.kind.addItem(self._t("humanize_kind." + kind), kind)
         form.addRow(self._t("humanize_kind"), w.kind)
-        w.aspects = {}
+        w.aspects, w.strengths, w.strength_labels = {}, {}, {}
         grid = QGridLayout()
-        for i, aspect in enumerate(hz.ASPECTS):
+        for row, aspect in enumerate(hz.ASPECTS):  # each trait: its box and its own strength
             box = QCheckBox(self._t("humanize_aspect." + aspect), page)
             box.setChecked(aspect in hz.DEFAULT_ASPECTS)
             box.toggled.connect(lambda *_: self._humanize_changed())
-            grid.addWidget(box, i // 2, i % 2)
-            w.aspects[aspect] = box
+            slider = QSlider(Qt.Horizontal, page)
+            slider.setObjectName("humanize_strength_" + aspect)
+            slider.setRange(1, 100)
+            slider.setSingleStep(5)
+            slider.setPageStep(25)
+            slider.setTickInterval(25)
+            slider.setTickPosition(QSlider.TicksBelow)
+            slider.setValue(50)
+            slider.setToolTip(self._t("humanize_percent_tooltip"))
+            slider.valueChanged.connect(lambda *_: self._humanize_changed())
+            value = QLabel(page)
+            value.setMinimumWidth(self.fontMetrics().horizontalAdvance("100 %") + 4)
+            grid.addWidget(box, row, 0)
+            grid.addWidget(slider, row, 1)
+            grid.addWidget(value, row, 2)
+            w.aspects[aspect], w.strengths[aspect], w.strength_labels[aspect] = box, slider, value
+        grid.setColumnStretch(1, 1)
         form.addRow(self._t("humanize_aspects"), grid)
-        w.percent = QSlider(Qt.Horizontal, page)
-        w.percent.setObjectName("humanize_percent")
-        w.percent.setRange(1, 100)
-        w.percent.setSingleStep(5)
-        w.percent.setPageStep(25)
-        w.percent.setTickInterval(25)
-        w.percent.setTickPosition(QSlider.TicksBelow)
-        w.percent.setValue(50)
-        w.percent.setToolTip(self._t("humanize_percent_tooltip"))
-        form.addRow(self._t("humanize_percent"), w.percent)
         w.summary = QLabel(page)
         w.summary.setWordWrap(True)
         form.addRow("", w.summary)
@@ -1732,7 +1737,6 @@ class AtelierPanel(QWidget):
                                                   name="humanize_run"))
         layout.addWidget(w.run_button)
         self.humanize_widgets = w
-        w.percent.valueChanged.connect(lambda *_: self._humanize_changed())
         w.kind.currentIndexChanged.connect(lambda *_: self._humanize_changed())
         self._humanize_changed()
 
@@ -1740,9 +1744,14 @@ class AtelierPanel(QWidget):
         w = self.humanize_widgets
         return tuple(a for a, box in w.aspects.items() if box.isChecked() and box.isEnabled())
 
+    def _humanize_strengths(self):
+        """{trait: strength} of the ticked traits, each from its own slider."""
+        w = self.humanize_widgets
+        return {aspect: w.strengths[aspect].value() for aspect in self._humanize_enabled()}
+
     def _humanize_changed(self):
-        """Skin and the traits to keep are for animals; the line under the slider says what
-        changes at this level."""
+        """Skin, legs and the traits to keep are for animals; a trait's slider works while it is
+        ticked; the line under them says each trait's strength and step."""
         from ..workbench import humanize as hz
         w = self.humanize_widgets
         kind = w.kind.currentData()
@@ -1750,15 +1759,18 @@ class AtelierPanel(QWidget):
         w.aspects["legs"].setEnabled(kind == "animal")
         for box in w.keep.values():
             box.setEnabled(kind == "animal")
-        changes = hz.chosen(kind, self._humanize_enabled())
+        for aspect, slider in w.strengths.items():
+            on = w.aspects[aspect].isChecked() and w.aspects[aspect].isEnabled()
+            slider.setEnabled(on)
+            w.strength_labels[aspect].setText(f"{slider.value()} %" if on else "")
+        changes = self._humanize_strengths()
         if not changes:
             w.summary.setText(self._t("humanize_nothing"))
             return
-        strength = w.percent.value()
-        w.summary.setText(self._t("humanize_summary").format(
-            level=self._t("humanize_level." + hz.LEVELS[hz.level(strength) - 1]),
-            percent=strength,
-            changes=", ".join(self._t("humanize_aspect." + a) for a in changes)))
+        w.summary.setText(self._t("humanize_summary").format(changes=", ".join(
+            self._t("humanize_trait", trait=self._t("humanize_aspect." + aspect), percent=value,
+                    level=self._t("humanize_level." + hz.LEVELS[hz.level(value) - 1]).lower())
+            for aspect, value in changes.items())))
 
     def on_humanize(self, medium=...):
         """Run Humanize on the selection, else on what SAM 3 finds for the subject's word. With
@@ -1772,8 +1784,8 @@ class AtelierPanel(QWidget):
             if self.llm_toggle.isChecked():
                 return self._name_humanize_subject()
             return self._show_error(self._t("error_humanize_subject"))
-        kind, strength = w.kind.currentData(), w.percent.value()
-        enabled = self._humanize_enabled()
+        kind, strength = w.kind.currentData(), self._humanize_strengths()
+        enabled = tuple(strength)
         if not hz.chosen(kind, enabled):
             return self._show_error(self._t("humanize_nothing"))
         if self._prepare_first(w.subject, "_humanize_subject_concept", self.on_humanize,

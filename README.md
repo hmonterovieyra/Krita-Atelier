@@ -223,15 +223,17 @@ smile, tears of joy, menacing smile); they show as "Mix: …".
 
 **Objects > Humanize** gives an animal or an object human traits with FLUX.2 Klein. Write which one
 (the word SAM 3 looks for, English works best) or select it, say whether it is **An animal** or
-**An object**. **Human traits to add** ticks what changes: eyes, expression, face, arms and hands,
-legs and feet (animals only), standing upright, proportions, skin (animals only) and clothes; eyes,
-expression, face and arms are ticked at first. **Strength** (1 to 100 %) says how strongly the
-ticked traits change, in four steps: subtle (1-25 %), moderate (26-50 %), strong (51-75 %) and
-full (76-100 %). Each trait has its own words at each step (arms: paws with longer toes, then the
+**An object**. **Human traits and their strength** lists the traits: eyes, expression, face,
+arms and hands, legs and feet (animals only), standing upright, proportions, skin (animals only)
+and clothes, each with its own slider. Tick the ones to change and set how much of each you want
+(1 to 100 %, in four steps: subtle 1-25 %, moderate 26-50 %, strong 51-75 %, full 76-100 %);
+eyes, expression, face and arms are ticked at first, all at 50 %. The strongest trait says how far
+the whole change goes ("some human traits" up to "a strongly humanized character"), and it stands
+up only when its standing-upright slider is strong. Each trait has its own words at each step (arms: paws with longer toes, then the
 front legs lifted and turned into arms with hands, then human arms, then human arms and
 shoulders), because Klein ignores words such as "half human" or "strongly"; the line under the
-slider shows the step and the traits. Arms and hands replace the front legs and legs replace the
-hind legs, so the result never has extra limbs: with both, only two arms and two legs are left.
+sliders shows each trait with its strength and step. From moderate on, arms and hands replace the front legs and
+legs replace the hind legs, so the result never has extra limbs: with both, only two arms and two legs are left.
 With the local model on, the vision model first looks at the picture's style, and Klein is told
 to keep it: a pencil sketch or a watercolour stays one, a photo stays photorealistic (on real
 pictures it named "pencil sketch", "watercolor painting" and "digital photo"); the result says

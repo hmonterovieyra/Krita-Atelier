@@ -2864,7 +2864,9 @@ def build(out_dir):
     hz_res = {}
     hm = kp.humanize_widgets
     kp.show_tab("humanize")
-    hz_res["defaults"] = {"kind": hm.kind.currentData(), "percent": hm.percent.value(),
+    hz_res["defaults"] = {"kind": hm.kind.currentData(),
+                          "strengths": {k: sl.value() for k, sl in hm.strengths.items()},
+                          "sliders_on": [k for k, sl in hm.strengths.items() if sl.isEnabled()],
                           "room": hm.room.value(),
                           "aspects": [k for k, box in hm.aspects.items() if box.isChecked()],
                           "keep": [k for k, box in hm.keep.items() if box.isChecked()]}
@@ -2872,7 +2874,8 @@ def build(out_dir):
     hm.run_button.click()
     process_events_until(lambda: kp._job is None, 3000)
     hz_res["empty_error"] = kp.error_label.text()
-    hm.percent.setValue(80)
+    for slider in hm.strengths.values():
+        slider.setValue(80)
     hz_res["summary_80"] = hm.summary.text()
     for box in hm.aspects.values():
         box.setChecked(False)
@@ -2880,6 +2883,8 @@ def build(out_dir):
     hm.subject.setText(" dog ")
     for aspect in ("eyes", "limbs", "posture"):
         hm.aspects[aspect].setChecked(True)
+    hm.strengths["posture"].setValue(30)  # each trait at its own strength
+    hz_res["summary_each"] = hm.summary.text()
     hm.keep["ears"].setChecked(False)
     hm.variants.setValue(2)
     hm.run_button.click()
@@ -3447,7 +3452,7 @@ def build(out_dir):
                 "details": swp.look_widgets["wardrobe"].details.text(),
                 "light": swp.light_words_edit.text(), "seed": swp.seed_edit.text(),
                 "folder": swp.save_folder_edit.text(), "url": swp.settings_url.text(),
-                "spin": swp.humanize_widgets.percent.value()}
+                "spin": swp.humanize_widgets.strengths["eyes"].value()}
     swp.prompt_edit.setPlainText("a red boat")
     swp.remove_what_edit.setText("lamp post")
     swp.humanize_widgets.subject.setText("cat")
@@ -3455,7 +3460,7 @@ def build(out_dir):
     swp.light_words_edit.setText("warm sunset")
     swp.seed_edit.setText("42")
     swp.save_folder_edit.setText("/tmp/atelier-out")
-    swp.humanize_widgets.percent.setValue(75)
+    swp.humanize_widgets.strengths["eyes"].setValue(75)
     url = swp.settings_url.text()
     swp.on_active_document()  # the same photo again (another view): nothing changes
     same = sw_texts()

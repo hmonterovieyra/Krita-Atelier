@@ -11,6 +11,7 @@ Objective: Humanize an animal or an object of a photo with FLUX.2 Klein, from a 
 - S6 User: "si un animal como gato o perro genera brazos y manos en la humanización entonces no debieran aparecer sus extremidades superiores ya que pasan a ser brazos y manos", and "y si salehn piernas deben salir las piernas y patas traseras obviamente".
 - S3 Local and free; UI strings in English and Spanish ("usted"); README and CHANGELOG.
 - S7 User: "al usar un npunto para buscar un objeto, una vez encontrado y caracterizado el sujeto, esa parte debe como a desde cero, o sea puedes volver a usar otro 0punto y debe el modelo volver a buscar no quedarse con lo que verifićo con el punto anterior"
+- S8 User: "los ,check box del humanizador, debieran ser cada uno por separado una linea de fuerza, es decir, que porcentaje de esa característica quiero en el resultado final". Replaces the single slider of S5.
 
 ## Tasks
 
@@ -21,6 +22,7 @@ Objective: Humanize an animal or an object of a photo with FLUX.2 Klein, from a 
 | T3 | S1 | inline | done (L3) | - |
 | T4 | S4-S6 | inline | done: humanize levels per trait, Medium + medium_sentence, vision.analyze.picture_medium, legs trait and replace sentences (test_humanize, test_vision_analyze RED then GREEN); panel traits + strength + style detection (UI IT); README, CHANGELOG | this commit |
 | T5 | S7 | inline | done: the model-written word and the who strokes are cleared after the run (UI IT RED then GREEN) | this commit |
+| T6 | S8 | inline | done: humanize.strengths and per-trait levels (test_humanize RED then GREEN); recipe `strengths`; a slider per trait in the panel (UI IT) | this commit |
 
 ## Log
 
@@ -29,5 +31,5 @@ Objective: Humanize an animal or an object of a photo with FLUX.2 Klein, from a 
 - L3 (2026-12-04) Real check in Krita (SAM 3 finds the word, Klein seed 7). Teapot (object) 50 and 100 %: face and arms, then a porcelain character, good. Cat: with the usual crop context (half the long side) and room 0.3 Klein saw the whole photo and the cat hardly changed below 100 %; a context of 0.08 and room 0.1 (crop 607 x 768) gave human eyes and smile at 25 %, a more human face at 50 %, sitting up with raised paws at 75 %; 100 % a clothed cat character. The middle animal levels are milder than on the spike's hand-made crop (hands with fingers at 50 %). Checks: unit suite OK (skipped 390), Krita looks IT 10 OK, UI IT OK.
 - L4 (2026-12-04) Coherence review point 3: on the real cat (room 0.1, seeds 7 and 3) the separate sentences changed little at 50 and 75 %; one sentence naming the result ("Turn the cat into a half-human cat character: ...", then "an anthropomorphic cat character standing upright on its hind legs like a person, its body vertical: ...") raised human hands at 50 % and stood it up at 75 %; 100 % gave a clothed cat standing with a human hand. Below the arms (25 %) and objects keep their sentences.
 - L5 (2026-12-04) User: S4, S5, S6 (verbatim above). Spike (scratchpad medium): degree words gave the same cat at 50/75/100 %, per-trait words at four levels grew step by step; without a style sentence a pencil drawing became a coloured cartoon at 100 %, a generic "keep the art style" made the photo a drawing, naming the detected medium kept each one. gemma3:4b named pencil sketch, watercolor painting, digital photo. Real check in headless Krita (seed 7, styles detected by gemma): pencil dog, watercolour cat and photo cat kept their style at 50 and 100 %; at 100 % with arms and legs each had two arms and two legs. At 50 % the first wording ("front paws turned into hands, raised") added raised hands while the front legs stayed on the ground; "its two front legs lifted off the ground and turned into human arms" left no extra limbs (photo cat raised two arms; the pencil dog changed its face but drew no arms). Standing upright with legs ticked now stands on the human legs, not the hind legs. Checks: unit suite OK, all Krita ITs OK.
-
 - L6 (2026-12-04) User: S7. Cause: once the vision model wrote the word in the field, the next run saw a non-empty field and never looked at the new stroke. Fix: that word and the strokes it read are used once and cleared after the run; a typed word is the user's and stays.
+- L7 (2026-12-04) User: S8. Each trait takes the words of its own level; the strongest trait picks the lead ("some human traits" .. "strongly humanized character"); standing upright and the arm/leg replacement follow their own slider. Not re-run on real Klein: the words per level are the ones checked in L5.

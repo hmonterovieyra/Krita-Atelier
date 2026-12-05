@@ -130,12 +130,12 @@ All notable changes to Krita Atelier are documented here. The format follows
   and the "who" strokes are cleared, so a new stroke makes the model look again instead of
   keeping the previous animal or object; a word typed by the user stays.
 - Humanize: **Human traits to add** ticks which traits change (eyes, expression, face and arms
-  at first; legs and feet are new, for animals) and **Strength** says how strongly, in four steps
-  with concrete words per trait (Klein ignores "half human" or "strongly"). Before, the slider
-  added traits in a fixed order. Arms replace the front legs and legs the hind legs, so no extra
+  at first; legs and feet are new, for animals), and each trait has its own strength slider, in
+  four steps with concrete words per trait (Klein ignores "half human" or "strongly"). Before, one
+  slider added traits in a fixed order. Arms replace the front legs and legs the hind legs, so no extra
   limbs appear. With the local model on, the picture's style is detected first and kept: a pencil
   sketch, a watercolour or a photo (checked on real pictures at 50 and 100 %). The recipe stores
-  `strength`, `level` and `medium` instead of `percent`.
+  `strengths` (one per trait), `level` and `medium` instead of `percent`.
 - The typed texts follow the image in front: another image starts with empty fields (they kept
   the first image's words until cleared by hand) and switching back brings its own texts again;
   the seed, the save folder and the settings stay.

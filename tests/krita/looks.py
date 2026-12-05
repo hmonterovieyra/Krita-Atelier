@@ -222,14 +222,14 @@ def build():
 
     engine = FakeEngine()  # humanize: SAM looks for the user's word, Klein gets the traits
     from krita_atelier.workbench import humanize as hz
-    result = looks.humanize(doc, "cat", "animal", 75,
-                            enabled=("eyes", "expression", "face", "limbs", "posture"),
+    result = looks.humanize(doc, "cat", "animal",
+                            {"eyes": 75, "expression": 30, "face": 75, "limbs": 60, "posture": 55},
                             medium=hz.Medium(False, "pencil sketch"), seed=7, engine=engine,
                             settings=settings)
     out["humanize"] = {"tree": names(doc), "layer": result.layer.name(),
                        "operation": result.recipe.operation,
                        "params": {k: result.recipe.params.get(k)
-                                  for k in ("kind", "strength", "level", "aspects", "keep", "room",
+                                  for k in ("kind", "strengths", "level", "aspects", "keep", "room",
                                             "found", "context", "instruction", "medium")},
                        "sam": [g["prompts"] for g in engine.graphs if "SAM3_Detect" in g["types"]],
                        "prompts": [p for g in engine.graphs if "SAM3_Detect" not in g["types"]

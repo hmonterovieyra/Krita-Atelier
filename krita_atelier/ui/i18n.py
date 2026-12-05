@@ -768,18 +768,18 @@ STRINGS = {
         "humanize_kind": "It is",
         "humanize_kind.animal": "An animal",
         "humanize_kind.object": "An object",
-        "humanize_percent": "Strength",
-        "humanize_percent_tooltip": "How strongly the ticked traits change, in four steps: "
+        "humanize_percent_tooltip": "How strongly this trait changes, in four steps: "
                                     "subtle (1-25 %), moderate, strong and full (76-100 %). For "
                                     "example arms: paws with longer toes, then hands, then human "
                                     "arms, then human arms and shoulders.",
-        "humanize_summary": "{level} ({percent} %): {changes}.",
+        "humanize_summary": "Changes: {changes}.",
+        "humanize_trait": "{trait} {percent} % ({level})",
         "humanize_level.subtle": "Subtle",
         "humanize_level.moderate": "Moderate",
         "humanize_level.strong": "Strong",
         "humanize_level.full": "Full",
         "humanize_nothing": "Tick at least one human trait to add.",
-        "humanize_aspects": "Human traits to add",
+        "humanize_aspects": "Human traits and their strength",
         "prepare.medium": "Preparing: the local model looks at the picture's style...",
         "humanize_medium": "Style kept: {medium}.",
         "humanize_marks_used": "Humanized: {text}. The strokes and the word were cleared: mark "
@@ -2273,19 +2273,19 @@ STRINGS = {
         "humanize_kind": "Es",
         "humanize_kind.animal": "Un animal",
         "humanize_kind.object": "Un objeto",
-        "humanize_percent": "Fuerza",
-        "humanize_percent_tooltip": "Con cuánta fuerza cambian los rasgos marcados, en cuatro "
+        "humanize_percent_tooltip": "Con cuánta fuerza cambia este rasgo, en cuatro "
                                     "pasos: sutil (1-25 %), moderada, fuerte y total (76-100 %). "
                                     "Por ejemplo los brazos: patas con dedos más largos, después "
                                     "manos, después brazos humanos, después brazos y hombros "
                                     "humanos.",
-        "humanize_summary": "{level} ({percent} %): {changes}.",
+        "humanize_summary": "Cambios: {changes}.",
+        "humanize_trait": "{trait} {percent} % ({level})",
         "humanize_level.subtle": "Sutil",
         "humanize_level.moderate": "Moderada",
         "humanize_level.strong": "Fuerte",
         "humanize_level.full": "Total",
         "humanize_nothing": "Marque al menos un rasgo humano para agregar.",
-        "humanize_aspects": "Rasgos humanos a agregar",
+        "humanize_aspects": "Rasgos humanos y su fuerza",
         "prepare.medium": "Preparando: el modelo local mira el estilo de la imagen...",
         "humanize_medium": "Estilo conservado: {medium}.",
         "humanize_marks_used": "Humanizado: {text}. Se borraron los trazos y la palabra: marque "

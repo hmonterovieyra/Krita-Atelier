@@ -82,15 +82,16 @@ class KritaLooksTest(unittest.TestCase):
         self.assertTrue(h["kept"])  # the photo is never painted on
         self.assertEqual(h["sam"], [["cat:8"]])  # the fake records text:max objects
         p = h["params"]
-        self.assertEqual((p["kind"], p["strength"], p["level"], p["keep"], p["room"], p["found"]),
-                         ("animal", 75, "strong", ["fur", "ears", "tail"], 0.1, "cat"))
+        each = {"eyes": 75, "expression": 30, "face": 75, "limbs": 60, "posture": 55}
+        self.assertEqual((p["kind"], p["strengths"], p["level"], p["keep"], p["room"],
+                          p["found"]), ("animal", each, "strong", ["fur", "ears", "tail"], 0.1,
+                                        "cat"))
         self.assertEqual(p["aspects"], ["eyes", "expression", "face", "limbs", "posture"])
         self.assertEqual(p["context"], 0.08)  # a tight crop: the subject fills what Klein sees
         medium = hz.Medium(False, "pencil sketch")
         self.assertEqual(p["medium"], {"photo": False, "words": "pencil sketch"})
-        self.assertEqual(p["instruction"], hz.instruction(
-            "cat", "animal", 75, ("eyes", "expression", "face", "limbs", "posture"),
-            medium=medium))
+        self.assertEqual(p["instruction"], hz.instruction("cat", "animal", each, medium=medium))
+        self.assertIn(hz._ANIMAL["expression"][1], p["instruction"])  # its own, lower strength
         self.assertIn("pencil sketch style", p["instruction"])
         self.assertEqual(h["prompts"], [p["instruction"], ""])  # and the empty negative
         self.assertEqual(h["warnings"], ["humanize_shape_changed"])

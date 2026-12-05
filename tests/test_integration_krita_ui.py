@@ -762,19 +762,26 @@ class KritaPanelTest(unittest.TestCase):
         from krita_atelier.workbench import humanize as hz
         h = self.r["humanize_tab"]
         self.assertEqual(h["empty_error"], tr("error_humanize_subject", "en"))
-        self.assertEqual(h["defaults"], {"kind": "animal", "percent": 50, "room": 10,
+        self.assertEqual(h["defaults"], {"kind": "animal", "room": 10,
+                                         "strengths": dict.fromkeys(hz.ASPECTS, 50),
+                                         "sliders_on": list(hz.DEFAULT_ASPECTS),
                                          "aspects": list(hz.DEFAULT_ASPECTS),
                                          "keep": list(hz.TRAITS)})
-        traits = ", ".join(tr("humanize_aspect." + a, "en") for a in hz.DEFAULT_ASPECTS)
-        self.assertEqual(h["summary_50"], tr("humanize_summary", "en", percent=50, changes=traits,
-                                             level=tr("humanize_level.moderate", "en")))
-        self.assertEqual(h["summary_80"], tr("humanize_summary", "en", percent=80, changes=traits,
-                                             level=tr("humanize_level.full", "en")))
+
+        def summary(each):
+            return tr("humanize_summary", "en", changes=", ".join(tr(
+                "humanize_trait", "en", trait=tr("humanize_aspect." + a, "en"), percent=v,
+                level=tr("humanize_level." + hz.LEVELS[hz.level(v) - 1], "en").lower())
+                for a, v in each.items()))
+        self.assertEqual(h["summary_50"], summary(dict.fromkeys(hz.DEFAULT_ASPECTS, 50)))
+        self.assertEqual(h["summary_80"], summary(dict.fromkeys(hz.DEFAULT_ASPECTS, 80)))
+        self.assertEqual(h["summary_each"], summary({"eyes": 80, "limbs": 80, "posture": 30}))
+        self.assertIn("Eyes 80 % (full)", h["summary_each"])
         self.assertEqual(h["nothing_summary"], tr("humanize_nothing", "en"))
         c = h["call"]
         self.assertEqual(h["error"], "")
         self.assertEqual((c["args"], c["kind"], c["strength"], c["room"], c["variants"]),
-                         (["dog"], "animal", 80, 0.1, 2))
+                         (["dog"], "animal", {"eyes": 80, "limbs": 80, "posture": 30}, 0.1, 2))
         self.assertIsNone(c["medium"])  # the local model is off: no style is detected
         self.assertEqual(c["enabled"], ["eyes", "limbs", "posture"])
         self.assertEqual(c["keep"], ["fur", "tail"])

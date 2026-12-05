@@ -188,3 +188,41 @@ class NoExtraLimbsTextTest(unittest.TestCase):
         self.assertNotIn("on its hind legs", text)
         self.assertIn("standing upright on its hind legs",
                       hz.instruction("cat", "animal", 100, enabled=("posture",)))
+
+
+class StrengthPerTraitTest(unittest.TestCase):
+    """User: "los ,check box del humanizador, debieran ser cada uno por separado una linea de
+    fuerza, es decir, que porcentaje de esa característica quiero en el resultado final"."""
+
+    def test_each_trait_takes_the_words_of_its_own_strength(self):
+        text = hz.instruction("cat", "animal", {"eyes": 100, "expression": 10})
+        self.assertIn(hz._ANIMAL["eyes"][3], text)
+        self.assertIn(hz._ANIMAL["expression"][0], text)
+        self.assertNotIn(hz._ANIMAL["expression"][3], text)
+
+    def test_the_strongest_trait_sets_the_lead(self):
+        self.assertTrue(hz.instruction("cat", "animal", {"eyes": 10, "face": 60}).startswith(
+            "Turn the cat into a half-human cat character:"))
+
+    def test_the_traits_given_are_the_ones_that_change(self):
+        self.assertEqual(hz.strengths({"limbs": 30, "eyes": 80}, "animal"),
+                         {"eyes": 80, "limbs": 30})
+        self.assertEqual(hz.strengths(40, "animal", ("face", "skin")), {"face": 40, "skin": 40})
+        self.assertEqual(hz.strengths({"skin": 40, "eyes": 5}, "object"), {"eyes": 5})
+
+    def test_a_bad_strength_of_one_trait_is_refused(self):
+        with self.assertRaises(ValueError):
+            hz.instruction("cat", "animal", {"eyes": 0})
+        with self.assertRaises(ValueError):
+            hz.instruction("cat", "animal", {"wings": 50})
+
+    def test_arms_replace_the_front_legs_by_their_own_strength(self):
+        self.assertNotIn(hz.ARMS_REPLACE, hz.instruction("cat", "animal",
+                                                         {"eyes": 100, "limbs": 20}))
+        self.assertIn(hz.ARMS_REPLACE, hz.instruction("cat", "animal", {"eyes": 10, "limbs": 40}))
+
+    def test_it_stands_up_only_when_its_posture_is_strong(self):
+        self.assertNotIn("standing upright", hz.instruction(
+            "cat", "animal", {"eyes": 100, "posture": 30}))
+        self.assertIn("standing upright", hz.instruction("cat", "animal",
+                                                         {"eyes": 10, "posture": 60}))

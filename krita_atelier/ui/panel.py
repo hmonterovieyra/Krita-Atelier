@@ -323,6 +323,7 @@ class AtelierPanel(QWidget):
         self._mood_describer = mood_describer
         self._marked_describer = None  # vision.analyze.describe_marked unless a test sets one
         self._subject_namer = None  # vision.analyze.name_pointed unless a test sets one
+        self._humanize_from_model = False  # the field holds the word the vision model just wrote
         self._medium_detector = None  # vision.analyze.picture_medium unless a test sets one
         self._active_doc = None  # the image in front when the free texts were last stored
         self._doc_texts = []  # [(document, {field: text})]: each image keeps its own texts
@@ -1784,6 +1785,7 @@ class AtelierPanel(QWidget):
             medium = None
         keep = tuple(t for t, box in w.keep.items() if box.isChecked())
         variants, room = w.variants.value(), w.room.value() / 100
+        from_model, self._humanize_from_model = self._humanize_from_model, False
 
         def job(doc, engine, progress):
             return self._ops.look_humanize(doc, subject, kind=kind, strength=strength,
@@ -1801,8 +1803,22 @@ class AtelierPanel(QWidget):
                 lines.append(self._t("humanize_medium_unknown") if medium is None else
                              self._t("humanize_medium", medium=medium.words or "photo"))
             lines.append(self._t("look_variants_done") if variants > 1 else self._t("look_done"))
+            if from_model:  # the next stroke starts from zero: the model looks at it again
+                self._forget_humanize_strokes()
+                lines.append(self._t("humanize_marks_used", text=subject))
             self.result_label.setText("\n".join(lines))
         self._klein_run("humanize", job, done=done)
+
+    def _forget_humanize_strokes(self):
+        """The word the vision model wrote and the "who" strokes it read are used once."""
+        self.humanize_widgets.subject.clear()
+        try:
+            self._ops.clear_mark(self._document(), "who")
+        except _InputError:
+            pass
+        self._picking.pop(("mark:who", "who"), None)
+        self._forget_mark_pieces("who")
+        self._update_area()
 
     def _detect_medium(self):
         """The local vision model says whether the picture is a photo and its technique; Humanize
@@ -1863,6 +1879,7 @@ class AtelierPanel(QWidget):
             kinds = list(dict.fromkeys(n.lower().split()[-1] for n in names))
             return self._show_error(self._t("error_humanize_kinds", names=", ".join(kinds)))
         self.humanize_widgets.subject.setText(subject)
+        self._humanize_from_model = True
         self.result_label.setText(self._t("marked_described", text=subject))
         self.on_humanize()
 

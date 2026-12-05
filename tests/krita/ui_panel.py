@@ -2915,7 +2915,7 @@ def build(out_dir):
         node = _marks.ensure_mark(lk_doc, "who")
         node.setPixelData(QByteArray(bytes([0, 200, 0, 255]) * 36), x, y, 6, 6)
         lk_doc.refreshProjection()
-    named, names = [], iter(["Orange cat", "grey cat", "cat", "teapot"])
+    named, names = [], iter(["Orange cat", "grey cat", "dog", "cat", "teapot"])
     kp._subject_namer = lambda png, client=None, pointer="stroke": (
         named.append(pointer) or next(names))
     looked = []
@@ -2934,7 +2934,28 @@ def build(out_dir):
     hz_res["named"] = {"pointers": list(named), "field": hm.subject.text(),
                        "args": call.get("args"), "error": kp.error_label.text(),
                        "looked": bool(looked) and looked[0] > 0,
-                       "medium": call.get("medium"), "result": kp.result_label.text()}
+                       "medium": call.get("medium"), "result": kp.result_label.text(),
+                       "mark_after": _marks.find_mark(lk_doc, "who") is not None}
+    # a new stroke starts from zero: the model looks again instead of keeping "cat"
+    stroke_who(140, 40)
+    before = len(lk_ops.look_humanize.calls)
+    hm.run_button.click()
+    process_events_until(lambda: kp._job is None and len(lk_ops.look_humanize.calls) > before,
+                         5000)
+    call = lk_ops.look_humanize.calls[-1] if len(lk_ops.look_humanize.calls) > before else {}
+    hz_res["named"]["again"] = {"args": call.get("args"), "named": len(named)}
+    # a word the user wrote is theirs: it stays, and so does the mark
+    stroke_who(30, 40)
+    hm.subject.setText("fox")
+    before = len(lk_ops.look_humanize.calls)
+    hm.run_button.click()
+    process_events_until(lambda: kp._job is None and len(lk_ops.look_humanize.calls) > before,
+                         5000)
+    hz_res["named"]["typed"] = {"field": hm.subject.text(), "named": len(named),
+                                "mark": _marks.find_mark(lk_doc, "who") is not None}
+    _marks.clear_mark(lk_doc, "who")
+    stroke_who(30, 40)
+    stroke_who(140, 40)
     hm.subject.setText("")
     before = len(lk_ops.look_humanize.calls)
     hm.run_button.click()

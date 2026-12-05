@@ -126,6 +126,9 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Changed
 
+- Humanize: a word the vision model wrote from the strokes is used once. After the run the word
+  and the "who" strokes are cleared, so a new stroke makes the model look again instead of
+  keeping the previous animal or object; a word typed by the user stays.
 - Humanize: **Human traits to add** ticks which traits change (eyes, expression, face and arms
   at first; legs and feet are new, for animals) and **Strength** says how strongly, in four steps
   with concrete words per trait (Klein ignores "half human" or "strongly"). Before, the slider

@@ -742,7 +742,11 @@ class KritaPanelTest(unittest.TestCase):
         from krita_atelier.workbench import humanize as hz
         n = self.r["humanize_tab"]["named"]
         self.assertEqual(n["pointers"], ["stroke", "stroke"])  # one picture per marked thing
-        self.assertEqual((n["field"], n["args"], n["error"]), ("cat", ["cat"], ""))
+        # the model's word is used once: the field and the mark start from zero after the run
+        self.assertEqual((n["field"], n["args"], n["error"]), ("", ["cat"], ""))
+        self.assertFalse(n["mark_after"])
+        self.assertEqual(n["again"], {"args": ["dog"], "named": 3})
+        self.assertEqual(n["typed"], {"field": "fox", "named": 3, "mark": True})
         self.assertTrue(n["looked"])  # the picture went to the vision model for its style
         self.assertEqual(n["medium"], str(hz.Medium(False, "pencil sketch")))
         self.assertIn(tr("humanize_medium", "en", medium="pencil sketch"), n["result"])

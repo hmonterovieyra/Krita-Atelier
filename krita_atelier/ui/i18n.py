@@ -782,6 +782,8 @@ STRINGS = {
         "humanize_aspects": "Human traits to add",
         "prepare.medium": "Preparing: the local model looks at the picture's style...",
         "humanize_medium": "Style kept: {medium}.",
+        "humanize_marks_used": "Humanized: {text}. The strokes and the word were cleared: mark "
+                               "the next one and the local model looks at it again.",
         "humanize_medium_unknown": "The local model could not tell the picture's style: Klein was "
                                    "not told to keep it.",
         "humanize_aspect.eyes": "Eyes",
@@ -2286,6 +2288,8 @@ STRINGS = {
         "humanize_aspects": "Rasgos humanos a agregar",
         "prepare.medium": "Preparando: el modelo local mira el estilo de la imagen...",
         "humanize_medium": "Estilo conservado: {medium}.",
+        "humanize_marks_used": "Humanizado: {text}. Se borraron los trazos y la palabra: marque "
+                               "el siguiente y el modelo local lo vuelve a mirar.",
         "humanize_medium_unknown": "El modelo local no pudo reconocer el estilo de la imagen: no "
                                    "se le pidió a Klein que lo conserve.",
         "humanize_aspect.eyes": "Ojos",

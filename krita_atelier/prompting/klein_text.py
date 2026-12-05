@@ -81,8 +81,11 @@ def limbs_instruction(text):
     text = _clean(text).rstrip(".")
     if not text:
         raise ValueError("fix limbs needs how the limb should be")
-    return (f"Draw the person's {text}, with correct human anatomy, matching the person's body, "
-            "skin and clothes. " + KEEP)
+    # the words follow a colon, so an order the local model kept ("correct the legs to be
+    # together") reads as well as a description; on real images both drew two clean legs and a
+    # breakdancer's "legs spread in a V" stayed a V (2026-12-05)
+    return (f"Draw the person's missing limbs exactly as described: {text}. Correct human "
+            "anatomy, matching the person's body, skin and clothes. " + KEEP)
 
 
 def style_instruction(phrase, description=""):

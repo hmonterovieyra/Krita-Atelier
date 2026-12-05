@@ -64,7 +64,7 @@ from ..workbench.mark_colours import MARK_COLORS, MARK_COLOUR_NAMES  # noqa: E40
 TAB_MARKS = {"scene_cleanup": ("cleanup", "smooth")}  # a tab holding more marks than its own
 MARK_PANEL_OPERATIONS = ("remove", "replace", "modify", "add", "details", "integrate", "cleanup",
                          "smooth", "limbs")  # every mark has the same mask panel
-REMOVAL_JOBS = ("cleanup", "smooth", "remove_object")  # Landscape redraws its new sky after them
+REMOVAL_JOBS = ("cleanup", "cleanup_klein", "smooth", "remove_object")  # Landscape redraws its new sky after them
 MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "tab_<operation>"  # a tab holding more than its own mark
 
 # The tabs grouped by subject, each group's sections in the order of work (a group of one section
@@ -177,6 +177,7 @@ def default_operations():
                            integrate=integrate,
                            integrate_mark_from_layer=integrate_mark_from_layer,
                            cleanup_find=cleanup.find, cleanup=cleanup.clean,
+                           cleanup_klein=cleanup.remove_with_klein,
                            develop_analyze=develop.analyze, develop_apply=develop.apply,
                            develop_remove=develop.remove,
                            smooth_find=smooth.find, smooth=smooth.smooth,
@@ -877,8 +878,9 @@ class AtelierPanel(QWidget):
         self._build_smooth(page, layout)
 
     def _build_cleanup(self, page, layout):
-        """Remove clutter: tick what to look for, Find paints it into the cyan cleanup mark,
-        retouch it, Clean up fills it with the Fill with model (no prompt)."""
+        """Remove clutter: tick (or write) what to take out and Remove with Klein takes it out of
+        the whole photo, with no mark. What is hard to name: Find paints it into the cyan cleanup
+        mark, retouch it, Fill the mark fills it with the Fill with model (no prompt)."""
         box = QGroupBox(self._t("cleanup_title"), page)
         column = QVBoxLayout(box)
         hint = QLabel(self._t("hint_cleanup"), box)
@@ -892,6 +894,18 @@ class AtelierPanel(QWidget):
             self.cleanup_checks[category.key] = check
             grid.addWidget(check, index // 3, index % 3)
         column.addLayout(grid)
+        other_row = QFormLayout()
+        self.cleanup_other_edit = QLineEdit(box)
+        self.cleanup_other_edit.setPlaceholderText(self._t("cleanup_other_placeholder"))
+        other_row.addRow(self._t("cleanup_other"), self.cleanup_other_edit)
+        column.addLayout(other_row)
+        self.cleanup_klein_button = self._primary(self._button("cleanup_klein",
+                                                               self.on_cleanup_klein))
+        self.cleanup_klein_button.setToolTip(self._t("cleanup_klein_tooltip"))
+        column.addWidget(self.cleanup_klein_button)
+        marked = QLabel(self._t("hint_cleanup_mark"), box)
+        marked.setWordWrap(True)
+        column.addWidget(marked)
         self.cleanup_find_button = self._button("cleanup_find", self.on_cleanup_find)
         self.cleanup_find_button.setToolTip(self._t("cleanup_find_tooltip"))
         column.addWidget(self.cleanup_find_button)
@@ -903,7 +917,7 @@ class AtelierPanel(QWidget):
         self.cleanup_fill_combo.setToolTip(self._t("cleanup_fill_tooltip"))
         fill_row.addRow(self._t("cleanup_fill"), self.cleanup_fill_combo)
         column.addLayout(fill_row)
-        self.cleanup_button = self._primary(self._button("cleanup", self.on_cleanup))
+        self.cleanup_button = self._button("cleanup", self.on_cleanup)
         self.cleanup_button.setToolTip(self._t("cleanup_tooltip"))
         column.addWidget(self.cleanup_button)
         layout.addWidget(box)
@@ -5324,6 +5338,19 @@ class AtelierPanel(QWidget):
             operation = kind[len("mark:"):]
             if self._ops.find_mark(doc, operation) is None:
                 self._forget_mark_pieces(operation)
+
+    def on_cleanup_klein(self):
+        """Klein removes the ticked kinds and the written things from the whole photo."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        categories = [key for key, check in self.cleanup_checks.items() if check.isChecked()]
+        other = self.cleanup_other_edit.text()
+        if not categories and not other.strip():
+            return self._show_error(self._t("error_cleanup_no_category"))
+        self._run("cleanup_klein", lambda doc, engine, progress: self._ops.cleanup_klein(
+            doc, categories, other, seed=self._seed(), engine=engine, settings=self._settings,
+            on_progress=progress))
 
     def on_cleanup(self):
         """Fill the cleanup mark (or the selection) with MAT; the pieces touched with Touch to

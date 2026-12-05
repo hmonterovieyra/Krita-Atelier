@@ -2108,6 +2108,27 @@ def build(out_dir):
     rp.cleanup_button.click()
     clean["no_area"] = {"error": rp.error_label.text(),
                         "calls": len(roles_ops.cleanup.calls) - calls}
+    # Remove with Klein: the ticked kinds and the user's words, no mark; a Cleaned layer
+    for key, box in rp.cleanup_checks.items():
+        box.setChecked(key in ("cars", "poles"))
+    rp.cleanup_other_edit.setText(" a red kiosk ")
+    before = [n for n in top_level(roles_doc) if n.startswith("Cleaned")]
+    rp.cleanup_klein_button.click()
+    process_events_until(lambda: bool(roles_ops.cleanup_klein.calls))
+    process_events_until(lambda: rp._job is None)
+    call = roles_ops.cleanup_klein.calls[-1] if roles_ops.cleanup_klein.calls else {}
+    clean["klein"] = {"args": call.get("args"), "error": rp.error_label.text(),
+                      "added": len([n for n in top_level(roles_doc) if n.startswith("Cleaned")])
+                      - len(before),
+                      "primary": [rp.cleanup_klein_button.isDefault(), rp.cleanup_button.isDefault()],
+                      "texts": [rp.cleanup_klein_button.text(), rp.cleanup_button.text()]}
+    for box in rp.cleanup_checks.values():
+        box.setChecked(False)
+    rp.cleanup_other_edit.setText("  ")
+    calls = len(roles_ops.cleanup_klein.calls)
+    rp.cleanup_klein_button.click()
+    clean["klein_nothing"] = {"error": rp.error_label.text(),
+                              "calls": len(roles_ops.cleanup_klein.calls) - calls}
     res["cleanup_section"] = clean
     # Reduce noise: wavelet live after the first click; the AI refuses without its model
     rp.show_tab("denoise")

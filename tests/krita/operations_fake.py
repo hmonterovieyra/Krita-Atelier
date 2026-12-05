@@ -811,6 +811,62 @@ def _integrate(settings):
     return out
 
 
+def _cleanup_klein(settings):
+    """Remove clutter with Klein: told what to remove, no mask; what it changed limits the layer."""
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations import cleanup
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    # the change mask: a dark pole and a faint 1 px cable Klein took away are in it, the sky is
+    # not, though Klein drew the whole sky a little lighter; its colour is matched to the photo's
+    before = QImage(400, 200, QImage.Format_ARGB32)
+    before.fill(QColor(120, 160, 220))
+    after = QImage(400, 200, QImage.Format_ARGB32)
+    after.fill(QColor(136, 174, 232))  # lighter: the pasted sky showed the pole's silhouette
+    for y in range(200):
+        for x in range(180, 220):
+            before.setPixelColor(x, y, QColor(40, 35, 30))
+    for x in range(400):
+        before.setPixelColor(x, 40, QColor(88, 122, 182))  # a faint thin cable
+    matched, mask, share = cleanup.changes(before, after)
+    value = lambda x, y: QColor(mask.pixel(x, y)).red()  # noqa: E731
+    colour = lambda x, y: list(QColor(matched.pixel(x, y)).getRgb()[:3])  # noqa: E731
+    out["change"] = {"pole": value(200, 100), "edge": value(178, 100), "sky": value(20, 120),
+                     "far": value(300, 120), "cable": value(60, 40), "share": round(share, 2),
+                     "pole_colour": colour(200, 100), "cable_colour": colour(60, 40)}
+    out["unchanged"] = cleanup.changes(before, before.copy())[2]
+    doc = new_document("cleanup-klein", 1200, 500)
+    photo = QImage(1200, 500, QImage.Format_ARGB32)
+    photo.fill(QColor(120, 160, 220))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    engine = FakeEngine()
+    result = cleanup.remove_with_klein(doc, ["poles", "cables"], " a red kiosk ", seed=5,
+                                       engine=engine, settings=settings)
+    graph = engine.graphs[-1]
+    area = result.layer.childNodes()[0]
+    out["result"] = {"layer": result.layer.name(),
+                     "children": [c.name() for c in result.layer.childNodes()],
+                     "pixel": pixel(result.layer, 600, 250)[:3],
+                     "area": bytes(area.pixelData(600, 250, 1, 1))[0],
+                     "prompt": graph["prompts"][0], "operation": result.recipe.operation,
+                     "model": result.recipe.checkpoint, "things": result.recipe.params["things"],
+                     "changed": result.recipe.params["changed_share"], "seed": result.recipe.seed}
+    out["nothing_ticked"] = capture(lambda: cleanup.remove_with_klein(doc, [], " ", engine=engine,
+                                                                     settings=settings))
+    doc.close()
+    # Klein gave the photo back as it was: no layer, a readable refusal
+    same = new_document("cleanup-same", 300, 200)
+    flat = QImage(300, 200, QImage.Format_ARGB32)
+    flat.fill(QColor(*FAKE_COLORS["generate"]))  # the fake Klein's own colour
+    wb_nodes.add_paint_layer(same, same.rootNode(), "Photo", flat)
+    layers = len(same.rootNode().childNodes())
+    out["same"] = {"error": capture(lambda: cleanup.remove_with_klein(
+        same, ["poles"], engine=FakeEngine(), settings=settings)),
+        "layers_added": len(same.rootNode().childNodes()) - layers}
+    same.close()
+    return out
+
+
 def _cleanup(settings):
     """Remove clutter: find paints the cleanup mark, clean fills it with MAT in tiles."""
     from krita import Selection
@@ -897,6 +953,7 @@ def _cleanup(settings):
                         "filled": pixel(removed.layer, 30, 30)[:3],
                         "remove_mark_left": mk.find_mark(doc, "remove") is not None}
     doc.close()
+    out["klein"] = _cleanup_klein(settings)
     wide = new_document("cleanup-wide", 2200, 300)
     wb_nodes.add_paint_layer(wide, wide.rootNode(), "Photo", photo.scaled(2200, 300))
     sel = Selection()

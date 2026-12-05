@@ -263,8 +263,36 @@ PHOTO = ("Turn image 1 into a real photograph taken with a camera. Keep the comp
          "focus and grain of one camera.")
 
 
+_ORDERS = ("add", "change", "check", "correct", "delete", "erase", "fix", "keep", "make", "put",
+           "remove", "replace", "take", "turn")  # first words of an instruction, not a description
+
+
 def photo_instruction(description=""):
     """Back to photo: the canvas repainted as one real photograph; `description` (optional)
-    says what it shows."""
+    says what it shows, or, when it starts with an order ("Remove the vehicles"), what else to
+    do (seen in real use: "It shows Remove the vehicles")."""
     text = _clean(description).rstrip(".")
-    return f"{PHOTO} It shows {text}." if text else PHOTO
+    if not text:
+        return PHOTO
+    if text.split()[0].lower().strip(",:;") in _ORDERS:
+        return f"{PHOTO} Also: {text}."
+    return f"{PHOTO} It shows {text}."
+
+
+CLEAN_FILL = ("Fill where they were with what is behind them, continuing the sky, the walls and "
+              "the ground.")
+
+
+def clean_instruction(things, kept=()):
+    """Remove clutter: Klein takes `things` (what to remove, e.g. "the utility poles") out of
+    the whole photo, with no mask, and keeps `kept` (e.g. "the buildings"), the sky, the colours
+    and the light. Checked on a real street: naming nothing to keep made it leave the cables and
+    repaint the sky; naming what was to be removed as kept made it keep it."""
+    things = [_clean(thing).rstrip(".") for thing in things]
+    things = [thing for thing in things if thing]
+    if not things:
+        raise ValueError("clean up needs at least one thing to remove")
+    kept = [_clean(thing).rstrip(".") for thing in kept if _clean(thing)]
+    keep = ", ".join(kept + ["the sky", "the colours", "the light and the shadows"])
+    return (f"Remove from the photo: {'; '.join(things)}. {CLEAN_FILL} Keep everything else "
+            f"exactly as it is: {keep}. Do not add anything.")

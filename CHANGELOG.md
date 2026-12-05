@@ -8,6 +8,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Landscape > Clean up the scene > Remove clutter: **Remove with Klein** comes first. The ticked
+  kinds (cables, poles, lamps, signs, trash, cones, antennas, people, cars) and an **Also remove**
+  field become a prompt, and FLUX.2 Klein takes them out of the whole photo with no mask. Only
+  what Klein changed goes on the Cleaned layer: its colours are matched to the photo's, so no
+  silhouette of a pole shows in the sky, and the rest keeps the photo's own pixels. Find, the cyan
+  mark and **Fill the mark** (formerly Clean up) stay for what is hard to name.
 - **Popular** / **Populares** tab in Painters and styles: 20 new styles in four groups, animation
   (Pixar-style 3D, classic Disney, claymation, a TV cartoon like The Simpsons, Studio Ghibli),
   comics (strips like Mafalda, Peanuts and Calvin and Hobbes), video games (GTA, Minecraft, Zelda:
@@ -186,6 +192,8 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Back to photo with Klein: words written as an order in the description ("Remove the vehicles")
+  reached Klein as "It shows Remove the vehicles"; they are now sent as "Also: ...".
 - Humanize no longer gives an animal a third front leg: on a cat lying on a table, "front legs lifted
   and turned into arms" kept the paws and added a leg. The arms now hold open human hands with five
   fingers in front of the chest at every level from moderate, which drew two hands and no front legs

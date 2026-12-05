@@ -33,6 +33,23 @@ class MarkedInstructionsTest(unittest.TestCase):
             kt.marked_instruction("paint", "x")
 
 
+class CleanInstructionTest(unittest.TestCase):
+    def test_lists_what_to_remove_and_names_what_stays(self):
+        # a keep clause naming nothing made Klein leave the cables and repaint the sky
+        text = kt.clean_instruction(["the utility poles", "the street lamps"],
+                                    ["the buildings", "the people"])
+        self.assertTrue(text.startswith("Remove from the photo: the utility poles; the street "
+                                        "lamps. "), text)
+        self.assertIn("what is behind them", text)
+        self.assertIn("Keep everything else exactly as it is: the buildings, the people, the "
+                      "sky, the colours, the light and the shadows.", text)
+        self.assertIn("Do not add anything", text)
+
+    def test_needs_something_to_remove(self):
+        with self.assertRaises(ValueError):
+            kt.clean_instruction([" ", ""])
+
+
 class OtherInstructionsTest(unittest.TestCase):
     def test_style_instruction_keeps_the_picture_and_its_people(self):
         text = kt.style_instruction("watercolor painting, soft washes", "two kids on a beach")

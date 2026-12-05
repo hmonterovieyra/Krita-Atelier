@@ -347,7 +347,8 @@ STRINGS = {
         "group_landscape": "Landscape",
         "tab_scene_cleanup": "Clean up the scene",
         "hint_scene_cleanup": "Cables, poles, lamps, signs and what a cleanup left behind: "
-                              "found, marked and filled from around them.",
+                              "Klein takes out what is named; what is hard to name is marked "
+                              "and filled from around it.",
         "group_objects": "Objects",
         "group_output": "Output",
         "tab_add": "Add object",
@@ -1335,9 +1336,21 @@ STRINGS = {
         "colour.orange": "orange",
         "colour.purple": "purple",
         "cleanup_title": "Remove clutter",
-        "hint_cleanup": "Tick what dirties the photo and press Find: it is painted in cyan. Add "
-                        "what was missed with the brush, take out what must stay with the eraser, "
-                        "then Clean up fills it from its surroundings.",
+        "hint_cleanup": "Tick what dirties the photo, or write it, and press Remove with Klein: "
+                        "Klein takes it out of the whole photo by itself, with no mark. Only what "
+                        "it changed goes on a new Cleaned layer; its mask can be retouched and "
+                        "its opacity lowered.",
+        "cleanup_other": "Also remove",
+        "cleanup_other_placeholder": "e.g. the scaffolding, the red kiosk",
+        "cleanup_klein": "Remove with Klein",
+        "cleanup_klein_tooltip": "FLUX.2 Klein is told what to remove and redraws the photo "
+                                 "without it; the difference with the photo limits the Cleaned "
+                                 "layer, so the rest keeps its own pixels.",
+        "cleanup_nothing_changed": "Klein left the photo as it was: name it in other words, or "
+                                   "mark it and use Fill the mark.",
+        "hint_cleanup_mark": "Hard to name? Find it (or paint the cyan mark with the brush), "
+                             "retouch the mark, then Fill the mark fills it from its "
+                             "surroundings.",
         "clutter.cables": "Cables and power lines",
         "clutter.poles": "Poles",
         "clutter.lamps": "Street lamps",
@@ -1350,7 +1363,7 @@ STRINGS = {
         "cleanup_find": "Find",
         "cleanup_find_tooltip": "SAM 3.1 looks for every ticked kind and paints what it finds into "
                                 "the cyan mark, added to what is painted.",
-        "cleanup": "Clean up",
+        "cleanup": "Fill the mark",
         "cleanup_fill": "Fill with",
         "cleanup_fill_tooltip": "MAT did better on thin cables, LaMa on large holes such as a pole. "
                                 "LaMa needs big-lama.pt in ComfyUI's models/inpaint.",
@@ -1358,9 +1371,9 @@ STRINGS = {
         "fill.lama": "LaMa",
         "cleanup_tooltip": "Fills the cyan mark (or the selection) from what surrounds it, with no "
                            "description, on a new Cleaned layer.",
-        "cleanup_found": "Marked {count} pieces in cyan: retouch the mark, then Clean up.",
+        "cleanup_found": "Marked {count} pieces in cyan: retouch the mark, then Fill the mark.",
         "cleanup_nothing_found": "Nothing of that was found: paint the mark with the brush.",
-        "error_cleanup_no_category": "Tick at least one kind of thing to look for.",
+        "error_cleanup_no_category": "Tick or write at least one thing to remove.",
         "error_no_mask_cleanup": "Find, paint the cyan mark or select what to clean up first.",
         "colour.cyan": "cyan",
         "smooth_title": "Smooth artifacts",
@@ -1845,7 +1858,8 @@ STRINGS = {
         "group_landscape": "Paisaje",
         "tab_scene_cleanup": "Limpiar escena",
         "hint_scene_cleanup": "Cables, postes, luminarias, carteles y lo que dejó una limpieza: "
-                              "se encuentran, se marcan y se rellenan con lo que los rodea.",
+                              "Klein quita lo que se nombra; lo difícil de nombrar se marca y se "
+                              "rellena con lo que lo rodea.",
         "group_objects": "Objetos",
         "group_output": "Salida",
         "tab_add": "Agregar objeto",
@@ -2863,9 +2877,21 @@ STRINGS = {
         "colour.orange": "naranja",
         "colour.purple": "violeta",
         "cleanup_title": "Quitar estorbos",
-        "hint_cleanup": "Marque lo que ensucia la foto y pulse Buscar: se pinta en cian. Agregue "
-                        "lo que falte con el pincel, quite con la goma lo que deba quedar y luego "
-                        "Limpiar lo rellena con lo que lo rodea.",
+        "hint_cleanup": "Marque lo que ensucia la foto, o escríbalo, y pulse Quitar con Klein: "
+                        "Klein lo quita de toda la foto por sí solo, sin marca. Solo lo que cambió "
+                        "va a una capa nueva Cleaned; puede retocar su máscara y bajar su "
+                        "opacidad.",
+        "cleanup_other": "Quitar también",
+        "cleanup_other_placeholder": "p. ej. el andamio, el quiosco rojo",
+        "cleanup_klein": "Quitar con Klein",
+        "cleanup_klein_tooltip": "A FLUX.2 Klein se le dice qué quitar y redibuja la foto sin eso; "
+                                 "la diferencia con la foto limita la capa Cleaned, así el resto "
+                                 "conserva sus propios píxeles.",
+        "cleanup_nothing_changed": "Klein dejó la foto como estaba: nómbrelo con otras palabras, o "
+                                   "márquelo y use Rellenar la marca.",
+        "hint_cleanup_mark": "¿Difícil de nombrar? Búsquelo (o pinte la marca cian con el "
+                             "pincel), retoque la marca y luego Rellenar la marca lo rellena con "
+                             "lo que lo rodea.",
         "clutter.cables": "Cables y tendido eléctrico",
         "clutter.poles": "Postes",
         "clutter.lamps": "Luminarias",
@@ -2878,7 +2904,7 @@ STRINGS = {
         "cleanup_find": "Buscar",
         "cleanup_find_tooltip": "SAM 3.1 busca cada tipo marcado y pinta lo que encuentra en la "
                                 "marca cian, sumado a lo ya pintado.",
-        "cleanup": "Limpiar",
+        "cleanup": "Rellenar la marca",
         "cleanup_fill": "Rellenar con",
         "cleanup_fill_tooltip": "MAT rindió mejor con cables finos y LaMa con huecos grandes, como "
                                 "un poste. LaMa necesita big-lama.pt en models/inpaint de ComfyUI.",
@@ -2886,9 +2912,10 @@ STRINGS = {
         "fill.lama": "LaMa",
         "cleanup_tooltip": "Rellena la marca cian (o la selección) con lo que la rodea, sin "
                            "descripción, en una capa nueva Cleaned.",
-        "cleanup_found": "Se marcaron {count} elementos en cian: retoque la marca y luego Limpiar.",
+        "cleanup_found": "Se marcaron {count} elementos en cian: retoque la marca y luego Rellenar "
+                         "la marca.",
         "cleanup_nothing_found": "No se encontró nada de eso: pinte la marca con el pincel.",
-        "error_cleanup_no_category": "Marque al menos un tipo de cosa para buscar.",
+        "error_cleanup_no_category": "Marque o escriba al menos una cosa para quitar.",
         "error_no_mask_cleanup": "Primero Buscar, pinte la marca cian o seleccione lo que hay que "
                                  "limpiar.",
         "colour.cyan": "cian",

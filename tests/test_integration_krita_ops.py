@@ -115,6 +115,31 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(e["pixel"], [30, 90, 200, 255])
         self.assertEqual(e["recipe"], {"operation": "edit", "seed": 4, "references": 3, "path": True})
 
+    def test_cleanup_with_klein_is_told_what_to_remove_and_keeps_only_what_it_changed(self):
+        k = self.result["cleanup"]["klein"]
+        ch = k["change"]
+        self.assertEqual((ch["pole"], ch["cable"], ch["sky"], ch["far"]), (255, 255, 0, 0))
+        self.assertGreater(ch["edge"], 0)  # grown a little, so the pole's edge goes too
+        self.assertTrue(0.1 <= ch["share"] <= 0.25, ch)  # the pole and the cable, not the sky
+        # Klein's lighter sky is brought back to the photo's where it replaces the pole
+        for got in (ch["pole_colour"], ch["cable_colour"]):
+            self.assertTrue(all(abs(a - b) <= 4 for a, b in zip(got, [120, 160, 220])), ch)
+        self.assertEqual(k["unchanged"], 0.0)
+        r = k["result"]
+        self.assertEqual((r["layer"], r["children"]), ("Cleaned", ["Cleaned area"]))
+        self.assertEqual(r["pixel"], [30, 90, 200])  # the fake Klein's colour
+        self.assertEqual(r["area"], 255)  # it changed everything: the whole photo is kept
+        self.assertTrue(r["prompt"].startswith(
+            "Remove from the photo: the power lines, electric cables and wires; the utility "
+            "poles; a red kiosk. "), r["prompt"])
+        self.assertEqual((r["operation"], r["model"], r["seed"], r["changed"]),
+                         ("cleanup", "flux-2-klein-4b-Q4_K_M.gguf", 5, 1.0))
+        self.assertEqual(r["things"], ["the power lines, electric cables and wires",
+                                       "the utility poles", "a red kiosk"])
+        self.assertTrue(k["nothing_ticked"].startswith("ValueError: clean up needs at least one"))
+        self.assertEqual(k["same"]["layers_added"], 0)
+        self.assertTrue(k["same"]["error"].startswith("NothingChanged: "), k["same"])
+
     def test_cleanup_finds_clutter_into_its_mark_then_fills_it_with_mat_in_tiles(self):
         c = self.result["cleanup"]
         self.assertEqual(c["find_poles"], {"utility pole": 1})

@@ -196,3 +196,16 @@ class FillInstructionTest(unittest.TestCase):
         self.assertTrue(text.startswith("Fill the flat grey patch in image 1 with la pared beige; "
                                         "do not extend people, hair or clothes into the patch."))
         self.assertTrue(text.endswith(kt.KEEP))
+
+
+class LimbsInstructionTest(unittest.TestCase):
+    def test_draws_the_limb_as_the_user_says_with_correct_anatomy(self):
+        text = kt.limbs_instruction("  both legs together, raised straight up. ")
+        self.assertEqual(text, "Draw the person's both legs together, raised straight up, with "
+                               "correct human anatomy, matching the person's body, skin and "
+                               "clothes. " + kt.KEEP)
+
+    def test_needs_to_be_told_how_the_limb_should_be(self):
+        with self.assertRaises(ValueError):
+            kt.limbs_instruction("   ")
+

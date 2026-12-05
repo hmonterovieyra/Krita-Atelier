@@ -578,6 +578,20 @@ def build(out_dir):
     klein_step("remove_fill_with", lambda: kl.edit_marked(
         edit_doc, mark_sel, "remove", "the green wall", fill=True, seed=2, engine=klein_engine,
         settings=settings))
+    # Fix limbs: the mark is erased with MAT inside the Klein graph, then drawn from the text
+    limbs = []
+    klein_step("limbs", lambda: limbs.append(kl.fix_limbs(
+        edit_doc, mark_sel, "both arms raised", seed=2, engine=klein_engine,
+        settings=settings)) or limbs[-1])
+    limbs_graph = klein_engine.graphs[-1]["inputs"]
+    res["klein"]["limbs"].update(
+        mat=limbs_graph.get("INPAINT_LoadInpaintModel", {}).get("model_name"),
+        hole=limbs_graph.get("LoadImageMask", {}).get("image", ""),
+        erased_with=limbs[-1].recipe.params.get("erased_with"))
+    res["klein"]["limbs_without_text"] = capture(lambda: kl.fix_limbs(
+        edit_doc, mark_sel, "  ", engine=klein_engine, settings=settings))
+    res["klein"]["limbs_no_selection"] = capture(lambda: kl.fix_limbs(
+        edit_doc, None, "both arms raised", engine=klein_engine, settings=settings))
     klein_step("replace", lambda: kl.edit_marked(edit_doc, mark_sel, "replace", "a blue vase",
                                                  references=[red], seed=2, engine=klein_engine,
                                                  settings=settings))

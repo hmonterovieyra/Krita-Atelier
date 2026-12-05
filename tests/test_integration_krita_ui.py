@@ -608,7 +608,7 @@ class KritaPanelTest(unittest.TestCase):
         sections = {"create": ("create", "references", "techniques", "expand"),
                     "photo": ("straighten", "develop", "denoise", "sharpen", "finish",
                               "photoreal", "light", "upscale"),
-                    "people": ("portrait", "details", "faceswap", "wardrobe", "hair",
+                    "people": ("portrait", "details", "limbs", "faceswap", "wardrobe", "hair",
                                "expression"),
                     "landscape": ("landscape", "scene_cleanup"),
                     "objects": ("detect", "background", "transfer", "remove", "replace", "modify",
@@ -1300,6 +1300,12 @@ class KritaPanelTest(unittest.TestCase):
         self.assertFalse(k["remove_fill_sdxl"])  # SDXL never needs a name
         # nothing named: Clean up's MAT fill on the remove mark, not Klein (which kept the flat
         # grey patch as an object on a real photo)
+        lm = k["limbs"]  # Fix limbs: People, the text and a mark first, then Klein's fix_limbs
+        self.assertEqual(lm["group"], "people")
+        self.assertEqual(lm["empty"], tr("error_empty_limbs", "en"))
+        self.assertEqual(lm["no_mask"], tr("error_no_mask_limbs", "en"))
+        self.assertEqual(lm["call"], {"text": "both arms raised above the head", "error": "",
+                                      "layers": ["Fixed limbs"]})
         self.assertEqual(k["remove_fill"], {"enabled": True, "klein_calls": 0, "described": 0,
                                             "cleaned": {"operation": "remove", "fill": "mat",
                                                         "layer": ["Removed object",

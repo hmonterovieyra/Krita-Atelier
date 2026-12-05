@@ -72,6 +72,19 @@ def fill_instruction(fill_with=""):
             "patch was. " + KEEP)
 
 
+def limbs_instruction(text):
+    """Fix limbs: the marked limb was erased before Klein sees the picture (workflows.klein_edit
+    `erase`), so the user's words (`text`) say how it should be. Required: with a generic text
+    ("correct anatomy, natural for her pose") Klein drew no legs on a real gymnast and an extra
+    head on a breakdancer; with the position written ("both legs together raised straight up")
+    it drew two clean legs (2026-12-04)."""
+    text = _clean(text).rstrip(".")
+    if not text:
+        raise ValueError("fix limbs needs how the limb should be")
+    return (f"Draw the person's {text}, with correct human anatomy, matching the person's body, "
+            "skin and clothes. " + KEEP)
+
+
 def style_instruction(phrase, description=""):
     """Repaint image 1 with a technique (its catalog phrase), keeping what it shows."""
     described = _clean(description)

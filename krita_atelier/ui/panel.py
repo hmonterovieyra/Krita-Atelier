@@ -63,7 +63,7 @@ FACE_SWAP_DETAIL = 0.35  # operations.face_swap.DETAIL_STRENGTH (that module nee
 from ..workbench.mark_colours import MARK_COLORS, MARK_COLOUR_NAMES  # noqa: E402
 TAB_MARKS = {"scene_cleanup": ("cleanup", "smooth")}  # a tab holding more marks than its own
 MARK_PANEL_OPERATIONS = ("remove", "replace", "modify", "add", "details", "integrate", "cleanup",
-                         "smooth")  # every mark has the same mask panel
+                         "smooth", "limbs")  # every mark has the same mask panel
 REMOVAL_JOBS = ("cleanup", "smooth", "remove_object")  # Landscape redraws its new sky after them
 MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "tab_<operation>"  # a tab holding more than its own mark
 
@@ -72,7 +72,8 @@ MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "ta
 GROUPS = (("create", ("create", "references", "techniques", "expand")),
           ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "photoreal",
                      "light", "upscale")),
-          ("people", ("portrait", "details", "faceswap", "wardrobe", "hair", "expression")),
+          ("people", ("portrait", "details", "limbs", "faceswap", "wardrobe", "hair",
+                      "expression")),
           ("landscape", ("landscape", "scene_cleanup")),
           ("objects", ("detect", "background", "transfer", "remove", "replace", "modify", "humanize",
                        "add", "integrate")),
@@ -150,7 +151,8 @@ def default_operations():
     from ..operations import photoreal
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
-                            swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png)
+                            swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png,
+                            fix_limbs=klein_edit.fix_limbs)
     return SimpleNamespace(generate=generate, klein=klein, remove=remove, add_object=add_object,
                            to_photo=photoreal.to_photo, to_photo_klein=photoreal.to_photo_klein,
                            expand=expand,
@@ -389,6 +391,7 @@ class AtelierPanel(QWidget):
                            ("background", self._build_background_tab),
                            ("transfer", self._build_transfer_tab),
                            ("details", self._build_details_tab),
+                           ("limbs", self._build_limbs_tab),
                            ("faceswap", self._build_faceswap_tab),
                            ("wardrobe", lambda p, l: self._build_look_tab("wardrobe", p, l)),
                            ("hair", lambda p, l: self._build_look_tab("hair", p, l)),
@@ -450,7 +453,7 @@ class AtelierPanel(QWidget):
                                self.detect_button,
                                *self.detect_mark_buttons.values(), self.detect_select_button,
                                self.detect_clear_button,
-                               self.details_button, self.faceswap_browse_button,
+                               self.details_button, self.limbs_button, self.faceswap_browse_button,
                                self.faceswap_find_button,
                                self.faceswap_button, self.develop_auto_button,
                                self.develop_reset_button,
@@ -2186,12 +2189,17 @@ class AtelierPanel(QWidget):
             return  # Modify without an area edits the whole canvas
         store = {"replace": "_replace_enhanced", "modify": "_modify_enhanced",
                  "add": "_object_enhanced"}.get(kind, "_" + kind) + "_klein"
-        about = {"replace": "the new object", "add": "the object to add"}.get(kind, "")
+        about = {"replace": "the new object", "add": "the object to add",
+                 "limbs": "how a person's arm, leg or hand should be"}.get(kind, "")
         if self._prepare_first(field, store, lambda: self._klein_marked(
                 kind, job_key, field, empty_key, missing_key), job_key, about=about):
             return
 
         def job(doc, engine, progress):
+            if kind == "limbs":
+                return self._ops.klein.fix_limbs(doc, self._mask(doc, missing_key, kind), text,
+                                                 seed=self._seed(), engine=engine,
+                                                 settings=self._settings, on_progress=progress)
             common = dict(references=self._klein_refs(), seed=self._seed(), engine=engine,
                           settings=self._settings, on_progress=progress)
             if kind == "modify" and self._ops.mask_selection(doc, "modify") is None:
@@ -3901,6 +3909,27 @@ class AtelierPanel(QWidget):
             return self._show_error(self._t(exc.key))
         self._update_area()
         self.result_label.setText(self._t("detect_selected", count=len(masks)))
+
+    def _build_limbs_tab(self, page, layout):
+        """Fix limbs: the brown mark (or a selection) on a badly made arm, leg or hand, and how it
+        should be; the mark is erased and FLUX.2 Klein draws the limb anew
+        (operations.klein_edit.fix_limbs)."""
+        form = QFormLayout()
+        mark_row = QWidget(page)
+        mark_row.setLayout(self._mark_row("limbs"))
+        form.addRow(mark_row)
+        self.limbs_edit = QLineEdit(page)
+        self.limbs_edit.setObjectName("limbs_text")
+        self.limbs_edit.setPlaceholderText(self._t("limbs_text_placeholder"))
+        self.limbs_edit.setToolTip(self._t("limbs_text_tooltip"))
+        form.addRow(self._t("limbs_text"), self.limbs_edit)
+        layout.addLayout(form)
+        self.limbs_button = self._primary(self._button("fix_limbs", self.on_fix_limbs))
+        layout.addWidget(self.limbs_button)
+
+    def on_fix_limbs(self):
+        self._klein_marked("limbs", "limbs", self.limbs_edit, "error_empty_limbs",
+                           "error_no_mask_limbs")
 
     def _build_details_tab(self, page, layout):
         """Faces, hands and feet found by SAM 3.1, or the areas the user marks when the detection

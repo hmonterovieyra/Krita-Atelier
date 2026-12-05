@@ -1786,6 +1786,28 @@ def build(out_dir):
     klein["remove"] = {"call": "edit_marked" if klein_ops.edit_marked.calls else None,
                        "kind": marked["args"][0] if marked["args"] else None,
                        "text": marked["args"][1] if len(marked["args"]) > 1 else None}
+    # Fix limbs (People): Klein only, a mark or selection and how the limb should be
+    llm_was = rp.llm_toggle.isChecked()
+    rp.llm_toggle.setChecked(False)
+    from krita_atelier.ui.panel import GROUPS
+    rp.show_tab("limbs")
+    limbs = {"group": next((g for g, keys in GROUPS if "limbs" in keys), None)}
+    roles_doc.setSelection(Selection())
+    rp.limbs_edit.clear()
+    rp.limbs_button.click()
+    limbs["empty"] = rp.error_label.text()
+    rp.limbs_edit.setText("both arms raised above the head")
+    rp.limbs_button.click()
+    limbs["no_mask"] = rp.error_label.text()
+    roles_doc.setSelection(sel)
+    rp.limbs_button.click()
+    process_events_until(lambda: bool(klein_ops.fix_limbs.calls))
+    fixed = klein_ops.fix_limbs.calls[-1] if klein_ops.fix_limbs.calls else {"args": []}
+    limbs["call"] = {"text": fixed["args"][0] if fixed["args"] else None,
+                     "error": rp.error_label.text(),
+                     "layers": [n for n in top_level(roles_doc) if n == "Fixed limbs"]}
+    klein["limbs"] = limbs
+    rp.llm_toggle.setChecked(llm_was)
     # Fill without naming: nothing is described and nothing needs to be written
     described = []
     rp._marked_describer = lambda png, client=None: described.append(1) or "a wrong name"

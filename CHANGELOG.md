@@ -8,6 +8,11 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- **Fix limbs** / **Corregir extremidades** (People): paint the brown mark over a badly made
+  arm, leg or hand and write how it should be; the mark is erased with MAT and FLUX.2 Klein draws
+  the limb anew on a "Fixed limbs" layer. On real broken images (a three-legged gymnast, a
+  breakdancer's twisted legs) it drew two clean legs with their feet, from Spanish or English
+  words. A DWPose skeleton guiding SDXL was tried first and dropped: it fails on such bodies.
 - Humanize: **Mark which** / **Marcar cuál** picks which of several animals or objects change,
   with a stroke on each one (the lime mark Wardrobe, Hair and Expression use for the person);
   without strokes every one found changes, as before. With the local model on, the word can be

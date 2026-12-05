@@ -1362,6 +1362,21 @@ STRINGS = {
                                 "first.",
         "colour.pink": "pink",
         "colour.lime": "lime green",
+        "colour.brown": "brown",
+        "tab_limbs": "Fix limbs",
+        "hint_limbs": "Paint the brown mark (or select) over a badly made arm, leg or hand and "
+                      "write how it should be. The mark is erased first and FLUX.2 Klein draws "
+                      "the limb anew, so the deformation is not copied, on a new Fixed limbs "
+                      "layer. Say the position: with only \"correct anatomy\" Klein may draw "
+                      "no limb.",
+        "limbs_text": "How it should be",
+        "limbs_text_placeholder": "both legs together, raised straight up, green leggings",
+        "limbs_text_tooltip": "Which limb, its position and what covers it (sleeve, trousers, "
+                              "bare skin). Any language.",
+        "fix_limbs": "Fix limbs",
+        "error_empty_limbs": "Write how the arm, leg or hand should be (for example \"both "
+                             "arms raised above the head\").",
+        "error_no_mask_limbs": "Paint the brown mark (or select) over the limb to fix first.",
         "cleanup_not_seen": "The local model did not see: {kinds} (not looked for).",
         "cleanup_none_seen": "The local model sees none of the ticked kinds in the photo: nothing "
                              "was looked for. Paint the mark with the brush if something is there.",
@@ -2856,6 +2871,22 @@ STRINGS = {
                                 "hay que suavizar.",
         "colour.pink": "rosa",
         "colour.lime": "verde lima",
+        "colour.brown": "marrón",
+        "tab_limbs": "Corregir extremidades",
+        "hint_limbs": "Pinte la marca marrón (o seleccione) sobre un brazo, una pierna o una mano "
+                      "mal hechos y escriba cómo deben quedar. Primero se borra lo marcado y "
+                      "FLUX.2 Klein dibuja la extremidad de nuevo, sin copiar la deformación, en "
+                      "una capa nueva Fixed limbs. Indique la posición: con solo \"anatomía "
+                      "correcta\" Klein puede no dibujar nada.",
+        "limbs_text": "Cómo debe quedar",
+        "limbs_text_placeholder": "las dos piernas juntas, estiradas hacia arriba, calzas verdes",
+        "limbs_text_tooltip": "Qué extremidad, su posición y qué la cubre (manga, pantalón, piel "
+                              "al descubierto). En cualquier idioma.",
+        "fix_limbs": "Corregir extremidades",
+        "error_empty_limbs": "Escriba cómo debe quedar el brazo, la pierna o la mano (por "
+                             "ejemplo \"los dos brazos levantados sobre la cabeza\").",
+        "error_no_mask_limbs": "Primero pinte la marca marrón (o seleccione) sobre la "
+                               "extremidad a corregir.",
         "cleanup_not_seen": "El modelo local no vio: {kinds} (no se buscó).",
         "cleanup_none_seen": "El modelo local no ve en la foto ninguno de los tipos marcados: no se "
                              "buscó nada. Si hay algo, pinte la marca con el pincel.",

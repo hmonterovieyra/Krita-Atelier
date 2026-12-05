@@ -117,6 +117,22 @@ orange details mark (or make a selection) over it, say what the marked areas are
 foot) and press **Enhance**. Each separate painted area is repainted on its own crop with that
 part's prompt, and the details mark is discarded afterwards.
 
+## Fixing arms, legs and hands
+
+**Fix limbs** (People) redraws a badly made arm, leg or hand: an extra arm, three legs, a leg
+bent the wrong way. Paint the brown mark (or select) over the limb and write in **How it should
+be** which limb, its position and what covers it, in any language (for example "both legs
+together, raised straight up, green leggings, bare feet"), then press **Fix limbs**.
+
+The marked area is erased first with the MAT inpaint model (the one Remove clutter uses) and
+FLUX.2 Klein draws the limb anew from your words, on the usual crop around the mark; the result is
+a new "Fixed limbs" layer with a soft mask, and the mark is used up. Erasing first is what makes
+it work: on real images with broken limbs, Klein editing the limb as it was kept the three legs,
+and a skeleton read by DWPose was wrong exactly on those bodies (arms swapped, stray hand lines),
+so guiding SDXL with it made them worse. The position has to be written: with only "correct
+anatomy, natural for her pose" Klein drew no legs on a gymnast and an extra head on a
+breakdancer. Klein only; an extra limb that should simply go is a job for **Remove**.
+
 ## Changing a face
 
 The **Change face** tab puts the face of a **Reference face** image (chosen, or dragged onto the
@@ -379,7 +395,7 @@ and the settings are the same for every image.
 The panel groups its tabs by subject, each tab with its own inputs and its own run button:
 **Create** (Create, References, Painters and styles, Expand); **Photo** (Straighten, Develop,
 Reduce noise, Sharpen, Finish, Back to photo, Light Lab, Upscale); **People** (Portrait, Enhance
-details, Change face, Wardrobe, Hair, Expression); **Landscape** (Landscape, Clean up the scene,
+details, Fix limbs, Change face, Wardrobe, Hair, Expression); **Landscape** (Landscape, Clean up the scene,
 with Remove clutter and Smooth artifacts);
 **Objects** (Detect, Background, From another image, Remove, Replace, Modify, Humanize, Add
 object, Integrate); **Output** (Save, Settings). Above the tabs sits the local-model switch; below them sit **Seed** (empty for a random seed), **Cancel**, the progress

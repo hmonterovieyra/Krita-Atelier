@@ -312,6 +312,18 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(lf["params"], {"fill": True, "remover": "lora",
                                         "instruction": kt.REMOVE_HIGHLIGHTED})
         self.assertEqual(lf["layers"], ["Removed object"])
+        lm = k["limbs"]  # Fix limbs: the crop and its mask, MAT erases, Klein draws from the text
+        self.assertEqual((lm["layers"], lm["children"]), (["Fixed limbs"], [["Fixed limbs area"]]))
+        self.assertEqual((lm["bounds"], lm["uploads"]), ([[68, 18, 124, 104]], [[1120, 944]] * 2))
+        self.assertEqual(lm["prompts"], [kt.limbs_instruction("both arms raised")])
+        self.assertEqual(lm["params"]["instruction"], kt.limbs_instruction("both arms raised"))
+        self.assertEqual((lm["mat"], lm["erased_with"]), ("MAT_Places512_G_fp16.safetensors",) * 2)
+        self.assertTrue(lm["hole"].startswith("atelier_limbs_") and lm["hole"].endswith("_mask.png"))
+        self.assertEqual(lm["recipe"][0], "limbs")
+        self.assertEqual(k["limbs_without_text"],
+                         "ValueError: fix limbs needs how the limb should be")
+        self.assertEqual(k["limbs_no_selection"],
+                         "ValueError: fix limbs needs a brush mark or a selection on the limb")
         w = k["remove_fill_with"]  # what goes there, named instead of what is removed
         self.assertEqual((w["prompts"], w["centres"]),
                          ([kt.fill_instruction("the green wall")], [[128, 128, 128]]))

@@ -7,6 +7,11 @@ only the dark or the bright areas. The group is built once with all six layers; 
 control afterwards only changes a filter (live: rebuilding read the areas again, 10 s on a
 12-megapixel 16-bit photo, a filter change only re-renders).
 
+Develop with Klein (`develop_klein`) does what no filter can (a real HDR look, a recovered sky,
+no haze): the ticked goals and the sliders become one Klein instruction, and only Klein's light is
+kept with the photo's own detail over it (operations.light_lab), in a group just under this one,
+so the sliders, set back to zero, fine-tune it live and its opacity sets how much of it shows.
+
 Requires Krita and PyQt5; import only from code running inside Krita.
 """
 from contextlib import contextmanager
@@ -14,11 +19,16 @@ from contextlib import contextmanager
 from krita import Selection
 from PyQt5.QtCore import QByteArray, Qt
 
+from ..comfyui import workflows as wf
 from ..imaging import tone
+from ..prompting import klein_text
 from ..workbench import nodes
-from . import _krita, mark, plan
+from . import _krita, jobs, light_lab, mark, plan, progress
+from .klein_edit import _params, _run
 
 GROUP = "Atelier develop"
+KLEIN_GROUP = "Atelier develop (Klein)"
+KLEIN_OPERATION = "develop_klein"
 NAMES = {"brightness_contrast": "Brightness and contrast", "shadows": "Shadows",
          "highlights": "Highlights", "local_contrast": "Local contrast", "detail": "Detail",
          "vibrance": "Vibrance"}
@@ -125,6 +135,49 @@ def apply(doc, develop, zone=None, rebuild=False):
         layer.setVisible(visible[key])
     doc.refreshProjection()
     return [NAMES[key] for key in tone.LAYER_KEYS if visible[key]]
+
+
+def develop_klein(doc, goals, develop, seed=None, engine=None, settings=None, on_progress=None,
+                  steps=4):
+    """Klein develops the photo as the ticked `goals` (prompting.klein_text.DEVELOP_GOALS) and
+    the sliders of `develop` (imaging.tone.Develop) ask; it sees the photo without the live
+    develop group and without an earlier Klein develop, which this one replaces. Only Klein's
+    light is kept, the photo's detail comes back (light_lab), in the KLEIN_GROUP group just under
+    the live develop group (or on top)."""
+    instruction = klein_text.develop_instruction(goals, develop)
+    engine, settings = _krita.defaults(engine, settings)
+    seed = jobs.resolve_seed(seed)
+    stages = progress.Stages(on_progress, light_lab.STAGES)
+    width, height = doc.width(), doc.height()
+    size = plan.klein_size(width, height)
+    earlier = next((node for node in nodes.top_level(doc) if node.name() == KLEIN_GROUP), None)
+    live = find_group(doc)
+    with mark.helpers_hidden(doc, hide=[n for n in (earlier, live) if n is not None]):
+        picture = _krita.projection(doc)
+    stages.start("upload")
+    with _krita.scratch() as folder:
+        name = _krita.upload(engine, _krita.scaled(picture, *size), folder, KLEIN_OPERATION,
+                             "image")
+    relit = _run(engine, settings, seed, steps, instruction, size, [name], (width, height),
+                 stages.start("edit"))
+    stages.start("layers")
+    split, radius = light_lab._split(engine, settings, picture, relit, None, width, height, size)
+    above = None
+    if live is not None:
+        stack = [node for node in nodes.top_level(doc) if node != earlier]
+        index = stack.index(live)
+        above = stack[index - 1] if index else None
+    group = light_lab._relit_group(doc, picture, relit, radius, None, split=split,
+                                   name=KLEIN_GROUP, above=above)
+    if earlier is not None:
+        earlier.remove()
+    params = _params(width, height, size, steps, instruction=instruction, goals=list(goals),
+                     develop={key: getattr(develop, key) for key in tone.CONTROLS},
+                     detail_radius=radius,
+                     detail_transfer="gaussian" if split is None else "guided")
+    recipe = jobs.build_recipe(KLEIN_OPERATION, ", ".join(goals), None, settings, seed, params,
+                               model=wf.KLEIN_UNET)
+    return _krita.finish(doc, group, recipe, [], settings)
 
 
 def remove(doc):

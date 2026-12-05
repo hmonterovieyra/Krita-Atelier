@@ -1040,6 +1040,18 @@ class KritaPanelTest(unittest.TestCase):
         self.assertGreater(sum(z["whole_right"]), sum(z["right_before"]), z)  # unticked: all
         self.assertFalse(z["button_off"])
 
+    def test_develop_with_klein_sends_goals_and_sliders_then_sliders_fine_tune(self):
+        k = self.r["develop_tab"]["klein"]
+        self.assertEqual((k["args"], k["sent"], k["error"]), ([["sky"]], [40, 20], ""))
+        # the sliders went into Klein's result: back to zero, Detail kept (Klein's is not)
+        self.assertEqual(k["values"], {"brightness": 0, "contrast": 0, "shadows": 0,
+                                       "highlights": 0, "local_contrast": 0, "detail": 20,
+                                       "vibrance": 0})
+        self.assertEqual(k["layers"], ["Atelier develop (Klein)", "Atelier develop"])
+        self.assertEqual(k["result"], tr("develop_klein_done", "en"))
+        self.assertEqual(self.r["develop_tab"]["klein_nothing"],
+                         {"error": tr("error_develop_klein_nothing", "en"), "calls": 0})
+
     def test_develop_tab_is_live_automatic_and_reset(self):
         d = self.r["develop_tab"]
         self.assertEqual(d["sliders"], {"brightness": [-100, 100, 0], "contrast": [-100, 100, 0],

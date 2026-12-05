@@ -1214,6 +1214,24 @@ STRINGS = {
         "develop_reset_tooltip": "Every control to zero and the develop layers removed. Use it "
                                  "after retouching the photo: the next move reads its dark and "
                                  "bright areas again.",
+        "develop_klein_title": "Develop with Klein",
+        "hint_develop_klein": "What no filter does: tick it and press Develop with Klein. The "
+                              "sliders above go with it in words. Only Klein's light is kept, "
+                              "with the photo's own detail; then the sliders, back at zero, "
+                              "fine-tune it live and the group's opacity says how much shows.",
+        "develop_goal.hdr": "Real HDR",
+        "develop_goal.hdr_tooltip": "As if exposed for both: open shadows and highlights with "
+                                    "their detail back.",
+        "develop_goal.sky": "Recover the sky",
+        "develop_goal.sky_tooltip": "Colour and clouds where the sky is washed out or white.",
+        "develop_goal.haze": "Clear the haze",
+        "develop_goal.haze_tooltip": "Clear air and deeper colours in the distance.",
+        "develop_klein": "Develop with Klein",
+        "develop_klein_tooltip": "FLUX.2 Klein develops the photo as ticked and as the sliders "
+                                 "say, in an Atelier develop (Klein) group under the live one.",
+        "develop_klein_done": "Developed with Klein: the sliders are back at zero to fine-tune it; "
+                              "lower the group's opacity for less.",
+        "error_develop_klein_nothing": "Tick a goal or move a slider (other than Detail) first.",
         "develop_done": "Develop layers: {count}",
         "develop_removed": "Develop removed: the photo is as it was.",
         "hint_create": "Describe the image, enhance the prompt if you want to edit it, and generate "
@@ -2754,6 +2772,27 @@ STRINGS = {
         "develop_reset_tooltip": "Todos los controles a cero y las capas de revelado quitadas. "
                                  "Úselo después de retocar la foto: el próximo cambio vuelve a "
                                  "leer sus zonas oscuras y claras.",
+        "develop_klein_title": "Revelar con Klein",
+        "hint_develop_klein": "Lo que ningún filtro hace: márquelo y pulse Revelar con Klein. Los "
+                              "deslizadores de arriba van con él en palabras. De Klein se toma "
+                              "solo la luz, con el detalle propio de la foto; después los "
+                              "deslizadores, en cero, lo ajustan en vivo y la opacidad del grupo "
+                              "dice cuánto se ve.",
+        "develop_goal.hdr": "HDR real",
+        "develop_goal.hdr_tooltip": "Como expuesta para ambas: sombras abiertas y luces altas con "
+                                    "su detalle recuperado.",
+        "develop_goal.sky": "Recuperar el cielo",
+        "develop_goal.sky_tooltip": "Color y nubes donde el cielo está lavado o blanco.",
+        "develop_goal.haze": "Quitar la bruma",
+        "develop_goal.haze_tooltip": "Aire limpio y colores más profundos a lo lejos.",
+        "develop_klein": "Revelar con Klein",
+        "develop_klein_tooltip": "FLUX.2 Klein revela la foto según lo marcado y lo que dicen los "
+                                 "deslizadores, en un grupo Atelier develop (Klein) bajo el de "
+                                 "revelado en vivo.",
+        "develop_klein_done": "Revelado con Klein: los deslizadores volvieron a cero para el ajuste "
+                              "fino; baje la opacidad del grupo para que se note menos.",
+        "error_develop_klein_nothing": "Primero marque un objetivo o mueva un deslizador (que no "
+                                       "sea Detalle).",
         "develop_done": "Capas de revelado: {count}",
         "develop_removed": "Revelado quitado: la foto quedó como estaba.",
         "hint_create": "Describa la imagen, mejore el prompt si quiere editarlo y genérela como "

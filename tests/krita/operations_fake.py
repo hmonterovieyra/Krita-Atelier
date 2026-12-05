@@ -713,6 +713,7 @@ def build(out_dir):
     edit_doc.close()
     res["integrate"] = _integrate(settings)
     res["cleanup"] = _cleanup(settings)
+    res["develop_klein"] = _develop_klein(settings)
     res["points"] = _points(settings)
     res["straighten"] = _straighten(settings)
     res["remove_shadow"] = _remove_shadow()
@@ -809,6 +810,39 @@ def _integrate(settings):
     doc.close()
     plain.close()
     return out
+
+
+def _develop_klein(settings):
+    """Develop with Klein: goals and sliders as a prompt; only Klein's light is kept, under the
+    live develop group, which then fine-tunes it."""
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.imaging.tone import Develop
+    from krita_atelier.operations import develop
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    doc = new_document("develop-klein", 600, 400)
+    photo = QImage(600, 400, QImage.Format_ARGB32)
+    photo.fill(QColor(90, 100, 110))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    engine = FakeEngine()
+    plain = develop.develop_klein(doc, ["hdr"], Develop(), seed=2, engine=engine,
+                                  settings=settings)
+    out["plain"] = {"top": top_names(doc)[-1], "children": [c.name() for c in plain.layer.childNodes()],
+                    "operation": plain.recipe.operation, "model": plain.recipe.checkpoint,
+                    "prompt": engine.graphs[0]["prompts"][0]}
+    develop.apply(doc, Develop(shadows=30))
+    again = develop.develop_klein(doc, ["sky"], Develop(shadows=40, detail=20), seed=3,
+                                  engine=engine, settings=settings)
+    out["under_live"] = {"order": top_names(doc), "goals": again.recipe.params["goals"],
+                         "prompt": [g for g in engine.graphs if g["prompts"]][-1]["prompts"][0]}
+    out["nothing"] = capture(lambda: develop.develop_klein(doc, [], Develop(detail=50),
+                                                           engine=engine, settings=settings))
+    doc.close()
+    return out
+
+
+def top_names(doc):
+    return [n.name() for n in doc.rootNode().childNodes() if n.type() != "selectionmask"]
 
 
 def _cleanup_klein(settings):

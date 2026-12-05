@@ -115,6 +115,22 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(e["pixel"], [30, 90, 200, 255])
         self.assertEqual(e["recipe"], {"operation": "edit", "seed": 4, "references": 3, "path": True})
 
+    def test_develop_with_klein_keeps_its_light_under_the_live_develop_group(self):
+        d = self.result["develop_klein"]
+        p = d["plain"]
+        self.assertEqual((p["top"], p["children"]),
+                         ("Atelier develop (Klein)", ["Relit light", "Original detail"]))
+        self.assertEqual((p["operation"], p["model"]), ("develop_klein", "flux-2-klein-4b-Q4_K_M.gguf"))
+        self.assertTrue(p["prompt"].startswith("Develop image 1 as a photograph: a natural HDR"))
+        u = d["under_live"]
+        # a new run replaces the last one; the live sliders stay on top to fine-tune it
+        self.assertEqual(u["order"][-2:], ["Atelier develop (Klein)", "Atelier develop"])
+        self.assertEqual(u["order"].count("Atelier develop (Klein)"), 1)
+        self.assertEqual(u["goals"], ["sky"])
+        self.assertIn("open up the shadows", u["prompt"])
+        self.assertNotIn("detail", u["prompt"].split(":")[1].split(".")[0])
+        self.assertTrue(d["nothing"].startswith("ValueError: developing with Klein needs"))
+
     def test_cleanup_with_klein_is_told_what_to_remove_and_keeps_only_what_it_changed(self):
         k = self.result["cleanup"]["klein"]
         ch = k["change"]

@@ -2342,6 +2342,34 @@ def build(out_dir):
     zone.update({"whole_right": row_at(100), "button_off": dp.develop_zone_button.isEnabled()})
     dev_doc.setSelection(None)
     develop["zone"] = zone
+    # Develop with Klein: the goals and the sliders go to Klein; the sliders are then set back
+    # to zero (Detail stays: Klein's detail is not kept) and fine-tune its result live
+    from krita_atelier.imaging import tone
+    dp._develop_zone = None
+    dp.develop_zone_check.blockSignals(True)
+    dp.develop_zone_check.setChecked(False)
+    dp.develop_zone_check.blockSignals(False)
+    dp._set_develop_sliders(tone.Develop(shadows=40, detail=20))
+    for key, box in dp.develop_klein_checks.items():
+        box.setChecked(key == "sky")
+    dp.develop_klein_button.click()
+    process_events_until(lambda: bool(dev_ops.develop_klein.calls))
+    process_events_until(lambda: dp._job is None)
+    call = dev_ops.develop_klein.calls[-1] if dev_ops.develop_klein.calls else {}
+    sent = call.get("develop")
+    develop["klein"] = {"args": call.get("args"),
+                        "sent": [sent.shadows, sent.detail] if sent is not None else None,
+                        "error": dp.error_label.text(),
+                        "values": {k: s.value() for k, s in dp.develop_sliders.items()},
+                        "layers": top_level(dev_doc)[-2:],
+                        "result": dp.result_label.text()}
+    dp._set_develop_sliders(tone.Develop(detail=30))
+    for box in dp.develop_klein_checks.values():
+        box.setChecked(False)
+    calls = len(dev_ops.develop_klein.calls)
+    dp.develop_klein_button.click()
+    develop["klein_nothing"] = {"error": dp.error_label.text(),
+                                "calls": len(dev_ops.develop_klein.calls) - calls}
     res["develop_tab"] = develop
     dev_doc.close()
 

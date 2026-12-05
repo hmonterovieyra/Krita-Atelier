@@ -159,14 +159,15 @@ def _transfer(engine, settings, picture, relit, radius):
                                width, height) for key in ("light", "detail"))
 
 
-def _relit_group(doc, picture, relit, radius, area, detail=None, split=None):
+def _relit_group(doc, picture, relit, radius, area, detail=None, split=None, name=RELIT_GROUP,
+                 above=None):
     """The "Atelier relight" group: the light, the photo's detail over it in Grain merge (limited
     to `detail`, gray bytes, when given: there `relit` itself shows as "New background") and
     `area` as the group's mask. `split` is the light transfer node's (light, detail); without it
     `relit` (a document-sized QImage) is blurred as the light and the photo's high pass is the
-    detail."""
+    detail. `name` and `above` (the node it goes just over; default the top) place the group."""
     width, height = doc.width(), doc.height()
-    group = nodes.add_group(doc, doc.rootNode(), RELIT_GROUP, above=_top(doc))
+    group = nodes.add_group(doc, doc.rootNode(), name, above=above or _top(doc))
     group.setVisible(False)
     try:
         if split is not None:

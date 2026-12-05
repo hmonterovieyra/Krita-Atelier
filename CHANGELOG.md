@@ -8,6 +8,11 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Develop > **Develop with Klein**: what no filter does (Real HDR, Recover the sky, Clear the
+  haze) is ticked, and the sliders go with it in words. FLUX.2 Klein develops the photo; only its
+  light is kept, with the photo's own detail, in an Atelier develop (Klein) group under the live
+  develop group. The sliders go back to zero (Detail stays) to fine-tune it live, and the group's
+  opacity says how much shows.
 - Landscape > Clean up the scene > Remove clutter: **Remove with Klein** comes first. The ticked
   kinds (cables, poles, lamps, signs, trash, cones, antennas, people, cars) and an **Also remove**
   field become a prompt, and FLUX.2 Klein takes them out of the whole photo with no mask. Only

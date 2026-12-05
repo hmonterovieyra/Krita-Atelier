@@ -296,3 +296,46 @@ def clean_instruction(things, kept=()):
     keep = ", ".join(kept + ["the sky", "the colours", "the light and the shadows"])
     return (f"Remove from the photo: {'; '.join(things)}. {CLEAN_FILL} Keep everything else "
             f"exactly as it is: {keep}. Do not add anything.")
+
+
+DEVELOP_GOALS = {  # what only a model can do (no filter recovers a blown sky), in this order
+    "hdr": "a natural HDR look, as if exposed for both the shadows and the highlights: open up "
+           "the dark shadows and recover the detail in the bright highlights",
+    "sky": "recover the sky: real blue colour and cloud detail where it is washed out or white",
+    "haze": "clear the haze: crisp clear air and deeper colours in the distance",
+}
+_DEVELOP_SLIDERS = (  # (control, said when above zero, said when below); detail is not said:
+    # only Klein's light is kept and the photo's own detail comes back
+    ("brightness", "make the exposure brighter", "make the exposure darker"),
+    ("contrast", "raise the contrast", "lower the contrast"),
+    ("shadows", "open up the shadows", None),
+    ("highlights", "bring down the highlights", None),
+    ("local_contrast", "add local contrast and depth", None),
+    ("vibrance", "make the colours more vibrant", "mute the colours"),
+)
+DEVELOP_KEEP = ("Keep everything in the photo exactly as it is: the people, their faces, the "
+                "objects, the composition and the textures. Change only the exposure, the tones "
+                "and the colours.")
+
+
+def _degree(value):
+    size = abs(value)
+    return " slightly" if size <= 30 else " strongly" if size > 70 else ""
+
+
+def develop_instruction(goals, develop):
+    """Develop with Klein: the ticked `goals` (DEVELOP_GOALS keys) and the moved sliders of
+    `develop` (imaging.tone.Develop), each said with its degree, as one instruction.
+    ValueError for an unknown goal or when nothing is asked."""
+    unknown = [goal for goal in goals if goal not in DEVELOP_GOALS]
+    if unknown:
+        raise ValueError(f"unknown develop goals {unknown}; expected some of {tuple(DEVELOP_GOALS)}")
+    parts = [phrase for goal, phrase in DEVELOP_GOALS.items() if goal in goals]
+    for control, up, down in _DEVELOP_SLIDERS:
+        value = getattr(develop, control)
+        said = up if value > 0 else down if value < 0 else None
+        if said:
+            parts.append(said + _degree(value))
+    if not parts:
+        raise ValueError("developing with Klein needs a goal or a moved slider")
+    return f"Develop image 1 as a photograph: {'; '.join(parts)}. {DEVELOP_KEEP}"

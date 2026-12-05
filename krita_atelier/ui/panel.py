@@ -49,7 +49,7 @@ from ..vision import clutter, inventory, scenery
 from ..interview.questions import build_interview, interview_section
 from ..prompting.llm import (OllamaClient, enhance_with_llm, ensure_server, prepare_concept,
                              prepare_for_klein)
-from ..prompting import sizes
+from ..prompting import klein_text, sizes
 from . import payload
 from .catalog_picker import CatalogPicker
 from .mask_panel import MaskPanel
@@ -179,7 +179,7 @@ def default_operations():
                            cleanup_find=cleanup.find, cleanup=cleanup.clean,
                            cleanup_klein=cleanup.remove_with_klein,
                            develop_analyze=develop.analyze, develop_apply=develop.apply,
-                           develop_remove=develop.remove,
+                           develop_remove=develop.remove, develop_klein=develop.develop_klein,
                            smooth_find=smooth.find, smooth=smooth.smooth,
                            scene_scale=scene_scale.measure,
                            portrait_analyze=portrait.analyze, portrait_parts=portrait.find_parts,
@@ -824,6 +824,24 @@ class AtelierPanel(QWidget):
         self.develop_reset_button = self._button("develop_reset", self.on_develop_reset)
         self.develop_reset_button.setToolTip(self._t("develop_reset_tooltip"))
         layout.addWidget(self.develop_reset_button)
+        # what no filter does (a real HDR look, a recovered sky, no haze): the goals and the
+        # sliders become one Klein instruction; the sliders then fine-tune its result live
+        box = QGroupBox(self._t("develop_klein_title"), page)
+        column = QVBoxLayout(box)
+        hint = QLabel(self._t("hint_develop_klein"), box)
+        hint.setWordWrap(True)
+        column.addWidget(hint)
+        self.develop_klein_checks = {}
+        for goal in klein_text.DEVELOP_GOALS:
+            check = QCheckBox(self._t("develop_goal." + goal), box)
+            check.setToolTip(self._t("develop_goal." + goal + "_tooltip"))
+            self.develop_klein_checks[goal] = check
+            column.addWidget(check)
+        self.develop_klein_button = self._primary(self._button("develop_klein",
+                                                               self.on_develop_klein))
+        self.develop_klein_button.setToolTip(self._t("develop_klein_tooltip"))
+        column.addWidget(self.develop_klein_button)
+        layout.addWidget(box)
 
     def _build_remove_tab(self, page, layout):
         form = QFormLayout()
@@ -6132,6 +6150,28 @@ class AtelierPanel(QWidget):
             self._run_develop(self._develop_values(), rebuild=True)
             if not self.error_label.text():
                 self.result_label.setText(self._t("develop_zone_done"))
+
+    def on_develop_klein(self):
+        """Klein develops the photo as the ticked goals and the sliders ask; then the sliders it
+        took go back to zero (Detail stays: only Klein's light is kept) and fine-tune it live."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        goals = [goal for goal, check in self.develop_klein_checks.items() if check.isChecked()]
+        develop = self._develop_values()
+        try:
+            klein_text.develop_instruction(goals, develop)
+        except ValueError:
+            return self._show_error(self._t("error_develop_klein_nothing"))
+
+        def done(_result):
+            self._set_develop_sliders(tone.Develop(detail=develop.detail))
+            self._run_develop(tone.Develop(detail=develop.detail))
+            if not self.error_label.text():
+                self.result_label.setText(self._t("develop_klein_done"))
+        self._run("develop_klein", lambda doc, engine, progress: self._ops.develop_klein(
+            doc, goals, develop=develop, seed=self._seed(), engine=engine,
+            settings=self._settings, on_progress=progress), done=done)
 
     def on_develop_reset(self):
         """Every control to zero and the develop group out (the next move reads the photo's

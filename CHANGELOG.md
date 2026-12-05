@@ -8,6 +8,15 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- **Popular** / **Populares** tab in Painters and styles: 20 new styles in four groups, animation
+  (Pixar-style 3D, classic Disney, claymation, a TV cartoon like The Simpsons, Studio Ghibli),
+  comics (strips like Mafalda, Peanuts and Calvin and Hobbes), video games (GTA, Minecraft, Zelda:
+  Breath of the Wild, Fortnite, Borderlands, NES 8-bit, PlayStation 1 low-poly) and hand drawing
+  (coloured pencils, a child's crayons, markers, ballpoint, chalk on a blackboard), next to the
+  existing anime, manga, comics, pixel art and cel shading. Each style shows an example the plugin
+  rendered itself (`scripts/render_styles.py`); the painting uses only its words, because a whole
+  example as a reference leaked its scene into the picture. The two picker modes are now tabs.
+
 - **Fix limbs** / **Corregir extremidades** (People): paint the brown mark over a badly made
   arm, leg or hand and write how it should be; the mark is erased with MAT and FLUX.2 Klein draws
   the limb anew on a "Fixed limbs" layer. On real broken images (a three-legged gymnast, a

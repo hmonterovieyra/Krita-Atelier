@@ -1462,6 +1462,13 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["picker_search_first"], ["pablo_picasso:tauromaquia"])
         self.assertTrue(self.r["picker_style_mode_has_surrealism"])
         self.assertTrue(self.r["picker_painter_mode_has_matta"])
+        popular = self.r["picker_popular"]
+        self.assertEqual(popular["tabs"], ["By style", "By painter", "Popular"])
+        self.assertTrue(popular["has_minecraft"])
+        self.assertTrue(popular["first_expanded"])
+        self.assertTrue(popular["heading_chosen"])  # nothing added
+        self.assertFalse(popular["heading_example"])
+        self.assertEqual(popular["style_example"], [True, True])
 
     def test_picker_choices_reach_the_enhancer(self):
         e = self.r["picker_enhance"]

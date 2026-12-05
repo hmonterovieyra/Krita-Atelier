@@ -809,8 +809,23 @@ def build(out_dir):
     picker.add_button.click()
     picker.search_edit.setText("")
     res["picker_style_mode_has_surrealism"] = "surrealism" in picker.visible_ids()
-    picker.mode_combo.setCurrentIndex(picker.mode_combo.findData("painter"))
+    picker.set_mode("painter")
     res["picker_painter_mode_has_matta"] = "roberto_matta" in picker.visible_ids()
+    picker.set_mode("popular")
+    res["picker_popular"] = {"tabs": [picker.mode_tabs.tabText(i)
+                                      for i in range(picker.mode_tabs.count())],
+                             "has_minecraft": "minecraft" in picker.visible_ids(),
+                             "first_expanded": picker.tree.topLevelItem(0).isExpanded()}
+    before = picker.chosen()
+    picker.tree.setCurrentItem(picker.tree.topLevelItem(0))
+    picker.add_button.click()  # a group heading is not chosen
+    res["picker_popular"]["heading_chosen"] = picker.chosen() == before
+    res["picker_popular"]["heading_example"] = picker.example_label.isVisible()
+    picker.tree.setCurrentItem(picker.tree.topLevelItem(0).child(0))
+    res["picker_popular"]["style_example"] = [picker.example_label.isVisibleTo(picker),
+                                              not picker.example_label.pixmap().isNull()]
+    picker.set_mode("style")
+    picker.set_mode("painter")
     picker.choose("salvador_dali", 0.8)
     panel.enhance_button.click()
     res["picker_enhance"] = {"techniques": enhancer.calls[-1]["args"][2],

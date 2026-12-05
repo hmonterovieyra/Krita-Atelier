@@ -47,6 +47,13 @@ STRINGS = {
         "catalog_search": "Search painter, style, period or technique...",
         "by_style": "By style",
         "by_painter": "By painter",
+        "by_popular": "Popular",
+        "popular_group.animation": "Animation",
+        "popular_group.comics": "Comics",
+        "popular_group.games": "Video games",
+        "popular_group.drawing": "Hand drawing",
+        "catalog_example": "Example made by the plugin's own model, to show the style; it is not "
+                           "used to paint.",
         "catalog_add": "Add selected",
         "catalog_clash": "{new} does not mix with {old}: FLUX.2 Klein keeps only one of them. "
                          "Remove {old} first, or use Per region to paint them in two places.",
@@ -1535,6 +1542,13 @@ STRINGS = {
         "catalog_search": "Buscar pintor, estilo, período o técnica...",
         "by_style": "Por estilo",
         "by_painter": "Por pintor",
+        "by_popular": "Populares",
+        "popular_group.animation": "Animación",
+        "popular_group.comics": "Cómics",
+        "popular_group.games": "Videojuegos",
+        "popular_group.drawing": "Dibujo a mano",
+        "catalog_example": "Ejemplo hecho por el modelo del propio plugin, para mostrar el estilo; "
+                           "no se usa para pintar.",
         "catalog_add": "Agregar seleccionado",
         "catalog_clash": "{new} no se mezcla con {old}: FLUX.2 Klein conserva solo uno de los dos. "
                          "Quite {old} antes, o use Por región para pintarlos en dos lugares.",

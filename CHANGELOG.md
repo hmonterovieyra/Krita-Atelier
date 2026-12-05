@@ -177,6 +177,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Humanize no longer gives an animal a third front leg: on a cat lying on a table, "front legs lifted
+  and turned into arms" kept the paws and added a leg. The arms now hold open human hands with five
+  fingers in front of the chest at every level from moderate, which drew two hands and no front legs
+  on a lying cat, a lying pencil dog, a sitting cat and a watercolour cat. Clothes stay above the
+  waist (a shirt and a jacket, then a tie) unless the legs are human: trousers and shoes on an
+  animal that keeps its hind legs drew a second, standing body in front of it.
 - Back to photo with Klein (and every Klein edit) no longer leaves doubled, blurred edges once
   blended over the photo: the picture being edited is encoded at the size of the result instead
   of being rescaled to one megapixel, which made Klein shift edges by up to ~13 px of a 4032 px

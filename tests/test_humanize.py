@@ -44,13 +44,13 @@ class InstructionTest(unittest.TestCase):
         # a real cat; the trait itself has to change (2026-12-04)
         self.assertTrue(hz.instruction("cat", "animal", 50).startswith(
             "Give the cat some human traits: human-like eyes with eyebrows, a clear smile, a "
-            "small human-like nose and its two front legs lifted off the ground and turned into "
-            "human arms ending in hands with five fingers."))
+            "small human-like nose and human arms with open human hands with five long fingers "
+            "and a thumb in place of its front legs, the hands held up in front of its chest."))
         self.assertTrue(hz.instruction("cat", "animal", 75).startswith(
             "Turn the cat into a half-human cat character: human eyes with eyebrows and "
             "eyelashes, a wide human smile, a human-like face with a human nose and lips and "
-            "human arms with hands with five fingers in place of its front legs, the hands "
-            "raised."))
+            "human arms with open human hands with five fingers and a thumb in place of its front "
+            "legs, the hands held up in front of its chest."))
         self.assertTrue(hz.instruction("cat", "animal", 100).startswith(
             "Turn the cat into a strongly humanized cat character: fully human eyes with white "
             "sclera, eyebrows and eyelashes, a broad human smile showing teeth,"))
@@ -177,10 +177,17 @@ class LegsReplaceHindLegsTest(unittest.TestCase):
 
 
 class NoExtraLimbsTextTest(unittest.TestCase):
-    def test_moderate_arms_lift_the_front_legs_off_the_ground(self):
-        # a real Klein run kept the front legs on the ground beside new raised hands otherwise
-        self.assertIn("its two front legs lifted off the ground and turned into human arms",
-                      hz.instruction("dog", "animal", 50))
+    def test_arms_hold_open_hands_in_front_of_the_chest(self):
+        # User: "revisa acabo de humanizar un gato y quedó con tre patas delanteras". On a real
+        # cat lying on a table "front legs lifted off the ground" kept the paws and added a third
+        # leg; hands "raised" left a lying dog's front legs on the ground beside new arms; open
+        # hands held in front of the chest drew two hands and no front legs on both (2026-12-05)
+        for strength in (50, 75, 100):
+            text = hz.instruction("dog", "animal", strength)
+            self.assertIn("open human hands with five", text)
+            self.assertIn("the hands held up in front of its chest", text)
+            self.assertNotIn("lifted off the ground", text)
+            self.assertNotIn("the hands raised", text)
 
     def test_standing_on_human_legs_does_not_say_hind_legs(self):
         text = hz.instruction("cat", "animal", 100, enabled=("legs", "posture"))
@@ -188,6 +195,33 @@ class NoExtraLimbsTextTest(unittest.TestCase):
         self.assertNotIn("on its hind legs", text)
         self.assertIn("standing upright on its hind legs",
                       hz.instruction("cat", "animal", 100, enabled=("posture",)))
+
+
+class ClothesWithoutLegsTest(unittest.TestCase):
+    """Trousers and shoes on an animal whose hind legs stay drew a second, standing body in front
+    of the lying one (a real cat and dog at 75 and 100 %, 2026-12-05)."""
+
+    def test_clothes_stay_above_the_waist_without_human_legs(self):
+        self.assertIn("a shirt and a jacket",
+                      hz.instruction("cat", "animal", 75, enabled=("clothing",)))
+        text = hz.instruction("cat", "animal", 100, enabled=("eyes", "clothing"))
+        self.assertIn("a shirt, a jacket and a tie", text)
+        for word in ("trousers", "shoes"):
+            self.assertNotIn(word, text)
+
+    def test_human_legs_wear_trousers_and_shoes(self):
+        self.assertIn("a shirt and trousers", hz.instruction(
+            "cat", "animal", 75, enabled=("legs", "clothing")))
+        self.assertIn("a full outfit with a shirt, trousers and shoes", hz.instruction(
+            "cat", "animal", 100, enabled=("legs", "clothing")))
+
+    def test_subtle_legs_keep_the_clothes_above_the_waist(self):
+        text = hz.instruction("cat", "animal", {"legs": 20, "clothing": 100})
+        self.assertNotIn("trousers", text)
+
+    def test_an_object_still_gets_its_own_clothes(self):
+        self.assertIn(hz._OBJECT["clothing"][3],
+                      hz.instruction("teapot", "object", 100, enabled=("clothing",)))
 
 
 class StrengthPerTraitTest(unittest.TestCase):

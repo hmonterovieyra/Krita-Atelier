@@ -229,11 +229,13 @@ and clothes, each with its own slider. Tick the ones to change and set how much 
 (1 to 100 %, in four steps: subtle 1-25 %, moderate 26-50 %, strong 51-75 %, full 76-100 %);
 eyes, expression, face and arms are ticked at first, all at 50 %. The strongest trait says how far
 the whole change goes ("some human traits" up to "a strongly humanized character"), and it stands
-up only when its standing-upright slider is strong. Each trait has its own words at each step (arms: paws with longer toes, then the
-front legs lifted and turned into arms with hands, then human arms, then human arms and
+up only when its standing-upright slider is strong. Each trait has its own words at each step (arms: paws with longer toes, then
+human arms holding open hands with five fingers in front of the chest, then longer arms with
 shoulders), because Klein ignores words such as "half human" or "strongly"; the line under the
 sliders shows each trait with its strength and step. From moderate on, arms and hands replace the front legs and
 legs replace the hind legs, so the result never has extra limbs: with both, only two arms and two legs are left.
+Clothes stay above the waist (a shirt, a jacket, a tie) unless the legs are human too: trousers
+and shoes on an animal that keeps its hind legs drew a second, standing body in front of it.
 With the local model on, the vision model first looks at the picture's style, and Klein is told
 to keep it: a pencil sketch or a watercolour stays one, a photo stays photorealistic (on real
 pictures it named "pencil sketch", "watercolor painting" and "digital photo"); the result says

@@ -33,12 +33,15 @@ _ANIMAL = {  # each trait at the four levels
              "a human-like face with a human nose and lips",
              "a human face shape with cheeks, a human nose and lips, only its fur and ears left "
              "of the animal"),
+    # open hands held in front of the chest: "lifted off the ground" kept a lying cat's paws and
+    # added a third leg, "raised" kept a lying dog's front legs beside the new arms (2026-12-05)
     "limbs": ("front paws with longer, finger-like toes",
-              "its two front legs lifted off the ground and turned into human arms ending in hands "
-              "with five fingers",
-              "human arms with hands with five fingers in place of its front legs, the hands raised",
-              "long human arms and shoulders with big hands with five fingers in place of its "
-              "front legs, the hands raised"),
+              "human arms with open human hands with five long fingers and a thumb in place of its "
+              "front legs, the hands held up in front of its chest",
+              "human arms with open human hands with five fingers and a thumb in place of its front "
+              "legs, the hands held up in front of its chest",
+              "long human arms and shoulders with big open human hands with five fingers and a "
+              "thumb in place of its front legs, the hands held up in front of its chest"),
     "legs": ("hind paws with longer toes",
              "short human legs with feet in place of its hind legs",
              "human legs with human feet in place of its hind legs",
@@ -50,9 +53,13 @@ _ANIMAL = {  # each trait at the four levels
                     "a human torso and human body proportions"),
     "skin": ("a little less fur around its eyes", "bare skin around its eyes and mouth",
              "human skin on its face and hands", "human skin on its face, hands and arms"),
+    # above the waist: trousers and shoes on an animal that keeps its hind legs drew a second,
+    # standing body in front of the lying one (2026-12-05); _CLOTHES_ON_LEGS once it has human legs
     "clothing": ("a small accessory such as a scarf or a bow", "a simple shirt",
-                 "a shirt and trousers", "a full outfit with a shirt, trousers and shoes"),
+                 "a shirt and a jacket", "a shirt, a jacket and a tie"),
 }
+_CLOTHES_ON_LEGS = ("a small accessory such as a scarf or a bow", "a simple shirt",
+                    "a shirt and trousers", "a full outfit with a shirt, trousers and shoes")
 _OBJECT = {
     "eyes": ("two small dot eyes", "two eyes", "two big expressive eyes with eyebrows",
              "two big human eyes with eyebrows and eyelashes"),
@@ -177,6 +184,8 @@ def instruction(subject, kind, strength, enabled=DEFAULT_ASPECTS, keep=TRAITS, m
         if levels.get("legs", 0) >= 2:  # it stands on the human legs, not the hind legs
             lead = lead.replace("on its hind legs", "on its two human legs")
     lead = lead.format(s=subject)
+    if kind == "animal" and levels.get("legs", 0) >= 2:
+        words = dict(words, clothing=_CLOTHES_ON_LEGS)
     traits = [words[aspect][levels[aspect] - 1] for aspect in listed]
     parts = [f"{lead}: {_listed(traits)}." if traits else f"{lead}."]
     if kind == "animal":

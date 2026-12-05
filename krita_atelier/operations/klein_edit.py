@@ -326,14 +326,22 @@ def _patched(region, mask):
 GROUP_NAME = "Klein techniques"
 
 
+def keep_weight(strength):
+    """The keep LoRA's weight for a style strength (0 < s <= 1): 1 - s, None at full strength
+    (the words alone paint the whole style)."""
+    weight = round(1 - strength, 2)
+    return weight or None
+
+
 def mix(doc, choices, description="", masks=None, references=(), seed=None, engine=None,
         settings=None, on_progress=None, lang="en", steps=4, strength=1.0, use_paintings=True):
     """Repaint the visible canvas once per technique (its catalog phrase as a Klein instruction),
     one "Technique: …" layer each, mixed at their weights and limited to their region like the
     SDXL mix; returns a MixResult. Klein's distilled model cannot repaint part way (a partial
-    denoise gives back the photo), so `strength` (0 < s <= 1) is how much of the repaint shows
-    over the canvas: below 1 the layers go in a "Klein techniques" group at that opacity, which
-    the user can still change in Krita. With `use_paintings`, a public-domain painter shipped in
+    denoise gives back the photo), so `strength` (0 < s <= 1) is said through the keep LoRA when
+    it is installed: Klein keeps 1 - s of the canvas and paints a whole picture, at full opacity
+    for the fine tuning in Krita. Without it, `strength` is how much of the repaint shows over
+    the canvas: below 1 the layers go in a "Klein techniques" group at that opacity. With `use_paintings`, a public-domain painter shipped in
     catalog.paintings is painted from a detail of their real painting, read as image 2; the
     references follow it."""
     if not 0 < strength <= 1:
@@ -364,7 +372,9 @@ def mix(doc, choices, description="", masks=None, references=(), seed=None, engi
         canvas_name = _krita.upload(engine, _krita.scaled(canvas, *size), folder, "mix", "canvas")
     uploaded = _upload_references(engine, refs, "mix")
     layers, per_choice, group = [], [], None
-    if strength < 1:
+    keep = keep_weight(strength) if wf.KEEP_LORA in _loras(engine) else None
+    loras = ((wf.KEEP_LORA, keep),) if keep else ()
+    if strength < 1 and keep is None:
         existing = doc.rootNode().childNodes()
         group = nodes.add_group(doc, doc.rootNode(), GROUP_NAME,
                                 above=existing[-1] if existing else None)
@@ -386,7 +396,7 @@ def mix(doc, choices, description="", masks=None, references=(), seed=None, engi
         steps_cb = (lambda value, maximum, i=index: report(i, value, maximum)
                     ) if on_progress is not None else None
         image = _run(engine, settings, seed, steps, instruction, size, images,
-                     (width, height), steps_cb)
+                     (width, height), steps_cb, loras=loras)
         if group is None:
             layer = _krita.add_top_layer(doc, names[index], image)
         else:
@@ -408,7 +418,7 @@ def mix(doc, choices, description="", masks=None, references=(), seed=None, engi
     doc.refreshProjection()
     recipe = jobs.build_recipe("technique_mix", description, None, settings, seed,
                                _params(width, height, size, steps, techniques=per_choice,
-                                       source="canvas", strength=strength),
+                                       source="canvas", strength=strength, keep_lora=keep),
                                _entries(refs, uploaded), model=wf.KLEIN_UNET)
     path, save_warnings = jobs.save_recipe(recipe, doc.fileName(), settings)
     return MixResult(layers=layers, recipe=recipe, recipe_path=path,

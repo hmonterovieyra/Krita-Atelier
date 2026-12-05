@@ -392,6 +392,10 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
                                              "opacity": 153, "children": ["Technique: Watercolor"],
                                              "layer_opacity": 255, "recipe_strength": 0.6})
         self.assertTrue(k["bad_strength"].startswith("ValueError: "), k["bad_strength"])
+        # the keep LoRA installed: the strength is how much Klein keeps of the canvas
+        self.assertEqual(k["mix_keep"], {"parent": "root", "layer_opacity": 255,
+                                         "loras": [["f2k_4B_consist_20260314.safetensors", 0.4]],
+                                         "recipe": [0.6, 0.4, None]})
         # Van Gogh: the canvas and a detail of The Starry Night, read as image 2
         p = k["mix_painting"]
         self.assertEqual(p["uploads"], [[1248, 832], p["detail_size"]])

@@ -696,6 +696,31 @@ def build(out_dir):
         "layer_opacity": soft.layers[0].opacity(),
         "recipe_strength": soft.recipe.params.get("strength")}
     group.setVisible(False)
+
+    # the keep LoRA installed: Klein itself paints less of the style (no group, full opacity)
+    class KeepKlein(FakeEngine):
+        def loras(self):
+            return [wf_mod.KEEP_LORA]
+
+    keep_engine = KeepKlein()
+    kept = kl.mix(edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0, region="")],
+                  seed=3, engine=keep_engine, settings=settings, strength=0.6)
+    for layer in kept.layers:
+        layer.setVisible(False)
+    edit_doc.refreshProjection()
+    full = kl.mix(edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0, region="")],
+                  seed=3, engine=keep_engine, settings=settings)
+    res["klein"]["mix_keep"] = {
+        "parent": kept.layers[0].parentNode().name() if kept.layers[0].parentNode() else None,
+        "layer_opacity": kept.layers[0].opacity(),
+        "loras": [(g["inputs"]["LoraLoaderModelOnly"]["lora_name"],
+                   g["inputs"]["LoraLoaderModelOnly"]["strength_model"])
+                  for g in keep_engine.graphs if "LoraLoaderModelOnly" in g["inputs"]],
+        "recipe": (kept.recipe.params.get("strength"), kept.recipe.params.get("keep_lora"),
+                   full.recipe.params.get("keep_lora"))}
+    for layer in full.layers:
+        layer.setVisible(False)
+    edit_doc.refreshProjection()
     # a public-domain painter: a detail of their real painting goes in as image 2
     from PyQt5.QtGui import QImage
     from krita_atelier.catalog import paintings

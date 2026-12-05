@@ -73,9 +73,12 @@ STRINGS = {
         "reference_weight": "Weight",
         "drop_references": "Or drag image files onto this tab",
         "model_menu": "Model",
-        "technique_strength_klein": "With FLUX.2 Klein: how much of its full repaint shows over the "
-                                    "canvas (the opacity of the \"Klein techniques\" group, which "
-                                    "you can still change in Krita). 1 shows the whole repaint.",
+        "technique_strength_klein": "With FLUX.2 Klein: how much of the style Klein paints. With the "
+                                    "keep LoRA (f2k_4B_consist) installed, Klein itself keeps more "
+                                    "of the canvas at lower values and the layers stay at full "
+                                    "opacity for the fine tuning in Krita; without it, this is the "
+                                    "opacity of the \"Klein techniques\" group. 1 paints the whole "
+                                    "style.",
         "remove_what": "What to remove",
         "remove_what_placeholder": "e.g. the fox, the lamp post (FLUX.2 Klein)",
         "remove_what_tooltip": "FLUX.2 Klein needs the name of what to remove; SDXL fills the mark "
@@ -1599,9 +1602,12 @@ STRINGS = {
         "reference_weight": "Peso",
         "drop_references": "O arrastre archivos de imagen a esta pestaña",
         "model_menu": "Modelo",
-        "technique_strength_klein": "Con FLUX.2 Klein: cuánto de su repintado completo se ve sobre "
-                                    "el lienzo (la opacidad del grupo \"Klein techniques\", que "
-                                    "puede seguir cambiando en Krita). 1 muestra todo el repintado.",
+        "technique_strength_klein": "Con FLUX.2 Klein: cuánto del estilo pinta Klein. Con la LoRA "
+                                    "de conservar (f2k_4B_consist) instalada, el propio Klein "
+                                    "conserva más del lienzo con valores bajos y las capas quedan "
+                                    "a opacidad completa para el ajuste fino en Krita; sin ella, "
+                                    "es la opacidad del grupo \"Klein techniques\". 1 pinta todo "
+                                    "el estilo.",
         "remove_what": "Qué quitar",
         "remove_what_placeholder": "p. ej. el zorro, el poste de luz (FLUX.2 Klein)",
         "remove_what_tooltip": "FLUX.2 Klein necesita el nombre de lo que hay que quitar; SDXL "

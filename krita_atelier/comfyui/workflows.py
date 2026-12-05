@@ -345,6 +345,9 @@ REMOVE_LORA_STRENGTH = 1.1
 ERASE_LORA = "erase_v1/erase_v1_diffusers.safetensors"  # slopshop's erase-v1 for Klein 4B: the
 # mask as image 2; checked on a real photo it removed what fal's box LoRA left (a figure, a rock)
 ERASE_LORA_STRENGTH = 1.0
+KEEP_LORA = "f2k_4B_consist_20260314.safetensors"  # a Klein 4B consistency LoRA: the higher its
+# weight, the more of image 1 Klein keeps; measured on Pixar, crayon and Minecraft, 0.3 still shows
+# the style strongly, 0.6 halfway and 1.0 is close to the photo, every step a whole picture
 
 
 @dataclass

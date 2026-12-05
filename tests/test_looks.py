@@ -119,5 +119,108 @@ class InstructionTest(unittest.TestCase):
                 kt.expression_instruction(smile, wrong)
 
 
+
+class ExpressionCoherenceTest(unittest.TestCase):
+    """An emotion and an eye or mouth action are two choices; an action that contradicts or
+    repeats the emotion is not offered (a sad face does not wink)."""
+
+    def test_emotions_and_face_actions_are_apart(self):
+        self.assertEqual(set(looks.EMOTIONS) & set(looks.FACE_ACTIONS), set())
+        self.assertEqual(looks.EXPRESSIONS, {**looks.EMOTIONS, **looks.FACE_ACTIONS})
+        for key in ("smile", "sad", "surprised", "angry", "calm"):
+            self.assertIn(key, looks.EMOTIONS)
+        for key in ("look_left", "raised_eyebrows", "eyes_closed", "mouth_open", "wink"):
+            self.assertIn(key, looks.FACE_ACTIONS)
+
+    def test_an_action_that_contradicts_the_emotion_is_not_offered(self):
+        self.assertEqual(looks.face_actions(None), tuple(looks.FACE_ACTIONS))
+        self.assertNotIn("wink", looks.face_actions("sad"))
+        self.assertIn("look_left", looks.face_actions("sad"))
+        for repeated in ("raised_eyebrows", "mouth_open", "eyes_wide"):  # surprise has them
+            self.assertNotIn(repeated, looks.face_actions("surprised"))
+        self.assertNotIn("raised_eyebrows", looks.face_actions("angry"))  # a frown
+        self.assertNotIn("mouth_open", looks.face_actions("big_smile"))  # the teeth show
+        for emotion in looks.EMOTIONS:
+            self.assertTrue(set(looks.face_actions(emotion)) <= set(looks.FACE_ACTIONS))
+
+    def test_mixes_checked_on_klein_are_emotions_named_as_mixes(self):
+        from krita_atelier.ui.i18n import tr
+        self.assertEqual(looks.MIXES, ("bittersweet", "nervous_smile", "tears_of_joy",
+                                       "menacing_smile"))
+        for key in looks.MIXES:
+            self.assertIn(key, looks.EMOTIONS)
+            self.assertTrue(tr("look." + key, "en").startswith("Mix: "), key)
+            self.assertTrue(tr("look." + key, "es").startswith("Mezcla: "), key)
+            self.assertNotIn("wink", looks.face_actions(key))
+
+    def test_the_words_are_the_emotion_and_the_rest(self):
+        self.assertEqual(looks.expression_words("sad", "look_left", " head tilted "),
+                         (looks.EMOTIONS["sad"], "the eyes looking to the left, head tilted"))
+        self.assertEqual(looks.expression_words(None, "wink", ""), ("", "a playful wink"))
+        self.assertEqual(looks.expression_words("calm", None, ""), (looks.EMOTIONS["calm"], ""))
+        with self.assertRaises(ValueError):
+            looks.expression_words("sad", "wink", "")  # never offered together
+        with self.assertRaises(ValueError):
+            looks.expression_words(None, None, "  ")
+
+    def test_the_strength_applies_to_the_emotion_only(self):
+        text = kt.expression_instruction("a sad expression", 5, extra="the eyes looking left")
+        self.assertIn("a strong, exaggerated, very intense version of a sad expression; the eyes "
+                      "looking left.", text)
+        only = kt.expression_instruction("", 5, extra="the eyes gently closed")
+        self.assertTrue(only.startswith("Change only the facial expression of the person in "
+                                        "image 1: the eyes gently closed."), only)
+        self.assertNotIn("exaggerated", only)
+        with self.assertRaises(ValueError):
+            kt.expression_instruction("", 3, extra=" ")
+
+
+
+class WardrobeCoherenceTest(unittest.TestCase):
+    """A whole outfit is offered only for all the clothes; one garment offers its own kinds (a hat
+    never becomes a business suit), and a garment photo is not mixed with an outfit."""
+
+    def test_all_the_clothes_offers_the_outfits_and_a_garment_its_own_kinds(self):
+        from krita_atelier.ui.i18n import tr
+        self.assertEqual(looks.wardrobe_choices("clothes"), looks.OUTFITS)
+        for garment in looks.GARMENTS[1:]:
+            choices = looks.wardrobe_choices(garment)
+            self.assertGreaterEqual(len(choices), 3, garment)
+            for key, phrase in choices.items():
+                self.assertRegex(key, r"^[a-z_]+$")
+                self.assertTrue(phrase and phrase == phrase.strip(), key)
+                for language in ("en", "es"):
+                    self.assertNotEqual(tr("look." + key, language), "look." + key, key)
+        self.assertNotIn("business_suit", looks.wardrobe_choices("hat"))
+        self.assertIn("fedora", looks.wardrobe_choices("hat"))
+        with self.assertRaises(ValueError):
+            looks.wardrobe_choices("gloves")
+
+    def test_a_garment_photo_comes_first_and_the_words_only_describe_it(self):
+        text = kt.wardrobe_instruction("in navy blue", reference=True, garment="jacket")
+        self.assertIn("Change only the jacket of the person in image 1 to the garment shown in "
+                      "image 2, in navy blue.", text)
+        self.assertNotIn(" and the garment shown", text)
+
+
+
+class HairCoherenceTest(unittest.TestCase):
+    """A colour that needs length (an ombre, a balayage) is not offered with a short cut."""
+
+    def test_colours_that_need_length_are_not_offered_with_short_cuts(self):
+        self.assertEqual(looks.hair_colours(None), tuple(looks.HAIR_COLOURS))  # length unknown
+        self.assertEqual(looks.hair_colours("long_waves"), tuple(looks.HAIR_COLOURS))
+        for cut in ("buzz_cut", "crew_cut"):
+            for colour in ("highlights", "balayage", "ombre"):
+                self.assertNotIn(colour, looks.hair_colours(cut), (cut, colour))
+        for cut in ("pixie", "undercut", "mohawk", "quiff", "side_part", "kids_bowl"):
+            self.assertIn("highlights", looks.hair_colours(cut), cut)
+            for colour in ("balayage", "ombre"):
+                self.assertNotIn(colour, looks.hair_colours(cut), (cut, colour))
+        self.assertIn("blue", looks.hair_colours("buzz_cut"))
+        with self.assertRaises(ValueError):
+            looks.hair_colours("dreadlocks")
+
+
 if __name__ == "__main__":
     unittest.main()

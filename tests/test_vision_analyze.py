@@ -182,6 +182,32 @@ class MarkedObjectTest(FakeServer, unittest.TestCase):
         self.assertIn("everything", user["content"])
 
 
+class NamePointedTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"object": "  Cat. "})
+
+    def test_names_what_a_stroke_points_at_in_one_request(self):
+        self.assertEqual(vision.name_pointed(PNG, self.client()), "Cat")
+        self.assertEqual(len(self.rec.requests), 1)
+        system, user = self.rec.last()["messages"]
+        self.assertIn("green stroke", system["content"])
+        self.assertIn("object detector", system["content"])
+        self.assertEqual(user["images"], [base64.b64encode(PNG).decode()])
+
+    def test_a_selection_is_named_inside_its_outline(self):
+        vision.name_pointed(PNG, self.client(), pointer="outline")
+        system, _user = self.rec.last()["messages"]
+        self.assertIn("green outline", system["content"])
+        self.assertNotIn("green stroke", system["content"])
+
+
+class EmptyNamePointedTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"object": " "})
+
+    def test_nothing_named_raises(self):
+        with self.assertRaises(vision.VisionError):
+            vision.name_pointed(PNG, self.client())
+
+
 class EmptyMarkedObjectTest(FakeServer, unittest.TestCase):
     reply = json.dumps({"object": ""})
 

@@ -798,7 +798,7 @@ def _integrate(settings):
 
 
 def _cleanup(settings):
-    """Clean up the photo: find paints the cleanup mark, clean fills it with MAT in tiles."""
+    """Remove clutter: find paints the cleanup mark, clean fills it with MAT in tiles."""
     from krita import Selection
     from PyQt5.QtGui import QColor, QImage
     from krita_atelier.operations import cleanup, mark as mk

@@ -9,10 +9,12 @@ STRINGS = {
         "title": "Krita Atelier",
         "prompt": "Prompt",
         "prompt_placeholder": "Describe the image (works best in English)",
-        "enhance": "Enhance",
+        "enhance": "Improve text",
         "llm_toggle": "Use the local LLM (Ollama)",
-        "llm_tooltip": "Translate and rewrite the prompt with the local model; it falls back to "
-                       "the rules when Ollama is not running.",
+        "llm_tooltip": "Prepare every text you write with the local model: translated when "
+                       "needed and improved for the model that reads it (SDXL, FLUX.2 Klein or "
+                       "SAM 3); you check the result before the job. Without Ollama, SDXL texts "
+                       "use the rules and the others are used as written.",
         "llm_unknown": "Local model: checking...",
         "llm_ready": "Local model ready ({model})",
         "llm_missing": "Local model missing ({model}): pull it with ollama pull {model}",
@@ -20,20 +22,24 @@ STRINGS = {
         "llm_starting": "Starting the local model...",
         "llm_start_failed": "The local model did not start; run scripts/ollama.sh start",
         "start_llm": "Start local model",
-        "translation_title": "Check the translation",
-        "translation_original": "Original: {text}",
-        "translation_text": "Translation: {text}",
-        "use_translation": "Use translation",
+        "translation_title": "Check the prepared text",
+        "translation_original": "You wrote: {text}",
+        "translation_text": "Prepared (translated and improved): {text}",
+        "use_translation": "Use prepared text",
+        "keep_text": "Keep my text",
         "edit_translation": "Edit text",
-        "enhancing": "Enhancing with the local model...",
+        "enhancing": "Improving with the local model...",
         "improve": "Improve text",
         "improving": "Improving the text...",
-        "enhanced_with": "Enhanced with the {engine} engine.",
+        "enhanced_with": "Improved with the {engine} engine.",
         "notice_llm_fallback": "The local model is not available: the rule-based enhancer was used.",
         "positive": "Positive prompt",
         "negative": "Negative prompt",
-        "notice_not_english": "Your prompt is not in English: it is kept as written. "
-                              "Prompts work best in English.",
+        "notice_not_english": "Your text is not in English and the local model is off: it is used "
+                              "as written. Turn the local model on to translate and improve it.",
+        "notice_text_kept": "The local model is off or did not answer: your text is used as "
+                            "written.",
+        "text_prepared": "Text prepared with the local model.",
         "style": "Style",
         "photo": "Photo",
         "painting": "Painting",
@@ -42,6 +48,10 @@ STRINGS = {
         "by_style": "By style",
         "by_painter": "By painter",
         "catalog_add": "Add selected",
+        "catalog_clash": "{new} does not mix with {old}: FLUX.2 Klein keeps only one of them. "
+                         "Remove {old} first, or use Per region to paint them in two places.",
+        "error_style_clash": "{new} does not mix with {old}: FLUX.2 Klein keeps only one of "
+                             "them. Remove one, or tick Per region.",
         "catalog_selected": "Chosen painters and styles (weight)",
         "catalog_painting_legend": "◆ FLUX.2 Klein paints this painter from a detail of one of "
                                    "their real paintings. Without ◆, from the name and "
@@ -276,7 +286,7 @@ STRINGS = {
         "colour.yellow": "yellow",
         "prepare.translate": "Preparing: the local model translates and improves the text...",
         "prepare.describe": "Preparing: the local model describes the canvas...",
-        "prepare.confirm": "Waiting for you: check the translation under the tabs and confirm it.",
+        "prepare.confirm": "Waiting for you: check the prepared text under the tabs and choose.",
         "job_preparing": "Job: {job} preparing...",
         "mark_ready_place": "Paint where the object should stand on the {colour} mark layer "
                             "(feet at the bottom of the paint).",
@@ -323,7 +333,7 @@ STRINGS = {
         "tab_techniques": "Painters and styles",
         "tab_remove": "Remove",
         "tab_replace": "Replace",
-        "tab_modify": "Change",
+        "tab_modify": "Modify",
         "group_create": "Create",
         "group_photo": "Photo",
         "group_people": "People",
@@ -782,11 +792,27 @@ STRINGS = {
         "humanize_room_tooltip": "Extra room around the animal or object, as a share of its "
                                  "size: standing upright makes it taller.",
         "humanize_hint": "Region: the selection if there is one, else the animal or object found "
-                         "in the photo. The result goes on a new layer; the photo is not changed.",
+                         "in the photo (only the marked ones, with Mark which). Left empty, the "
+                         "word is written by the local model from the mark or the selection. The "
+                         "result goes on a new layer; the photo is not changed.",
         "humanize_run": "Humanize",
+        "error_humanize_name_failed": "The local model could not name what is marked: write "
+                                      "which animal or object to humanize.",
+        "error_humanize_kinds": "The marks are on different kinds of things ({names}): humanize "
+                                "one kind at a time.",
+        "humanize_who": "Which",
+        "humanize_who_mark": "Mark which",
+        "humanize_who_tooltip": "With several animals or objects, paint a stroke on each one to "
+                                "humanize: only those SAM 3 finds under a stroke change, whole. "
+                                "The stroke only says which; it is not the area. Without it, every "
+                                "one found changes. The mark stays, to change the same ones again.",
+        "error_humanize_not_marked": "The mark touches none of what was looked for: paint it on "
+                                     "the animal or object to change, or clear it to change them "
+                                     "all.",
         "humanize_shape_changed": "Its shape changed a lot: the colours and the traits you kept "
                                   "are what still make it the same animal or object.",
-        "error_humanize_subject": "Write which animal or object to humanize.",
+        "error_humanize_subject": "Write which animal or object to humanize (or, with the local "
+                                  "model on, mark it or select it and leave this empty).",
         "hint_expression": "Change the facial expression or where the eyes look: FLUX.2 Klein changes only the face (the selection, else what is found) and keeps the identity.",
         "look_wardrobe": "Wardrobe",
         "look_hair": "Hair",
@@ -815,12 +841,16 @@ STRINGS = {
         "look_intensity.4": "Pronounced",
         "look_intensity.5": "Exaggerated",
         "look_hair_preview_tooltip": "How the chosen hairstyle looks (an example painted by "
-                                     "FLUX.2 Klein).",
+                                     "FLUX.2 Klein; the colour chosen below is not shown).",
         "look_hair_no_preview": "No hairstyle chosen",
         "look_details": "Details",
         "look_details_placeholder_wardrobe": "navy, with gold buttons… (any language)",
         "look_details_placeholder_hair": "with a side part… (any language)",
-        "look_details_placeholder_expression": "a shy smile… (any language)",
+        "look_details_placeholder_expression": "more about the expression… (any language)",
+        "look_action": "Eyes and mouth",
+        "look_action_tooltip": "What the eyes or the mouth do, with the expression or on their own. "
+                               "Only what fits the chosen expression is offered (a sad face does "
+                               "not wink); the strength applies to the expression.",
         "look_photo": "Garment photo",
         "look_photo_placeholder": "optional: a photo of the garment to put on",
         "look_room": "Room around",
@@ -837,6 +867,8 @@ STRINGS = {
         "look_variants_done": "Compare the variants turning their layers on and off in the group.",
         "error_look_empty": "Choose a look or describe it first.",
         "error_look_no_region": "That part was not found: select it or describe it differently.",
+        "error_look_whole_image": "What was found covers almost the whole picture: select the part "
+                                  "to change and try again.",
         "error_wardrobe_reduces": "Wardrobe changes clothes into other clothes; it never removes or reduces them.",
         "garment.clothes": "All the clothes",
         "garment.shirt": "Shirt or top",
@@ -872,6 +904,33 @@ STRINGS = {
         "look.fantasy_wizard": "Wizard's robe",
         "look.scifi_suit": "Science-fiction suit",
         "look.astronaut": "Astronaut",
+        "look.white_shirt": "White shirt",
+        "look.flannel_shirt": "Flannel shirt",
+        "look.hawaiian_shirt": "Hawaiian shirt",
+        "look.plain_tshirt": "Plain T-shirt",
+        "look.silk_blouse": "Silk blouse",
+        "look.blazer": "Blazer",
+        "look.bomber_jacket": "Bomber jacket",
+        "look.trench_coat": "Trench coat",
+        "look.wool_overcoat": "Wool overcoat",
+        "look.summer_dress": "Summer dress",
+        "look.little_black_dress": "Little black dress",
+        "look.blue_jeans": "Jeans",
+        "look.chinos": "Chinos",
+        "look.suit_trousers": "Suit trousers",
+        "look.cargo_trousers": "Cargo trousers",
+        "look.pencil_skirt": "Pencil skirt",
+        "look.pleated_skirt": "Pleated skirt",
+        "look.maxi_skirt": "Maxi skirt",
+        "look.denim_skirt": "Denim skirt",
+        "look.white_sneakers": "White sneakers",
+        "look.ankle_boots": "Ankle boots",
+        "look.high_heels": "High heels",
+        "look.loafers": "Loafers",
+        "look.fedora": "Fedora",
+        "look.beanie": "Beanie",
+        "look.baseball_cap": "Baseball cap",
+        "look.sun_hat": "Sun hat",
         "look.pixie": "Pixie cut",
         "look.buzz_cut": "Buzz cut",
         "look.crew_cut": "Crew cut",
@@ -921,6 +980,10 @@ STRINGS = {
         "look.angry": "Angry",
         "look.calm": "Calm",
         "look.serious": "Serious",
+        "look.bittersweet": "Mix: bittersweet",
+        "look.nervous_smile": "Mix: nervous smile",
+        "look.tears_of_joy": "Mix: tears of joy",
+        "look.menacing_smile": "Mix: menacing smile",
         "look.look_left": "Looking left",
         "look.look_right": "Looking right",
         "look.look_camera": "Looking at the camera",
@@ -1075,7 +1138,7 @@ STRINGS = {
         "undertone.warm": "Warm",
         "undertone.neutral": "Neutral",
         "undertone.cool": "Cool",
-        "tone_strength": "Intensity",
+        "tone_strength": "Strength",
         "tone_strength_tooltip": "How much of the tone shows over the skin.",
         "tone_realistic": "Realistic (FLUX.2 Klein, about 25 s per tone)",
         "tone_realistic_tooltip": "FLUX.2 Klein paints the tone with real skin shading; only its "
@@ -1188,7 +1251,7 @@ STRINGS = {
         "technique_share": "{share} % {name}: {phrase}",
         "describing_canvas": "Describing the canvas with the local model...",
         "canvas_described": "Canvas: {text}",
-        "tab_detect": "Find",
+        "tab_detect": "Detect",
         "hint_detect": "1. Detect. 2. Click items in the list: what you pick turns magenta on the "
                        "canvas (click again to drop it). 3. Choose what to do with it: Remove, "
                        "Replace, Modify, or make it the selection.",
@@ -1219,7 +1282,7 @@ STRINGS = {
         "faceswap_face": "Face {number}",
         "faceswap_found": "{count} face(s) found: click the ones to change.",
         "error_no_faces_chosen": "Pick the faces to change in the list (press Find faces first).",
-        "faceswap_selected": "Only the selection",
+        "faceswap_selected": "Only the faces in the selection",
         "faceswap_selected_tooltip": "Only the faces inside the active selection change (draw it, or use Detect → Make it the selection).",
         "faceswap_model": "Swap model",
         "faceswap_model_tooltip": "ReActor's model that draws the new face. HyperSwap is sharper "
@@ -1251,7 +1314,7 @@ STRINGS = {
         "error_no_mask_details": "Paint the details mark (or select) over what to enhance first.",
         "colour.orange": "orange",
         "colour.purple": "purple",
-        "cleanup_title": "Clean up the photo",
+        "cleanup_title": "Remove clutter",
         "hint_cleanup": "Tick what dirties the photo and press Find: it is painted in cyan. Add "
                         "what was missed with the brush, take out what must stay with the eraser, "
                         "then Clean up fills it from its surroundings.",
@@ -1405,10 +1468,12 @@ STRINGS = {
         "title": "Krita Atelier",
         "prompt": "Prompt",
         "prompt_placeholder": "Describa la imagen (funciona mejor en inglés)",
-        "enhance": "Mejorar",
+        "enhance": "Mejorar texto",
         "llm_toggle": "Usar el LLM local (Ollama)",
-        "llm_tooltip": "Traduce y reescribe el prompt con el modelo local; si Ollama no está "
-                       "corriendo, usa las reglas.",
+        "llm_tooltip": "Prepara con el modelo local cada texto que escriba: lo traduce si hace "
+                       "falta y lo mejora para el modelo que lo lee (SDXL, FLUX.2 Klein o SAM 3); "
+                       "usted revisa el resultado antes del trabajo. Sin Ollama, los textos de "
+                       "SDXL usan las reglas y los demás se usan tal como fueron escritos.",
         "llm_unknown": "Modelo local: comprobando...",
         "llm_ready": "Modelo local listo ({model})",
         "llm_missing": "Falta el modelo local ({model}): bajalo con ollama pull {model}",
@@ -1416,10 +1481,11 @@ STRINGS = {
         "llm_starting": "Arrancando el modelo local...",
         "llm_start_failed": "El modelo local no arrancó; ejecutá scripts/ollama.sh start",
         "start_llm": "Arrancar modelo local",
-        "translation_title": "Revise la traducción",
-        "translation_original": "Original: {text}",
-        "translation_text": "Traducción: {text}",
-        "use_translation": "Usar traducción",
+        "translation_title": "Revise el texto preparado",
+        "translation_original": "Usted escribió: {text}",
+        "translation_text": "Preparado (traducido y mejorado): {text}",
+        "use_translation": "Usar texto preparado",
+        "keep_text": "Usar mi texto",
         "edit_translation": "Editar texto",
         "enhancing": "Mejorando con el modelo local...",
         "improve": "Mejorar texto",
@@ -1428,8 +1494,12 @@ STRINGS = {
         "notice_llm_fallback": "El modelo local no está disponible: se usó el mejorador por reglas.",
         "positive": "Prompt positivo",
         "negative": "Prompt negativo",
-        "notice_not_english": "El prompt no está en inglés: se conserva tal como fue escrito. "
-                              "Los prompts funcionan mejor en inglés.",
+        "notice_not_english": "Su texto no está en inglés y el modelo local está apagado: "
+                              "se usa tal como fue escrito. Active el modelo local para traducirlo y "
+                              "mejorarlo.",
+        "notice_text_kept": "El modelo local está apagado o no respondió: su texto se usa tal "
+                            "como fue escrito.",
+        "text_prepared": "Texto preparado con el modelo local.",
         "style": "Estilo",
         "photo": "Fotografía",
         "painting": "Pintura",
@@ -1438,6 +1508,10 @@ STRINGS = {
         "by_style": "Por estilo",
         "by_painter": "Por pintor",
         "catalog_add": "Agregar seleccionado",
+        "catalog_clash": "{new} no se mezcla con {old}: FLUX.2 Klein conserva solo uno de los dos. "
+                         "Quite {old} antes, o use Por región para pintarlos en dos lugares.",
+        "error_style_clash": "{new} no se mezcla con {old}: FLUX.2 Klein conserva solo uno de "
+                             "los dos. Quite uno, o marque Por región.",
         "catalog_selected": "Pintores y estilos elegidos (peso)",
         "catalog_painting_legend": "◆ FLUX.2 Klein pinta a este pintor a partir de un detalle de "
                                    "una de sus pinturas reales. Sin ◆, solo a partir del nombre y "
@@ -1674,7 +1748,8 @@ STRINGS = {
         "colour.yellow": "amarilla",
         "prepare.translate": "Preparando: el modelo local traduce y mejora el texto...",
         "prepare.describe": "Preparando: el modelo local describe el lienzo...",
-        "prepare.confirm": "Esperando su confirmación: revise la traducción bajo las pestañas y confírmela.",
+        "prepare.confirm": "Esperando su decisión: revise el texto preparado bajo las pestañas "
+                           "y elija.",
         "job_preparing": "Trabajo: {job} en preparación...",
         "mark_ready_place": "Pinte dónde debe ubicarse el objeto en la capa de marca {colour} "
                             "(pies en la parte inferior de la marca).",
@@ -1721,7 +1796,7 @@ STRINGS = {
         "tab_techniques": "Pintores y estilos",
         "tab_remove": "Quitar",
         "tab_replace": "Reemplazar",
-        "tab_modify": "Cambiar",
+        "tab_modify": "Modificar",
         "group_create": "Crear",
         "group_photo": "Foto",
         "group_people": "Personas",
@@ -2161,7 +2236,7 @@ STRINGS = {
         "light_preset.gels.red": "Rojo",
         "tab_wardrobe": "Vestuario",
         "hint_wardrobe": "Cambie la ropa de la persona: elija un atuendo y/o descríbalo, o dé una foto de la prenda. FLUX.2 Klein cambia solo la ropa (la selección, si no lo que encuentra); la ropa nueva siempre cubre al menos tanto como la anterior.",
-        "tab_hair": "Peinado",
+        "tab_hair": "Pelo",
         "hint_hair": "Cambie el peinado o el color del pelo: FLUX.2 Klein cambia solo el pelo (la selección, si no lo que encuentra) y conserva la cara.",
         "tab_expression": "Expresión",
         "tab_humanize": "Humanizar",
@@ -2194,12 +2269,29 @@ STRINGS = {
         "humanize_trait.tail": "Cola",
         "humanize_room_tooltip": "Espacio extra alrededor del animal u objeto, como parte de su "
                                  "tamaño: ponerse de pie lo hace más alto.",
-        "humanize_hint": "Región: la selección si la hay; si no, el animal u objeto encontrado en "
-                         "la foto. El resultado va en una capa nueva; la foto no cambia.",
+        "humanize_hint": "Región: la selección si la hay; si no, el animal u objeto encontrado "
+                         "en la foto (solo los marcados, con Marcar cuál). Si la palabra queda "
+                         "vacía, el modelo local la escribe a partir de la marca o la selección. "
+                         "El resultado va en una capa nueva; la foto no cambia.",
         "humanize_run": "Humanizar",
+        "error_humanize_name_failed": "El modelo local no pudo nombrar lo marcado: escriba qué "
+                                      "animal u objeto humanizar.",
+        "error_humanize_kinds": "Las marcas están sobre cosas de distinto tipo ({names}): "
+                                "humanice un tipo a la vez.",
+        "humanize_who": "Cuál",
+        "humanize_who_mark": "Marcar cuál",
+        "humanize_who_tooltip": "Si hay varios animales u objetos, pinte un trazo sobre cada uno "
+                                "que quiere humanizar: solo cambian, enteros, los que SAM 3 "
+                                "encuentra bajo un trazo. El trazo solo indica cuál; no es el "
+                                "área. Sin trazo, cambian todos. La marca queda, para volver a "
+                                "cambiar los mismos.",
+        "error_humanize_not_marked": "La marca no toca nada de lo buscado: píntela sobre el "
+                                     "animal u objeto que quiere cambiar, o bórrela para cambiar "
+                                     "todos.",
         "humanize_shape_changed": "Su forma cambió mucho: los colores y los rasgos que conservó "
                                   "son lo que lo sigue haciendo el mismo animal u objeto.",
-        "error_humanize_subject": "Escriba qué animal u objeto humanizar.",
+        "error_humanize_subject": "Escriba qué animal u objeto humanizar (o, con el modelo local "
+                                  "activado, márquelo o selecciónelo y deje esto vacío).",
         "hint_expression": "Cambie la expresión del rostro o hacia dónde miran los ojos: FLUX.2 Klein cambia solo la cara (la selección, si no lo que encuentra) y conserva la identidad.",
         "look_wardrobe": "Vestuario",
         "look_hair": "Peinado",
@@ -2228,12 +2320,16 @@ STRINGS = {
         "look_intensity.4": "Marcada",
         "look_intensity.5": "Exagerada",
         "look_hair_preview_tooltip": "Cómo se ve el peinado elegido (un ejemplo pintado por "
-                                     "FLUX.2 Klein).",
+                                     "FLUX.2 Klein; no muestra el color elegido abajo).",
         "look_hair_no_preview": "Ningún peinado elegido",
         "look_details": "Detalles",
         "look_details_placeholder_wardrobe": "azul marino, con botones dorados… (cualquier idioma)",
         "look_details_placeholder_hair": "con raya al costado… (cualquier idioma)",
-        "look_details_placeholder_expression": "una sonrisa tímida… (cualquier idioma)",
+        "look_details_placeholder_expression": "más detalles del gesto… (cualquier idioma)",
+        "look_action": "Ojos y boca",
+        "look_action_tooltip": "Lo que hacen los ojos o la boca, con la expresión o solos. Solo "
+                               "se ofrece lo que encaja con la expresión elegida (una cara triste "
+                               "no guiña); la fuerza se aplica a la expresión.",
         "look_photo": "Foto de la prenda",
         "look_photo_placeholder": "opcional: una foto de la prenda a poner",
         "look_room": "Margen alrededor",
@@ -2250,6 +2346,8 @@ STRINGS = {
         "look_variants_done": "Compare las variantes activando y desactivando sus capas en el grupo.",
         "error_look_empty": "Elija un aspecto o descríbalo primero.",
         "error_look_no_region": "No se encontró esa parte: selecciónela o descríbala de otra manera.",
+        "error_look_whole_image": "Lo encontrado cubre casi toda la imagen: seleccione la parte "
+                                  "que quiere cambiar e inténtelo de nuevo.",
         "error_wardrobe_reduces": "Vestuario cambia ropa por otra ropa; nunca la quita ni la reduce.",
         "garment.clothes": "Toda la ropa",
         "garment.shirt": "Camisa o blusa",
@@ -2285,6 +2383,33 @@ STRINGS = {
         "look.fantasy_wizard": "Túnica de mago",
         "look.scifi_suit": "Traje de ciencia ficción",
         "look.astronaut": "Astronauta",
+        "look.white_shirt": "Camisa blanca",
+        "look.flannel_shirt": "Camisa de franela",
+        "look.hawaiian_shirt": "Camisa hawaiana",
+        "look.plain_tshirt": "Camiseta lisa",
+        "look.silk_blouse": "Blusa de seda",
+        "look.blazer": "Blazer",
+        "look.bomber_jacket": "Chaqueta bomber",
+        "look.trench_coat": "Gabardina",
+        "look.wool_overcoat": "Abrigo de lana",
+        "look.summer_dress": "Vestido de verano",
+        "look.little_black_dress": "Vestido negro corto",
+        "look.blue_jeans": "Vaqueros",
+        "look.chinos": "Pantalón chino",
+        "look.suit_trousers": "Pantalón de traje",
+        "look.cargo_trousers": "Pantalón cargo",
+        "look.pencil_skirt": "Falda lápiz",
+        "look.pleated_skirt": "Falda plisada",
+        "look.maxi_skirt": "Falda larga",
+        "look.denim_skirt": "Falda vaquera",
+        "look.white_sneakers": "Zapatillas blancas",
+        "look.ankle_boots": "Botines",
+        "look.high_heels": "Tacones altos",
+        "look.loafers": "Mocasines",
+        "look.fedora": "Sombrero fedora",
+        "look.beanie": "Gorro de lana",
+        "look.baseball_cap": "Gorra de béisbol",
+        "look.sun_hat": "Pamela",
         "look.pixie": "Pixie",
         "look.buzz_cut": "Rapado",
         "look.crew_cut": "Corte militar",
@@ -2328,12 +2453,16 @@ STRINGS = {
         "look.blue": "Azul",
         "look.smile": "Sonrisa",
         "look.big_smile": "Sonrisa amplia",
-        "look.laugh": "Riendo",
-        "look.sad": "Triste",
-        "look.surprised": "Sorprendido",
-        "look.angry": "Enojado",
-        "look.calm": "Sereno",
-        "look.serious": "Serio",
+        "look.laugh": "Risa",
+        "look.sad": "Tristeza",
+        "look.surprised": "Sorpresa",
+        "look.angry": "Enojo",
+        "look.calm": "Calma",
+        "look.serious": "Seriedad",
+        "look.bittersweet": "Mezcla: agridulce",
+        "look.nervous_smile": "Mezcla: sonrisa nerviosa",
+        "look.tears_of_joy": "Mezcla: lágrimas de alegría",
+        "look.menacing_smile": "Mezcla: sonrisa amenazante",
         "look.look_left": "Mirando a la izquierda",
         "look.look_right": "Mirando a la derecha",
         "look.look_camera": "Mirando a la cámara",
@@ -2497,7 +2626,7 @@ STRINGS = {
         "undertone.warm": "Cálido",
         "undertone.neutral": "Neutro",
         "undertone.cool": "Frío",
-        "tone_strength": "Intensidad",
+        "tone_strength": "Fuerza",
         "tone_strength_tooltip": "Cuánto del tono se ve sobre la piel.",
         "tone_realistic": "Realista (FLUX.2 Klein, unos 25 s por tono)",
         "tone_realistic_tooltip": "FLUX.2 Klein pinta el tono con el sombreado de una piel real; "
@@ -2614,7 +2743,7 @@ STRINGS = {
         "technique_share": "{share} % {name}: {phrase}",
         "describing_canvas": "Describiendo el lienzo con el modelo local...",
         "canvas_described": "Lienzo: {text}",
-        "tab_detect": "Buscar",
+        "tab_detect": "Detectar",
         "hint_detect": "1. Detecte. 2. Haga clic en los elementos de la lista: lo elegido se pinta de "
                        "magenta en el lienzo (otro clic lo quita). 3. Elija qué hacer: Quitar, "
                        "Reemplazar, Modificar o convertirlo en selección.",
@@ -2645,7 +2774,7 @@ STRINGS = {
         "faceswap_face": "Cara {number}",
         "faceswap_found": "Se encontraron {count} cara(s): haga clic en las que quiere cambiar.",
         "error_no_faces_chosen": "Elija en la lista las caras a cambiar (primero pulse Buscar caras).",
-        "faceswap_selected": "Solo la selección",
+        "faceswap_selected": "Solo las caras de la selección",
         "faceswap_selected_tooltip": "Solo cambian las caras dentro de la selección activa (dibújela, o use Detectar → Convertir en selección).",
         "faceswap_model": "Modelo de intercambio",
         "faceswap_model_tooltip": "El modelo de ReActor que dibuja la cara nueva. HyperSwap es "
@@ -2677,7 +2806,7 @@ STRINGS = {
         "error_no_mask_details": "Primero pinte la marca de detalles (o seleccione) sobre lo que quiere mejorar.",
         "colour.orange": "naranja",
         "colour.purple": "violeta",
-        "cleanup_title": "Limpiar la foto",
+        "cleanup_title": "Quitar estorbos",
         "hint_cleanup": "Marque lo que ensucia la foto y pulse Buscar: se pinta en cian. Agregue "
                         "lo que falte con el pincel, quite con la goma lo que deba quedar y luego "
                         "Limpiar lo rellena con lo que lo rodea.",

@@ -13,8 +13,9 @@ limits.
 
 - Krita 5.2+ (tested with the 5.3.4.1 AppImage in `~/Applications`).
 - Krita AI Diffusion with its local managed server, `http://127.0.0.1:8188`.
-- Optional: Ollama with `gemma3:4b` for translation, prompt rewriting, reference analysis and the
-  canvas description. Without it the rule-based enhancer runs and nothing is translated.
+- Optional: Ollama with `gemma3:4b` for preparing the texts you write (translated and improved),
+  reference analysis and the canvas description. Without it the rule-based enhancer runs for SDXL
+  and nothing is translated.
 - Optional: FLUX.2 Klein 4B for the **Model** menu of the tabs, in the ComfyUI models folder:
   `diffusion_models/flux-2-klein-4b-Q4_K_M.gguf` (unsloth/FLUX.2-klein-4B-GGUF),
   `text_encoders/qwen_3_4b_fp4_flux2.safetensors` and `vae/flux2-vae.safetensors`
@@ -175,13 +176,16 @@ layer** and **Integrate** match its light and add its shadow. Neither image's la
 ## Changing clothes, hair or expression
 
 **People > Wardrobe**, **People > Hair** and **People > Expression** change one region of the
-person with FLUX.2 Klein and keep the rest. Choose a look from the catalogue (25 outfits; 27
-hairstyles and 14 hair colours; 16 expressions and eye directions), add your own words in
+person with FLUX.2 Klein and keep the rest. Choose a look from the catalogue (25 whole outfits for all the clothes and 4 or 5 kinds for each
+garment; 27
+hairstyles and 14 hair colours; 12 expressions and 8 eye and mouth actions), add your own words in
 **Details** (any language), or both. The region is the active selection when there is one, else
 what SAM 3 finds: the garment chosen in **Change** (all the clothes, a jacket, a dress…), the hair
 or the face. **Room around** grows it (by default 15 % for hair, 5 % for clothes) so a longer
-hairstyle or a wider garment fits. Wardrobe can also take a **Garment photo**, which Klein reads
-as image 2. Klein is told which garment to change ("Change only the skirt…"), and in Wardrobe and
+hairstyle or a wider garment fits. The looks follow **Change**: all the clothes offers whole
+outfits, one garment offers only its own kinds (a hat never becomes a suit). Wardrobe can also take
+a **Garment photo**, which Klein reads as image 2: it replaces the catalogue look, and the details
+only describe it ("in navy blue"). Klein is told which garment to change ("Change only the skirt…"), and in Wardrobe and
 Hair SAM 3 looks for the new garment or hair in Klein's result and adds it to the region, so
 longer clothes or a longer hairstyle are kept whole. With more than one person, paint a dab on the one to change with **Mark who** (a lime "Atelier mark: who" layer): it only says who, it is not a mask. SAM 3 then keeps only the garment, hair or face the dab touches, and a piece found in Klein's result is added only when at least half of it overlaps that region, so a neighbour's clothes stay out. A dab that touches none says so; clear it to change everyone. Each result is a new "New clothes", "New
 hair" or "New expression" layer whose transparency mask is that region, over the untouched photo; with **Variants** above 1 each version
@@ -191,8 +195,13 @@ ends with its score out of 100, from how well the face keeps its identity (Insig
 embedding against the original), how invisible the edge of the region is and how little changed
 outside it. Without the judge they stay in seed order and the result says so. Wardrobe changes clothes into
 other clothes: words that remove or reduce clothing are refused, in English or Spanish.
-Hair shows a thumbnail of each hairstyle, and Expression has a **Strength** from a barely visible
-hint to an exaggerated expression.
+Hair shows a thumbnail of each hairstyle (the cut, not the chosen colour), and colours that need
+length (an ombre, a balayage, highlights on a buzz cut) are not offered with a short cut. Expression is two choices: the **Expression** itself,
+with a **Strength** from a barely visible hint to an exaggerated expression, and optionally **Eyes
+and mouth** (looking left, a wink, the mouth open…), which also works alone. Only actions that fit
+the expression are offered: a sad face does not wink, and a surprised one already raises its
+eyebrows. Four expressions are mixes of two feelings that Klein paints well (bittersweet, nervous
+smile, tears of joy, menacing smile); they show as "Mix: …".
 
 ## Humanizing an animal or an object
 
@@ -208,9 +217,14 @@ crop Klein sees is kept tight around the subject (with the usual context a small
 changed), **Room around** is 10 % by default, and the result is a new "Humanized" layer over the
 untouched photo, with **Variants** as in Wardrobe. From standing upright on, its shape changes a
 lot and the result says so: the colours and the traits kept are what still make it the same
-animal or object.
+animal or object. With several of them in the photo, **Mark which** works like Wardrobe's
+**Mark the person**: paint a stroke on each one to humanize, and only those SAM 3 finds under a
+stroke change, whole; without strokes, every one found changes. With the local model on, the
+word can be left empty: the vision model names what each stroke (or the selection) points at,
+writes it in the field, where you can correct it, and Humanize runs with it. Strokes on different
+kinds of things (a cat and a teapot) are refused: Klein turns one kind at a time.
 
-## Changing the light
+## Changing the light (Light Lab)
 
 **Photo > Light Lab** changes the lighting of a photo or a drawing. Choose a **Family** (time of
 day, weather, studio portrait, indoor, cinematic, colour gels, or your own) and a **Preset**: it
@@ -243,6 +257,12 @@ picture, the subject (Find subject), the background or the selection. Three engi
 **Before / after** turns the last light off and on; **Save preset** keeps the controls under a
 name in My presets (`light_presets.json` next to the settings file).
 
+The controls stay coherent with each other: a preset's words for the AI relights ("red-orange
+sunset light") are left out once the light contradicts them (a gel, more than 500 K colder or
+warmer, the sun more than 15° higher or lower); a gel replaces the colour temperature, so
+**Kelvin** is off with it; **Words** only reach Klein and IC-Light, and the depth only the light
+layers, so each is off for the other engines.
+
 ## Choosing the model: SDXL or FLUX.2 Klein
 
 Every tab that generates starts with a **Model** menu: **SDXL** (the default, the pipeline
@@ -252,8 +272,10 @@ and cannot change; Upscale, Detect, Finish, Save, References and Settings have n
 the server lacks the Klein files, Klein is disabled in the menus and its tooltip names the
 missing ones.
 
-With Klein the text goes as written, in any language (Klein's Qwen3 text encoder reads it, nothing
-is translated), and up to three images of the **References** tab guide the result (their role,
+With Klein and the local model on, the text is prepared like every other text (see
+[Text preparation](#text-preparation)): one clear English instruction for Klein, checked before
+the job; with the local model off it goes as written, in any language (Klein's Qwen3 text encoder
+reads it). Up to three images of the **References** tab guide the result (their role,
 weight and the shared mood are SDXL options). Options that only exist in SDXL are disabled while
 Klein is chosen (fidelity, people and faces in Painters and styles; strength in Modify; restore,
 detail, tone and texture in Change face).
@@ -262,7 +284,7 @@ detail, tone and texture in Change face).
 - **Painters and styles**: each technique repaints the visible canvas, one layer each, mixed at
   their weights and per region like with SDXL. **Strength** (0.1–1) is how much of the repaint
   shows: Klein's distilled model cannot repaint part way (a partial denoise gives the photo back,
-  checked on real images), so below 1 the layers go in a **Klein techniques** group at that
+  checked on real images), so below 1 the layers go in a "Klein techniques" group at that
   opacity, which you can still change in Krita.
 - **Remove, Replace, Modify, Add object**: the same crop around the mark and the same softened
   mask as SDXL; Klein edits the crop, centred on the mark, from a plain instruction, and only the
@@ -350,16 +372,23 @@ monitor) and widen it past 900 px and it switches to the wide layout: the groups
 the left, the section in the middle and the seed, progress and status in a column on the right,
 with the canvas still in view.
 
-The panel has one tab per operation, each with its own inputs and its own run button: **Create**,
-**References**, **Painters and styles**, **Remove**, **Replace**, **Modify**, **Add object**,
-**Expand**, **Upscale**, **Finish**, **Detect**, **Enhance details**, **Save** and **Settings**. Above the tabs sit the local-model switch and
-the translation check; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
-bar and the status lines, shared by every tab. The progress bar starts at the click: while the local model translates a text or describes the canvas it says so, Cancel drops that preparation, and a translation to confirm appears under the tabs, scrolled into view.
+The texts you type belong to the image in front: open or switch to another image and its fields
+start empty; come back and the first image's texts are there again. The seed, the save folder
+and the settings are the same for every image.
 
-1. **Create**: write a prompt and press **Enhance**: the positive and negative prompts appear and can
+The panel groups its tabs by subject, each tab with its own inputs and its own run button:
+**Create** (Create, References, Painters and styles, Expand); **Photo** (Straighten, Develop,
+Reduce noise, Sharpen, Finish, Back to photo, Light Lab, Upscale); **People** (Portrait, Enhance
+details, Change face, Wardrobe, Hair, Expression); **Landscape** (Landscape, Clean up the scene,
+with Remove clutter and Smooth artifacts);
+**Objects** (Detect, Background, From another image, Remove, Replace, Modify, Humanize, Add
+object, Integrate); **Output** (Save, Settings). Above the tabs sits the local-model switch; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
+bar and the status lines, shared by every tab. The progress bar starts at the click: while the local model prepares a text or describes the canvas it says so, Cancel drops that preparation, and the box to check a prepared text appears under the tabs, scrolled into view.
+
+1. **Create**: write a prompt and press **Improve text**: the positive and negative prompts appear and can
    be edited. With **Use the local LLM (Ollama)** ticked the local model translates and rewrites it
    (off the GUI thread) and a notice says which engine wrote the prompts; without it, a prompt that
-   is not in English is kept as written. Choose **Photorealism** (the photographic model, RealVisXL) or
+   is not in English is used as written. Choose **Photorealism** (the photographic model, RealVisXL) or
    **Drawing or painting** (the artistic model, ZavyChroma XL; Nova Anime XL for anime or manga).
    With a drawing or painting, tick **Use the chosen painters and styles** to generate with the
    painters and styles chosen in their tab.
@@ -410,6 +439,12 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    technique. The catalog has 320 painters and graphic artists, 48 periods and 120 styles, among them
    manga, anime, comics, science-fiction concept art, cyberpunk and graphic techniques such as pixel
    art, cel shading and halftone (`krita_atelier/catalog/catalog.json`).
+   Styles that FLUX.2 Klein cannot mix are not offered together, because on a real portrait it kept
+   only one of each pair: a monochrome look and a vivid colour one (grisaille and fauvism), two
+   physical media (oil impasto and watercolour, pixel art and fresco), a photographic finish and a
+   fragmented or abstract one (photorealism and cubism). The picker says which one is in the way;
+   with **Per region** they paint two places, so they are allowed. Painters never clash: mixing a
+   painter with a style is the point (`krita_atelier/catalog/style_clashes.py`).
 4. **Remove**, **Replace**, **Modify** and **Add object** each have their own **Mark with brush** and
    **Clear mark**, with their own mark layer and colour: remove red (`Atelier mark: remove`), replace
    blue (`Atelier mark: replace`), modify green (`Atelier mark: modify`) and add-object yellow
@@ -434,9 +469,10 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    keeps the mark.
 5. The texts of **Replace** (the new object), **Modify** (the change, with **Strength** 0.2–0.9,
    default 0.55), **Add object** (with the light side) and **Expand** (an optional description of what
-   continues outside, plus the pixels per side) are translated and improved automatically before
-   their job, or on demand with **Improve text**; an automatic translation is shown and confirmed
-   before the job (once per text), and the recipe keeps the original typed text. **Upscale** offers
+   continues outside, plus the pixels per side) are prepared automatically before
+   their job, or on demand with **Improve text**, for the model the tab runs on (SDXL or FLUX.2
+   Klein); the prepared text is checked before the job (once per text, see
+   [Text preparation](#text-preparation)), and the recipe keeps the original typed text. **Upscale** offers
    ×2 and ×4.
 6. **Finish**: choose the subject, then apply colour (full, black and white, sepia, colour only on
    the subject) and finishing effects as layers. **Find subjects** lists every person and object in
@@ -462,7 +498,7 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    unsaved-document warning) and errors. **Cancel** interrupts the running ComfyUI job.
 
 Note: **Generate** uses your edited positive/negative prompts as long as the prompt, style and
-techniques are unchanged since **Enhance**; otherwise it enhances again and refreshes both fields.
+techniques are unchanged since **Improve text**; otherwise it improves it again and refreshes both fields.
 
 ### When the server is not running
 
@@ -602,9 +638,31 @@ phrase (translated on its own when needed); nothing is added in the user's langu
 
 ## Local LLM (optional)
 
-The local model powers prompt translation and enhancement, reference analysis, the vision check and
-the interview. It is optional: without it the rule-based enhancer runs and nothing is translated (the
+The local model powers text preparation, reference analysis, the vision check and the interview.
+It is optional: without it the rule-based enhancer runs for SDXL and nothing is translated (the
 docker says so).
+
+### Text preparation
+
+With **Use the local LLM (Ollama)** on, every text you write is prepared the same way, whatever its
+language: translated when needed and improved for the model that reads it.
+
+- SDXL texts (the prompt, Replace, Modify, Add object, Expand, Back to photo with SDXL, the
+  description of Painters and styles) become an English prompt with its negative.
+- FLUX.2 Klein texts (the Create prompt and the Painters and styles description on Klein,
+  Replace, Modify, Remove and Add object on Klein, Back to photo with Klein alone, the look details of Wardrobe, Hair and Expression, the generated background, the Light Lab
+  words for Klein and IC-Light) become one clear English instruction, never a list of tags; the
+  model is told what the words describe (the new hairstyle, the light…), so a fragment such as
+  "con raya al costado" stays about the hair.
+- SAM 3 texts, what to find (the Background and Finish subject, Transfer's and Integrate's object,
+  the Humanize subject), become a short English noun phrase ("camisa azul" → "blue shirt").
+
+When the prepared text differs from what you wrote, the box under the tabs shows both before the
+job: **Use prepared text** runs it, **Keep my text** runs your words as written and remembers that
+choice for that exact text, and **Edit text** leaves the prepared text in the field to correct.
+**Improve text** prepares the field on demand for the tab's model. With the local model off, SDXL
+texts are improved by the rules and Klein and SAM 3 texts are used as written; when the model does
+not answer, the notice says your text is used as written.
 
 This machine has a **user-space** install, no sudo and no systemd service:
 

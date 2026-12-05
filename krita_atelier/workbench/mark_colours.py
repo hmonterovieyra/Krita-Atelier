@@ -8,9 +8,10 @@ MARK_COLORS = {
     "add": (235, 190, 30),     # yellow
     "details": (240, 140, 20),  # orange: what Enhance details repaints
     "integrate": (150, 70, 210),  # purple: the object Integrate blends into the scene
-    "cleanup": (0, 200, 220),  # cyan: what Clean up the photo fills
+    "cleanup": (0, 200, 220),  # cyan: what Remove clutter fills
     "smooth": (255, 90, 170),  # pink: what Smooth artifacts fills from around
-    "who": (150, 230, 40),     # lime: which person Wardrobe, Hair and Expression change
+    # lime: which person Wardrobe, Hair and Expression change, which ones Humanize changes
+    "who": (150, 230, 40),
 }
 MARK_COLOUR_NAMES = {"remove": "red", "replace": "blue", "modify": "green", "add": "yellow",
                      "details": "orange", "integrate": "purple", "cleanup": "cyan",

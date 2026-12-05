@@ -1,4 +1,4 @@
-"""Remove -> Clean up the photo: find what dirties it into the cleanup mark, then fill the mark.
+"""Landscape > Clean up the scene > Remove clutter: find what dirties it into the cleanup mark, then fill the mark.
 
 1. `find`: SAM 3.1 looks for every chosen clutter category (vision.clutter) and paints what it
    finds into the "cleanup" mark, added to what is painted; the user retouches it.

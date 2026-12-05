@@ -44,6 +44,24 @@ class KritaLooksTest(unittest.TestCase):
         self.assertEqual(w["none"]["region"][0], 10)  # no stroke: both jackets, as before
         self.assertEqual(w["none"]["region"][2], 170)
         self.assertIn("the mark touches no jacket", w["nobody"]["error"])
+        self.assertNotIn("humanize", w["nobody"].get("ui_key") or "")
+
+    def test_the_mark_picks_which_animals_or_objects_humanize_changes(self):
+        w = self.r["humanize_which"]
+        x, _y, width, _h = w["right"]["region"]
+        self.assertEqual((x, width), (120, 60))  # only the marked cat, whole
+        self.assertTrue(w["right"]["mark_kept"])
+        self.assertEqual((w["both"]["region"][0], w["both"]["region"][2]), (10, 170))
+        self.assertEqual((w["none"]["region"][0], w["none"]["region"][2]), (10, 170))
+        self.assertEqual(w["nobody"]["error"], "NotMarked: the mark touches no cat: paint it on "
+                         "the one to change, or clear it to change them all")
+        self.assertEqual(w["nobody"]["ui_key"], "error_humanize_not_marked")
+
+    def test_each_marked_thing_is_a_picture_for_the_vision_model(self):
+        s = self.r["subject_pngs"]
+        self.assertEqual((s["pointers"], s["lime"]), (["stroke", "stroke"], 2))
+        self.assertEqual(s["selection"], ["outline"])  # the selection wins, as in the job
+        self.assertEqual(s["nothing"], [])
 
     def test_the_new_clothes_and_hair_klein_painted_are_kept_whole(self):
         region = 20 * 20
@@ -144,6 +162,12 @@ class KritaLooksTest(unittest.TestCase):
     def test_without_the_region_it_says_so(self):
         self.assertEqual(self.r["no_region"],
                          "NoRegion: the hair was not found: select it or describe it differently")
+
+    def test_a_find_that_takes_the_whole_picture_is_refused(self):
+        self.assertEqual(self.r["whole"],
+                         "WholeImage: what was found for the dress covers almost the whole "
+                         "picture: select it and try again")
+        self.assertEqual(self.r["whole_beside"], 0.25)  # only the real find, a quarter
 
     def test_the_photo_is_never_changed(self):
         self.assertTrue(self.r["photo_kept"])

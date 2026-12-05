@@ -45,18 +45,30 @@ class InstructionTest(unittest.TestCase):
         self.assertNotIn("keeps its", text)  # "keep" words stopped the small changes
         self.assertTrue(text.endswith("Keep the background and the light unchanged."), text)
 
-    def test_more_humanizing_replaces_paws_and_stands_upright(self):
+    def test_half_way_names_a_half_human_character_with_raised_hands(self):
+        # the separate sentences hardly changed a real cat at 50 %; one named result did (L11)
+        text = hz.instruction("cat", "animal", 50)
+        self.assertTrue(text.startswith("Turn the cat into a half-human cat character: human eyes "
+                                        "with eyebrows, a human smile, a human-like face with a "
+                                        "human nose and mouth and human arms with hands with five "
+                                        "fingers in place of its front legs, the hands raised and "
+                                        "clearly visible."), text)
+        self.assertNotIn("upright", text)
+        self.assertTrue(text.endswith("Keep the background and the light unchanged."), text)
+
+    def test_more_humanizing_stands_the_character_upright(self):
         text = hz.instruction("cat", "animal", 75)
-        self.assertIn("Replace the cat's front legs with human arms and hands with five fingers.",
-                      text)
-        self.assertIn("Make the cat stand upright on its hind legs like a person.", text)
+        self.assertTrue(text.startswith("Turn the cat into an anthropomorphic cat character "
+                                        "standing upright on its hind legs like a person, its body "
+                                        "vertical: human eyes"), text)
+        self.assertIn("human arms with hands with five fingers", text)
         self.assertIn("It keeps its fur and colours, its ears and its tail.", text)
         self.assertNotIn("clothes", text)
 
     def test_the_traits_to_keep_are_the_user_s(self):
         text = hz.instruction("dog", "animal", 100, keep=("ears",))
         self.assertIn("It keeps its ears.", text)
-        self.assertIn("Dress the dog in simple everyday clothes.", text)
+        self.assertIn("simple everyday clothes", text)
         self.assertIn("human skin", text)
         self.assertNotIn("It keeps", hz.instruction("dog", "animal", 100, keep=()))
 
@@ -80,6 +92,21 @@ class InstructionTest(unittest.TestCase):
 
     def test_the_summary_lists_what_this_level_changes(self):
         self.assertEqual(hz.included(50, "object", enabled=("face", "clothing")), ["face"])
+
+
+class SharedSubjectTest(unittest.TestCase):
+    """The names the vision model gave each marked thing, as the one word Humanize looks for."""
+
+    def test_the_same_name_is_the_subject(self):
+        self.assertEqual(hz.shared_subject(["Cat", " the cat. "]), "cat")
+
+    def test_names_that_share_the_kind_keep_the_kind(self):
+        self.assertEqual(hz.shared_subject(["orange cat", "grey cat"]), "cat")
+
+    def test_different_kinds_have_no_shared_subject(self):
+        self.assertIsNone(hz.shared_subject(["cat", "teapot"]))
+        self.assertIsNone(hz.shared_subject([]))
+        self.assertIsNone(hz.shared_subject(["", "  "]))
 
 
 if __name__ == "__main__":

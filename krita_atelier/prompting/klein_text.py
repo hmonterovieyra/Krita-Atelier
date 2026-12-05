@@ -167,7 +167,8 @@ def wardrobe_instruction(words, reference=False, garment="clothes"):
     words = _clean(words).rstrip(".")
     if not words and not reference:
         raise ValueError("new clothes need their words or a garment photo")
-    new = " and ".join(filter(None, [words, "the garment shown in image 2" if reference else ""]))
+    # a garment photo is the new garment; the words only describe it (never a second outfit)
+    new = ", ".join(filter(None, ["the garment shown in image 2" if reference else "", words]))
     if garment and garment != "clothes":
         return (f"Change only the {garment} of the person in image 1 to {new}. Keep the rest of "
                 "the clothes, the face, hair, hands, skin, pose, body shape and background "
@@ -200,15 +201,18 @@ _INTENSITY = {1: "a barely visible hint of {words}, almost the same expression a
               5: "a strong, exaggerated, very intense version of {words}"}
 
 
-def expression_instruction(words, intensity=3):
+def expression_instruction(words, intensity=3, extra=""):
     """Expression: a new facial expression, the identity and the rest kept; `intensity` 1 (a
-    hint) to 5 (exaggerated)."""
+    hint) to 5 (exaggerated) applies to the emotion `words`; `extra` (what the eyes or the mouth
+    do, the user's words) follows as it is. Either may be empty, not both."""
     if type(intensity) is not int or intensity not in _INTENSITY:
         raise ValueError(f"intensity must be one of {EXPRESSION_INTENSITIES}, got {intensity!r}")
-    words = _clean(words).rstrip(".")
-    if not words:
+    words, extra = _clean(words).rstrip("."), _clean(extra).rstrip(".")
+    if not words and not extra:
         raise ValueError("a new expression needs its words")
-    words = _INTENSITY[intensity].format(words=words)
+    parts = [_INTENSITY[intensity].format(words=words)] if words else []
+    parts += [extra] if extra else []
+    words = "; ".join(parts)
     return (f"Change only the facial expression of the person in image 1: {words}. Keep the "
             "identity, face shape and features, the hair, the skin, the head position, the "
             "light and the background exactly unchanged.")

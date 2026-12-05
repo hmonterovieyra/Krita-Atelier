@@ -197,3 +197,38 @@ def describe_marked(source, client=None):
     if not name:
         raise VisionError("the vision model named nothing in the marked area")
     return name
+
+
+_POINTED_SYSTEM = {
+    "stroke": ("A bright green stroke is painted on the picture to point at something; the stroke "
+               "is not part of the picture."),
+    "outline": ("A bright green outline surrounds the area the user selected; the outline is not "
+                "part of the picture."),
+}
+_POINTED_ASK = (
+    " Name the animal or object it points at, as the short English noun an object detector looks "
+    "for (one to three words, e.g. 'cat', 'teapot', 'brown dog'). Never name the background, the "
+    "floor, a body part or the mark. Answer only with a JSON object: {\"object\": \"...\"}"
+)
+
+
+def name_pointed(source, client=None, pointer="stroke"):
+    """The animal or object a green stroke (Humanize's "who" mark) or outline (a selection)
+    points at, as a short English noun for SAM 3 and Klein; VisionError when the model fails or
+    names nothing. One stroke at a time: with strokes on a cat and a teapot it named one."""
+    if pointer not in _POINTED_SYSTEM:
+        raise ValueError(f"pointer must be one of {sorted(_POINTED_SYSTEM)}, got {pointer!r}")
+    client = client or OllamaClient()
+    raw, _ = _read(source)
+    message = {"role": "user", "content": f"What does the green {pointer} point at?",
+               "images": [base64.b64encode(raw).decode()]}
+    try:
+        system = {"role": "system", "content": _POINTED_SYSTEM[pointer] + _POINTED_ASK}
+        content = client.chat([system, message], json_mode=True)
+        name = _text(parse_json_object(content).get("object"))
+    except LlmError as exc:
+        raise VisionError(f"vision model failed: {exc}") from exc
+    name = " ".join(name.split()).strip(" .")
+    if not name:
+        raise VisionError("the vision model named nothing where the mark points")
+    return name

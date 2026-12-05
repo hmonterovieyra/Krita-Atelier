@@ -8,6 +8,25 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Humanize: **Mark which** / **Marcar cuál** picks which of several animals or objects change,
+  with a stroke on each one (the lime mark Wardrobe, Hair and Expression use for the person);
+  without strokes every one found changes, as before. With the local model on, the word can be
+  left empty: the vision model names what each stroke (or the selection) points at and writes it
+  in the field (on a real cat and teapot: "orange cat", "teapot"); strokes on different kinds are
+  refused.
+- Painters and styles does not offer together styles that FLUX.2 Klein cannot mix (on a real
+  portrait it kept only one of oil impasto + watercolour, grisaille + fauvism, pixel art + fresco,
+  charcoal + stained glass, photorealism + cubism); Per region still allows them, and painters
+  never clash.
+- Hair does not offer colours that need length (ombre, balayage; highlights on a buzz or crew
+  cut) with a short cut.
+- Wardrobe offers whole outfits only for all the clothes and each garment's own kinds otherwise
+  (shirts, jackets, coats, dresses, trousers, skirts, shoes, hats); a garment photo replaces the
+  catalogue look instead of being added to it with "and".
+- Expression is now two choices, the expression and its **Eyes and mouth** action; actions that
+  contradict or repeat the expression are not offered, the strength applies to the expression
+  only, and four mixes checked with FLUX.2 Klein (bittersweet, nervous smile, tears of joy,
+  menacing smile) are named "Mix: …". The details hint no longer suggests a smile.
 - Wardrobe, Hair and Expression: a "Mark who" brush dab picks the person to change when the photo
   has several; it is only a reference, not a mask, and a dab that touches nobody says so.
 - Objects > Humanize: FLUX.2 Klein gives an animal or an object human traits from a 0-100 %
@@ -62,7 +81,7 @@ All notable changes to Krita Atelier are documented here. The format follows
   their real paintings (Wikimedia Commons, public domain), read as image 2: closer brushwork and
   palette. The whole painting leaked its content and the painter's face into the picture; a
   detail with only paint did not. "Paint from a real painting" (on by default) turns it off, and
-  the result says which painting was used. 110 of the 163 public-domain painters have a work;
+  the result says which painting was used. 114 of the 163 public-domain painters have a work;
   the others keep the text-only instruction.
 - Portrait: with Krita Atelier's face parsing node in ComfyUI (`comfyui_nodes/atelier_faceparse`,
   BiSeNet, code MIT; its CelebAMask-HQ weights are non-commercial and user-downloaded) the eyes,
@@ -100,8 +119,48 @@ All notable changes to Krita Atelier are documented here. The format follows
   (SDXL image-to-image with a photo prompt and the canvas edges kept, or FLUX.2 Klein), so added,
   drawn or changed parts stop looking painted or pasted; a strength and a "Back to photo" layer.
 
+### Changed
+
+- The typed texts follow the image in front: another image starts with empty fields (they kept
+  the first image's words until cleared by hand) and switching back brings its own texts again;
+  the seed, the save folder and the settings stay.
+- Humanize: from 50 % an animal is asked as one named character (a half-human cat, then an
+  anthropomorphic cat standing upright) with its human traits listed; on a real cat the separate
+  sentences hardly changed it at 50 and 75 %, the new words raised human hands at 50 % and stood
+  it upright at 75 % on two seeds. 100 % gives a clothed character standing on two legs.
+- Wardrobe, Hair, Expression and Humanize leave out what SAM 3 finds when it covers almost the
+  whole picture (it sometimes took all of it for "dress"); when that is all it found, the panel
+  asks to select the part instead of changing the whole photo.
+- The language guess weighs Spanish against English words, accents and endings, so short
+  fields such as "camisa azul" or "pelo corto rizado" are seen as Spanish (they passed as
+  English and went untranslated), while a Spanish name in an English text (Coyoacán) does not
+  turn it Spanish.
+- Landscape > Clean up the scene: its first section, Clean up the photo, is now Remove clutter
+  (Quitar estorbos), so it is no longer named like the tab that holds it.
+- The Create prompt and the Painters and styles description on FLUX.2 Klein are prepared like
+  every other free text when the local model is on.
+- One name per concept: the Find tab is Detect and Change is Modify (as the hints already said),
+  Enhance is Improve text like on every other tab, a tone's Intensity is Strength, Change face's
+  selection option says it means the faces in it; in Spanish, Peinado is Pelo (it also changes
+  the colour) and the expressions are nouns (Tristeza, Sorpresa…). The README lists the panel's
+  groups.
+- Every free text is prepared the same way, whatever its language, when the local model is on:
+  translated when needed and improved. FLUX.2 Klein texts (Replace, Modify, Remove, Add object,
+  Back to photo, the look details, the generated background, the Light Lab words) become one
+  English instruction, and the SAM 3 fields (what to find) a short English noun phrase; they used
+  to go as written. **Improve text** follows the tab's model. The check box now shows whenever the
+  model changed the text, English included, and its new **Keep my text** button runs your own
+  words and remembers that choice.
+
 ### Fixed
 
+- Back to photo with Klein (and every Klein edit) no longer leaves doubled, blurred edges once
+  blended over the photo: the picture being edited is encoded at the size of the result instead
+  of being rescaled to one megapixel, which made Klein shift edges by up to ~13 px of a 4032 px
+  photo (worst near the borders).
+- Light Lab no longer asks for a preset's mood ("red-orange sunset light") once the light
+  contradicts it (a cold 9000 K light, a gel, a high sun); Kelvin is off while a gel is on, and
+  Words and the depth are off for the engines that ignore them.
 - Wardrobe's new clothes did not match their mask: FLUX.2 Klein was told to change "the clothes"
   whatever garment was chosen, so it repainted the whole outfit and the garment's outline kept a
   cut piece of it, and a longer garment or hairstyle was cut by the old outline with a hard

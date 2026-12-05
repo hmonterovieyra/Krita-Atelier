@@ -357,11 +357,14 @@ class Klein:
     loras: tuple = ()  # ((file name in models/loras, strength), ...), applied in order
 
 
-def klein_edit(model, instruction, width, height, images, prefix="atelier_edit"):
+def klein_edit(model, instruction, width, height, images, prefix="atelier_edit", exact=0):
     """Edit with FLUX.2 Klein: `images` are uploaded names, the picture to edit first and then
-    the references; each is scaled to about one megapixel, encoded and chained as a reference
-    latent on both conditionings. Without images it is text to image. The result is
-    width x height (multiples of 16)."""
+    the references; each is encoded and chained as a reference latent on both conditionings.
+    The first `exact` images are already width x height and are encoded as they are; the others
+    are scaled to about one megapixel. Rescaled, the picture being edited landed on a grid 0.3 %
+    larger than the result and Klein moved every edge by up to ~13 px of a 4032 px photo (doubled
+    edges once blended back; checked on a real photo, 2026-12-04). Without images it is text to
+    image. The result is width x height (multiples of 16)."""
     if width % 16 or height % 16:
         raise ValueError(f"klein_edit needs a size in multiples of 16, got {width}x{height}")
     g = Graph()
@@ -370,10 +373,11 @@ def klein_edit(model, instruction, width, height, images, prefix="atelier_edit")
     vae = g.add("VAELoader", vae_name=model.vae)
     positive = g.out(g.add("CLIPTextEncode", clip=g.out(clip), text=instruction))
     negative = g.out(g.add("CLIPTextEncode", clip=g.out(clip), text=""))
-    for image in images:
+    for index, image in enumerate(images):
         loaded = g.add("LoadImage", image=image)
-        scaled = g.add("ImageScaleToTotalPixels", image=g.out(loaded), upscale_method="lanczos",
-                       megapixels=1.0, resolution_steps=1)
+        scaled = loaded if index < exact else g.add(
+            "ImageScaleToTotalPixels", image=g.out(loaded), upscale_method="lanczos",
+            megapixels=1.0, resolution_steps=1)
         latent = g.out(g.add("VAEEncode", pixels=g.out(scaled), vae=g.out(vae)))
         positive = g.out(g.add("ReferenceLatent", conditioning=positive, latent=latent))
         negative = g.out(g.add("ReferenceLatent", conditioning=negative, latent=latent))

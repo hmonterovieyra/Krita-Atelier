@@ -37,10 +37,37 @@ _PAINTING_TERMS = ["fine art painting", "masterpiece", "rich color harmony"]
 _NEGATIVE_BASE = ["blurry", "deformed", "bad anatomy", "extra limbs", "low quality", "text", "watermark", "signature"]
 _NEGATIVE_PAINTING = ["photo", "photorealistic", "3d render"]
 
+# Words that say a text is Spanish or English; words both languages share ("a", "no", "color",
+# "animal", "real") are in neither. Short fields such as "camisa azul" have no function word, so
+# common nouns, colours and adjectives of the panel's fields count too.
 _SPANISH_HINTS = {
     "el", "la", "los", "las", "un", "una", "unos", "unas", "con", "de", "del", "y", "en", "por",
-    "para", "que", "jugando", "sobre", "entre", "al", "es", "muy", "gato", "perro", "mujer", "hombre",
+    "para", "que", "sobre", "entre", "al", "es", "muy", "su", "sus", "mi", "mis", "este", "esta",
+    "estos", "estas", "ese", "esa", "como", "pero", "sin", "hacia", "desde", "hasta", "lo", "le",
+    "se", "está", "están", "hay", "o", "más", "menos", "tiene", "lleva", "otro", "otra", "todo",
+    "gato", "gata", "perro", "perra", "mujer", "hombre", "niño", "niña", "chico", "chica",
+    "caballo", "pájaro", "árbol", "cielo", "mar", "playa", "montaña", "flor", "flores", "casa",
+    "calle", "ciudad", "bosque", "pelo", "cara", "ojos", "boca", "sonrisa", "mirada", "luz",
+    "noche", "día", "sol", "luna", "lluvia", "nieve", "agua", "fondo", "camisa", "vestido",
+    "chaqueta", "pantalón", "pantalones", "sombrero", "falda", "zapatos", "abrigo", "gorro",
+    "lentes", "gafas", "cuero", "lana", "seda", "rojo", "roja", "azul", "verde", "amarillo",
+    "amarilla", "negro", "negra", "blanco", "blanca", "gris", "morado", "morada", "naranja",
+    "marrón", "rosado", "rosada", "dorado", "dorada", "plateado", "corto", "corta", "largo",
+    "larga", "rizado", "rizada", "liso", "lisa", "rubio", "rubia", "castaño", "castaña", "triste",
+    "feliz", "enojado", "enojada", "grande", "pequeño", "pequeña", "viejo", "vieja", "joven",
+    "hermoso", "hermosa", "abajo", "arriba", "izquierda", "derecha", "lado", "costado", "suave",
 }
+_ENGLISH_HINTS = {
+    "the", "of", "with", "and", "in", "on", "at", "is", "are", "an", "to", "from", "by", "her",
+    "his", "its", "their", "this", "that", "these", "under", "over", "for", "into", "behind",
+    "wearing", "holding", "sitting", "standing", "looking", "smiling", "cat", "dog", "woman", "man",
+    "girl", "boy", "shirt", "dress", "hat", "jacket", "hair", "face", "eyes", "smile", "light",
+    "sky", "street", "red", "blue", "green", "yellow", "black", "white", "grey", "gray", "brown",
+    "pink", "purple", "orange", "short", "long", "curly", "old", "young", "big", "small", "soft",
+    "down", "up", "left", "right", "golden", "hour", "portrait", "photo",
+}
+_SPANISH_ENDINGS = re.compile(r"(ción|ciones|mente|ando|iendo|ado|ada|ados|adas|ido|ida|idos|idas)$")
+_ENGLISH_ENDINGS = re.compile(r"(ing|ly|ed)$")
 
 
 @dataclass
@@ -49,15 +76,27 @@ class EnhancedPrompt:
     negative: str
     language: str
     warnings: list = field(default_factory=list)
-    source: str = "rules"  # "rules", "llm" or "user" (edited in the docker)
+    source: str = "rules"  # "rules", "llm" or "user" (the user's words: edited or kept)
 
 
 def detect_language(text):
-    words = re.findall(r"[a-záéíóúñü]+", text.lower())
-    if not words:
-        return "en"
-    hits = sum(1 for w in words if w in _SPANISH_HINTS) + sum(1 for w in words if re.search(r"[áéíóúñ]", w))
-    return "es" if hits / len(words) >= 0.25 else "en"
+    """"es" when the text has more Spanish evidence than English, else "en". Evidence: the hint
+    words, an accent or ñ on a lowercase word (a capitalised one is a name, as in Coyoacán) and
+    typical endings (-ción, -ando, -ado; -ing, -ly, -ed)."""
+    spanish = english = 0
+    for word in re.findall(r"[A-Za-záéíóúñüÁÉÍÓÚÑÜ]+", text or ""):
+        lower = word.lower()
+        if lower in _SPANISH_HINTS:
+            spanish += 1
+        elif lower in _ENGLISH_HINTS:
+            english += 1
+        elif word == lower and re.search(r"[áéíóúñ]", word):
+            spanish += 1
+        elif len(lower) > 4 and _SPANISH_ENDINGS.search(lower):
+            spanish += 1
+        elif len(lower) > 4 and _ENGLISH_ENDINGS.search(lower):
+            english += 1
+    return "es" if spanish > english else "en"
 
 
 def _append_missing(base, terms):

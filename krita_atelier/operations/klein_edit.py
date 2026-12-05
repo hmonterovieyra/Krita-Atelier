@@ -55,9 +55,11 @@ def _not_blank(image):
         raise EmptyCanvasError("the canvas is empty: generate or open an image before editing it")
 
 
-def _run(engine, settings, seed, steps, text, size, images, out_size, stage, loras=()):
+def _run(engine, settings, seed, steps, text, size, images, out_size, stage, loras=(), exact=1):
+    """Klein's result at `out_size`; the first `exact` images are the picture being edited,
+    uploaded at `size` (wf.klein_edit encodes them as they are, so the result lines up)."""
     graph = wf.klein_edit(wf.Klein(seed=seed, steps=steps, loras=tuple(loras)), text, size[0],
-                          size[1], images)
+                          size[1], images, exact=exact)
     return _krita.run_image(engine, graph, settings, *out_size, progress=stage)
 
 
@@ -75,7 +77,7 @@ def generate(doc, prompt, phrases=(), references=(), seed=None, engine=None, set
     stages.start("upload")
     uploaded = _upload_references(engine, refs, "generate")
     image = _run(engine, settings, seed, steps, text, size, uploaded, (width, height),
-                 stages.start("edit"))
+                 stages.start("edit"), exact=0)  # references only: nothing to line up
     stages.start("layers")
     layer = _krita.add_top_layer(doc, layer_name_ or "Generated", image)
     recipe = jobs.build_recipe("generate", prompt, None, settings, seed,

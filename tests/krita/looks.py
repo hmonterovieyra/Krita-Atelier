@@ -220,13 +220,17 @@ def build():
     out["neighbour"] = neighbour
     result.layer.remove()
 
-    engine = FakeEngine()  # humanize: SAM looks for the user's word, Klein gets the ladder
-    result = looks.humanize(doc, "cat", "animal", 75, seed=7, engine=engine, settings=settings)
+    engine = FakeEngine()  # humanize: SAM looks for the user's word, Klein gets the traits
+    from krita_atelier.workbench import humanize as hz
+    result = looks.humanize(doc, "cat", "animal",
+                            {"eyes": 75, "expression": 30, "face": 75, "limbs": 60, "posture": 55},
+                            medium=hz.Medium(False, "pencil sketch"), seed=7, engine=engine,
+                            settings=settings)
     out["humanize"] = {"tree": names(doc), "layer": result.layer.name(),
                        "operation": result.recipe.operation,
                        "params": {k: result.recipe.params.get(k)
-                                  for k in ("kind", "percent", "aspects", "keep", "room", "found", "context",
-                                            "instruction")},
+                                  for k in ("kind", "strengths", "level", "aspects", "keep", "room",
+                                            "found", "context", "instruction", "medium")},
                        "sam": [g["prompts"] for g in engine.graphs if "SAM3_Detect" in g["types"]],
                        "prompts": [p for g in engine.graphs if "SAM3_Detect" not in g["types"]
                                    for p in g["prompts"]],
@@ -240,7 +244,7 @@ def build():
                               "sam": sum("SAM3_Detect" in g["types"] for g in engine.graphs),
                               "warnings": list(result.warnings)}
     result.layer.remove()
-    out["humanize_nothing"] = failure(lambda: looks.humanize(doc, "cat", "animal", 5,
+    out["humanize_nothing"] = failure(lambda: looks.humanize(doc, "cat", "animal", 50, enabled=(),
                                                              engine=FakeEngine(),
                                                              settings=settings))
 
@@ -258,6 +262,12 @@ def build():
     engine.sam_boxes = [(0, 0, 1, 1), (0.25, 0.25, 0.5, 0.5)]
     found = looks.find_region(doc, "dress", engine=engine, settings=settings)
     out["whole_beside"] = round(sum(1 for v in found if v > 127) / len(found), 2)
+    engine = FakeEngine()  # a close-up the user marked: the whole-picture find is the one
+    engine.sam_boxes = [(0, 0, 1, 1)]
+    near = bytes(doc.width() * doc.height())
+    near = near[:doc.width() * 10 + 10] + b"\xff" + near[doc.width() * 10 + 11:]
+    found = looks.find_region(doc, "cat", engine=engine, settings=settings, near=near)
+    out["whole_marked"] = round(sum(1 for v in found if v > 127) / len(found), 2)
     out["tree_after_refusals"] = names(doc) == before_tree
     out["photo_kept"] = digest(doc, "Photo") == before
     out["subject"] = list(SUBJECT)

@@ -12,7 +12,8 @@ MARK_COLORS = {
     "smooth": (255, 90, 170),  # pink: what Smooth artifacts fills from around
     # lime: which person Wardrobe, Hair and Expression change, which ones Humanize changes
     "who": (150, 230, 40),
+    "limbs": (150, 90, 40),  # brown: the arm, leg or hand Fix limbs redraws
 }
 MARK_COLOUR_NAMES = {"remove": "red", "replace": "blue", "modify": "green", "add": "yellow",
                      "details": "orange", "integrate": "purple", "cleanup": "cyan",
-                     "smooth": "pink", "who": "lime"}
+                     "smooth": "pink", "who": "lime", "limbs": "brown"}

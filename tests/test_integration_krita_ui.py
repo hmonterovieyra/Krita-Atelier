@@ -608,7 +608,7 @@ class KritaPanelTest(unittest.TestCase):
         sections = {"create": ("create", "references", "techniques", "expand"),
                     "photo": ("straighten", "develop", "denoise", "sharpen", "finish",
                               "photoreal", "light", "upscale"),
-                    "people": ("portrait", "details", "faceswap", "wardrobe", "hair",
+                    "people": ("portrait", "details", "limbs", "faceswap", "wardrobe", "hair",
                                "expression"),
                     "landscape": ("landscape", "scene_cleanup"),
                     "objects": ("detect", "background", "transfer", "remove", "replace", "modify",
@@ -739,9 +739,21 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(w["cleared"])
 
     def test_a_marked_subject_is_named_by_the_vision_model_when_the_word_is_empty(self):
+        from krita_atelier.workbench import humanize as hz
         n = self.r["humanize_tab"]["named"]
         self.assertEqual(n["pointers"], ["stroke", "stroke"])  # one picture per marked thing
-        self.assertEqual((n["field"], n["args"], n["error"]), ("cat", ["cat"], ""))
+        # the model's word is used once: the field and the mark start from zero after the run
+        self.assertEqual((n["field"], n["args"], n["error"]), ("", ["cat"], ""))
+        self.assertFalse(n["mark_after"])
+        self.assertEqual(n["again"], {"args": ["dog"], "named": 3})
+        self.assertEqual(n["typed"], {"field": "fox", "named": 3, "mark": True})
+        self.assertTrue(n["looked"])  # the picture went to the vision model for its style
+        self.assertEqual(n["medium"], str(hz.Medium(False, "pencil sketch")))
+        self.assertIn(tr("humanize_medium", "en", medium="pencil sketch"), n["result"])
+        u = n["unknown"]  # the vision model fails: Humanize still runs, without a style
+        self.assertTrue(u["ran"])
+        self.assertIsNone(u["medium"])
+        self.assertIn(tr("humanize_medium_unknown", "en"), u["result"])
         self.assertEqual(n["kinds_error"], tr("error_humanize_kinds", "en", names="cat, teapot"))
         self.assertFalse(n["kinds_ran"])
         self.assertEqual(n["model_off"], tr("error_humanize_subject", "en"))
@@ -750,22 +762,36 @@ class KritaPanelTest(unittest.TestCase):
         from krita_atelier.workbench import humanize as hz
         h = self.r["humanize_tab"]
         self.assertEqual(h["empty_error"], tr("error_humanize_subject", "en"))
-        self.assertEqual(h["defaults"], {"kind": "animal", "percent": 50, "room": 10,
-                                         "aspects": list(hz.ASPECTS), "keep": list(hz.TRAITS)})
-        self.assertEqual(h["summary_50"], tr("humanize_summary", "en", percent=50, changes=", ".join(
-            tr("humanize_aspect." + a, "en") for a in hz.included(50, "animal"))))
+        self.assertEqual(h["defaults"], {"kind": "animal", "room": 10,
+                                         "strengths": dict.fromkeys(hz.ASPECTS, 50),
+                                         "sliders_on": list(hz.DEFAULT_ASPECTS),
+                                         "aspects": list(hz.DEFAULT_ASPECTS),
+                                         "keep": list(hz.TRAITS)})
+
+        def summary(each):
+            return tr("humanize_summary", "en", changes=", ".join(tr(
+                "humanize_trait", "en", trait=tr("humanize_aspect." + a, "en"), percent=v,
+                level=tr("humanize_level." + hz.LEVELS[hz.level(v) - 1], "en").lower())
+                for a, v in each.items()))
+        self.assertEqual(h["summary_50"], summary(dict.fromkeys(hz.DEFAULT_ASPECTS, 50)))
+        self.assertEqual(h["summary_80"], summary(dict.fromkeys(hz.DEFAULT_ASPECTS, 80)))
+        self.assertEqual(h["summary_each"], summary({"eyes": 80, "limbs": 80, "posture": 30}))
+        self.assertIn("Eyes 80 % (full)", h["summary_each"])
         self.assertEqual(h["nothing_summary"], tr("humanize_nothing", "en"))
         c = h["call"]
         self.assertEqual(h["error"], "")
-        self.assertEqual((c["args"], c["kind"], c["percent"], c["room"], c["variants"]),
-                         (["dog"], "animal", 80, 0.1, 2))
-        self.assertEqual(c["enabled"], [a for a in hz.ASPECTS if a != "clothing"])
+        self.assertEqual((c["args"], c["kind"], c["strength"], c["room"], c["variants"]),
+                         (["dog"], "animal", {"eyes": 80, "limbs": 80, "posture": 30}, 0.1, 2))
+        self.assertIsNone(c["medium"])  # the local model is off: no style is detected
+        self.assertEqual(c["enabled"], ["eyes", "limbs", "posture"])
         self.assertEqual(c["keep"], ["fur", "tail"])
-        self.assertIn(tr("humanize_shape_changed", "en"), h["result"])
+        # standing upright at 30 % only sits it up straighter: its shape is not said to change
+        self.assertNotIn(tr("humanize_shape_changed", "en"), h["result"])
         o = h["object"]
         self.assertEqual((o["skin_enabled"], o["keep_enabled"], o["call_kind"]),
                          (False, False, "object"))
         self.assertNotIn("skin", o["enabled"])
+        self.assertFalse(o["legs_enabled"])  # an object's legs come with standing upright
 
     def test_each_look_tab_marks_who_to_change(self):
         w = self.r["looks_tab"]["who"]
@@ -1300,6 +1326,12 @@ class KritaPanelTest(unittest.TestCase):
         self.assertFalse(k["remove_fill_sdxl"])  # SDXL never needs a name
         # nothing named: Clean up's MAT fill on the remove mark, not Klein (which kept the flat
         # grey patch as an object on a real photo)
+        lm = k["limbs"]  # Fix limbs: People, the text and a mark first, then Klein's fix_limbs
+        self.assertEqual(lm["group"], "people")
+        self.assertEqual(lm["empty"], tr("error_empty_limbs", "en"))
+        self.assertEqual(lm["no_mask"], tr("error_no_mask_limbs", "en"))
+        self.assertEqual(lm["call"], {"text": "both arms raised above the head", "error": "",
+                                      "layers": ["Fixed limbs"]})
         self.assertEqual(k["remove_fill"], {"enabled": True, "klein_calls": 0, "described": 0,
                                             "cleaned": {"operation": "remove", "fill": "mat",
                                                         "layer": ["Removed object",

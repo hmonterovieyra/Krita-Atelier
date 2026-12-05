@@ -63,7 +63,7 @@ FACE_SWAP_DETAIL = 0.35  # operations.face_swap.DETAIL_STRENGTH (that module nee
 from ..workbench.mark_colours import MARK_COLORS, MARK_COLOUR_NAMES  # noqa: E402
 TAB_MARKS = {"scene_cleanup": ("cleanup", "smooth")}  # a tab holding more marks than its own
 MARK_PANEL_OPERATIONS = ("remove", "replace", "modify", "add", "details", "integrate", "cleanup",
-                         "smooth")  # every mark has the same mask panel
+                         "smooth", "limbs")  # every mark has the same mask panel
 REMOVAL_JOBS = ("cleanup", "smooth", "remove_object")  # Landscape redraws its new sky after them
 MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "tab_<operation>"  # a tab holding more than its own mark
 
@@ -72,7 +72,8 @@ MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "ta
 GROUPS = (("create", ("create", "references", "techniques", "expand")),
           ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "photoreal",
                      "light", "upscale")),
-          ("people", ("portrait", "details", "faceswap", "wardrobe", "hair", "expression")),
+          ("people", ("portrait", "details", "limbs", "faceswap", "wardrobe", "hair",
+                      "expression")),
           ("landscape", ("landscape", "scene_cleanup")),
           ("objects", ("detect", "background", "transfer", "remove", "replace", "modify", "humanize",
                        "add", "integrate")),
@@ -150,7 +151,8 @@ def default_operations():
     from ..operations import photoreal
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
-                            swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png)
+                            swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png,
+                            fix_limbs=klein_edit.fix_limbs)
     return SimpleNamespace(generate=generate, klein=klein, remove=remove, add_object=add_object,
                            to_photo=photoreal.to_photo, to_photo_klein=photoreal.to_photo_klein,
                            expand=expand,
@@ -321,6 +323,8 @@ class AtelierPanel(QWidget):
         self._mood_describer = mood_describer
         self._marked_describer = None  # vision.analyze.describe_marked unless a test sets one
         self._subject_namer = None  # vision.analyze.name_pointed unless a test sets one
+        self._humanize_from_model = False  # the field holds the word the vision model just wrote
+        self._medium_detector = None  # vision.analyze.picture_medium unless a test sets one
         self._active_doc = None  # the image in front when the free texts were last stored
         self._doc_texts = []  # [(document, {field: text})]: each image keeps its own texts
         self._clutter_checker = None  # vision.clutter.present unless a test sets one
@@ -389,6 +393,7 @@ class AtelierPanel(QWidget):
                            ("background", self._build_background_tab),
                            ("transfer", self._build_transfer_tab),
                            ("details", self._build_details_tab),
+                           ("limbs", self._build_limbs_tab),
                            ("faceswap", self._build_faceswap_tab),
                            ("wardrobe", lambda p, l: self._build_look_tab("wardrobe", p, l)),
                            ("hair", lambda p, l: self._build_look_tab("hair", p, l)),
@@ -450,7 +455,7 @@ class AtelierPanel(QWidget):
                                self.detect_button,
                                *self.detect_mark_buttons.values(), self.detect_select_button,
                                self.detect_clear_button,
-                               self.details_button, self.faceswap_browse_button,
+                               self.details_button, self.limbs_button, self.faceswap_browse_button,
                                self.faceswap_find_button,
                                self.faceswap_button, self.develop_auto_button,
                                self.develop_reset_button,
@@ -1654,8 +1659,8 @@ class AtelierPanel(QWidget):
         w.preview.setPixmap(QPixmap.fromImage(image))
 
     def _build_humanize_tab(self, page, layout):
-        """Humanize an animal or an object: FLUX.2 Klein adds human traits in order up to the
-        percentage (workbench.humanize), among the aspects left on, keeping the animal's traits."""
+        """Humanize an animal or an object: FLUX.2 Klein adds each ticked human trait at the
+        strength of its own slider (workbench.humanize), keeping the animal's traits."""
         from ..operations.looks import MAX_VARIANTS, ROOM
         from ..workbench import humanize as hz
         w = SimpleNamespace()
@@ -1663,34 +1668,40 @@ class AtelierPanel(QWidget):
         w.subject = QLineEdit(page)
         w.subject.setObjectName("humanize_subject")
         w.subject.setPlaceholderText(self._t("humanize_subject_placeholder"))
+        w.subject.textEdited.connect(lambda *_: setattr(self, "_humanize_from_model", False))
         form.addRow(self._t("humanize_subject"), w.subject)
         w.kind = QComboBox(page)
         w.kind.setObjectName("humanize_kind")
         for kind in hz.KINDS:
             w.kind.addItem(self._t("humanize_kind." + kind), kind)
         form.addRow(self._t("humanize_kind"), w.kind)
-        w.percent = QSlider(Qt.Horizontal, page)
-        w.percent.setObjectName("humanize_percent")
-        w.percent.setRange(0, 100)
-        w.percent.setSingleStep(5)
-        w.percent.setPageStep(10)
-        w.percent.setTickInterval(10)
-        w.percent.setTickPosition(QSlider.TicksBelow)
-        w.percent.setValue(50)
-        w.percent.setToolTip(self._t("humanize_percent_tooltip"))
-        form.addRow(self._t("humanize_percent"), w.percent)
+        w.aspects, w.strengths, w.strength_labels = {}, {}, {}
+        grid = QGridLayout()
+        for row, aspect in enumerate(hz.ASPECTS):  # each trait: its box and its own strength
+            box = QCheckBox(self._t("humanize_aspect." + aspect), page)
+            box.setChecked(aspect in hz.DEFAULT_ASPECTS)
+            box.toggled.connect(lambda *_: self._humanize_changed())
+            slider = QSlider(Qt.Horizontal, page)
+            slider.setObjectName("humanize_strength_" + aspect)
+            slider.setRange(1, 100)
+            slider.setSingleStep(5)
+            slider.setPageStep(25)
+            slider.setTickInterval(25)
+            slider.setTickPosition(QSlider.TicksBelow)
+            slider.setValue(50)
+            slider.setToolTip(self._t("humanize_percent_tooltip"))
+            slider.valueChanged.connect(lambda *_: self._humanize_changed())
+            value = QLabel(page)
+            value.setMinimumWidth(self.fontMetrics().horizontalAdvance("100 %") + 4)
+            grid.addWidget(box, row, 0)
+            grid.addWidget(slider, row, 1)
+            grid.addWidget(value, row, 2)
+            w.aspects[aspect], w.strengths[aspect], w.strength_labels[aspect] = box, slider, value
+        grid.setColumnStretch(1, 1)
+        form.addRow(self._t("humanize_aspects"), grid)
         w.summary = QLabel(page)
         w.summary.setWordWrap(True)
         form.addRow("", w.summary)
-        w.aspects = {}
-        grid = QGridLayout()
-        for i, aspect in enumerate(hz.ASPECTS):
-            box = QCheckBox(self._t("humanize_aspect." + aspect), page)
-            box.setChecked(True)
-            box.toggled.connect(lambda *_: self._humanize_changed())
-            grid.addWidget(box, i // 2, i % 2)
-            w.aspects[aspect] = box
-        form.addRow(self._t("humanize_aspects"), grid)
         w.keep = {}
         keep_row = QHBoxLayout()
         for trait in hz.TRAITS:
@@ -1727,7 +1738,6 @@ class AtelierPanel(QWidget):
                                                   name="humanize_run"))
         layout.addWidget(w.run_button)
         self.humanize_widgets = w
-        w.percent.valueChanged.connect(lambda *_: self._humanize_changed())
         w.kind.currentIndexChanged.connect(lambda *_: self._humanize_changed())
         self._humanize_changed()
 
@@ -1735,25 +1745,37 @@ class AtelierPanel(QWidget):
         w = self.humanize_widgets
         return tuple(a for a, box in w.aspects.items() if box.isChecked() and box.isEnabled())
 
+    def _humanize_strengths(self):
+        """{trait: strength} of the ticked traits, each from its own slider."""
+        w = self.humanize_widgets
+        return {aspect: w.strengths[aspect].value() for aspect in self._humanize_enabled()}
+
     def _humanize_changed(self):
-        """Skin and the traits to keep are for animals; the line under the slider says what
-        changes at this level."""
+        """Skin, legs and the traits to keep are for animals; a trait's slider works while it is
+        ticked; the line under them says each trait's strength and step."""
         from ..workbench import humanize as hz
         w = self.humanize_widgets
         kind = w.kind.currentData()
         w.aspects["skin"].setEnabled(kind == "animal")
+        w.aspects["legs"].setEnabled(kind == "animal")
         for box in w.keep.values():
             box.setEnabled(kind == "animal")
-        changes = hz.included(w.percent.value(), kind, self._humanize_enabled())
+        for aspect, slider in w.strengths.items():
+            on = w.aspects[aspect].isChecked() and w.aspects[aspect].isEnabled()
+            slider.setEnabled(on)
+            w.strength_labels[aspect].setText(f"{slider.value()} %" if on else "")
+        changes = self._humanize_strengths()
         if not changes:
             w.summary.setText(self._t("humanize_nothing"))
             return
-        w.summary.setText(self._t("humanize_summary").format(
-            percent=w.percent.value(),
-            changes=", ".join(self._t("humanize_aspect." + a) for a in changes)))
+        w.summary.setText(self._t("humanize_summary").format(changes=", ".join(
+            self._t("humanize_trait", trait=self._t("humanize_aspect." + aspect), percent=value,
+                    level=self._t("humanize_level." + hz.LEVELS[hz.level(value) - 1]).lower())
+            for aspect, value in changes.items())))
 
-    def on_humanize(self):
-        """Run Humanize on the selection, else on what SAM 3 finds for the subject's word."""
+    def on_humanize(self, medium=...):
+        """Run Humanize on the selection, else on what SAM 3 finds for the subject's word. With
+        the local model on, the picture's style (`medium`) is detected first."""
         from ..operations.looks import SHAPE_CHANGED
         from ..workbench import humanize as hz
         self._clear_error()
@@ -1763,19 +1785,25 @@ class AtelierPanel(QWidget):
             if self.llm_toggle.isChecked():
                 return self._name_humanize_subject()
             return self._show_error(self._t("error_humanize_subject"))
-        kind, percent = w.kind.currentData(), w.percent.value()
-        enabled = self._humanize_enabled()
-        if not hz.included(percent, kind, enabled):
+        kind, strength = w.kind.currentData(), self._humanize_strengths()
+        enabled = tuple(strength)
+        if not hz.chosen(kind, enabled):
             return self._show_error(self._t("humanize_nothing"))
         if self._prepare_first(w.subject, "_humanize_subject_concept", self.on_humanize,
                                "humanize", kind="concept"):
             return
+        if medium is ...:
+            if self.llm_toggle.isChecked():
+                return self._detect_medium()
+            medium = None
         keep = tuple(t for t, box in w.keep.items() if box.isChecked())
         variants, room = w.variants.value(), w.room.value() / 100
+        from_model, self._humanize_from_model = self._humanize_from_model, False
+        launched_on = self._krita().activeDocument()
 
         def job(doc, engine, progress):
-            return self._ops.look_humanize(doc, subject, kind=kind, percent=percent,
-                                           enabled=enabled, keep=keep,
+            return self._ops.look_humanize(doc, subject, kind=kind, strength=strength,
+                                           enabled=enabled, keep=keep, medium=medium,
                                            region=self._selected_region(doc), room=room,
                                            variants=variants, seed=self._seed(), engine=engine,
                                            settings=self._settings, on_progress=progress)
@@ -1785,9 +1813,60 @@ class AtelierPanel(QWidget):
                                          self.lang)
             if SHAPE_CHANGED in result.warnings:
                 lines.append(self._t("humanize_shape_changed"))
+            if self.llm_toggle.isChecked():
+                lines.append(self._t("humanize_medium_unknown") if medium is None else
+                             self._t("humanize_medium", medium=medium.words or
+                                     self._t("humanize_medium_photo")))
             lines.append(self._t("look_variants_done") if variants > 1 else self._t("look_done"))
+            if from_model:  # the next stroke starts from zero: the model looks at it again
+                self._forget_humanize_strokes(launched_on)
+                lines.append(self._t("humanize_marks_used", text=subject))
             self.result_label.setText("\n".join(lines))
         self._klein_run("humanize", job, done=done)
+
+    def _forget_humanize_strokes(self, doc):
+        """The word the vision model wrote and the "who" strokes it read on `doc` are used once;
+        when another image came in front meanwhile, its own field and strokes are left alone."""
+        if doc is None:
+            return
+        try:
+            self._ops.clear_mark(doc, "who")
+        except _InputError:
+            pass
+        if doc != self._krita().activeDocument():  # the word waits in that image's stored texts
+            field = self.humanize_widgets.subject
+            for stored_doc, texts in self._doc_texts:
+                if stored_doc == doc:
+                    texts.pop(field, None)
+            return
+        self.humanize_widgets.subject.clear()
+        self._picking.pop(("mark:who", "who"), None)
+        self._forget_mark_pieces("who")
+        self._update_area()
+
+    def _detect_medium(self):
+        """The local vision model says whether the picture is a photo and its technique; Humanize
+        then runs with it (or without it, said in the result, when the model fails)."""
+        from ..workbench.humanize import Medium
+        if self._job is not None:
+            return
+        try:
+            png = self._ops.canvas_png(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        detector = self._medium_detector
+        if detector is None:
+            from ..vision.analyze import picture_medium as detector
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._set_preparing(True, "prepare.medium", "humanize")
+
+        def detected(found, error):
+            self._set_preparing(False)
+            self.on_humanize(medium=None if error is not None or found is None
+                             else Medium(bool(found[0]), str(found[1] or "")))
+        start_async(lambda: detector(png, client), self._guarded(detected))
 
     def _name_humanize_subject(self):
         """The word left empty: the local vision model names what each of the "who" mark's
@@ -1824,6 +1903,7 @@ class AtelierPanel(QWidget):
             kinds = list(dict.fromkeys(n.lower().split()[-1] for n in names))
             return self._show_error(self._t("error_humanize_kinds", names=", ".join(kinds)))
         self.humanize_widgets.subject.setText(subject)
+        self._humanize_from_model = True
         self.result_label.setText(self._t("marked_described", text=subject))
         self.on_humanize()
 
@@ -2186,12 +2266,17 @@ class AtelierPanel(QWidget):
             return  # Modify without an area edits the whole canvas
         store = {"replace": "_replace_enhanced", "modify": "_modify_enhanced",
                  "add": "_object_enhanced"}.get(kind, "_" + kind) + "_klein"
-        about = {"replace": "the new object", "add": "the object to add"}.get(kind, "")
+        about = {"replace": "the new object", "add": "the object to add",
+                 "limbs": "how a person's arm, leg or hand should be"}.get(kind, "")
         if self._prepare_first(field, store, lambda: self._klein_marked(
                 kind, job_key, field, empty_key, missing_key), job_key, about=about):
             return
 
         def job(doc, engine, progress):
+            if kind == "limbs":
+                return self._ops.klein.fix_limbs(doc, self._mask(doc, missing_key, kind), text,
+                                                 seed=self._seed(), engine=engine,
+                                                 settings=self._settings, on_progress=progress)
             common = dict(references=self._klein_refs(), seed=self._seed(), engine=engine,
                           settings=self._settings, on_progress=progress)
             if kind == "modify" and self._ops.mask_selection(doc, "modify") is None:
@@ -3901,6 +3986,27 @@ class AtelierPanel(QWidget):
             return self._show_error(self._t(exc.key))
         self._update_area()
         self.result_label.setText(self._t("detect_selected", count=len(masks)))
+
+    def _build_limbs_tab(self, page, layout):
+        """Fix limbs: the brown mark (or a selection) on a badly made arm, leg or hand, and how it
+        should be; the mark is erased and FLUX.2 Klein draws the limb anew
+        (operations.klein_edit.fix_limbs)."""
+        form = QFormLayout()
+        mark_row = QWidget(page)
+        mark_row.setLayout(self._mark_row("limbs"))
+        form.addRow(mark_row)
+        self.limbs_edit = QLineEdit(page)
+        self.limbs_edit.setObjectName("limbs_text")
+        self.limbs_edit.setPlaceholderText(self._t("limbs_text_placeholder"))
+        self.limbs_edit.setToolTip(self._t("limbs_text_tooltip"))
+        form.addRow(self._t("limbs_text"), self.limbs_edit)
+        layout.addLayout(form)
+        self.limbs_button = self._primary(self._button("fix_limbs", self.on_fix_limbs))
+        layout.addWidget(self.limbs_button)
+
+    def on_fix_limbs(self):
+        self._klein_marked("limbs", "limbs", self.limbs_edit, "error_empty_limbs",
+                           "error_no_mask_limbs")
 
     def _build_details_tab(self, page, layout):
         """Faces, hands and feet found by SAM 3.1, or the areas the user marks when the detection

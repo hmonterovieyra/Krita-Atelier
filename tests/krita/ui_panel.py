@@ -1786,6 +1786,28 @@ def build(out_dir):
     klein["remove"] = {"call": "edit_marked" if klein_ops.edit_marked.calls else None,
                        "kind": marked["args"][0] if marked["args"] else None,
                        "text": marked["args"][1] if len(marked["args"]) > 1 else None}
+    # Fix limbs (People): Klein only, a mark or selection and how the limb should be
+    llm_was = rp.llm_toggle.isChecked()
+    rp.llm_toggle.setChecked(False)
+    from krita_atelier.ui.panel import GROUPS
+    rp.show_tab("limbs")
+    limbs = {"group": next((g for g, keys in GROUPS if "limbs" in keys), None)}
+    roles_doc.setSelection(Selection())
+    rp.limbs_edit.clear()
+    rp.limbs_button.click()
+    limbs["empty"] = rp.error_label.text()
+    rp.limbs_edit.setText("both arms raised above the head")
+    rp.limbs_button.click()
+    limbs["no_mask"] = rp.error_label.text()
+    roles_doc.setSelection(sel)
+    rp.limbs_button.click()
+    process_events_until(lambda: bool(klein_ops.fix_limbs.calls))
+    fixed = klein_ops.fix_limbs.calls[-1] if klein_ops.fix_limbs.calls else {"args": []}
+    limbs["call"] = {"text": fixed["args"][0] if fixed["args"] else None,
+                     "error": rp.error_label.text(),
+                     "layers": [n for n in top_level(roles_doc) if n == "Fixed limbs"]}
+    klein["limbs"] = limbs
+    rp.llm_toggle.setChecked(llm_was)
     # Fill without naming: nothing is described and nothing needs to be written
     described = []
     rp._marked_describer = lambda png, client=None: described.append(1) or "a wrong name"
@@ -2842,7 +2864,9 @@ def build(out_dir):
     hz_res = {}
     hm = kp.humanize_widgets
     kp.show_tab("humanize")
-    hz_res["defaults"] = {"kind": hm.kind.currentData(), "percent": hm.percent.value(),
+    hz_res["defaults"] = {"kind": hm.kind.currentData(),
+                          "strengths": {k: sl.value() for k, sl in hm.strengths.items()},
+                          "sliders_on": [k for k, sl in hm.strengths.items() if sl.isEnabled()],
                           "room": hm.room.value(),
                           "aspects": [k for k, box in hm.aspects.items() if box.isChecked()],
                           "keep": [k for k, box in hm.keep.items() if box.isChecked()]}
@@ -2850,11 +2874,17 @@ def build(out_dir):
     hm.run_button.click()
     process_events_until(lambda: kp._job is None, 3000)
     hz_res["empty_error"] = kp.error_label.text()
-    hm.percent.setValue(5)
+    for slider in hm.strengths.values():
+        slider.setValue(80)
+    hz_res["summary_80"] = hm.summary.text()
+    for box in hm.aspects.values():
+        box.setChecked(False)
     hz_res["nothing_summary"] = hm.summary.text()
     hm.subject.setText(" dog ")
-    hm.percent.setValue(80)
-    hm.aspects["clothing"].setChecked(False)
+    for aspect in ("eyes", "limbs", "posture"):
+        hm.aspects[aspect].setChecked(True)
+    hm.strengths["posture"].setValue(30)  # each trait at its own strength
+    hz_res["summary_each"] = hm.summary.text()
     hm.keep["ears"].setChecked(False)
     hm.variants.setValue(2)
     hm.run_button.click()
@@ -2862,7 +2892,8 @@ def build(out_dir):
     call = lk_ops.look_humanize.calls[-1] if lk_ops.look_humanize.calls else {}
     hz_res["error"] = kp.error_label.text()
     hz_res["call"] = {"args": call.get("args"), "kind": call.get("kind"),
-                      "percent": call.get("percent"), "room": call.get("room"),
+                      "strength": call.get("strength"), "room": call.get("room"),
+                      "medium": call.get("medium"),
                       "variants": call.get("variants"),
                       "enabled": list(call.get("enabled") or []), "keep": list(call.get("keep") or [])}
     hz_res["result"] = kp.result_label.text()
@@ -2873,6 +2904,7 @@ def build(out_dir):
     process_events_until(lambda: kp._job is None, 3000)
     call = lk_ops.look_humanize.calls[-1] if lk_ops.look_humanize.calls else {}
     hz_res["object"] = {"skin_enabled": hm.aspects["skin"].isEnabled(),
+                        "legs_enabled": hm.aspects["legs"].isEnabled(),
                         "keep_enabled": any(b.isEnabled() for b in hm.keep.values()),
                         "call_kind": call.get("kind"), "enabled": list(call.get("enabled") or [])}
     hm.who.click()  # Humanize marks which animal or object to change, on the same mark
@@ -2888,9 +2920,12 @@ def build(out_dir):
         node = _marks.ensure_mark(lk_doc, "who")
         node.setPixelData(QByteArray(bytes([0, 200, 0, 255]) * 36), x, y, 6, 6)
         lk_doc.refreshProjection()
-    named, names = [], iter(["Orange cat", "grey cat", "cat", "teapot"])
+    named, names = [], iter(["Orange cat", "grey cat", "dog", "cat", "teapot"])
     kp._subject_namer = lambda png, client=None, pointer="stroke": (
         named.append(pointer) or next(names))
+    looked = []
+    kp._medium_detector = lambda png, client=None: looked.append(len(png)) or (
+        False, "pencil sketch")
     kp.llm_toggle.setChecked(True)
     hm.kind.setCurrentIndex(hm.kind.findData("animal"))
     stroke_who(30, 40)
@@ -2902,13 +2937,53 @@ def build(out_dir):
                          5000)
     call = lk_ops.look_humanize.calls[-1] if len(lk_ops.look_humanize.calls) > before else {}
     hz_res["named"] = {"pointers": list(named), "field": hm.subject.text(),
-                       "args": call.get("args"), "error": kp.error_label.text()}
+                       "args": call.get("args"), "error": kp.error_label.text(),
+                       "looked": bool(looked) and looked[0] > 0,
+                       "medium": call.get("medium"), "result": kp.result_label.text(),
+                       "mark_after": _marks.find_mark(lk_doc, "who") is not None}
+    # a new stroke starts from zero: the model looks again instead of keeping "cat"
+    stroke_who(140, 40)
+    before = len(lk_ops.look_humanize.calls)
+    hm.run_button.click()
+    process_events_until(lambda: kp._job is None and len(lk_ops.look_humanize.calls) > before,
+                         5000)
+    call = lk_ops.look_humanize.calls[-1] if len(lk_ops.look_humanize.calls) > before else {}
+    hz_res["named"]["again"] = {"args": call.get("args"), "named": len(named)}
+    # a word the user wrote is theirs: it stays, and so does the mark, even right after the
+    # model named something and that run stopped before Klein
+    stroke_who(30, 40)
+    kp._humanize_from_model = True
+    hm.subject.setText("fox")
+    hm.subject.textEdited.emit("fox")  # what typing sends
+    before = len(lk_ops.look_humanize.calls)
+    hm.run_button.click()
+    process_events_until(lambda: kp._job is None and len(lk_ops.look_humanize.calls) > before,
+                         5000)
+    hz_res["named"]["typed"] = {"field": hm.subject.text(), "named": len(named),
+                                "mark": _marks.find_mark(lk_doc, "who") is not None}
+    _marks.clear_mark(lk_doc, "who")
+    stroke_who(30, 40)
+    stroke_who(140, 40)
     hm.subject.setText("")
     before = len(lk_ops.look_humanize.calls)
     hm.run_button.click()
     process_events_until(lambda: kp._job is None and bool(kp.error_label.text()), 5000)
     hz_res["named"]["kinds_error"] = kp.error_label.text()
     hz_res["named"]["kinds_ran"] = len(lk_ops.look_humanize.calls) > before
+
+    def broken(png, client=None):
+        raise RuntimeError("the vision model is down")
+    kp._medium_detector = broken  # the vision model fails: Humanize runs without a style
+    kp._subject_namer = lambda png, client=None, pointer="stroke": "cat"
+    hm.subject.setText("")
+    before = len(lk_ops.look_humanize.calls)
+    hm.run_button.click()
+    process_events_until(lambda: kp._job is None and len(lk_ops.look_humanize.calls) > before,
+                         5000)
+    call = lk_ops.look_humanize.calls[-1] if len(lk_ops.look_humanize.calls) > before else {}
+    hz_res["named"]["unknown"] = {"ran": len(lk_ops.look_humanize.calls) > before,
+                                  "medium": call.get("medium"), "result": kp.result_label.text()}
+    hm.subject.setText("")
     kp.llm_toggle.setChecked(False)
     hm.run_button.click()
     process_events_until(lambda: kp._job is None, 3000)
@@ -3380,7 +3455,7 @@ def build(out_dir):
                 "details": swp.look_widgets["wardrobe"].details.text(),
                 "light": swp.light_words_edit.text(), "seed": swp.seed_edit.text(),
                 "folder": swp.save_folder_edit.text(), "url": swp.settings_url.text(),
-                "spin": swp.humanize_widgets.percent.value()}
+                "spin": swp.humanize_widgets.strengths["eyes"].value()}
     swp.prompt_edit.setPlainText("a red boat")
     swp.remove_what_edit.setText("lamp post")
     swp.humanize_widgets.subject.setText("cat")
@@ -3388,7 +3463,7 @@ def build(out_dir):
     swp.light_words_edit.setText("warm sunset")
     swp.seed_edit.setText("42")
     swp.save_folder_edit.setText("/tmp/atelier-out")
-    swp.humanize_widgets.percent.setValue(75)
+    swp.humanize_widgets.strengths["eyes"].setValue(75)
     url = swp.settings_url.text()
     swp.on_active_document()  # the same photo again (another view): nothing changes
     same = sw_texts()

@@ -8,6 +8,11 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- **Fix limbs** / **Corregir extremidades** (People): paint the brown mark over a badly made
+  arm, leg or hand and write how it should be; the mark is erased with MAT and FLUX.2 Klein draws
+  the limb anew on a "Fixed limbs" layer. On real broken images (a three-legged gymnast, a
+  breakdancer's twisted legs) it drew two clean legs with their feet, from Spanish or English
+  words. A DWPose skeleton guiding SDXL was tried first and dropped: it fails on such bodies.
 - Humanize: **Mark which** / **Marcar cuál** picks which of several animals or objects change,
   with a stroke on each one (the lime mark Wardrobe, Hair and Expression use for the person);
   without strokes every one found changes, as before. With the local model on, the word can be
@@ -121,6 +126,24 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Changed
 
+- Wardrobe, Hair, Expression and Humanize: a find that fills almost the whole picture is kept
+  when the "who" mark points at it (a close-up cat), instead of being refused.
+- Humanize: the shape-changed warning and the kept traits (fur, ears, tail) come only with a
+  strong (51 %+) posture, proportions, skin or clothes; a word typed right after the model named
+  something stays; clearing the used strokes never touches another image.
+- Fix limbs: the user's words follow a colon ("Draw the person's missing limbs exactly as
+  described: ..."), so an order the local model keeps reads as well as a description (a real
+  breakdancer's "legs spread in a V" stayed a V).
+- Humanize: a word the vision model wrote from the strokes is used once. After the run the word
+  and the "who" strokes are cleared, so a new stroke makes the model look again instead of
+  keeping the previous animal or object; a word typed by the user stays.
+- Humanize: **Human traits to add** ticks which traits change (eyes, expression, face and arms
+  at first; legs and feet are new, for animals), and each trait has its own strength slider, in
+  four steps with concrete words per trait (Klein ignores "half human" or "strongly"). Before, one
+  slider added traits in a fixed order. Arms replace the front legs and legs the hind legs, so no extra
+  limbs appear. With the local model on, the picture's style is detected first and kept: a pencil
+  sketch, a watercolour or a photo (checked on real pictures at 50 and 100 %). The recipe stores
+  `strengths` (one per trait), `level` and `medium` instead of `percent`.
 - The typed texts follow the image in front: another image starts with empty fields (they kept
   the first image's words until cleared by hand) and switching back brings its own texts again;
   the seed, the save folder and the settings stay.
@@ -154,6 +177,12 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Humanize no longer gives an animal a third front leg: on a cat lying on a table, "front legs lifted
+  and turned into arms" kept the paws and added a leg. The arms now hold open human hands with five
+  fingers in front of the chest at every level from moderate, which drew two hands and no front legs
+  on a lying cat, a lying pencil dog, a sitting cat and a watercolour cat. Clothes stay above the
+  waist (a shirt and a jacket, then a tie) unless the legs are human: trousers and shoes on an
+  animal that keeps its hind legs drew a second, standing body in front of it.
 - Back to photo with Klein (and every Klein edit) no longer leaves doubled, blurred edges once
   blended over the photo: the picture being edited is encoded at the size of the result instead
   of being rescaled to one megapixel, which made Klein shift edges by up to ~13 px of a 4032 px

@@ -55,11 +55,13 @@ def _not_blank(image):
         raise EmptyCanvasError("the canvas is empty: generate or open an image before editing it")
 
 
-def _run(engine, settings, seed, steps, text, size, images, out_size, stage, loras=(), exact=1):
+def _run(engine, settings, seed, steps, text, size, images, out_size, stage, loras=(), exact=1,
+         erase=None):
     """Klein's result at `out_size`; the first `exact` images are the picture being edited,
-    uploaded at `size` (wf.klein_edit encodes them as they are, so the result lines up)."""
+    uploaded at `size` (wf.klein_edit encodes them as they are, so the result lines up); `erase`
+    is an uploaded mask of the part of the first image to erase before Klein sees it."""
     graph = wf.klein_edit(wf.Klein(seed=seed, steps=steps, loras=tuple(loras)), text, size[0],
-                          size[1], images, exact=exact)
+                          size[1], images, exact=exact, erase=erase)
     return _krita.run_image(engine, graph, settings, *out_size, progress=stage)
 
 
@@ -185,6 +187,47 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
                        **({"light_from": light_from} if light_from else {}))),
         _entries(refs, uploaded), model=wf.KLEIN_UNET)
     return _krita.finish(doc, layer, recipe, warnings, settings)
+
+
+LIMBS = "limbs"
+LIMBS_LAYERS = ("Fixed limbs", "Fixed limbs area")
+
+
+def fix_limbs(doc, selection, text, seed=None, engine=None, settings=None, on_progress=None,
+              steps=4):
+    """Redraw a badly made arm, leg or hand inside a mark or selection. The mark is erased first
+    with the inpaint model (MAT) and Klein draws the limb anew from `text`, how it should be
+    (klein_text.limbs_instruction): editing the deformed limb kept it, and the skeleton DWPose
+    reads fails on such bodies (checked on real images, 2026-12-04). The same crop, softened mask
+    and new layer as the other marked operations; the mark is consumed."""
+    masked.check_selection(selection, "fix limbs needs a brush mark or a selection on the limb")
+    instruction = klein_text.limbs_instruction(text)
+    engine, settings = _krita.defaults(engine, settings)
+    stages = progress.Stages(on_progress, STAGES)
+    seed = jobs.resolve_seed(seed)
+    bbox, crop, grow, feather, mask = masked.marked_region(doc, selection, LIMBS)
+    cx, cy, cw, ch = crop
+    size = plan.klein_size(cw, ch)
+    with mark.hidden_marks(doc, LIMBS):
+        stages.start("upload")
+        with _krita.scratch() as folder:
+            region = _krita.projection(doc).copy(*crop)
+            image = _krita.upload(engine, _krita.scaled(region, *size), folder, LIMBS, "image")
+            hole = _krita.upload(engine, _krita.engine_mask(_krita.scaled(mask, *size)), folder,
+                                 LIMBS, "mask")
+        patch = _run(engine, settings, seed, steps, instruction, size, [image], (cw, ch),
+                     stages.start("edit"), erase=hole)
+        stages.start("layers")
+        layer = add_refine_layer(doc, patch, mask, x=cx, y=cy, name=LIMBS_LAYERS[0],
+                                 mask_name=LIMBS_LAYERS[1])
+    mark.consume(doc, LIMBS, selection)
+    recipe = jobs.build_recipe(
+        LIMBS, text, None, settings, seed,
+        _params(doc.width(), doc.height(), size, steps, instruction=instruction,
+                selection=list(bbox), crop=list(crop), grow=grow, feather=feather,
+                erased_with=wf.MAT_MODEL),
+        [], model=wf.KLEIN_UNET)
+    return _krita.finish(doc, layer, recipe, [], settings)
 
 
 def _added(engine, settings, region, patch, mark_mask):

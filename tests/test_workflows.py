@@ -147,6 +147,31 @@ class DepthGuideTest(unittest.TestCase):
                                  guides=[wf.DepthGuide("room.png", strength=strength)])
 
 
+class KleinEraseTest(unittest.TestCase):
+    def test_the_mark_is_erased_before_klein_sees_the_picture(self):
+        g = wf.klein_edit(wf.Klein(seed=5), "draw", 1024, 768, ["crop.png"], exact=1,
+                          erase="mask.png")
+        _, fill = one(g, "INPAINT_InpaintWithModel")
+        self.assertEqual(source(g, fill["inputs"]["inpaint_model"]), "INPAINT_LoadInpaintModel")
+        self.assertEqual(one(g, "INPAINT_LoadInpaintModel")[1]["inputs"]["model_name"],
+                         wf.MAT_MODEL)
+        self.assertEqual(g[fill["inputs"]["image"][0]]["inputs"]["image"], "crop.png")
+        mask = g[fill["inputs"]["mask"][0]]
+        self.assertEqual((mask["class_type"], mask["inputs"]["image"], mask["inputs"]["channel"]),
+                         ("LoadImageMask", "mask.png", "red"))
+        _, encode = one(g, "VAEEncode")
+        self.assertEqual(source(g, encode["inputs"]["pixels"]), "INPAINT_InpaintWithModel")
+
+    def test_only_the_picture_being_edited_is_erased(self):
+        g = wf.klein_edit(wf.Klein(seed=5), "draw", 1024, 768, ["crop.png", "ref.png"], exact=1,
+                          erase="mask.png")
+        self.assertEqual(len(by_type(g, "INPAINT_InpaintWithModel")), 1)
+
+    def test_without_erase_nothing_is_filled(self):
+        g = wf.klein_edit(wf.Klein(seed=5), "draw", 1024, 768, ["crop.png"], exact=1)
+        self.assertEqual(by_type(g, "INPAINT_InpaintWithModel"), [])
+
+
 class KleinEditTest(unittest.TestCase):
     def setUp(self):
         self.g = wf.klein_edit(wf.Klein(seed=5), "make it a watercolor", 1024, 768,

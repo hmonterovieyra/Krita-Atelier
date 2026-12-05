@@ -768,19 +768,30 @@ STRINGS = {
         "humanize_kind": "It is",
         "humanize_kind.animal": "An animal",
         "humanize_kind.object": "An object",
-        "humanize_percent": "How human",
-        "humanize_percent_tooltip": "FLUX.2 Klein adds human traits in this order as the "
-                                    "percentage grows: eyes, smile, face, arms and hands, standing "
-                                    "upright, human proportions, skin, clothes. Turn off what "
-                                    "should not change.",
-        "humanize_summary": "At {percent} %: {changes}.",
-        "humanize_nothing": "Nothing changes at this level: raise the percentage or turn on "
-                            "an aspect.",
-        "humanize_aspects": "What may change",
+        "humanize_percent_tooltip": "How strongly this trait changes, in four steps: "
+                                    "subtle (1-25 %), moderate, strong and full (76-100 %). For "
+                                    "example arms: paws with longer toes, then hands, then human "
+                                    "arms, then human arms and shoulders.",
+        "humanize_summary": "Changes: {changes}.",
+        "humanize_trait": "{trait} {percent} % ({level})",
+        "humanize_level.subtle": "Subtle",
+        "humanize_level.moderate": "Moderate",
+        "humanize_level.strong": "Strong",
+        "humanize_level.full": "Full",
+        "humanize_nothing": "Tick at least one human trait to add.",
+        "humanize_aspects": "Human traits and their strength",
+        "prepare.medium": "Preparing: the local model looks at the picture's style...",
+        "humanize_medium": "Style kept: {medium}.",
+        "humanize_medium_photo": "photo",
+        "humanize_marks_used": "Humanized: {text}. The strokes and the word were cleared: mark "
+                               "the next one and the local model looks at it again.",
+        "humanize_medium_unknown": "The local model could not tell the picture's style: Klein was "
+                                   "not told to keep it.",
         "humanize_aspect.eyes": "Eyes",
         "humanize_aspect.expression": "Expression",
         "humanize_aspect.face": "Face",
         "humanize_aspect.limbs": "Arms and hands",
+        "humanize_aspect.legs": "Legs and feet",
         "humanize_aspect.posture": "Standing upright",
         "humanize_aspect.proportions": "Proportions",
         "humanize_aspect.skin": "Skin",
@@ -793,8 +804,10 @@ STRINGS = {
                                  "size: standing upright makes it taller.",
         "humanize_hint": "Region: the selection if there is one, else the animal or object found "
                          "in the photo (only the marked ones, with Mark which). Left empty, the "
-                         "word is written by the local model from the mark or the selection. The "
-                         "result goes on a new layer; the photo is not changed.",
+                         "word is written by the local model from the mark or the selection. With "
+                         "the local model on, the picture's style is detected first, so a drawing "
+                         "stays a drawing and a photo stays photorealistic. The result goes on a "
+                         "new layer; the photo is not changed.",
         "humanize_run": "Humanize",
         "error_humanize_name_failed": "The local model could not name what is marked: write "
                                       "which animal or object to humanize.",
@@ -1362,6 +1375,21 @@ STRINGS = {
                                 "first.",
         "colour.pink": "pink",
         "colour.lime": "lime green",
+        "colour.brown": "brown",
+        "tab_limbs": "Fix limbs",
+        "hint_limbs": "Paint the brown mark (or select) over a badly made arm, leg or hand and "
+                      "write how it should be. The mark is erased first and FLUX.2 Klein draws "
+                      "the limb anew, so the deformation is not copied, on a new Fixed limbs "
+                      "layer. Say the position: with only \"correct anatomy\" Klein may draw "
+                      "no limb.",
+        "limbs_text": "How it should be",
+        "limbs_text_placeholder": "both legs together, raised straight up, green leggings",
+        "limbs_text_tooltip": "Which limb, its position and what covers it (sleeve, trousers, "
+                              "bare skin). Any language.",
+        "fix_limbs": "Fix limbs",
+        "error_empty_limbs": "Write how the arm, leg or hand should be (for example \"both "
+                             "arms raised above the head\").",
+        "error_no_mask_limbs": "Paint the brown mark (or select) over the limb to fix first.",
         "cleanup_not_seen": "The local model did not see: {kinds} (not looked for).",
         "cleanup_none_seen": "The local model sees none of the ticked kinds in the photo: nothing "
                              "was looked for. Paint the mark with the brush if something is there.",
@@ -2246,19 +2274,31 @@ STRINGS = {
         "humanize_kind": "Es",
         "humanize_kind.animal": "Un animal",
         "humanize_kind.object": "Un objeto",
-        "humanize_percent": "Cuán humano",
-        "humanize_percent_tooltip": "FLUX.2 Klein agrega rasgos humanos en este orden a medida "
-                                    "que sube el porcentaje: ojos, sonrisa, cara, brazos y manos, "
-                                    "de pie, proporciones humanas, piel, ropa. Desactive lo que no "
-                                    "deba cambiar.",
-        "humanize_summary": "Con {percent} %: {changes}.",
-        "humanize_nothing": "En este nivel no cambia nada: suba el porcentaje o active un "
-                            "aspecto.",
-        "humanize_aspects": "Qué puede cambiar",
+        "humanize_percent_tooltip": "Con cuánta fuerza cambia este rasgo, en cuatro "
+                                    "pasos: sutil (1-25 %), moderada, fuerte y total (76-100 %). "
+                                    "Por ejemplo los brazos: patas con dedos más largos, después "
+                                    "manos, después brazos humanos, después brazos y hombros "
+                                    "humanos.",
+        "humanize_summary": "Cambios: {changes}.",
+        "humanize_trait": "{trait} {percent} % ({level})",
+        "humanize_level.subtle": "Sutil",
+        "humanize_level.moderate": "Moderada",
+        "humanize_level.strong": "Fuerte",
+        "humanize_level.full": "Total",
+        "humanize_nothing": "Marque al menos un rasgo humano para agregar.",
+        "humanize_aspects": "Rasgos humanos y su fuerza",
+        "prepare.medium": "Preparando: el modelo local mira el estilo de la imagen...",
+        "humanize_medium": "Estilo conservado: {medium}.",
+        "humanize_medium_photo": "foto",
+        "humanize_marks_used": "Humanizado: {text}. Se borraron los trazos y la palabra: marque "
+                               "el siguiente y el modelo local lo vuelve a mirar.",
+        "humanize_medium_unknown": "El modelo local no pudo reconocer el estilo de la imagen: no "
+                                   "se le pidió a Klein que lo conserve.",
         "humanize_aspect.eyes": "Ojos",
         "humanize_aspect.expression": "Expresión",
         "humanize_aspect.face": "Cara",
         "humanize_aspect.limbs": "Brazos y manos",
+        "humanize_aspect.legs": "Piernas y pies",
         "humanize_aspect.posture": "De pie",
         "humanize_aspect.proportions": "Proporciones",
         "humanize_aspect.skin": "Piel",
@@ -2272,7 +2312,9 @@ STRINGS = {
         "humanize_hint": "Región: la selección si la hay; si no, el animal u objeto encontrado "
                          "en la foto (solo los marcados, con Marcar cuál). Si la palabra queda "
                          "vacía, el modelo local la escribe a partir de la marca o la selección. "
-                         "El resultado va en una capa nueva; la foto no cambia.",
+                         "Con el modelo local activado, primero se reconoce el estilo de la "
+                         "imagen: un dibujo sigue siendo dibujo y una foto sigue siendo "
+                         "fotorrealista. El resultado va en una capa nueva; la foto no cambia.",
         "humanize_run": "Humanizar",
         "error_humanize_name_failed": "El modelo local no pudo nombrar lo marcado: escriba qué "
                                       "animal u objeto humanizar.",
@@ -2856,6 +2898,22 @@ STRINGS = {
                                 "hay que suavizar.",
         "colour.pink": "rosa",
         "colour.lime": "verde lima",
+        "colour.brown": "marrón",
+        "tab_limbs": "Corregir extremidades",
+        "hint_limbs": "Pinte la marca marrón (o seleccione) sobre un brazo, una pierna o una mano "
+                      "mal hechos y escriba cómo deben quedar. Primero se borra lo marcado y "
+                      "FLUX.2 Klein dibuja la extremidad de nuevo, sin copiar la deformación, en "
+                      "una capa nueva Fixed limbs. Indique la posición: con solo \"anatomía "
+                      "correcta\" Klein puede no dibujar nada.",
+        "limbs_text": "Cómo debe quedar",
+        "limbs_text_placeholder": "las dos piernas juntas, estiradas hacia arriba, calzas verdes",
+        "limbs_text_tooltip": "Qué extremidad, su posición y qué la cubre (manga, pantalón, piel "
+                              "al descubierto). En cualquier idioma.",
+        "fix_limbs": "Corregir extremidades",
+        "error_empty_limbs": "Escriba cómo debe quedar el brazo, la pierna o la mano (por "
+                             "ejemplo \"los dos brazos levantados sobre la cabeza\").",
+        "error_no_mask_limbs": "Primero pinte la marca marrón (o seleccione) sobre la "
+                               "extremidad a corregir.",
         "cleanup_not_seen": "El modelo local no vio: {kinds} (no se buscó).",
         "cleanup_none_seen": "El modelo local no ve en la foto ninguno de los tipos marcados: no se "
                              "buscó nada. Si hay algo, pinte la marca con el pincel.",

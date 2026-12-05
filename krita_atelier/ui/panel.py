@@ -323,6 +323,7 @@ class AtelierPanel(QWidget):
         self._mood_describer = mood_describer
         self._marked_describer = None  # vision.analyze.describe_marked unless a test sets one
         self._subject_namer = None  # vision.analyze.name_pointed unless a test sets one
+        self._medium_detector = None  # vision.analyze.picture_medium unless a test sets one
         self._active_doc = None  # the image in front when the free texts were last stored
         self._doc_texts = []  # [(document, {field: text})]: each image keeps its own texts
         self._clutter_checker = None  # vision.clutter.present unless a test sets one
@@ -1672,12 +1673,21 @@ class AtelierPanel(QWidget):
         for kind in hz.KINDS:
             w.kind.addItem(self._t("humanize_kind." + kind), kind)
         form.addRow(self._t("humanize_kind"), w.kind)
+        w.aspects = {}
+        grid = QGridLayout()
+        for i, aspect in enumerate(hz.ASPECTS):
+            box = QCheckBox(self._t("humanize_aspect." + aspect), page)
+            box.setChecked(aspect in hz.DEFAULT_ASPECTS)
+            box.toggled.connect(lambda *_: self._humanize_changed())
+            grid.addWidget(box, i // 2, i % 2)
+            w.aspects[aspect] = box
+        form.addRow(self._t("humanize_aspects"), grid)
         w.percent = QSlider(Qt.Horizontal, page)
         w.percent.setObjectName("humanize_percent")
-        w.percent.setRange(0, 100)
+        w.percent.setRange(1, 100)
         w.percent.setSingleStep(5)
-        w.percent.setPageStep(10)
-        w.percent.setTickInterval(10)
+        w.percent.setPageStep(25)
+        w.percent.setTickInterval(25)
         w.percent.setTickPosition(QSlider.TicksBelow)
         w.percent.setValue(50)
         w.percent.setToolTip(self._t("humanize_percent_tooltip"))
@@ -1685,15 +1695,6 @@ class AtelierPanel(QWidget):
         w.summary = QLabel(page)
         w.summary.setWordWrap(True)
         form.addRow("", w.summary)
-        w.aspects = {}
-        grid = QGridLayout()
-        for i, aspect in enumerate(hz.ASPECTS):
-            box = QCheckBox(self._t("humanize_aspect." + aspect), page)
-            box.setChecked(True)
-            box.toggled.connect(lambda *_: self._humanize_changed())
-            grid.addWidget(box, i // 2, i % 2)
-            w.aspects[aspect] = box
-        form.addRow(self._t("humanize_aspects"), grid)
         w.keep = {}
         keep_row = QHBoxLayout()
         for trait in hz.TRAITS:
@@ -1745,18 +1746,22 @@ class AtelierPanel(QWidget):
         w = self.humanize_widgets
         kind = w.kind.currentData()
         w.aspects["skin"].setEnabled(kind == "animal")
+        w.aspects["legs"].setEnabled(kind == "animal")
         for box in w.keep.values():
             box.setEnabled(kind == "animal")
-        changes = hz.included(w.percent.value(), kind, self._humanize_enabled())
+        changes = hz.chosen(kind, self._humanize_enabled())
         if not changes:
             w.summary.setText(self._t("humanize_nothing"))
             return
+        strength = w.percent.value()
         w.summary.setText(self._t("humanize_summary").format(
-            percent=w.percent.value(),
+            level=self._t("humanize_level." + hz.LEVELS[hz.level(strength) - 1]),
+            percent=strength,
             changes=", ".join(self._t("humanize_aspect." + a) for a in changes)))
 
-    def on_humanize(self):
-        """Run Humanize on the selection, else on what SAM 3 finds for the subject's word."""
+    def on_humanize(self, medium=...):
+        """Run Humanize on the selection, else on what SAM 3 finds for the subject's word. With
+        the local model on, the picture's style (`medium`) is detected first."""
         from ..operations.looks import SHAPE_CHANGED
         from ..workbench import humanize as hz
         self._clear_error()
@@ -1766,19 +1771,23 @@ class AtelierPanel(QWidget):
             if self.llm_toggle.isChecked():
                 return self._name_humanize_subject()
             return self._show_error(self._t("error_humanize_subject"))
-        kind, percent = w.kind.currentData(), w.percent.value()
+        kind, strength = w.kind.currentData(), w.percent.value()
         enabled = self._humanize_enabled()
-        if not hz.included(percent, kind, enabled):
+        if not hz.chosen(kind, enabled):
             return self._show_error(self._t("humanize_nothing"))
         if self._prepare_first(w.subject, "_humanize_subject_concept", self.on_humanize,
                                "humanize", kind="concept"):
             return
+        if medium is ...:
+            if self.llm_toggle.isChecked():
+                return self._detect_medium()
+            medium = None
         keep = tuple(t for t, box in w.keep.items() if box.isChecked())
         variants, room = w.variants.value(), w.room.value() / 100
 
         def job(doc, engine, progress):
-            return self._ops.look_humanize(doc, subject, kind=kind, percent=percent,
-                                           enabled=enabled, keep=keep,
+            return self._ops.look_humanize(doc, subject, kind=kind, strength=strength,
+                                           enabled=enabled, keep=keep, medium=medium,
                                            region=self._selected_region(doc), room=room,
                                            variants=variants, seed=self._seed(), engine=engine,
                                            settings=self._settings, on_progress=progress)
@@ -1788,9 +1797,36 @@ class AtelierPanel(QWidget):
                                          self.lang)
             if SHAPE_CHANGED in result.warnings:
                 lines.append(self._t("humanize_shape_changed"))
+            if self.llm_toggle.isChecked():
+                lines.append(self._t("humanize_medium_unknown") if medium is None else
+                             self._t("humanize_medium", medium=medium.words or "photo"))
             lines.append(self._t("look_variants_done") if variants > 1 else self._t("look_done"))
             self.result_label.setText("\n".join(lines))
         self._klein_run("humanize", job, done=done)
+
+    def _detect_medium(self):
+        """The local vision model says whether the picture is a photo and its technique; Humanize
+        then runs with it (or without it, said in the result, when the model fails)."""
+        from ..workbench.humanize import Medium
+        if self._job is not None:
+            return
+        try:
+            png = self._ops.canvas_png(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        detector = self._medium_detector
+        if detector is None:
+            from ..vision.analyze import picture_medium as detector
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._set_preparing(True, "prepare.medium", "humanize")
+
+        def detected(found, error):
+            self._set_preparing(False)
+            self.on_humanize(medium=None if error is not None or found is None
+                             else Medium(bool(found[0]), str(found[1] or "")))
+        start_async(lambda: detector(png, client), self._guarded(detected))
 
     def _name_humanize_subject(self):
         """The word left empty: the local vision model names what each of the "who" mark's

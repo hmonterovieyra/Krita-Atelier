@@ -75,24 +75,29 @@ class KritaLooksTest(unittest.TestCase):
         e = self.r["grown_expression"]  # a face keeps its place: no search on the result
         self.assertEqual((e["sam"], e["new_part"], e["added"]), ([], False, None))
 
-    def test_humanize_finds_the_subject_and_climbs_the_ladder(self):
+    def test_humanize_finds_the_subject_and_gives_the_ticked_traits_at_the_strength(self):
         from krita_atelier.workbench import humanize as hz
         h = self.r["humanize"]
         self.assertEqual((h["layer"], h["operation"]), ("Humanized", "humanize"))
         self.assertTrue(h["kept"])  # the photo is never painted on
         self.assertEqual(h["sam"], [["cat:8"]])  # the fake records text:max objects
         p = h["params"]
-        self.assertEqual((p["kind"], p["percent"], p["keep"], p["room"], p["found"]),
-                         ("animal", 75, ["fur", "ears", "tail"], 0.1, "cat"))
+        self.assertEqual((p["kind"], p["strength"], p["level"], p["keep"], p["room"], p["found"]),
+                         ("animal", 75, "strong", ["fur", "ears", "tail"], 0.1, "cat"))
         self.assertEqual(p["aspects"], ["eyes", "expression", "face", "limbs", "posture"])
         self.assertEqual(p["context"], 0.08)  # a tight crop: the subject fills what Klein sees
-        self.assertEqual(p["instruction"], hz.instruction("cat", "animal", 75))
+        medium = hz.Medium(False, "pencil sketch")
+        self.assertEqual(p["medium"], {"photo": False, "words": "pencil sketch"})
+        self.assertEqual(p["instruction"], hz.instruction(
+            "cat", "animal", 75, ("eyes", "expression", "face", "limbs", "posture"),
+            medium=medium))
+        self.assertIn("pencil sketch style", p["instruction"])
         self.assertEqual(h["prompts"], [p["instruction"], ""])  # and the empty negative
         self.assertEqual(h["warnings"], ["humanize_shape_changed"])
         o = self.r["humanize_object"]
         self.assertEqual((o["keep"], o["aspects"], o["sam"], o["warnings"]),
-                         ([], ["eyes", "expression"], 0, []))  # the selection: no SAM
-        self.assertIn("nothing changes at 5 %", self.r["humanize_nothing"])
+                         ([], ["eyes", "expression", "face", "limbs"], 0, []))  # the selection: no SAM
+        self.assertIn("humanize needs at least one trait to change", self.r["humanize_nothing"])
 
     def test_the_expression_s_intensity_reaches_klein_and_the_recipe(self):
         i = self.r["intensity"]

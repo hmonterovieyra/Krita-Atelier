@@ -223,17 +223,25 @@ smile, tears of joy, menacing smile); they show as "Mix: …".
 
 **Objects > Humanize** gives an animal or an object human traits with FLUX.2 Klein. Write which one
 (the word SAM 3 looks for, English works best) or select it, say whether it is **An animal** or
-**An object**, and set **How human** from 0 to 100 %. Klein cannot regenerate a picture part way,
-so the percentage adds concrete changes in order: human eyes (10 %), a smile (20 %), a human face
-(40 %), arms and hands (50 %), standing upright (70 %), human proportions (80 %), human skin (90 %,
-animals only) and clothes (100 %); the line under the slider lists what changes at that level.
-**What may change** switches any of them off, and **Keep** names the animal's fur and colours,
-ears and tail once it stands upright. An object stays made of the same material and colours. The
-crop Klein sees is kept tight around the subject (with the usual context a small cat hardly
-changed), **Room around** is 10 % by default, and the result is a new "Humanized" layer over the
-untouched photo, with **Variants** as in Wardrobe. From standing upright on, its shape changes a
-lot and the result says so: the colours and the traits kept are what still make it the same
-animal or object. With several of them in the photo, **Mark which** works like Wardrobe's
+**An object**. **Human traits to add** ticks what changes: eyes, expression, face, arms and hands,
+legs and feet (animals only), standing upright, proportions, skin (animals only) and clothes; eyes,
+expression, face and arms are ticked at first. **Strength** (1 to 100 %) says how strongly the
+ticked traits change, in four steps: subtle (1-25 %), moderate (26-50 %), strong (51-75 %) and
+full (76-100 %). Each trait has its own words at each step (arms: paws with longer toes, then the
+front legs lifted and turned into arms with hands, then human arms, then human arms and
+shoulders), because Klein ignores words such as "half human" or "strongly"; the line under the
+slider shows the step and the traits. Arms and hands replace the front legs and legs replace the
+hind legs, so the result never has extra limbs: with both, only two arms and two legs are left.
+With the local model on, the vision model first looks at the picture's style, and Klein is told
+to keep it: a pencil sketch or a watercolour stays one, a photo stays photorealistic (on real
+pictures it named "pencil sketch", "watercolor painting" and "digital photo"); the result says
+which style was kept, or that it could not tell. **Keep** names the animal's fur and colours, ears
+and tail when its posture, proportions, skin or clothes change. An object stays made of the same
+material and colours. The crop Klein sees is kept tight around the subject (with the usual
+context a small cat hardly changed), **Room around** is 10 % by default, and the result is a new
+"Humanized" layer over the untouched photo, with **Variants** as in Wardrobe. Standing upright and
+proportions change its shape a lot and the result says so: the colours and the traits kept are
+what still make it the same animal or object. With several of them in the photo, **Mark which** works like Wardrobe's
 **Mark the person**: paint a stroke on each one to humanize, and only those SAM 3 finds under a
 stroke change, whole; without strokes, every one found changes. With the local model on, the
 word can be left empty: the vision model names what each stroke (or the selection) points at,

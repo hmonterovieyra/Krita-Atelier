@@ -1,97 +1,110 @@
-"""Humanize's instruction (workbench.humanize): the percentage adds concrete changes in order, each
-aspect can be switched off, animals and objects have their own words (checked on real images)."""
+"""Humanize's instruction (workbench.humanize): the ticked traits change at the chosen strength,
+each trait in concrete words per level, animals and objects with their own words, and the
+picture's style named (checked on real images)."""
 import unittest
 
 from krita_atelier.workbench import humanize as hz
 
 
-class LadderTest(unittest.TestCase):
-    def test_the_percentage_adds_the_aspects_in_order(self):
-        self.assertEqual(hz.ASPECTS, ("eyes", "expression", "face", "limbs", "posture",
+class TraitsTest(unittest.TestCase):
+    def test_the_ticked_traits_change_in_their_order(self):
+        self.assertEqual(hz.ASPECTS, ("eyes", "expression", "face", "limbs", "legs", "posture",
                                       "proportions", "skin", "clothing"))
-        self.assertEqual(hz.included(5, "animal"), [])
-        self.assertEqual(hz.included(25, "animal"), ["eyes", "expression"])
-        self.assertEqual(hz.included(50, "animal"), ["eyes", "expression", "face", "limbs"])
-        self.assertEqual(hz.included(75, "animal"),
-                         ["eyes", "expression", "face", "limbs", "posture"])
-        self.assertEqual(hz.included(100, "animal"), list(hz.ASPECTS))
-
-    def test_a_switched_off_aspect_is_left_out(self):
-        self.assertEqual(hz.included(100, "animal", enabled=("eyes", "limbs", "clothing")),
+        self.assertEqual(hz.DEFAULT_ASPECTS, ("eyes", "expression", "face", "limbs"))
+        self.assertEqual(hz.chosen("animal", ("clothing", "eyes", "limbs")),
                          ["eyes", "limbs", "clothing"])
 
     def test_an_object_has_no_skin(self):
-        self.assertNotIn("skin", hz.included(100, "object"))
-        self.assertEqual(hz.included(100, "object"),
-                         [a for a in hz.ASPECTS if a != "skin"])
+        self.assertEqual(hz.chosen("object", hz.ASPECTS),
+                         [a for a in hz.ASPECTS if a not in ("skin", "legs")])
+
+    def test_the_strength_has_four_levels(self):
+        self.assertEqual([hz.level(s) for s in (1, 25, 26, 50, 51, 75, 76, 100)],
+                         [1, 1, 2, 2, 3, 3, 4, 4])
 
     def test_wrong_values_say_so(self):
-        for percent in (-1, 101, 2.5):
+        for strength in (0, 101, 2.5, True):
             with self.assertRaises(ValueError):
-                hz.included(percent, "animal")
+                hz.level(strength)
         with self.assertRaises(ValueError):
-            hz.included(50, "plant")
+            hz.chosen("plant", hz.ASPECTS)
         with self.assertRaises(ValueError):
-            hz.included(50, "animal", enabled=("wings",))
+            hz.chosen("animal", ("wings",))
 
 
 class InstructionTest(unittest.TestCase):
-    def test_a_little_humanizing_changes_only_the_eyes_and_the_smile(self):
-        text = hz.instruction("cat", "animal", 25)
-        self.assertTrue(text.startswith("Change the cat's eyes into human eyes with eyebrows."),
-                        text)
-        self.assertIn("Give the cat a human smile.", text)
-        self.assertNotIn("hands", text)
-        self.assertNotIn("keeps its", text)  # "keep" words stopped the small changes
-        self.assertTrue(text.endswith("Keep the background and the light unchanged."), text)
+    def test_a_low_strength_gives_few_small_human_touches(self):
+        text = hz.instruction("cat", "animal", 20)
+        self.assertEqual(text, "Give the cat a few human touches: slightly rounder, more expressive "
+                               "eyes, a faint smile, a slightly flatter muzzle and front paws with "
+                               "longer, finger-like toes. " + hz.END)
 
-    def test_half_way_names_a_half_human_character_with_raised_hands(self):
-        # the separate sentences hardly changed a real cat at 50 %; one named result did (L11)
-        text = hz.instruction("cat", "animal", 50)
-        self.assertTrue(text.startswith("Turn the cat into a half-human cat character: human eyes "
-                                        "with eyebrows, a human smile, a human-like face with a "
-                                        "human nose and mouth and human arms with hands with five "
-                                        "fingers in place of its front legs, the hands raised and "
-                                        "clearly visible."), text)
-        self.assertNotIn("upright", text)
-        self.assertTrue(text.endswith("Keep the background and the light unchanged."), text)
+    def test_the_same_traits_grow_stronger_with_the_strength(self):
+        # degree words alone ("half human", "strongly") changed nothing between 50 and 100 % on
+        # a real cat; the trait itself has to change (2026-12-04)
+        self.assertTrue(hz.instruction("cat", "animal", 50).startswith(
+            "Give the cat some human traits: human-like eyes with eyebrows, a clear smile, a "
+            "small human-like nose and its two front legs lifted off the ground and turned into "
+            "human arms ending in hands with five fingers."))
+        self.assertTrue(hz.instruction("cat", "animal", 75).startswith(
+            "Turn the cat into a half-human cat character: human eyes with eyebrows and "
+            "eyelashes, a wide human smile, a human-like face with a human nose and lips and "
+            "human arms with hands with five fingers in place of its front legs, the hands "
+            "raised."))
+        self.assertTrue(hz.instruction("cat", "animal", 100).startswith(
+            "Turn the cat into a strongly humanized cat character: fully human eyes with white "
+            "sclera, eyebrows and eyelashes, a broad human smile showing teeth,"))
 
-    def test_more_humanizing_stands_the_character_upright(self):
-        text = hz.instruction("cat", "animal", 75)
+    def test_only_the_ticked_traits_are_named(self):
+        text = hz.instruction("cat", "animal", 50, enabled=("clothing",))
+        self.assertTrue(text.startswith("Give the cat some human traits: a simple shirt."), text)
+        for left_out in ("eyes", "smile", "hands"):
+            self.assertNotIn(left_out, text)
+
+    def test_standing_upright_names_an_anthropomorphic_character(self):
+        text = hz.instruction("cat", "animal", 80, enabled=("posture", "limbs"))
         self.assertTrue(text.startswith("Turn the cat into an anthropomorphic cat character "
-                                        "standing upright on its hind legs like a person, its body "
-                                        "vertical: human eyes"), text)
-        self.assertIn("human arms with hands with five fingers", text)
-        self.assertIn("It keeps its fur and colours, its ears and its tail.", text)
-        self.assertNotIn("clothes", text)
+                                        "standing upright on its hind legs like a person, its "
+                                        "body vertical: long human arms"), text)
+        self.assertTrue(hz.instruction("cat", "animal", 40, enabled=("posture",)).startswith(
+            "Give the cat some human traits: sitting upright like a person."))
 
-    def test_the_traits_to_keep_are_the_user_s(self):
-        text = hz.instruction("dog", "animal", 100, keep=("ears",))
+    def test_the_traits_to_keep_are_the_user_s_once_the_body_changes(self):
+        text = hz.instruction("dog", "animal", 100, enabled=hz.ASPECTS, keep=("ears",))
         self.assertIn("It keeps its ears.", text)
-        self.assertIn("simple everyday clothes", text)
-        self.assertIn("human skin", text)
-        self.assertNotIn("It keeps", hz.instruction("dog", "animal", 100, keep=()))
+        self.assertNotIn("It keeps", hz.instruction("dog", "animal", 100, enabled=hz.ASPECTS,
+                                                    keep=()))
+        self.assertNotIn("keeps", hz.instruction("dog", "animal", 100))  # face and hands only
 
     def test_an_object_gets_object_words_and_stays_itself(self):
         text = hz.instruction("teapot", "object", 50)
         self.assertIn("two eyes", text)
         self.assertIn("two arms with hands coming out of its sides", text)
         self.assertIn("It stays the same teapot, made of the same material and colours.", text)
-        for animal_word in ("fur", "tail", "paws", "ears"):
+        for animal_word in ("fur", "tail", "paws", "ears", "muzzle"):
             self.assertNotIn(animal_word, text)  # they turned the teapot into a cat
+
+    def test_the_picture_s_style_is_named(self):
+        photo = hz.instruction("cat", "animal", 50, medium=hz.Medium(True, "digital photo"))
+        self.assertTrue(photo.endswith(" The result is a real photograph: realistic textures, "
+                                       "skin, fabric and light, as shot with a camera; not a "
+                                       "cartoon, illustration or 3D render. " + hz.END), photo)
+        drawing = hz.instruction("dog", "animal", 50, medium=hz.Medium(False, "pencil sketch"))
+        self.assertTrue(drawing.endswith(" Draw the change in the same pencil sketch style as the "
+                                         "rest of the image, with the same lines, colours and "
+                                         "texture; not a photograph and not a different style. "
+                                         + hz.END), drawing)
+        self.assertNotIn("photograph", hz.instruction("dog", "animal", 50))
 
     def test_nothing_to_change_says_so(self):
         with self.assertRaises(ValueError):
-            hz.instruction("cat", "animal", 5)
-        with self.assertRaises(ValueError):
             hz.instruction("cat", "animal", 100, enabled=())
+        with self.assertRaises(ValueError):
+            hz.instruction("teapot", "object", 50, enabled=("skin",))
         with self.assertRaises(ValueError):
             hz.instruction("  ", "animal", 50)
         with self.assertRaises(ValueError):
             hz.instruction("cat", "animal", 50, keep=("wings",))
-
-    def test_the_summary_lists_what_this_level_changes(self):
-        self.assertEqual(hz.included(50, "object", enabled=("face", "clothing")), ["face"])
 
 
 class SharedSubjectTest(unittest.TestCase):
@@ -111,3 +124,67 @@ class SharedSubjectTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ArmsReplaceFrontLegsTest(unittest.TestCase):
+    """User: "si un animal como gato o perro genera brazos y manos en la humanización entonces no
+    debieran aparecer sus extremidades superiores ya que pasan a ser brazos y manos"."""
+
+    REPLACE = ("The arms replace its front legs: it has no front legs or front paws left, "
+               "only the two arms and the two back legs.")
+
+    def test_arms_and_hands_replace_the_front_legs(self):
+        for strength in (26, 51, 76, 100):
+            with self.subTest(strength=strength):
+                self.assertIn(self.REPLACE, hz.instruction("cat", "animal", strength))
+
+    def test_longer_toes_add_no_arms_so_nothing_is_replaced(self):
+        self.assertNotIn(self.REPLACE, hz.instruction("cat", "animal", 25))
+
+    def test_without_the_arms_trait_or_for_an_object_nothing_is_replaced(self):
+        self.assertNotIn(self.REPLACE, hz.instruction("dog", "animal", 100, enabled=("eyes",)))
+        self.assertNotIn(self.REPLACE, hz.instruction("teapot", "object", 100))
+
+
+class LegsReplaceHindLegsTest(unittest.TestCase):
+    """User: "y si salehn piernas deben salir las piernas y patas traseras obviamente"."""
+
+    LEGS = ("The legs replace its hind legs: it has no hind legs or hind paws left, "
+            "only the two human legs and the two front legs.")
+    BOTH = ("The arms replace its front legs and the legs replace its hind legs: it has no "
+            "animal legs or paws left, only two arms and two legs.")
+
+    def test_human_legs_are_a_trait_of_an_animal_only(self):
+        self.assertIn("legs", hz.ASPECTS)
+        self.assertNotIn("legs", hz.DEFAULT_ASPECTS)
+        self.assertEqual(hz.chosen("object", ("legs", "eyes")), ["eyes"])
+
+    def test_human_legs_replace_the_hind_legs(self):
+        for strength in (26, 51, 76, 100):
+            with self.subTest(strength=strength):
+                text = hz.instruction("dog", "animal", strength, enabled=("legs",))
+                self.assertIn(self.LEGS, text)
+                self.assertIn("in place of its hind legs", text)
+
+    def test_longer_toes_add_no_legs_so_nothing_is_replaced(self):
+        self.assertNotIn("replace", hz.instruction("dog", "animal", 25, enabled=("legs",)))
+
+    def test_arms_and_legs_leave_no_animal_legs(self):
+        text = hz.instruction("cat", "animal", 80, enabled=("limbs", "legs"))
+        self.assertIn(self.BOTH, text)
+        self.assertNotIn(ArmsReplaceFrontLegsTest.REPLACE, text)
+        self.assertNotIn(self.LEGS, text)
+
+
+class NoExtraLimbsTextTest(unittest.TestCase):
+    def test_moderate_arms_lift_the_front_legs_off_the_ground(self):
+        # a real Klein run kept the front legs on the ground beside new raised hands otherwise
+        self.assertIn("its two front legs lifted off the ground and turned into human arms",
+                      hz.instruction("dog", "animal", 50))
+
+    def test_standing_on_human_legs_does_not_say_hind_legs(self):
+        text = hz.instruction("cat", "animal", 100, enabled=("legs", "posture"))
+        self.assertIn("standing upright on its two human legs like a person", text)
+        self.assertNotIn("on its hind legs", text)
+        self.assertIn("standing upright on its hind legs",
+                      hz.instruction("cat", "animal", 100, enabled=("posture",)))

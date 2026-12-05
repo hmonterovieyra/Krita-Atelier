@@ -768,19 +768,27 @@ STRINGS = {
         "humanize_kind": "It is",
         "humanize_kind.animal": "An animal",
         "humanize_kind.object": "An object",
-        "humanize_percent": "How human",
-        "humanize_percent_tooltip": "FLUX.2 Klein adds human traits in this order as the "
-                                    "percentage grows: eyes, smile, face, arms and hands, standing "
-                                    "upright, human proportions, skin, clothes. Turn off what "
-                                    "should not change.",
-        "humanize_summary": "At {percent} %: {changes}.",
-        "humanize_nothing": "Nothing changes at this level: raise the percentage or turn on "
-                            "an aspect.",
-        "humanize_aspects": "What may change",
+        "humanize_percent": "Strength",
+        "humanize_percent_tooltip": "How strongly the ticked traits change, in four steps: "
+                                    "subtle (1-25 %), moderate, strong and full (76-100 %). For "
+                                    "example arms: paws with longer toes, then hands, then human "
+                                    "arms, then human arms and shoulders.",
+        "humanize_summary": "{level} ({percent} %): {changes}.",
+        "humanize_level.subtle": "Subtle",
+        "humanize_level.moderate": "Moderate",
+        "humanize_level.strong": "Strong",
+        "humanize_level.full": "Full",
+        "humanize_nothing": "Tick at least one human trait to add.",
+        "humanize_aspects": "Human traits to add",
+        "prepare.medium": "Preparing: the local model looks at the picture's style...",
+        "humanize_medium": "Style kept: {medium}.",
+        "humanize_medium_unknown": "The local model could not tell the picture's style: Klein was "
+                                   "not told to keep it.",
         "humanize_aspect.eyes": "Eyes",
         "humanize_aspect.expression": "Expression",
         "humanize_aspect.face": "Face",
         "humanize_aspect.limbs": "Arms and hands",
+        "humanize_aspect.legs": "Legs and feet",
         "humanize_aspect.posture": "Standing upright",
         "humanize_aspect.proportions": "Proportions",
         "humanize_aspect.skin": "Skin",
@@ -793,8 +801,10 @@ STRINGS = {
                                  "size: standing upright makes it taller.",
         "humanize_hint": "Region: the selection if there is one, else the animal or object found "
                          "in the photo (only the marked ones, with Mark which). Left empty, the "
-                         "word is written by the local model from the mark or the selection. The "
-                         "result goes on a new layer; the photo is not changed.",
+                         "word is written by the local model from the mark or the selection. With "
+                         "the local model on, the picture's style is detected first, so a drawing "
+                         "stays a drawing and a photo stays photorealistic. The result goes on a "
+                         "new layer; the photo is not changed.",
         "humanize_run": "Humanize",
         "error_humanize_name_failed": "The local model could not name what is marked: write "
                                       "which animal or object to humanize.",
@@ -2261,19 +2271,28 @@ STRINGS = {
         "humanize_kind": "Es",
         "humanize_kind.animal": "Un animal",
         "humanize_kind.object": "Un objeto",
-        "humanize_percent": "Cuán humano",
-        "humanize_percent_tooltip": "FLUX.2 Klein agrega rasgos humanos en este orden a medida "
-                                    "que sube el porcentaje: ojos, sonrisa, cara, brazos y manos, "
-                                    "de pie, proporciones humanas, piel, ropa. Desactive lo que no "
-                                    "deba cambiar.",
-        "humanize_summary": "Con {percent} %: {changes}.",
-        "humanize_nothing": "En este nivel no cambia nada: suba el porcentaje o active un "
-                            "aspecto.",
-        "humanize_aspects": "Qué puede cambiar",
+        "humanize_percent": "Fuerza",
+        "humanize_percent_tooltip": "Con cuánta fuerza cambian los rasgos marcados, en cuatro "
+                                    "pasos: sutil (1-25 %), moderada, fuerte y total (76-100 %). "
+                                    "Por ejemplo los brazos: patas con dedos más largos, después "
+                                    "manos, después brazos humanos, después brazos y hombros "
+                                    "humanos.",
+        "humanize_summary": "{level} ({percent} %): {changes}.",
+        "humanize_level.subtle": "Sutil",
+        "humanize_level.moderate": "Moderada",
+        "humanize_level.strong": "Fuerte",
+        "humanize_level.full": "Total",
+        "humanize_nothing": "Marque al menos un rasgo humano para agregar.",
+        "humanize_aspects": "Rasgos humanos a agregar",
+        "prepare.medium": "Preparando: el modelo local mira el estilo de la imagen...",
+        "humanize_medium": "Estilo conservado: {medium}.",
+        "humanize_medium_unknown": "El modelo local no pudo reconocer el estilo de la imagen: no "
+                                   "se le pidió a Klein que lo conserve.",
         "humanize_aspect.eyes": "Ojos",
         "humanize_aspect.expression": "Expresión",
         "humanize_aspect.face": "Cara",
         "humanize_aspect.limbs": "Brazos y manos",
+        "humanize_aspect.legs": "Piernas y pies",
         "humanize_aspect.posture": "De pie",
         "humanize_aspect.proportions": "Proporciones",
         "humanize_aspect.skin": "Piel",
@@ -2287,7 +2306,9 @@ STRINGS = {
         "humanize_hint": "Región: la selección si la hay; si no, el animal u objeto encontrado "
                          "en la foto (solo los marcados, con Marcar cuál). Si la palabra queda "
                          "vacía, el modelo local la escribe a partir de la marca o la selección. "
-                         "El resultado va en una capa nueva; la foto no cambia.",
+                         "Con el modelo local activado, primero se reconoce el estilo de la "
+                         "imagen: un dibujo sigue siendo dibujo y una foto sigue siendo "
+                         "fotorrealista. El resultado va en una capa nueva; la foto no cambia.",
         "humanize_run": "Humanizar",
         "error_humanize_name_failed": "El modelo local no pudo nombrar lo marcado: escriba qué "
                                       "animal u objeto humanizar.",

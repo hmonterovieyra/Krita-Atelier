@@ -227,19 +227,24 @@ def expression(doc, words, region=None, room=None, variants=1, seed=None, engine
                   on_progress=on_progress, extra={"intensity": intensity, "also": extra})
 
 
-def humanize(doc, subject, kind="animal", percent=50, enabled=humanizing.ASPECTS,
-             keep=humanizing.TRAITS, region=None, room=None, variants=1, seed=None, engine=None,
-             settings=None, on_progress=None):
-    """Human traits for the animal or object `subject` (SAM finds it, or the selection): the
-    changes up to `percent` among the `enabled` aspects, the animal's `keep` traits kept."""
-    instruction = humanizing.instruction(subject, kind, percent, enabled, keep)
-    aspects = humanizing.included(percent, kind, enabled)
+def humanize(doc, subject, kind="animal", strength=50, enabled=humanizing.DEFAULT_ASPECTS,
+             keep=humanizing.TRAITS, medium=None, region=None, room=None, variants=1, seed=None,
+             engine=None, settings=None, on_progress=None):
+    """The `enabled` human traits for the animal or object `subject` (SAM finds it, or the
+    selection) at `strength` (1 to 100 %), the animal's `keep` traits kept, in the picture's
+    `medium` (a humanize.Medium, None when unknown)."""
+    instruction = humanizing.instruction(subject, kind, strength, enabled, keep, medium)
+    aspects = humanizing.chosen(kind, enabled)
     result = change(doc, HUMANIZE, instruction, subject, part=subject, region=region, room=room,
                     variants=variants, seed=seed, engine=engine, settings=settings,
                     on_progress=on_progress,
-                    extra={"kind": kind, "percent": percent, "aspects": aspects,
+                    extra={"kind": kind, "strength": strength,
+                           "level": humanizing.LEVELS[humanizing.level(strength) - 1],
+                           "aspects": aspects,
                            "keep": [t for t in humanizing.TRAITS if t in keep]
-                           if kind == "animal" else []})
+                           if kind == "animal" else [],
+                           "medium": None if medium is None else
+                           {"photo": medium.photo, "words": medium.words}})
     if {"posture", "proportions"} & set(aspects):
         result.warnings.append(SHAPE_CHANGED)
     return result

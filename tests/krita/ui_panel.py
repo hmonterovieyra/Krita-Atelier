@@ -2872,11 +2872,14 @@ def build(out_dir):
     hm.run_button.click()
     process_events_until(lambda: kp._job is None, 3000)
     hz_res["empty_error"] = kp.error_label.text()
-    hm.percent.setValue(5)
+    hm.percent.setValue(80)
+    hz_res["summary_80"] = hm.summary.text()
+    for box in hm.aspects.values():
+        box.setChecked(False)
     hz_res["nothing_summary"] = hm.summary.text()
     hm.subject.setText(" dog ")
-    hm.percent.setValue(80)
-    hm.aspects["clothing"].setChecked(False)
+    for aspect in ("eyes", "limbs", "posture"):
+        hm.aspects[aspect].setChecked(True)
     hm.keep["ears"].setChecked(False)
     hm.variants.setValue(2)
     hm.run_button.click()
@@ -2884,7 +2887,8 @@ def build(out_dir):
     call = lk_ops.look_humanize.calls[-1] if lk_ops.look_humanize.calls else {}
     hz_res["error"] = kp.error_label.text()
     hz_res["call"] = {"args": call.get("args"), "kind": call.get("kind"),
-                      "percent": call.get("percent"), "room": call.get("room"),
+                      "strength": call.get("strength"), "room": call.get("room"),
+                      "medium": call.get("medium"),
                       "variants": call.get("variants"),
                       "enabled": list(call.get("enabled") or []), "keep": list(call.get("keep") or [])}
     hz_res["result"] = kp.result_label.text()
@@ -2895,6 +2899,7 @@ def build(out_dir):
     process_events_until(lambda: kp._job is None, 3000)
     call = lk_ops.look_humanize.calls[-1] if lk_ops.look_humanize.calls else {}
     hz_res["object"] = {"skin_enabled": hm.aspects["skin"].isEnabled(),
+                        "legs_enabled": hm.aspects["legs"].isEnabled(),
                         "keep_enabled": any(b.isEnabled() for b in hm.keep.values()),
                         "call_kind": call.get("kind"), "enabled": list(call.get("enabled") or [])}
     hm.who.click()  # Humanize marks which animal or object to change, on the same mark
@@ -2913,6 +2918,9 @@ def build(out_dir):
     named, names = [], iter(["Orange cat", "grey cat", "cat", "teapot"])
     kp._subject_namer = lambda png, client=None, pointer="stroke": (
         named.append(pointer) or next(names))
+    looked = []
+    kp._medium_detector = lambda png, client=None: looked.append(len(png)) or (
+        False, "pencil sketch")
     kp.llm_toggle.setChecked(True)
     hm.kind.setCurrentIndex(hm.kind.findData("animal"))
     stroke_who(30, 40)
@@ -2924,13 +2932,29 @@ def build(out_dir):
                          5000)
     call = lk_ops.look_humanize.calls[-1] if len(lk_ops.look_humanize.calls) > before else {}
     hz_res["named"] = {"pointers": list(named), "field": hm.subject.text(),
-                       "args": call.get("args"), "error": kp.error_label.text()}
+                       "args": call.get("args"), "error": kp.error_label.text(),
+                       "looked": bool(looked) and looked[0] > 0,
+                       "medium": call.get("medium"), "result": kp.result_label.text()}
     hm.subject.setText("")
     before = len(lk_ops.look_humanize.calls)
     hm.run_button.click()
     process_events_until(lambda: kp._job is None and bool(kp.error_label.text()), 5000)
     hz_res["named"]["kinds_error"] = kp.error_label.text()
     hz_res["named"]["kinds_ran"] = len(lk_ops.look_humanize.calls) > before
+
+    def broken(png, client=None):
+        raise RuntimeError("the vision model is down")
+    kp._medium_detector = broken  # the vision model fails: Humanize runs without a style
+    kp._subject_namer = lambda png, client=None, pointer="stroke": "cat"
+    hm.subject.setText("")
+    before = len(lk_ops.look_humanize.calls)
+    hm.run_button.click()
+    process_events_until(lambda: kp._job is None and len(lk_ops.look_humanize.calls) > before,
+                         5000)
+    call = lk_ops.look_humanize.calls[-1] if len(lk_ops.look_humanize.calls) > before else {}
+    hz_res["named"]["unknown"] = {"ran": len(lk_ops.look_humanize.calls) > before,
+                                  "medium": call.get("medium"), "result": kp.result_label.text()}
+    hm.subject.setText("")
     kp.llm_toggle.setChecked(False)
     hm.run_button.click()
     process_events_until(lambda: kp._job is None, 3000)

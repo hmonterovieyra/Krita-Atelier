@@ -200,6 +200,33 @@ class NamePointedTest(FakeServer, unittest.TestCase):
         self.assertNotIn("green stroke", system["content"])
 
 
+class PictureMediumTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"photo": False, "medium": "  Pencil sketch. "})
+
+    def test_says_whether_the_picture_is_a_photo_and_its_technique(self):
+        self.assertEqual(vision.picture_medium(PNG, self.client()), (False, "pencil sketch"))
+        self.assertEqual(len(self.rec.requests), 1)
+        system, user = self.rec.last()["messages"]
+        self.assertIn("real photograph", system["content"])
+        self.assertEqual(user["images"], [base64.b64encode(PNG).decode()])
+
+
+class PhotoMediumTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"photo": "yes", "medium": ""})
+
+    def test_a_photo_needs_no_technique_and_a_non_boolean_answer_is_refused(self):
+        with self.assertRaises(vision.VisionError):
+            vision.picture_medium(PNG, self.client())
+
+
+class EmptyDrawingMediumTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"photo": False, "medium": " "})
+
+    def test_a_drawing_without_its_technique_raises(self):
+        with self.assertRaises(vision.VisionError):
+            vision.picture_medium(PNG, self.client())
+
+
 class EmptyNamePointedTest(FakeServer, unittest.TestCase):
     reply = json.dumps({"object": " "})
 

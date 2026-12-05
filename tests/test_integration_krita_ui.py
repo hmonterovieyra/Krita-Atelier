@@ -739,9 +739,17 @@ class KritaPanelTest(unittest.TestCase):
         self.assertTrue(w["cleared"])
 
     def test_a_marked_subject_is_named_by_the_vision_model_when_the_word_is_empty(self):
+        from krita_atelier.workbench import humanize as hz
         n = self.r["humanize_tab"]["named"]
         self.assertEqual(n["pointers"], ["stroke", "stroke"])  # one picture per marked thing
         self.assertEqual((n["field"], n["args"], n["error"]), ("cat", ["cat"], ""))
+        self.assertTrue(n["looked"])  # the picture went to the vision model for its style
+        self.assertEqual(n["medium"], str(hz.Medium(False, "pencil sketch")))
+        self.assertIn(tr("humanize_medium", "en", medium="pencil sketch"), n["result"])
+        u = n["unknown"]  # the vision model fails: Humanize still runs, without a style
+        self.assertTrue(u["ran"])
+        self.assertIsNone(u["medium"])
+        self.assertIn(tr("humanize_medium_unknown", "en"), u["result"])
         self.assertEqual(n["kinds_error"], tr("error_humanize_kinds", "en", names="cat, teapot"))
         self.assertFalse(n["kinds_ran"])
         self.assertEqual(n["model_off"], tr("error_humanize_subject", "en"))
@@ -751,21 +759,27 @@ class KritaPanelTest(unittest.TestCase):
         h = self.r["humanize_tab"]
         self.assertEqual(h["empty_error"], tr("error_humanize_subject", "en"))
         self.assertEqual(h["defaults"], {"kind": "animal", "percent": 50, "room": 10,
-                                         "aspects": list(hz.ASPECTS), "keep": list(hz.TRAITS)})
-        self.assertEqual(h["summary_50"], tr("humanize_summary", "en", percent=50, changes=", ".join(
-            tr("humanize_aspect." + a, "en") for a in hz.included(50, "animal"))))
+                                         "aspects": list(hz.DEFAULT_ASPECTS),
+                                         "keep": list(hz.TRAITS)})
+        traits = ", ".join(tr("humanize_aspect." + a, "en") for a in hz.DEFAULT_ASPECTS)
+        self.assertEqual(h["summary_50"], tr("humanize_summary", "en", percent=50, changes=traits,
+                                             level=tr("humanize_level.moderate", "en")))
+        self.assertEqual(h["summary_80"], tr("humanize_summary", "en", percent=80, changes=traits,
+                                             level=tr("humanize_level.full", "en")))
         self.assertEqual(h["nothing_summary"], tr("humanize_nothing", "en"))
         c = h["call"]
         self.assertEqual(h["error"], "")
-        self.assertEqual((c["args"], c["kind"], c["percent"], c["room"], c["variants"]),
+        self.assertEqual((c["args"], c["kind"], c["strength"], c["room"], c["variants"]),
                          (["dog"], "animal", 80, 0.1, 2))
-        self.assertEqual(c["enabled"], [a for a in hz.ASPECTS if a != "clothing"])
+        self.assertIsNone(c["medium"])  # the local model is off: no style is detected
+        self.assertEqual(c["enabled"], ["eyes", "limbs", "posture"])
         self.assertEqual(c["keep"], ["fur", "tail"])
         self.assertIn(tr("humanize_shape_changed", "en"), h["result"])
         o = h["object"]
         self.assertEqual((o["skin_enabled"], o["keep_enabled"], o["call_kind"]),
                          (False, False, "object"))
         self.assertNotIn("skin", o["enabled"])
+        self.assertFalse(o["legs_enabled"])  # an object's legs come with standing upright
 
     def test_each_look_tab_marks_who_to_change(self):
         w = self.r["looks_tab"]["who"]

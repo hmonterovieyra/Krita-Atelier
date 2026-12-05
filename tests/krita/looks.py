@@ -220,13 +220,17 @@ def build():
     out["neighbour"] = neighbour
     result.layer.remove()
 
-    engine = FakeEngine()  # humanize: SAM looks for the user's word, Klein gets the ladder
-    result = looks.humanize(doc, "cat", "animal", 75, seed=7, engine=engine, settings=settings)
+    engine = FakeEngine()  # humanize: SAM looks for the user's word, Klein gets the traits
+    from krita_atelier.workbench import humanize as hz
+    result = looks.humanize(doc, "cat", "animal", 75,
+                            enabled=("eyes", "expression", "face", "limbs", "posture"),
+                            medium=hz.Medium(False, "pencil sketch"), seed=7, engine=engine,
+                            settings=settings)
     out["humanize"] = {"tree": names(doc), "layer": result.layer.name(),
                        "operation": result.recipe.operation,
                        "params": {k: result.recipe.params.get(k)
-                                  for k in ("kind", "percent", "aspects", "keep", "room", "found", "context",
-                                            "instruction")},
+                                  for k in ("kind", "strength", "level", "aspects", "keep", "room",
+                                            "found", "context", "instruction", "medium")},
                        "sam": [g["prompts"] for g in engine.graphs if "SAM3_Detect" in g["types"]],
                        "prompts": [p for g in engine.graphs if "SAM3_Detect" not in g["types"]
                                    for p in g["prompts"]],
@@ -240,7 +244,7 @@ def build():
                               "sam": sum("SAM3_Detect" in g["types"] for g in engine.graphs),
                               "warnings": list(result.warnings)}
     result.layer.remove()
-    out["humanize_nothing"] = failure(lambda: looks.humanize(doc, "cat", "animal", 5,
+    out["humanize_nothing"] = failure(lambda: looks.humanize(doc, "cat", "animal", 50, enabled=(),
                                                              engine=FakeEngine(),
                                                              settings=settings))
 

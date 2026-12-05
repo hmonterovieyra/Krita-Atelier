@@ -785,7 +785,8 @@ class KritaPanelTest(unittest.TestCase):
         self.assertIsNone(c["medium"])  # the local model is off: no style is detected
         self.assertEqual(c["enabled"], ["eyes", "limbs", "posture"])
         self.assertEqual(c["keep"], ["fur", "tail"])
-        self.assertIn(tr("humanize_shape_changed", "en"), h["result"])
+        # standing upright at 30 % only sits it up straighter: its shape is not said to change
+        self.assertNotIn(tr("humanize_shape_changed", "en"), h["result"])
         o = h["object"]
         self.assertEqual((o["skin_enabled"], o["keep_enabled"], o["call_kind"]),
                          (False, False, "object"))

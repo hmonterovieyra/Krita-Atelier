@@ -238,11 +238,11 @@ With the local model on, the vision model first looks at the picture's style, an
 to keep it: a pencil sketch or a watercolour stays one, a photo stays photorealistic (on real
 pictures it named "pencil sketch", "watercolor painting" and "digital photo"); the result says
 which style was kept, or that it could not tell. **Keep** names the animal's fur and colours, ears
-and tail when its posture, proportions, skin or clothes change. An object stays made of the same
+and tail when its posture, proportions, skin or clothes are at 51 % or more. An object stays made of the same
 material and colours. The crop Klein sees is kept tight around the subject (with the usual
 context a small cat hardly changed), **Room around** is 10 % by default, and the result is a new
 "Humanized" layer over the untouched photo, with **Variants** as in Wardrobe. Standing upright and
-proportions change its shape a lot and the result says so: the colours and the traits kept are
+proportions from 51 % change its shape a lot and the result says so: the colours and the traits kept are
 what still make it the same animal or object. With several of them in the photo, **Mark which** works like Wardrobe's
 **Mark the person**: paint a stroke on each one to humanize, and only those SAM 3 finds under a
 stroke change, whole; without strokes, every one found changes. With the local model on, the

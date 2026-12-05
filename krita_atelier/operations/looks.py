@@ -169,9 +169,10 @@ def find_region(doc, part, engine=None, settings=None, on_progress=None, near=No
     objects = segment.find(doc, part, engine=engine, settings=settings, on_progress=on_progress)
     if not objects:
         raise NoRegion(part)
-    objects = [obj for obj in objects if _covers(bytes(nodes.gray_bytes(obj.mask))) <= WHOLE]
-    if not objects:
-        raise WholeImage(part)
+    if near is None:  # a find the user marked is the subject, even a close-up filling the picture
+        objects = [obj for obj in objects if _covers(bytes(nodes.gray_bytes(obj.mask))) <= WHOLE]
+        if not objects:
+            raise WholeImage(part)
     if near is not None:
         objects = [obj for obj in objects
                    if any(a > 127 and b for a, b in zip(bytes(nodes.gray_bytes(obj.mask)), near))]
@@ -247,7 +248,7 @@ def humanize(doc, subject, kind="animal", strength=50, enabled=humanizing.DEFAUL
                            if kind == "animal" else [],
                            "medium": None if medium is None else
                            {"photo": medium.photo, "words": medium.words}})
-    if {"posture", "proportions"} & set(aspects):
+    if humanizing.changes_shape(kind, each):
         result.warnings.append(SHAPE_CHANGED)
     return result
 

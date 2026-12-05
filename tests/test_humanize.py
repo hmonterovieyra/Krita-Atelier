@@ -226,3 +226,17 @@ class StrengthPerTraitTest(unittest.TestCase):
             "cat", "animal", {"eyes": 100, "posture": 30}))
         self.assertIn("standing upright", hz.instruction("cat", "animal",
                                                          {"eyes": 10, "posture": 60}))
+
+
+class BodyTraitsChangeTheShapeTest(unittest.TestCase):
+    """Review: the shape warning and the kept traits follow how strong the body traits are."""
+
+    def test_the_shape_changes_only_from_a_strong_posture_or_proportions(self):
+        self.assertFalse(hz.changes_shape("animal", {"posture": 10, "proportions": 50}))
+        self.assertTrue(hz.changes_shape("animal", {"eyes": 10, "posture": 60}))
+        self.assertTrue(hz.changes_shape("object", {"proportions": 80}))
+        self.assertTrue(hz.changes_shape("animal", 60, ("posture",)))
+
+    def test_the_kept_traits_are_named_only_when_the_body_really_changes(self):
+        self.assertNotIn("It keeps", hz.instruction("cat", "animal", {"eyes": 100, "clothing": 10}))
+        self.assertIn("It keeps", hz.instruction("cat", "animal", {"eyes": 10, "clothing": 60}))

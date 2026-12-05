@@ -79,7 +79,7 @@ _OBJECT_LEADS = _LEADS[:2] + ("Turn the {s} into a {s} character",) + _LEADS[3:]
 _UPRIGHT = ("Turn the {s} into an anthropomorphic {s} character standing upright on its hind legs "
             "like a person, its body vertical")
 _TRAIT_WORDS = {"fur": "its fur and colours", "ears": "its ears", "tail": "its tail"}
-_KEPT_FROM = ("posture", "proportions", "skin", "clothing")  # an animal's traits are named then
+_KEPT_FROM = ("posture", "proportions", "skin", "clothing")  # strong, its own traits are named
 END = "Keep the background and the light unchanged."
 
 
@@ -146,6 +146,13 @@ def strengths(strength, kind, enabled=DEFAULT_ASPECTS):
     return {aspect: given[aspect] for aspect in chosen(kind, given)}
 
 
+def changes_shape(kind, strength, enabled=DEFAULT_ASPECTS):
+    """True when standing upright or the body proportions are strong (from 51 %): then only the
+    kept traits and colours still tell it is the same animal or object."""
+    each = strengths(strength, kind, enabled)
+    return any(level(each[a]) >= 3 for a in ("posture", "proportions") if a in each)
+
+
 def instruction(subject, kind, strength, enabled=DEFAULT_ASPECTS, keep=TRAITS, medium=None):
     """Klein's instruction to give `subject` (the user's word, e.g. "cat") of `kind` human traits:
     the `enabled` ones at `strength` (1 to 100 %), or each trait at its own strength when
@@ -178,7 +185,7 @@ def instruction(subject, kind, strength, enabled=DEFAULT_ASPECTS, keep=TRAITS, m
             parts.append(BOTH_REPLACE if arms and legs else ARMS_REPLACE if arms else LEGS_REPLACE)
     if kind == "object":
         parts.append(f"It stays the same {subject}, made of the same material and colours.")
-    elif keep and any(aspect in _KEPT_FROM for aspect in aspects):
+    elif keep and any(levels.get(aspect, 0) >= 3 for aspect in _KEPT_FROM):
         parts.append(f"It keeps {_listed([_TRAIT_WORDS[t] for t in TRAITS if t in keep])}.")
     sentence = medium_sentence(medium)
     return " ".join(parts + ([sentence] if sentence else []) + [END])

@@ -2949,9 +2949,12 @@ def build(out_dir):
                          5000)
     call = lk_ops.look_humanize.calls[-1] if len(lk_ops.look_humanize.calls) > before else {}
     hz_res["named"]["again"] = {"args": call.get("args"), "named": len(named)}
-    # a word the user wrote is theirs: it stays, and so does the mark
+    # a word the user wrote is theirs: it stays, and so does the mark, even right after the
+    # model named something and that run stopped before Klein
     stroke_who(30, 40)
+    kp._humanize_from_model = True
     hm.subject.setText("fox")
+    hm.subject.textEdited.emit("fox")  # what typing sends
     before = len(lk_ops.look_humanize.calls)
     hm.run_button.click()
     process_events_until(lambda: kp._job is None and len(lk_ops.look_humanize.calls) > before,

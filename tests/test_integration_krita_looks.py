@@ -174,6 +174,7 @@ class KritaLooksTest(unittest.TestCase):
                          "WholeImage: what was found for the dress covers almost the whole "
                          "picture: select it and try again")
         self.assertEqual(self.r["whole_beside"], 0.25)  # only the real find, a quarter
+        self.assertEqual(self.r["whole_marked"], 1.0)  # marked by the user: it is the subject
 
     def test_the_photo_is_never_changed(self):
         self.assertTrue(self.r["photo_kept"])

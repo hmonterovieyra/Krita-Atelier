@@ -126,6 +126,14 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Changed
 
+- Wardrobe, Hair, Expression and Humanize: a find that fills almost the whole picture is kept
+  when the "who" mark points at it (a close-up cat), instead of being refused.
+- Humanize: the shape-changed warning and the kept traits (fur, ears, tail) come only with a
+  strong (51 %+) posture, proportions, skin or clothes; a word typed right after the model named
+  something stays; clearing the used strokes never touches another image.
+- Fix limbs: the user's words follow a colon ("Draw the person's missing limbs exactly as
+  described: ..."), so an order the local model keeps reads as well as a description (a real
+  breakdancer's "legs spread in a V" stayed a V).
 - Humanize: a word the vision model wrote from the strokes is used once. After the run the word
   and the "who" strokes are cleared, so a new stroke makes the model look again instead of
   keeping the previous animal or object; a word typed by the user stays.

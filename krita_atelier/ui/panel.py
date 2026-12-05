@@ -1668,6 +1668,7 @@ class AtelierPanel(QWidget):
         w.subject = QLineEdit(page)
         w.subject.setObjectName("humanize_subject")
         w.subject.setPlaceholderText(self._t("humanize_subject_placeholder"))
+        w.subject.textEdited.connect(lambda *_: setattr(self, "_humanize_from_model", False))
         form.addRow(self._t("humanize_subject"), w.subject)
         w.kind = QComboBox(page)
         w.kind.setObjectName("humanize_kind")
@@ -1798,6 +1799,7 @@ class AtelierPanel(QWidget):
         keep = tuple(t for t, box in w.keep.items() if box.isChecked())
         variants, room = w.variants.value(), w.room.value() / 100
         from_model, self._humanize_from_model = self._humanize_from_model, False
+        launched_on = self._krita().activeDocument()
 
         def job(doc, engine, progress):
             return self._ops.look_humanize(doc, subject, kind=kind, strength=strength,
@@ -1813,21 +1815,31 @@ class AtelierPanel(QWidget):
                 lines.append(self._t("humanize_shape_changed"))
             if self.llm_toggle.isChecked():
                 lines.append(self._t("humanize_medium_unknown") if medium is None else
-                             self._t("humanize_medium", medium=medium.words or "photo"))
+                             self._t("humanize_medium", medium=medium.words or
+                                     self._t("humanize_medium_photo")))
             lines.append(self._t("look_variants_done") if variants > 1 else self._t("look_done"))
             if from_model:  # the next stroke starts from zero: the model looks at it again
-                self._forget_humanize_strokes()
+                self._forget_humanize_strokes(launched_on)
                 lines.append(self._t("humanize_marks_used", text=subject))
             self.result_label.setText("\n".join(lines))
         self._klein_run("humanize", job, done=done)
 
-    def _forget_humanize_strokes(self):
-        """The word the vision model wrote and the "who" strokes it read are used once."""
-        self.humanize_widgets.subject.clear()
+    def _forget_humanize_strokes(self, doc):
+        """The word the vision model wrote and the "who" strokes it read on `doc` are used once;
+        when another image came in front meanwhile, its own field and strokes are left alone."""
+        if doc is None:
+            return
         try:
-            self._ops.clear_mark(self._document(), "who")
+            self._ops.clear_mark(doc, "who")
         except _InputError:
             pass
+        if doc != self._krita().activeDocument():  # the word waits in that image's stored texts
+            field = self.humanize_widgets.subject
+            for stored_doc, texts in self._doc_texts:
+                if stored_doc == doc:
+                    texts.pop(field, None)
+            return
+        self.humanize_widgets.subject.clear()
         self._picking.pop(("mark:who", "who"), None)
         self._forget_mark_pieces("who")
         self._update_area()

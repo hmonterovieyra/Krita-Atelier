@@ -154,6 +154,10 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Back to photo with Klein (and every Klein edit) no longer leaves doubled, blurred edges once
+  blended over the photo: the picture being edited is encoded at the size of the result instead
+  of being rescaled to one megapixel, which made Klein shift edges by up to ~13 px of a 4032 px
+  photo (worst near the borders).
 - Light Lab no longer asks for a preset's mood ("red-orange sunset light") once the light
   contradicts it (a cold 9000 K light, a gel, a high sun); Kelvin is off while a gel is on, and
   Words and the depth are off for the engines that ignore them.

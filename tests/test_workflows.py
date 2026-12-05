@@ -177,6 +177,18 @@ class KleinEditTest(unittest.TestCase):
         texts = sorted(n["inputs"]["text"] for _, n in by_type(self.g, "CLIPTextEncode"))
         self.assertEqual(texts, ["", "make it a watercolor"])
 
+    def test_the_picture_being_edited_is_encoded_at_the_output_size(self):
+        # rescaled to one megapixel it landed on a grid 0.3 % larger than the output and Klein
+        # moved every edge by up to ~13 px of a 4032 px photo (doubled edges in Back to photo)
+        g = wf.klein_edit(wf.Klein(seed=5), "x", 1184, 880, ["canvas.png", "ref_a.png"], exact=1)
+        encoded = {}
+        for _, node in by_type(g, "VAEEncode"):
+            pixels = g[node["inputs"]["pixels"][0]]
+            loaded = pixels if pixels["class_type"] == "LoadImage" else g[pixels["inputs"]["image"][0]]
+            encoded[loaded["inputs"]["image"]] = pixels["class_type"]
+        self.assertEqual(encoded, {"canvas.png": "LoadImage", "ref_a.png": "ImageScaleToTotalPixels"})
+        self.assertEqual(len(by_type(self.g, "ImageScaleToTotalPixels")), 3)  # default: all scaled
+
     def test_distilled_sampling_at_the_requested_size(self):
         _, guider = one(self.g, "CFGGuider")
         self.assertEqual(guider["inputs"]["cfg"], 1.0)

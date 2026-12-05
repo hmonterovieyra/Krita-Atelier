@@ -56,6 +56,9 @@ def marked_instruction(kind, text, light_from=None, height_share=None):
 # fal's object-remove LoRA for Klein 4B (workflows.REMOVE_LORA) was trained on this one prompt,
 # with the object framed by a red box.
 REMOVE_HIGHLIGHTED = "Remove the highlighted object from the scene"
+ERASE_MASKED = ("Remove the object under the white area of the mask (second image), including its "
+                "shadow and reflection, and fill that area naturally with the surrounding "
+                "background.")  # erase-v1's (workflows.ERASE_LORA): checked on real photos
 
 
 def fill_instruction(fill_with=""):

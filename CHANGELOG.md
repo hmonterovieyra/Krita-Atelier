@@ -13,6 +13,10 @@ All notable changes to Krita Atelier are documented here. The format follows
   light is kept, with the photo's own detail, in an Atelier develop (Klein) group under the live
   develop group. The sliders go back to zero (Detail stays) to fine-tune it live, and the group's
   opacity says how much shows.
+- Remove > Cover and fill with nothing named: when the erase-v1 LoRA
+  (`erase_v1/erase_v1_diffusers.safetensors`) is installed, Klein erases the marked object with the
+  mark as a second image, shadow and reflection included; without it, MAT or LaMa fills the mark
+  as before.
 - Landscape > Clean up the scene > Remove clutter: **Remove with Klein** comes first. The ticked
   kinds (cables, poles, lamps, signs, trash, cones, antennas, people, cars) and an **Also remove**
   field become a prompt, and FLUX.2 Klein takes them out of the whole photo with no mask. Only

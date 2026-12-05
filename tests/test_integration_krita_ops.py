@@ -353,6 +353,17 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(lf["params"], {"fill": True, "remover": "lora",
                                         "instruction": kt.REMOVE_HIGHLIGHTED})
         self.assertEqual(lf["layers"], ["Removed object"])
+        le = k["remove_fill_erase"]  # erase-v1 installed: the mark as image 2, nothing covered
+        self.assertEqual(le["prompts"], [kt.ERASE_MASKED])
+        self.assertEqual((le["lora"]["lora_name"], le["lora"]["strength_model"]),
+                         ("erase_v1/erase_v1_diffusers.safetensors", 1.0))
+        self.assertEqual(le["uploads"], [[1120, 944], [1120, 944]])  # same size: it lines up
+        self.assertNotEqual(le["centre"], [128, 128, 128])  # the photo as it is
+        self.assertEqual(le["mask"], [255, 0])  # white on the mark, black around it
+        self.assertEqual(le["params"], {"fill": True, "remover": "erase",
+                                        "instruction": kt.ERASE_MASKED})
+        self.assertEqual(le["layers"], ["Removed object"])
+        self.assertEqual(le["can_erase"], [True, False, False])
         lm = k["limbs"]  # Fix limbs: the crop and its mask, MAT erases, Klein draws from the text
         self.assertEqual((lm["layers"], lm["children"]), (["Fixed limbs"], [["Fixed limbs area"]]))
         self.assertEqual((lm["bounds"], lm["uploads"]), ([[68, 18, 124, 104]], [[1120, 944]] * 2))

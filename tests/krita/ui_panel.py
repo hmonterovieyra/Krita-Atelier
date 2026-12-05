@@ -1843,6 +1843,18 @@ def build(out_dir):
                             "klein_calls": len(klein_ops.edit_marked.calls) - calls,
                             "cleaned": cleaned[-1] if cleaned else None,
                             "described": len(described)}
+    # erase-v1 installed: Klein erases the mark, nothing named, MAT is not used
+    from krita_atelier.comfyui import workflows as _wf
+    rp._engine.loras = lambda: [_wf.ERASE_LORA]
+    roles_doc.setSelection(sel)
+    calls, cleaned[:] = len(klein_ops.edit_marked.calls), []
+    rp.remove_button.click()
+    process_events_until(lambda: rp._job is None)
+    del rp._engine.loras
+    erased = klein_ops.edit_marked.calls[-1] if len(klein_ops.edit_marked.calls) > calls else {}
+    klein["remove_erase"] = {"klein_calls": len(klein_ops.edit_marked.calls) - calls,
+                             "args": erased.get("args"), "fill": erased.get("fill"),
+                             "cleaned": len(cleaned), "error": rp.error_label.text()}
     rp.remove_fill_with_edit.setText("  la pared beige ")
     roles_doc.setSelection(sel)
     calls = len(klein_ops.edit_marked.calls)

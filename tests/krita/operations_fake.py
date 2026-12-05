@@ -575,6 +575,27 @@ def build(out_dir):
         "reds": reds, "centre": lora_engine.uploads[0]["centre"],
         "params": {k: lora_result.recipe.params.get(k) for k in ("fill", "remover", "instruction")},
         "layers": [lora_result.layer.name()]}
+    # with slopshop's erase-v1 LoRA installed (preferred over fal's): the photo as it is and the
+    # mark as image 2, white where to erase; nothing named
+    class EraseKlein(LoraKlein):
+        def loras(self):
+            return [wf_mod.REMOVE_LORA, wf_mod.ERASE_LORA]
+
+    erase_engine = EraseKlein()
+    erase_result = kl.edit_marked(edit_doc, mark_sel, "remove", "", fill=True, seed=2,
+                                  engine=erase_engine, settings=settings)
+    second = erase_engine.images[1]
+    res["klein"]["remove_fill_erase"] = {
+        "prompts": [g["prompts"][0] for g in erase_engine.graphs],
+        "lora": erase_engine.graphs[0]["inputs"].get("LoraLoaderModelOnly"),
+        "uploads": [[i.width(), i.height()] for i in erase_engine.images],
+        "centre": erase_engine.uploads[0]["centre"],
+        "mask": [second.pixelColor(second.width() // 2, second.height() // 2).red(),
+                 second.pixelColor(2, 2).red()],
+        "params": {k: erase_result.recipe.params.get(k) for k in ("fill", "remover", "instruction")},
+        "layers": [erase_result.layer.name()],
+        "can_erase": [kl.can_erase(erase_engine), kl.can_erase(lora_engine),
+                      kl.can_erase(klein_engine)]}
     klein_step("remove_fill_with", lambda: kl.edit_marked(
         edit_doc, mark_sel, "remove", "the green wall", fill=True, seed=2, engine=klein_engine,
         settings=settings))

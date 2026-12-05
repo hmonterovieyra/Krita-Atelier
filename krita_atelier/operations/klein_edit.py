@@ -131,14 +131,21 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
     mask. The mark is consumed like in SDXL. `instruction` replaces the one built from `text`
     (Integrate's); `extra_params` go into the recipe. With `fill` the removed thing is not named:
     the mark is covered by a flat grey patch before upload and Klein fills it with the background,
-    or with `text` when given (what goes there); when fal's object-remove LoRA is installed and
-    nothing is named, a red box frames the mark instead of the patch (_boxed). Add takes
+    or with `text` when given (what goes there). When nothing is named and erase-v1 is installed
+    (can_erase), the photo goes as it is with the mark as a second image; else, with fal's
+    object-remove LoRA, a red box frames the mark instead of the patch (_boxed). Add takes
     `light_from` (where the light comes from, as the photo is seen; Add object's Light from)."""
     masked.check_selection(selection, f"{kind} needs a brush mark or a selection around the area")
     engine, settings = _krita.defaults(engine, settings)
-    boxed = fill and not text.strip() and wf.REMOVE_LORA in _loras(engine)
-    loras = ((wf.REMOVE_LORA, wf.REMOVE_LORA_STRENGTH),) if boxed else ()
-    if boxed:
+    unnamed = fill and not text.strip()
+    installed = _loras(engine) if unnamed else []
+    erased = wf.ERASE_LORA in installed
+    boxed = not erased and wf.REMOVE_LORA in installed
+    loras = ((wf.ERASE_LORA, wf.ERASE_LORA_STRENGTH),) if erased else \
+        ((wf.REMOVE_LORA, wf.REMOVE_LORA_STRENGTH),) if boxed else ()
+    if erased:
+        instruction = klein_text.ERASE_MASKED
+    elif boxed:
         instruction = klein_text.REMOVE_HIGHLIGHTED
     elif fill:
         instruction = klein_text.fill_instruction(text)
@@ -163,14 +170,17 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
                               [round(v * f) for v, f in zip(
                                   (bbox[0] - cx, bbox[1] - cy, bbox[2], bbox[3]),
                                   (size[0] / cw, size[1] / ch) * 2)])
-            elif fill:
+            elif fill and not erased:
                 sent = _krita.scaled(_patched(region, mask), *size)
             else:
                 sent = _krita.scaled(region, *size)
             names = [_krita.upload(engine, sent, folder, kind, "image")]
+            if erased:  # white where to erase, as erase-v1 was trained
+                names.append(_krita.upload(engine, _krita.scaled(mask, *size), folder, kind,
+                                           "mask"))
         uploaded = _upload_references(engine, refs, kind)
         patch = _run(engine, settings, seed, steps, instruction, size, names + uploaded, (cw, ch),
-                     stages.start("edit"), loras)
+                     stages.start("edit"), loras, exact=len(names))
         stages.start("layers")
         if kind == "add":  # only what Klein added: the object whole and its shadow, like SDXL
             mask = _added(engine, settings, region, patch, mask)
@@ -183,6 +193,7 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
                 selection=list(bbox), crop=list(crop), grow=grow, feather=feather,
                 **dict(extra_params or {}, **({"fill": True} if fill else {}),
                        **({"remover": "lora"} if boxed else {}),
+                       **({"remover": "erase"} if erased else {}),
                        **({"kept": "added"} if kind == "add" else {}),
                        **({"light_from": light_from} if light_from else {}))),
         _entries(refs, uploaded), model=wf.KLEIN_UNET)
@@ -278,6 +289,12 @@ def _loras(engine):
         return listing() if listing is not None else []
     except Exception:  # noqa: BLE001 - no listing: the patch is used, as before
         return []
+
+
+def can_erase(engine):
+    """Whether erase-v1 is installed: Remove with nothing named then erases the mark with Klein
+    (else Clean up's MAT or LaMa fills it)."""
+    return wf.ERASE_LORA in _loras(engine)
 
 
 BOX_RGB = (255, 0, 0)  # the object-remove LoRA's highlight

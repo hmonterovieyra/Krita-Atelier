@@ -1356,6 +1356,10 @@ class KritaPanelTest(unittest.TestCase):
                                             "cleaned": {"operation": "remove", "fill": "mat",
                                                         "layer": ["Removed object",
                                                                   "Removed area"]}})
+        erase = k["remove_erase"]
+        self.assertEqual((erase["klein_calls"], erase["fill"], erase["cleaned"], erase["error"]),
+                         (1, True, 0, ""))
+        self.assertEqual(list(erase["args"])[-2:], ["remove", ""])
         self.assertTrue(k["remove_fill_with_enabled"])
         self.assertEqual(k["remove_fill_with"], {"text": "la pared beige", "fill": True})
         self.assertEqual(k["sdxl_only_disabled"], {"techniques": False, "modify": False,

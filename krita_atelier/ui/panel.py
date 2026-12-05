@@ -152,7 +152,7 @@ def default_operations():
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
                             swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png,
-                            fix_limbs=klein_edit.fix_limbs)
+                            fix_limbs=klein_edit.fix_limbs, can_erase=klein_edit.can_erase)
     return SimpleNamespace(generate=generate, klein=klein, remove=remove, add_object=add_object,
                            to_photo=photoreal.to_photo, to_photo_klein=photoreal.to_photo_klein,
                            expand=expand,
@@ -5220,13 +5220,20 @@ class AtelierPanel(QWidget):
             return
         if (self._klein("remove") and self.remove_fill_check.isChecked()
                 and not self.remove_fill_with_edit.text().strip()):
-            # nothing named: Clean up's MAT/LaMa fill continues the surroundings (Klein kept the
-            # flat grey patch as an object on a real photo)
-            return self._run("remove_object", lambda doc, engine, progress: self._ops.cleanup(
-                doc, self._mask(doc, "error_no_selection_remove", "remove"), seed=self._seed(),
-                engine=engine, settings=self._settings, on_progress=progress,
-                fill=self.cleanup_fill_combo.currentData(), operation="remove",
-                layer=REMOVED_LAYER))
+            # nothing named: Klein erases the mark with erase-v1 when it is installed, else
+            # Clean up's MAT/LaMa fill continues the surroundings (Klein kept the flat grey patch
+            # as an object on a real photo)
+            def unnamed(doc, engine, progress):
+                selection = self._mask(doc, "error_no_selection_remove", "remove")
+                if self._ops.klein.can_erase(engine):
+                    return self._ops.klein.edit_marked(
+                        doc, selection, "remove", "", fill=True, seed=self._seed(),
+                        engine=engine, settings=self._settings, on_progress=progress)
+                return self._ops.cleanup(
+                    doc, selection, seed=self._seed(), engine=engine, settings=self._settings,
+                    on_progress=progress, fill=self.cleanup_fill_combo.currentData(),
+                    operation="remove", layer=REMOVED_LAYER)
+            return self._run("remove_object", unnamed)
         if self._klein("remove") and self.remove_fill_check.isChecked():
             self._clear_error()  # what goes there is named: the mark is covered and Klein fills it
             if self._prepare_first(self.remove_fill_with_edit, "_remove_fill_klein",

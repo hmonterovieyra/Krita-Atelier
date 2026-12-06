@@ -433,8 +433,13 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    set** asks the local vision model for the look the references share; the **Shared mood** field
    (editable, English phrases) is added to the prompt of Create and Painters and styles when it is
    not empty.
-3. **Painters and styles**: browse **By style** (movements and techniques with their painters) or
-   **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia), or type in the
+3. **Painters and styles**: browse the tabs **By style** (movements and techniques with their
+   painters), **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia) or
+   **Popular** (animation such as Pixar-style 3D or classic Disney, comics such as Mafalda or
+   Peanuts strips with their authors, video games such as GTA or Minecraft, and hand drawing such as
+   coloured pencils or a child's crayons; each shows an example the plugin rendered itself, only to
+   show the style: FLUX.2 Klein paints from its words, since a whole example leaked its scene into
+   the picture), or type in the
    search box (accent- and typo-tolerant, English or Spanish names). Add items with double-click or
    **Add selected** and set each weight (0.1–2.0). **Apply to canvas** repaints what the canvas shows
    with every chosen technique (image-to-image at **Strength** 0.1–0.95, default 0.8: low keeps the

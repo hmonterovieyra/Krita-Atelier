@@ -575,6 +575,27 @@ def build(out_dir):
         "reds": reds, "centre": lora_engine.uploads[0]["centre"],
         "params": {k: lora_result.recipe.params.get(k) for k in ("fill", "remover", "instruction")},
         "layers": [lora_result.layer.name()]}
+    # with slopshop's erase-v1 LoRA installed (preferred over fal's): the photo as it is and the
+    # mark as image 2, white where to erase; nothing named
+    class EraseKlein(LoraKlein):
+        def loras(self):
+            return [wf_mod.REMOVE_LORA, wf_mod.ERASE_LORA]
+
+    erase_engine = EraseKlein()
+    erase_result = kl.edit_marked(edit_doc, mark_sel, "remove", "", fill=True, seed=2,
+                                  engine=erase_engine, settings=settings)
+    second = erase_engine.images[1]
+    res["klein"]["remove_fill_erase"] = {
+        "prompts": [g["prompts"][0] for g in erase_engine.graphs],
+        "lora": erase_engine.graphs[0]["inputs"].get("LoraLoaderModelOnly"),
+        "uploads": [[i.width(), i.height()] for i in erase_engine.images],
+        "centre": erase_engine.uploads[0]["centre"],
+        "mask": [second.pixelColor(second.width() // 2, second.height() // 2).red(),
+                 second.pixelColor(2, 2).red()],
+        "params": {k: erase_result.recipe.params.get(k) for k in ("fill", "remover", "instruction")},
+        "layers": [erase_result.layer.name()],
+        "can_erase": [kl.can_erase(erase_engine), kl.can_erase(lora_engine),
+                      kl.can_erase(klein_engine)]}
     klein_step("remove_fill_with", lambda: kl.edit_marked(
         edit_doc, mark_sel, "remove", "the green wall", fill=True, seed=2, engine=klein_engine,
         settings=settings))
@@ -675,6 +696,61 @@ def build(out_dir):
         "layer_opacity": soft.layers[0].opacity(),
         "recipe_strength": soft.recipe.params.get("strength")}
     group.setVisible(False)
+
+    # the keep LoRA installed: Klein itself paints less of the style (no group, full opacity)
+    class KeepKlein(FakeEngine):
+        def loras(self):
+            return [wf_mod.KEEP_LORA]
+
+    keep_engine = KeepKlein()
+    kept = kl.mix(edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0, region="")],
+                  seed=3, engine=keep_engine, settings=settings, strength=0.6)
+    for layer in kept.layers:
+        layer.setVisible(False)
+    edit_doc.refreshProjection()
+    full = kl.mix(edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0, region="")],
+                  seed=3, engine=keep_engine, settings=settings)
+    res["klein"]["mix_keep"] = {
+        "parent": kept.layers[0].parentNode().name() if kept.layers[0].parentNode() else None,
+        "layer_opacity": kept.layers[0].opacity(),
+        "loras": [(g["inputs"]["LoraLoaderModelOnly"]["lora_name"],
+                   g["inputs"]["LoraLoaderModelOnly"]["strength_model"])
+                  for g in keep_engine.graphs if "LoraLoaderModelOnly" in g["inputs"]],
+        "recipe": (kept.recipe.params.get("strength"), kept.recipe.params.get("keep_lora"),
+                   full.recipe.params.get("keep_lora"))}
+    for layer in full.layers:
+        layer.setVisible(False)
+    edit_doc.refreshProjection()
+
+    # Back to photo, Modify and Integrate: the same strength through the keep LoRA, else the
+    # result layer's opacity
+    def strength_probe(engine, call):
+        before = len(engine.graphs)
+        result = call()
+        node = "LoraLoaderModelOnly"
+        out = {"loras": [[g["inputs"][node]["lora_name"], g["inputs"][node]["strength_model"]]
+                         for g in engine.graphs[before:] if node in g["inputs"]],
+               "opacity": result.layer.opacity(),
+               "keep": result.recipe.params.get("keep_lora"),
+               "strength": result.recipe.params.get("strength")}
+        result.layer.setVisible(False)
+        edit_doc.refreshProjection()
+        return out
+
+    probe_sel = Selection()
+    probe_sel.select(100, 50, 60, 40, 255)
+    res["klein"]["edit_keep"] = strength_probe(keep_engine, lambda: kl.edit(
+        edit_doc, "make it a photo", seed=3, engine=keep_engine, settings=settings, strength=0.6))
+    res["klein"]["edit_no_keep"] = strength_probe(klein_engine, lambda: kl.edit(
+        edit_doc, "make it a photo", seed=3, engine=klein_engine, settings=settings, strength=0.6))
+    res["klein"]["marked_keep"] = strength_probe(keep_engine, lambda: kl.edit_marked(
+        edit_doc, probe_sel, "modify", "make it red", seed=3, engine=keep_engine,
+        settings=settings, strength=0.55))
+    res["klein"]["marked_no_keep"] = strength_probe(klein_engine, lambda: kl.edit_marked(
+        edit_doc, probe_sel, "modify", "make it red", seed=3, engine=klein_engine,
+        settings=settings, strength=0.55))
+    res["klein"]["bad_edit_strength"] = capture(lambda: kl.edit(
+        edit_doc, "x", engine=keep_engine, settings=settings, strength=0))
     # a public-domain painter: a detail of their real painting goes in as image 2
     from PyQt5.QtGui import QImage
     from krita_atelier.catalog import paintings
@@ -713,6 +789,7 @@ def build(out_dir):
     edit_doc.close()
     res["integrate"] = _integrate(settings)
     res["cleanup"] = _cleanup(settings)
+    res["develop_klein"] = _develop_klein(settings)
     res["points"] = _points(settings)
     res["straighten"] = _straighten(settings)
     res["remove_shadow"] = _remove_shadow()
@@ -811,6 +888,95 @@ def _integrate(settings):
     return out
 
 
+def _develop_klein(settings):
+    """Develop with Klein: goals and sliders as a prompt; only Klein's light is kept, under the
+    live develop group, which then fine-tunes it."""
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.imaging.tone import Develop
+    from krita_atelier.operations import develop
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    doc = new_document("develop-klein", 600, 400)
+    photo = QImage(600, 400, QImage.Format_ARGB32)
+    photo.fill(QColor(90, 100, 110))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    engine = FakeEngine()
+    plain = develop.develop_klein(doc, ["hdr"], Develop(), seed=2, engine=engine,
+                                  settings=settings)
+    out["plain"] = {"top": top_names(doc)[-1], "children": [c.name() for c in plain.layer.childNodes()],
+                    "operation": plain.recipe.operation, "model": plain.recipe.checkpoint,
+                    "prompt": engine.graphs[0]["prompts"][0]}
+    develop.apply(doc, Develop(shadows=30))
+    again = develop.develop_klein(doc, ["sky"], Develop(shadows=40, detail=20), seed=3,
+                                  engine=engine, settings=settings)
+    out["under_live"] = {"order": top_names(doc), "goals": again.recipe.params["goals"],
+                         "prompt": [g for g in engine.graphs if g["prompts"]][-1]["prompts"][0]}
+    out["nothing"] = capture(lambda: develop.develop_klein(doc, [], Develop(detail=50),
+                                                           engine=engine, settings=settings))
+    doc.close()
+    return out
+
+
+def top_names(doc):
+    return [n.name() for n in doc.rootNode().childNodes() if n.type() != "selectionmask"]
+
+
+def _cleanup_klein(settings):
+    """Remove clutter with Klein: told what to remove, no mask; what it changed limits the layer."""
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations import cleanup
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    # the change mask: a dark pole and a faint 1 px cable Klein took away are in it, the sky is
+    # not, though Klein drew the whole sky a little lighter; its colour is matched to the photo's
+    before = QImage(400, 200, QImage.Format_ARGB32)
+    before.fill(QColor(120, 160, 220))
+    after = QImage(400, 200, QImage.Format_ARGB32)
+    after.fill(QColor(136, 174, 232))  # lighter: the pasted sky showed the pole's silhouette
+    for y in range(200):
+        for x in range(180, 220):
+            before.setPixelColor(x, y, QColor(40, 35, 30))
+    for x in range(400):
+        before.setPixelColor(x, 40, QColor(88, 122, 182))  # a faint thin cable
+    matched, mask, share = cleanup.changes(before, after)
+    value = lambda x, y: QColor(mask.pixel(x, y)).red()  # noqa: E731
+    colour = lambda x, y: list(QColor(matched.pixel(x, y)).getRgb()[:3])  # noqa: E731
+    out["change"] = {"pole": value(200, 100), "edge": value(178, 100), "sky": value(20, 120),
+                     "far": value(300, 120), "cable": value(60, 40), "share": round(share, 2),
+                     "pole_colour": colour(200, 100), "cable_colour": colour(60, 40)}
+    out["unchanged"] = cleanup.changes(before, before.copy())[2]
+    doc = new_document("cleanup-klein", 1200, 500)
+    photo = QImage(1200, 500, QImage.Format_ARGB32)
+    photo.fill(QColor(120, 160, 220))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    engine = FakeEngine()
+    result = cleanup.remove_with_klein(doc, ["poles", "cables"], " a red kiosk ", seed=5,
+                                       engine=engine, settings=settings)
+    graph = engine.graphs[-1]
+    area = result.layer.childNodes()[0]
+    out["result"] = {"layer": result.layer.name(),
+                     "children": [c.name() for c in result.layer.childNodes()],
+                     "pixel": pixel(result.layer, 600, 250)[:3],
+                     "area": bytes(area.pixelData(600, 250, 1, 1))[0],
+                     "prompt": graph["prompts"][0], "operation": result.recipe.operation,
+                     "model": result.recipe.checkpoint, "things": result.recipe.params["things"],
+                     "changed": result.recipe.params["changed_share"], "seed": result.recipe.seed}
+    out["nothing_ticked"] = capture(lambda: cleanup.remove_with_klein(doc, [], " ", engine=engine,
+                                                                     settings=settings))
+    doc.close()
+    # Klein gave the photo back as it was: no layer, a readable refusal
+    same = new_document("cleanup-same", 300, 200)
+    flat = QImage(300, 200, QImage.Format_ARGB32)
+    flat.fill(QColor(*FAKE_COLORS["generate"]))  # the fake Klein's own colour
+    wb_nodes.add_paint_layer(same, same.rootNode(), "Photo", flat)
+    layers = len(same.rootNode().childNodes())
+    out["same"] = {"error": capture(lambda: cleanup.remove_with_klein(
+        same, ["poles"], engine=FakeEngine(), settings=settings)),
+        "layers_added": len(same.rootNode().childNodes()) - layers}
+    same.close()
+    return out
+
+
 def _cleanup(settings):
     """Remove clutter: find paints the cleanup mark, clean fills it with MAT in tiles."""
     from krita import Selection
@@ -897,6 +1063,7 @@ def _cleanup(settings):
                         "filled": pixel(removed.layer, 30, 30)[:3],
                         "remove_mark_left": mk.find_mark(doc, "remove") is not None}
     doc.close()
+    out["klein"] = _cleanup_klein(settings)
     wide = new_document("cleanup-wide", 2200, 300)
     wb_nodes.add_paint_layer(wide, wide.rootNode(), "Photo", photo.scaled(2200, 300))
     sel = Selection()

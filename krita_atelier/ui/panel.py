@@ -49,7 +49,7 @@ from ..vision import clutter, inventory, scenery
 from ..interview.questions import build_interview, interview_section
 from ..prompting.llm import (OllamaClient, enhance_with_llm, ensure_server, prepare_concept,
                              prepare_for_klein)
-from ..prompting import sizes
+from ..prompting import klein_text, sizes
 from . import payload
 from .catalog_picker import CatalogPicker
 from .mask_panel import MaskPanel
@@ -64,7 +64,7 @@ from ..workbench.mark_colours import MARK_COLORS, MARK_COLOUR_NAMES  # noqa: E40
 TAB_MARKS = {"scene_cleanup": ("cleanup", "smooth")}  # a tab holding more marks than its own
 MARK_PANEL_OPERATIONS = ("remove", "replace", "modify", "add", "details", "integrate", "cleanup",
                          "smooth", "limbs")  # every mark has the same mask panel
-REMOVAL_JOBS = ("cleanup", "smooth", "remove_object")  # Landscape redraws its new sky after them
+REMOVAL_JOBS = ("cleanup", "cleanup_klein", "smooth", "remove_object")  # Landscape redraws its new sky after them
 MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "tab_<operation>"  # a tab holding more than its own mark
 
 # The tabs grouped by subject, each group's sections in the order of work (a group of one section
@@ -152,7 +152,7 @@ def default_operations():
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
                             swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png,
-                            fix_limbs=klein_edit.fix_limbs)
+                            fix_limbs=klein_edit.fix_limbs, can_erase=klein_edit.can_erase)
     return SimpleNamespace(generate=generate, klein=klein, remove=remove, add_object=add_object,
                            to_photo=photoreal.to_photo, to_photo_klein=photoreal.to_photo_klein,
                            expand=expand,
@@ -177,8 +177,9 @@ def default_operations():
                            integrate=integrate,
                            integrate_mark_from_layer=integrate_mark_from_layer,
                            cleanup_find=cleanup.find, cleanup=cleanup.clean,
+                           cleanup_klein=cleanup.remove_with_klein,
                            develop_analyze=develop.analyze, develop_apply=develop.apply,
-                           develop_remove=develop.remove,
+                           develop_remove=develop.remove, develop_klein=develop.develop_klein,
                            smooth_find=smooth.find, smooth=smooth.smooth,
                            scene_scale=scene_scale.measure,
                            portrait_analyze=portrait.analyze, portrait_parts=portrait.find_parts,
@@ -239,6 +240,12 @@ def default_operations():
                            light_depth=light_lab.depth_field)
 
 
+def _describe_for_photo(png, client=None):
+    """What the canvas shows (subjects, colours, setting, light) for Back to photo."""
+    from ..vision.analyze import describe_for_photo
+    return describe_for_photo(png, client=client)
+
+
 def _describe_canvas(png, client):
     """One English sentence about the canvas, from the local vision model."""
     from ..vision.analyze import analyze_image
@@ -280,7 +287,8 @@ class AtelierPanel(QWidget):
                  krita_instance=_krita_instance, language=None, server_url=None,
                  llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None,
                  server_starter=None, canvas_describer=None, server_startable=None,
-                 config_path=None, object_lister=None, mood_describer=None):
+                 config_path=None, object_lister=None, mood_describer=None,
+                 photo_describer=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._config_path = config_path
@@ -297,6 +305,7 @@ class AtelierPanel(QWidget):
         self._server_startable = server_startable or can_start_comfy_server
         self._analyzer = analyzer
         self._canvas_describer = canvas_describer or _describe_canvas
+        self._photo_describer = photo_describer or _describe_for_photo
         self._object_lister = object_lister or inventory.list_objects
         self._detection = None  # the last Detect result (items and their masks)
         self._thumbnail_renderer = thumbnail_renderer
@@ -317,6 +326,11 @@ class AtelierPanel(QWidget):
         self.model_menus = {}  # tab key -> its model combo (SDXL or FLUX.2 Klein)
         self._sdxl_only = {}  # tab key -> the widgets that only work with SDXL
         self._klein_only = {}  # tab key -> the widgets that only work with FLUX.2 Klein
+        # Modify's and Integrate's Strength: SDXL's denoise or how much Klein changes, each
+        # model keeping its own value (Klein starts at 1, the whole edit)
+        self._strength_values = {"modify": {"sdxl": DEFAULT_MODIFY_STRENGTH, "klein": 1.0},
+                                 "integrate": {"sdxl": INTEGRATE_STRENGTH, "klein": 1.0}}
+        self._strength_model = {"modify": "sdxl", "integrate": "sdxl"}
         self._doc_family = {}  # document key -> model family of its last generation or technique
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
         self.reference_options = {}  # row widget -> its role combo, region check and region mask
@@ -823,6 +837,24 @@ class AtelierPanel(QWidget):
         self.develop_reset_button = self._button("develop_reset", self.on_develop_reset)
         self.develop_reset_button.setToolTip(self._t("develop_reset_tooltip"))
         layout.addWidget(self.develop_reset_button)
+        # what no filter does (a real HDR look, a recovered sky, no haze): the goals and the
+        # sliders become one Klein instruction; the sliders then fine-tune its result live
+        box = QGroupBox(self._t("develop_klein_title"), page)
+        column = QVBoxLayout(box)
+        hint = QLabel(self._t("hint_develop_klein"), box)
+        hint.setWordWrap(True)
+        column.addWidget(hint)
+        self.develop_klein_checks = {}
+        for goal in klein_text.DEVELOP_GOALS:
+            check = QCheckBox(self._t("develop_goal." + goal), box)
+            check.setToolTip(self._t("develop_goal." + goal + "_tooltip"))
+            self.develop_klein_checks[goal] = check
+            column.addWidget(check)
+        self.develop_klein_button = self._primary(self._button("develop_klein",
+                                                               self.on_develop_klein))
+        self.develop_klein_button.setToolTip(self._t("develop_klein_tooltip"))
+        column.addWidget(self.develop_klein_button)
+        layout.addWidget(box)
 
     def _build_remove_tab(self, page, layout):
         form = QFormLayout()
@@ -877,8 +909,9 @@ class AtelierPanel(QWidget):
         self._build_smooth(page, layout)
 
     def _build_cleanup(self, page, layout):
-        """Remove clutter: tick what to look for, Find paints it into the cyan cleanup mark,
-        retouch it, Clean up fills it with the Fill with model (no prompt)."""
+        """Remove clutter: tick (or write) what to take out and Remove with Klein takes it out of
+        the whole photo, with no mark. What is hard to name: Find paints it into the cyan cleanup
+        mark, retouch it, Fill the mark fills it with the Fill with model (no prompt)."""
         box = QGroupBox(self._t("cleanup_title"), page)
         column = QVBoxLayout(box)
         hint = QLabel(self._t("hint_cleanup"), box)
@@ -892,6 +925,18 @@ class AtelierPanel(QWidget):
             self.cleanup_checks[category.key] = check
             grid.addWidget(check, index // 3, index % 3)
         column.addLayout(grid)
+        other_row = QFormLayout()
+        self.cleanup_other_edit = QLineEdit(box)
+        self.cleanup_other_edit.setPlaceholderText(self._t("cleanup_other_placeholder"))
+        other_row.addRow(self._t("cleanup_other"), self.cleanup_other_edit)
+        column.addLayout(other_row)
+        self.cleanup_klein_button = self._primary(self._button("cleanup_klein",
+                                                               self.on_cleanup_klein))
+        self.cleanup_klein_button.setToolTip(self._t("cleanup_klein_tooltip"))
+        column.addWidget(self.cleanup_klein_button)
+        marked = QLabel(self._t("hint_cleanup_mark"), box)
+        marked.setWordWrap(True)
+        column.addWidget(marked)
         self.cleanup_find_button = self._button("cleanup_find", self.on_cleanup_find)
         self.cleanup_find_button.setToolTip(self._t("cleanup_find_tooltip"))
         column.addWidget(self.cleanup_find_button)
@@ -903,7 +948,7 @@ class AtelierPanel(QWidget):
         self.cleanup_fill_combo.setToolTip(self._t("cleanup_fill_tooltip"))
         fill_row.addRow(self._t("cleanup_fill"), self.cleanup_fill_combo)
         column.addLayout(fill_row)
-        self.cleanup_button = self._primary(self._button("cleanup", self.on_cleanup))
+        self.cleanup_button = self._button("cleanup", self.on_cleanup)
         self.cleanup_button.setToolTip(self._t("cleanup_tooltip"))
         column.addWidget(self.cleanup_button)
         layout.addWidget(box)
@@ -944,7 +989,7 @@ class AtelierPanel(QWidget):
         self.modify_strength.setDecimals(2)
         self.modify_strength.setValue(DEFAULT_MODIFY_STRENGTH)
         form.addRow(self._t("modify_strength"), self.modify_strength)
-        self._sdxl_only["modify"] = [self.modify_strength]
+        self.modify_strength.setToolTip(self._t("modify_strength_tooltip"))
         layout.addLayout(form)
         layout.addLayout(self._mark_row("modify"))
         self.modify_button = self._primary(self._button("modify", self.on_modify))
@@ -1005,7 +1050,7 @@ class AtelierPanel(QWidget):
         self.integrate_strength.setValue(INTEGRATE_STRENGTH)
         self.integrate_strength.setToolTip(self._t("integrate_strength_tooltip"))
         form.addRow(self._t("modify_strength"), self.integrate_strength)
-        self._sdxl_only["integrate"] = [self.integrate_strength]
+
         self.integrate_shadow_check = QCheckBox(self._t("integrate_shadow"), page)
         self.integrate_shadow_check.setChecked(True)
         self.integrate_shadow_check.setToolTip(self._t("integrate_shadow_tooltip"))
@@ -2181,6 +2226,8 @@ class AtelierPanel(QWidget):
             widget.setEnabled(not klein)
         for widget in self._klein_only.get(key, ()):
             widget.setEnabled(klein)
+        if key in self._strength_model:
+            self._swap_strength(key, klein)
         if key == "techniques":
             # Klein's strength is how much of its full repaint shows, so it can reach 1
             self.technique_strength.setRange(*(KLEIN_STRENGTH_RANGE if klein
@@ -2190,6 +2237,21 @@ class AtelierPanel(QWidget):
             if not klein:  # the people option also needs its model installed
                 self._update_people_model()
             self._update_estimate()
+
+    def _swap_strength(self, key, klein):
+        """Modify's or Integrate's Strength for the model now chosen, keeping the other's value."""
+        box = self.modify_strength if key == "modify" else self.integrate_strength
+        model = "klein" if klein else "sdxl"
+        current = self._strength_model[key]
+        if model == current:
+            return
+        self._strength_values[key][current] = box.value()
+        box.setRange(*(KLEIN_STRENGTH_RANGE if klein else MODIFY_STRENGTH_RANGE))
+        box.setValue(self._strength_values[key][model])
+        box.setToolTip(self._t("klein_strength_tooltip" if klein else
+                               "integrate_strength_tooltip" if key == "integrate"
+                               else "modify_strength_tooltip"))
+        self._strength_model[key] = model
 
     def _show_klein(self):
         """Klein in the menus only when the server has its files; the missing ones are named."""
@@ -2279,6 +2341,8 @@ class AtelierPanel(QWidget):
                                                  settings=self._settings, on_progress=progress)
             common = dict(references=self._klein_refs(), seed=self._seed(), engine=engine,
                           settings=self._settings, on_progress=progress)
+            if kind == "modify":  # how much Klein changes (the keep LoRA, else the opacity)
+                common["strength"] = round(self.modify_strength.value(), 2)
             if kind == "modify" and self._ops.mask_selection(doc, "modify") is None:
                 return self._ops.klein.edit(doc, text, **common)
             area = self._mask(doc, missing_key, kind)
@@ -3691,6 +3755,8 @@ class AtelierPanel(QWidget):
         self._clear_error()
         if "klein" in families and self._klein_missing:
             return self._show_error(self._t("error_klein_missing"))
+        if not self.photo_edit.text().strip() and self.llm_toggle.isChecked():
+            return self._describe_for_photo()  # then Back to photo again, with the description
 
         def job(doc, engine, progress):
             zone = self._photo_zone(doc)  # read once: every pass works on the same area
@@ -3723,6 +3789,34 @@ class AtelierPanel(QWidget):
                                "back_to_photo"):
             return
         self._run("back_to_photo", job)
+
+    def _describe_for_photo(self):
+        """Nothing written in "What it shows": the local vision model describes the canvas
+        (subjects, colours, setting, light) into the field, then Back to photo runs with it."""
+        try:
+            png = self._ops.canvas_png(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._set_preparing(True, "prepare.describe", "back_to_photo")
+        start_async(lambda: self._photo_describer(png, client),
+                    self._guarded(self._photo_described))
+
+    def _photo_described(self, text, error):
+        try:
+            self._set_preparing(False)
+            text = " ".join((text or "").split()) if error is None else ""
+            if not text:
+                return self._show_error(self._t("error_describe_failed"))
+            self.photo_edit.setText(text)
+            # the vision model writes English for both models: used as it is, never re-prepared
+            prepared = EnhancedPrompt(positive=text, negative="", language="en", source="user")
+            self._photo_enhanced = self._photo_enhanced_klein = (text, prepared, text)
+            self.on_back_to_photo()
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
 
     def _build_upscale_tab(self, page, layout):
         row = QHBoxLayout()
@@ -5188,13 +5282,20 @@ class AtelierPanel(QWidget):
             return
         if (self._klein("remove") and self.remove_fill_check.isChecked()
                 and not self.remove_fill_with_edit.text().strip()):
-            # nothing named: Clean up's MAT/LaMa fill continues the surroundings (Klein kept the
-            # flat grey patch as an object on a real photo)
-            return self._run("remove_object", lambda doc, engine, progress: self._ops.cleanup(
-                doc, self._mask(doc, "error_no_selection_remove", "remove"), seed=self._seed(),
-                engine=engine, settings=self._settings, on_progress=progress,
-                fill=self.cleanup_fill_combo.currentData(), operation="remove",
-                layer=REMOVED_LAYER))
+            # nothing named: Klein erases the mark with erase-v1 when it is installed, else
+            # Clean up's MAT/LaMa fill continues the surroundings (Klein kept the flat grey patch
+            # as an object on a real photo)
+            def unnamed(doc, engine, progress):
+                selection = self._mask(doc, "error_no_selection_remove", "remove")
+                if self._ops.klein.can_erase(engine):
+                    return self._ops.klein.edit_marked(
+                        doc, selection, "remove", "", fill=True, seed=self._seed(),
+                        engine=engine, settings=self._settings, on_progress=progress)
+                return self._ops.cleanup(
+                    doc, selection, seed=self._seed(), engine=engine, settings=self._settings,
+                    on_progress=progress, fill=self.cleanup_fill_combo.currentData(),
+                    operation="remove", layer=REMOVED_LAYER)
+            return self._run("remove_object", unnamed)
         if self._klein("remove") and self.remove_fill_check.isChecked():
             self._clear_error()  # what goes there is named: the mark is covered and Klein fills it
             if self._prepare_first(self.remove_fill_with_edit, "_remove_fill_klein",
@@ -5324,6 +5425,19 @@ class AtelierPanel(QWidget):
             operation = kind[len("mark:"):]
             if self._ops.find_mark(doc, operation) is None:
                 self._forget_mark_pieces(operation)
+
+    def on_cleanup_klein(self):
+        """Klein removes the ticked kinds and the written things from the whole photo."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        categories = [key for key, check in self.cleanup_checks.items() if check.isChecked()]
+        other = self.cleanup_other_edit.text()
+        if not categories and not other.strip():
+            return self._show_error(self._t("error_cleanup_no_category"))
+        self._run("cleanup_klein", lambda doc, engine, progress: self._ops.cleanup_klein(
+            doc, categories, other, seed=self._seed(), engine=engine, settings=self._settings,
+            on_progress=progress))
 
     def on_cleanup(self):
         """Fill the cleanup mark (or the selection) with MAT; the pieces touched with Touch to
@@ -6105,6 +6219,28 @@ class AtelierPanel(QWidget):
             self._run_develop(self._develop_values(), rebuild=True)
             if not self.error_label.text():
                 self.result_label.setText(self._t("develop_zone_done"))
+
+    def on_develop_klein(self):
+        """Klein develops the photo as the ticked goals and the sliders ask; then the sliders it
+        took go back to zero (Detail stays: only Klein's light is kept) and fine-tune it live."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        goals = [goal for goal, check in self.develop_klein_checks.items() if check.isChecked()]
+        develop = self._develop_values()
+        try:
+            klein_text.develop_instruction(goals, develop)
+        except ValueError:
+            return self._show_error(self._t("error_develop_klein_nothing"))
+
+        def done(_result):
+            self._set_develop_sliders(tone.Develop(detail=develop.detail))
+            self._run_develop(tone.Develop(detail=develop.detail))
+            if not self.error_label.text():
+                self.result_label.setText(self._t("develop_klein_done"))
+        self._run("develop_klein", lambda doc, engine, progress: self._ops.develop_klein(
+            doc, goals, develop=develop, seed=self._seed(), engine=engine,
+            settings=self._settings, on_progress=progress), done=done)
 
     def on_develop_reset(self):
         """Every control to zero and the develop group out (the next move reads the photo's

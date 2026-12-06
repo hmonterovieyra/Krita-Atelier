@@ -33,6 +33,54 @@ class MarkedInstructionsTest(unittest.TestCase):
             kt.marked_instruction("paint", "x")
 
 
+class CleanInstructionTest(unittest.TestCase):
+    def test_lists_what_to_remove_and_names_what_stays(self):
+        # a keep clause naming nothing made Klein leave the cables and repaint the sky
+        text = kt.clean_instruction(["the utility poles", "the street lamps"],
+                                    ["the buildings", "the people"])
+        self.assertTrue(text.startswith("Remove from the photo: the utility poles; the street "
+                                        "lamps. "), text)
+        self.assertIn("what is behind them", text)
+        self.assertIn("Keep everything else exactly as it is: the buildings, the people, the "
+                      "sky, the colours, the light and the shadows.", text)
+        self.assertIn("Do not add anything", text)
+
+    def test_needs_something_to_remove(self):
+        with self.assertRaises(ValueError):
+            kt.clean_instruction([" ", ""])
+
+
+class DevelopInstructionTest(unittest.TestCase):
+    def test_the_ticked_goals_and_the_moved_sliders_become_one_instruction(self):
+        from krita_atelier.imaging.tone import Develop
+        text = kt.develop_instruction(["sky", "hdr"], Develop(brightness=-20, shadows=50,
+                                                              highlights=80, vibrance=40))
+        self.assertTrue(text.startswith("Develop image 1 as a photograph: a natural HDR look"),
+                        text)
+        hdr, sky = text.index("HDR"), text.index("recover the sky")
+        self.assertLess(hdr, sky)  # in the order of DEVELOP_GOALS
+        for phrase in ("make the exposure darker slightly", "open up the shadows",
+                       "bring down the highlights strongly", "make the colours more vibrant"):
+            self.assertIn(phrase, text)
+        self.assertIn("Keep everything in the photo exactly as it is", text)
+        self.assertIn("Change only the exposure, the tones and the colours.", text)
+
+    def test_detail_stays_on_its_slider(self):
+        # Klein's own detail is dropped: only its light is kept, the photo's detail comes back
+        from krita_atelier.imaging.tone import Develop
+        self.assertNotIn("detail", kt.develop_instruction([], Develop(contrast=-50, detail=60))
+                         .split(":", 1)[1].split(".")[0])
+        with self.assertRaises(ValueError):
+            kt.develop_instruction([], Develop(detail=60))
+
+    def test_needs_a_goal_or_a_slider_and_known_goals(self):
+        from krita_atelier.imaging.tone import Develop
+        with self.assertRaises(ValueError):
+            kt.develop_instruction([], Develop())
+        with self.assertRaises(ValueError):
+            kt.develop_instruction(["sunset"], Develop())
+
+
 class OtherInstructionsTest(unittest.TestCase):
     def test_style_instruction_keeps_the_picture_and_its_people(self):
         text = kt.style_instruction("watercolor painting, soft washes", "two kids on a beach")

@@ -8,6 +8,42 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Develop > **Develop with Klein**: what no filter does (Real HDR, Recover the sky, Clear the
+  haze) is ticked, and the sliders go with it in words. FLUX.2 Klein develops the photo; only its
+  light is kept, with the photo's own detail, in an Atelier develop (Klein) group under the live
+  develop group. The sliders go back to zero (Detail stays) to fine-tune it live, and the group's
+  opacity says how much shows.
+- Back to photo with nothing written in "What it shows": with the local model on, gemma3 first
+  describes the picture (subjects, colours, setting, light, no medium or style) into the field,
+  and Back to photo runs with it, so the photo keeps what the picture shows.
+- Back to photo, Modify and Integrate with FLUX.2 Klein: the Strength is how much Klein changes,
+  through the keep LoRA when installed (the layer stays opaque for the fine tuning in Krita), else
+  the result layer's opacity. Modify's and Integrate's Strength now work with Klein (0.1 to 1,
+  starting at 1, the whole edit) and each model keeps its own value.
+- Painters and styles > Strength with FLUX.2 Klein: when the keep LoRA
+  (`f2k_4B_consist_20260314.safetensors`) is installed, the strength is said to Klein through it
+  (weight 1 - strength), so Klein itself paints less of the style and every value is a whole
+  picture; the layers stay at full opacity for the fine tuning in Krita. Without it, the strength
+  is still the opacity of the "Klein techniques" group.
+- Remove > Cover and fill with nothing named: when the erase-v1 LoRA
+  (`erase_v1/erase_v1_diffusers.safetensors`) is installed, Klein erases the marked object with the
+  mark as a second image, shadow and reflection included; without it, MAT or LaMa fills the mark
+  as before.
+- Landscape > Clean up the scene > Remove clutter: **Remove with Klein** comes first. The ticked
+  kinds (cables, poles, lamps, signs, trash, cones, antennas, people, cars) and an **Also remove**
+  field become a prompt, and FLUX.2 Klein takes them out of the whole photo with no mask. Only
+  what Klein changed goes on the Cleaned layer: its colours are matched to the photo's, so no
+  silhouette of a pole shows in the sky, and the rest keeps the photo's own pixels. Find, the cyan
+  mark and **Fill the mark** (formerly Clean up) stay for what is hard to name.
+- **Popular** / **Populares** tab in Painters and styles: 20 new styles in four groups, animation
+  (Pixar-style 3D, classic Disney, claymation, a TV cartoon like The Simpsons, Studio Ghibli),
+  comics (strips like Mafalda, Peanuts and Calvin and Hobbes), video games (GTA, Minecraft, Zelda:
+  Breath of the Wild, Fortnite, Borderlands, NES 8-bit, PlayStation 1 low-poly) and hand drawing
+  (coloured pencils, a child's crayons, markers, ballpoint, chalk on a blackboard), next to the
+  existing anime, manga, comics, pixel art and cel shading. Each style shows an example the plugin
+  rendered itself (`scripts/render_styles.py`); the painting uses only its words, because a whole
+  example as a reference leaked its scene into the picture. The two picker modes are now tabs.
+
 - **Fix limbs** / **Corregir extremidades** (People): paint the brown mark over a badly made
   arm, leg or hand and write how it should be; the mark is erased with MAT and FLUX.2 Klein draws
   the limb anew on a "Fixed limbs" layer. On real broken images (a three-legged gymnast, a
@@ -177,6 +213,8 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Fixed
 
+- Back to photo with Klein: words written as an order in the description ("Remove the vehicles")
+  reached Klein as "It shows Remove the vehicles"; they are now sent as "Also: ...".
 - Humanize no longer gives an animal a third front leg: on a cat lying on a table, "front legs lifted
   and turned into arms" kept the paws and added a leg. The arms now hold open human hands with five
   fingers in front of the chest at every level from moderate, which drew two hands and no front legs

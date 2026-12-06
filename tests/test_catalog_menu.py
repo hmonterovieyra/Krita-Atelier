@@ -27,6 +27,35 @@ class MenuTreeTest(unittest.TestCase):
             self.assertIn(artist, ids)
         self.assertGreaterEqual(len(tree), 60)
 
+    def test_popular_lists_its_groups_with_their_styles(self):
+        tree = menu.tree("popular", "es")
+        self.assertEqual([(n.id, n.kind, n.name) for n in tree],
+                         [("", "group", "Animación"), ("", "group", "Cómics"),
+                          ("", "group", "Videojuegos"), ("", "group", "Dibujo a mano")])
+        games = [c.id for c in tree[2].children]
+        self.assertIn("minecraft", games)
+        self.assertIn("pixel_art", games)
+        comics = find(tree[1].children, "bande_dessinee")
+        self.assertIn("herge", [c.id for c in comics.children])
+        crayon = find(tree[3].children, "child_crayon")
+        self.assertEqual(crayon.name, "Dibujo con crayones de un niño")
+
+    def test_by_style_leaves_the_popular_styles_to_their_tab(self):
+        ids = [n.id for n in menu.tree("style", "en")]
+        self.assertNotIn("minecraft", ids)
+        self.assertIn("pixel_art", ids)  # a technique with a group stays in both
+
+    def test_the_example_of_a_style(self):
+        self.assertTrue(menu.example_of("minecraft").endswith("assets/styles/minecraft.jpg"))
+        self.assertEqual(menu.example_of("surrealism"), "")
+        self.assertEqual(menu.example_of("salvador_dali"), "")
+
+    def test_every_popular_style_ships_its_example(self):
+        from krita_atelier import catalog
+        missing = [s.id for s in catalog.load().styles.values()
+                   if s.group and not menu.example_of(s.id)]
+        self.assertEqual(missing, [])
+
     def test_spanish_facet_names(self):
         picasso = find(menu.tree("painter", "es"), "pablo_picasso")
         names = [c.name for c in picasso.children]
@@ -104,7 +133,8 @@ class SelectionTest(unittest.TestCase):
 
 class StringsTest(unittest.TestCase):
     def test_picker_strings_in_both_languages(self):
-        for key in ("catalog_title", "catalog_search", "by_style", "by_painter", "catalog_add",
+        for key in ("catalog_title", "catalog_search", "by_style", "by_painter", "by_popular",
+                    "catalog_add", "catalog_example",
                     "catalog_selected"):
             self.assertIn(key, STRINGS["en"])
             self.assertIn(key, STRINGS["es"])

@@ -135,6 +135,40 @@ def analyze_image(source, client=None, kind="reference"):
     return ReferenceAnalysis(data=normalize(data), path=path, kind=kind)
 
 
+_PHOTO_SYSTEM = (
+    "You describe a picture so it can be turned into a real photograph that keeps it. In one "
+    "or two plain English sentences (at most 60 words) say: the subjects and what they do or "
+    "wear, their colours, the setting and the light (time of day, where it comes from). Name "
+    "colours with words. Describe only what is visible; do not invent anything. Do not name a "
+    "medium or a style (painting, drawing, sketch, cartoon, render, illustration). Answer with "
+    "the sentences only."
+)
+
+
+_LEAD_IN = re.compile(r"^(?:the|this)\s+(?:image|picture|painting|drawing|photo|scene)\s+"
+                      r"(?:shows|depicts|features)\s+", re.IGNORECASE)
+
+
+def describe_for_photo(source, client=None):
+    """Back to photo with nothing written: what the picture shows (subjects, colours, setting,
+    light) in plain words, with no medium or style; VisionError when the model gives none."""
+    client = client or OllamaClient()
+    raw, _path = _read(source)
+    message = {"role": "user", "content": "Describe this picture.",
+               "images": [base64.b64encode(raw).decode()]}
+    try:
+        content = client.chat([{"role": "system", "content": _PHOTO_SYSTEM}, message])
+    except LlmError as exc:
+        raise VisionError(f"vision model failed: {exc}") from exc
+    text = " ".join(str(content or "").split()).strip("\"' ")
+    # Back to photo says "It shows …": a lead-in like "The image shows" would be said twice
+    text = _LEAD_IN.sub("", text)
+    text = text[:1].upper() + text[1:]
+    if not text:
+        raise VisionError("the vision model gave no description")
+    return text
+
+
 def analyze_references(sources, client=None):
     """One analysis per reference image, in the order the user added them."""
     client = client or OllamaClient()

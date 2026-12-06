@@ -69,12 +69,13 @@ def to_photo(doc, strength=plan.DEFAULT_PHOTO_STRENGTH, zone=None, description="
 
 def to_photo_klein(doc, klein, strength=plan.DEFAULT_PHOTO_STRENGTH, zone=None, description="",
                    **common):
-    """FLUX.2 Klein: the canvas edited into a photo (`klein`: operations.klein_edit), the result
-    renamed "Back to photo" at the strength's opacity and limited to `zone`."""
+    """FLUX.2 Klein: the canvas edited into a photo (`klein`: operations.klein_edit) at
+    `strength` (through the keep LoRA when installed, else the layer's opacity), the result
+    renamed "Back to photo" and limited to `zone`."""
     plan.photo_denoise(strength)  # the same range check
     _check_zone(doc, zone)
-    result = klein.edit(doc, klein_text.photo_instruction(description), **common)
+    result = klein.edit(doc, klein_text.photo_instruction(description), strength=strength,
+                        **common)
     result.layer.setName(LAYER)
-    nodes.style(result.layer, opacity=round(255 * strength))
     _limited(doc, result.layer, zone)
     return result

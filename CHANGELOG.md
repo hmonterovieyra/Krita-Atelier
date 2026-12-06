@@ -13,6 +13,10 @@ All notable changes to Krita Atelier are documented here. The format follows
   light is kept, with the photo's own detail, in an Atelier develop (Klein) group under the live
   develop group. The sliders go back to zero (Detail stays) to fine-tune it live, and the group's
   opacity says how much shows.
+- Integrate: a pasted object that still sits on its own rectangle of background is cut out
+  first. BiRefNet's matte goes on the pasted layer as a "Cut-out" transparency mask (editable,
+  nothing erased) and the mark keeps only the object, so SDXL or FLUX.2 Klein integrate the object
+  and not the rectangle. Without BiRefNet, or for a layer that is already a shape, nothing changes.
 - Back to photo with nothing written in "What it shows": with the local model on, gemma3 first
   describes the picture (subjects, colours, setting, light, no medium or style) into the field,
   and Back to photo runs with it, so the photo keeps what the picture shows.

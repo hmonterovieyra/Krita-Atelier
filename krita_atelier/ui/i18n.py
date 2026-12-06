@@ -1442,8 +1442,9 @@ STRINGS = {
         "tab_integrate": "Integrate",
         "hint_integrate": "Mark a whole object to make it belong to the picture: its colour is "
                           "matched to its surroundings, then it is repainted with the scene's "
-                          "light, contact shadows and quality. For faces and hands, use Details "
-                          "afterwards.",
+                          "light, contact shadows and quality. A pasted object still on its own "
+                          "rectangle of background is cut out first (a \"Cut-out\" mask on its "
+                          "layer). For faces and hands, use Details afterwards.",
         "integrate": "Integrate",
         "integrate_what": "What it is",
         "integrate_what_placeholder": "Optional, e.g. a red armchair",
@@ -3018,8 +3019,9 @@ STRINGS = {
         "tab_integrate": "Integrar",
         "hint_integrate": "Marque un objeto completo para que pertenezca a la imagen: su color se "
                           "ajusta a lo que lo rodea y luego se repinta con la luz de la escena, "
-                          "sombras de contacto y mejor calidad. Para caras y manos, use Detalles "
-                          "después.",
+                          "sombras de contacto y mejor calidad. Un objeto pegado que aún tiene su "
+                          "propio fondo rectangular se recorta primero (una máscara \"Cut-out\" "
+                          "en su capa). Para caras y manos, use Detalles después.",
         "integrate": "Integrar",
         "integrate_what": "Qué es",
         "integrate_what_placeholder": "Opcional, p. ej. un sillón rojo",

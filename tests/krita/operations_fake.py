@@ -856,6 +856,75 @@ def _integrate(settings):
                             "fallback": hresult.recipe.params.get("colour_fallback")}
         hdoc.close()
     out["harmonize"] = harmonized
+    # a pasted object still on its own rectangle of background: BiRefNet cuts it out first (a
+    # "Cut-out" mask on the pasted layer) and the mark keeps only the object; a layer that is
+    # already a shape is left as it is
+    from krita_atelier.comfyui.client import NodeResults
+
+    class MatteKlein(FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.crops = []
+
+        def has_node(self, node):
+            return node == "AtelierBiRefNet"
+
+        def upload(self, path, name=None):
+            self.crops.append(QImage(str(path)))
+            return super().upload(path, name)
+
+        def run_nodes(self, graph, timeout=600):
+            if not any(n["class_type"] == "AtelierBiRefNet" for n in graph.values()):
+                return super().run_nodes(graph, timeout)
+            save = next(nid for nid, n in graph.items() if n["class_type"] == "SaveImage")
+            return NodeResults({save: [{"filename": "matte"}]})
+
+        def download(self, image):
+            if image["filename"] != "matte":
+                return super().download(image)
+            from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+            crop = self.crops[-1]
+            matte = QImage(crop.width(), crop.height(), QImage.Format_RGB32)
+            for y in range(crop.height()):
+                for x in range(crop.width()):
+                    v = 255 if crop.pixelColor(x, y).green() > 200 else 0
+                    matte.setPixelColor(x, y, QColor(v, v, v))
+            data = QByteArray()
+            buffer = QBuffer(data)
+            buffer.open(QIODevice.WriteOnly)
+            matte.save(buffer, "PNG")
+            return bytes(data)
+
+    cut = {}
+    for case, shaped in (("pasted", False), ("shaped", True)):
+        cdoc = new_document(f"integrate-cut-{case}", 120, 100)
+        pasted = QImage(120, 100, QImage.Format_ARGB32)
+        pasted.fill(QColor(0, 0, 0, 0))
+        for y in range(30, 80):
+            for x in range(40, 80):
+                inside = (x - 60) ** 2 + (y - 55) ** 2 <= 12 ** 2
+                if inside:
+                    pasted.setPixelColor(x, y, QColor(30, 230, 40))  # the object
+                elif not shaped:
+                    pasted.setPixelColor(x, y, QColor(20, 40, 160))  # its own background
+        layer = wb_nodes.add_paint_layer(cdoc, cdoc.rootNode(), "Pasted", pasted,
+                                         above=cdoc.rootNode().childNodes()[0])
+        csel = Selection()
+        csel.select(40, 30, 40, 50, 255)
+        cengine = MatteKlein()
+        cresult = integrate(cdoc, csel, "a green ball", light_from="left", colour=0.0,
+                            strength=0.4, seed=5, engine=cengine, settings=settings)
+        masks = [c for c in layer.childNodes() if c.type() == "transparencymask"]
+        used = cresult.layer.childNodes()[0]
+        cut[case] = {
+            "masks": [m.name() for m in masks],
+            "cut": [bytes(masks[0].pixelData(60, 55, 1, 1))[0],
+                    bytes(masks[0].pixelData(42, 32, 1, 1))[0]] if masks else None,
+            "corner_used": bytes(used.pixelData(42, 32, 1, 1))[0],
+            "centre_used": bytes(used.pixelData(60, 55, 1, 1))[0],
+            "recipe": cresult.recipe.params.get("cut_out")}
+        cdoc.close()
+    out["cut_out"] = cut
     # a contact shadow: lit from the left, cast to the right on the ground, never on the object
     shaded = new_document("integrate-shadow", 200, 100)
     wb_nodes.add_paint_layer(shaded, shaded.rootNode(), "Object", square.copy(0, 0, 120, 100),

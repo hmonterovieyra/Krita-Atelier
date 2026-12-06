@@ -293,6 +293,17 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(s["recipe"], ["integrate", 1.0, "right", 0.4])
         self.assertEqual(s["colour_method"], "match")  # no PCT-Net on this server
 
+    def test_integrate_cuts_out_a_pasted_rectangle_first(self):
+        c = self.result["integrate"]["cut_out"]
+        # its own background goes: a "Cut-out" mask shows the object only, and the mark too
+        self.assertEqual(c["pasted"]["masks"], ["Cut-out"])
+        self.assertEqual(c["pasted"]["cut"], [255, 0])
+        self.assertEqual((c["pasted"]["centre_used"], c["pasted"]["corner_used"]), (255, 0))
+        self.assertEqual(c["pasted"]["recipe"], "Pasted")
+        # already a shape: nothing to cut, the mark as it was
+        self.assertEqual((c["shaped"]["masks"], c["shaped"]["recipe"]), ([], None))
+        self.assertEqual(c["shaped"]["corner_used"], 255)
+
     def test_integrate_harmonizes_with_pct_net_when_comfyui_has_it(self):
         h = self.result["integrate"]["harmonize"]
         self.assertEqual(h["full"]["inside"], [20, 100, 240])  # the harmonized crop

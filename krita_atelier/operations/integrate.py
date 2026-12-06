@@ -1,6 +1,8 @@
 """Integrate: make a marked object belong to the picture it sits in.
 
-Two layers, so the user can dose each with its opacity:
+A pasted object that still sits on its own rectangle of background is cut out first: BiRefNet's
+matte becomes a "Cut-out" transparency mask on the pasted layer (editable, nothing is erased)
+and the mark keeps only the object. Then two layers, so the user can dose each with its opacity:
 1. "Integrated colour": the object takes the mean and contrast of each colour channel of a ring
    around it (plan.colour_match_tables), limited to the object; no model involved.
 2. "Integrated object": the object plus a margin (room for contact shadows and edges) repainted
@@ -9,6 +11,8 @@ Two layers, so the user can dose each with its opacity:
 
 Requires Krita and PyQt5; import only from code running inside Krita.
 """
+from krita import Selection
+from PyQt5.QtCore import QByteArray
 from PyQt5.QtGui import QColor, QImage, QPainter
 
 from ..comfyui import workflows as wf
@@ -26,6 +30,7 @@ OBJECT_LAYER = ("Integrated object", "Integrated object area")
 DEFAULT_COLOUR = plan.INTEGRATE_COLOUR
 DEFAULT_STRENGTH = plan.INTEGRATE_STRENGTH
 STATS_SIDE = 128  # colour statistics are read on a copy this small
+CUTOUT_MASK = "Cut-out"
 SHADOW_LAYER = "Contact shadow"
 SHADOW_COLOUR = (18, 18, 26)  # a cool near-black, like a shadow under daylight
 SHADOW_STRENGTH = 0.6  # the darkest the shadow gets (its layer's opacity doses it further)
@@ -124,6 +129,62 @@ def _harmonized(region, mask, amount, engine, settings):
     return out
 
 
+def _pasted(doc, box):
+    """The top visible paint layer over the mark's `box` that is an opaque rectangle (a pasted
+    object on its own background), with that rectangle; (None, None) when the first layer
+    showing there is already a shape or is the photo itself."""
+    width, height = doc.width(), doc.height()
+    x, y, w, h = box
+    for node in reversed(doc.rootNode().childNodes()):
+        if not node.visible() or node.type() != "paintlayer":
+            continue
+        if any(child.type() == "transparencymask" for child in node.childNodes()):
+            return None, None  # already limited to a shape
+        alpha = mask_io.alpha(node, (0, 0, width, height))
+        if not any(alpha[(y + row) * width + x:(y + row) * width + x + w].count(0) != w
+                   for row in range(h)):
+            continue  # nothing of it under the mark
+        rect = plan.opaque_box(alpha, width, height)
+        return (node, rect) if rect is not None else (None, None)
+    return None, None
+
+
+def _cut_out(doc, selection, engine, settings):
+    """Cut a pasted rectangle's own background away before integrating: BiRefNet's matte of the
+    pasted layer goes on it as the "Cut-out" transparency mask, and the returned selection is
+    the mark limited to the object. (None, selection) when there is nothing to cut, BiRefNet is
+    not installed or it finds no object in the rectangle."""
+    has_node = getattr(engine, "has_node", None)
+    if has_node is None or not has_node(wf.BIREFNET_NODE):
+        return None, selection
+    box = (selection.x(), selection.y(), selection.width(), selection.height())
+    node, rect = _pasted(doc, box)
+    if node is None:
+        return None, selection
+    x, y, w, h = rect
+    pixels = QImage(bytes(node.pixelData(x, y, w, h)), w, h, w * 4, QImage.Format_ARGB32).copy()
+    with _krita.scratch() as folder:
+        image = _krita.upload(engine, pixels, folder, OPERATION, "pasted")
+    graph, save = wf.birefnet(image)
+    result = engine.run_nodes(graph, timeout=settings.timeout)
+    if result.error is not None:
+        raise RuntimeError(f"ComfyUI job failed: {result.error[1]}")
+    matte = QImage.fromData(engine.download(result.outputs[save][0]), "PNG")
+    matte = nodes.gray_bytes(_krita.scaled(matte, w, h).convertToFormat(QImage.Format_Grayscale8))
+    if not plan.matte_usable(matte):
+        return None, selection
+    width, height = doc.width(), doc.height()
+    full = bytearray(width * height)
+    for row in range(h):
+        full[(y + row) * width + x:(y + row) * width + x + w] = matte[row * w:(row + 1) * w]
+    nodes.add_transparency_mask(doc, node, CUTOUT_MASK, nodes.gray_image(full, width, height))
+    doc.refreshProjection()
+    cut = Selection()
+    cut.setPixelData(QByteArray(plan.cut_mark(bytes(selection.pixelData(0, 0, width, height)),
+                                              bytes(full))), 0, 0, width, height)
+    return node, cut
+
+
 def _check(selection, light_from, colour, strength, klein=False):
     masked.check_selection(selection, "integrate needs a brush mark or a selection around the object")
     check_light_side(light_from)
@@ -149,12 +210,16 @@ def integrate(doc, selection, description="", light_from="left", colour=DEFAULT_
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
     described = " ".join(str(description or "").split())
-    colour_layer, colour_params = (_match_colour(doc, selection, colour, engine, settings)
-                                   if colour > 0 else (None, {}))
-    extra = dict(colour_params, colour=colour, light_from=light_from,
-                 **({"contact_shadow": True} if contact_shadow else {}))
-    area = _object_area(selection) if contact_shadow else None
+    marked = selection
+    pasted, selection = _cut_out(doc, selection, engine, settings)
+    colour_layer = None
     try:
+        colour_layer, colour_params = (_match_colour(doc, selection, colour, engine, settings)
+                                       if colour > 0 else (None, {}))
+        extra = dict(colour_params, colour=colour, light_from=light_from,
+                     **({"contact_shadow": True} if contact_shadow else {}),
+                     **({"cut_out": pasted.name()} if pasted is not None else {}))
+        area = _object_area(selection) if contact_shadow else None
         if klein:
             from . import klein_edit
             result = klein_edit.edit_marked(
@@ -162,20 +227,28 @@ def integrate(doc, selection, description="", light_from="left", colour=DEFAULT_
                 engine=engine, settings=settings, on_progress=on_progress,
                 instruction=klein_text.integrate_instruction(described, light_from),
                 extra_params=extra, strength=strength)
-            return _with_shadow(doc, result, area, light_from, engine)
-        positive, negative = plan.integrate_prompt(described, light_from)
-        prompt = EnhancedPrompt(positive=positive, negative=negative, language="en")
-        layer, params = masked.inpaint_selection(doc, selection, prompt, seed, strength, engine,
-                                                 settings, OPERATION, *OBJECT_LAYER, on_progress)
+        else:
+            positive, negative = plan.integrate_prompt(described, light_from)
+            prompt = EnhancedPrompt(positive=positive, negative=negative, language="en")
+            layer, params = masked.inpaint_selection(doc, selection, prompt, seed, strength,
+                                                     engine, settings, OPERATION, *OBJECT_LAYER,
+                                                     on_progress)
+            recipe = jobs.build_recipe(OPERATION, described, prompt, settings, seed,
+                                       dict(params, strength=strength, **extra))
+            result = _krita.finish(doc, layer, recipe, [], settings)
     except Exception:
-        if colour_layer is not None:  # never leave half an integration behind
+        # never leave half an integration behind: no colour layer, the pasted layer uncut
+        if colour_layer is not None:
             colour_layer.remove()
-            doc.refreshProjection()
+        if pasted is not None:
+            for child in pasted.childNodes():
+                if child.name() == CUTOUT_MASK:
+                    child.remove()
+        doc.refreshProjection()
         raise
-    recipe = jobs.build_recipe(OPERATION, described, prompt, settings, seed,
-                               dict(params, strength=strength, **extra))
-    return _with_shadow(doc, _krita.finish(doc, layer, recipe, [], settings), area, light_from,
-                        engine)
+    if pasted is not None:  # the job used the cut mark: the user's selection is used up too
+        mark.consume(doc, OPERATION, marked)
+    return _with_shadow(doc, result, area, light_from, engine)
 
 
 def _object_area(selection):

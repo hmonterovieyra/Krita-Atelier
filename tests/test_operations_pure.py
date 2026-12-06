@@ -729,3 +729,43 @@ class DepthBlurAreaTest(unittest.TestCase):
             plan.depth_blur_area(bytes([1, 2]), bytes([255]), None)
         with self.assertRaises(ValueError):
             plan.depth_blur_area(bytes([1, 2]), bytes([255, 0]), bytes([0]))
+
+
+class CutOutTest(unittest.TestCase):
+    """Integrate: a pasted object still on its own rectangle of background is cut out first."""
+
+    @staticmethod
+    def alpha(width, height, box, value=255):
+        data = bytearray(width * height)
+        x, y, w, h = box
+        for row in range(y, y + h):
+            data[row * width + x:row * width + x + w] = bytes([value]) * w
+        return bytes(data)
+
+    def test_an_opaque_pasted_rectangle_is_found(self):
+        alpha = self.alpha(100, 80, (20, 10, 30, 40))
+        self.assertEqual(plan.opaque_box(alpha, 100, 80), (20, 10, 30, 40))
+
+    def test_a_cut_out_or_empty_layer_is_not_a_rectangle(self):
+        ring = bytearray(self.alpha(100, 80, (20, 10, 30, 40)))
+        for row in range(20, 40):  # a hole: it already has a shape of its own
+            ring[row * 100 + 25:row * 100 + 45] = bytes(20)
+        self.assertIsNone(plan.opaque_box(bytes(ring), 100, 80))
+        self.assertIsNone(plan.opaque_box(bytes(8000), 100, 80))
+        half = self.alpha(100, 80, (20, 10, 30, 40), value=128)  # see-through, not pasted
+        self.assertIsNone(plan.opaque_box(half, 100, 80))
+
+    def test_a_layer_as_big_as_the_picture_is_the_photo(self):
+        self.assertIsNone(plan.opaque_box(self.alpha(100, 80, (0, 0, 100, 80)), 100, 80))
+        self.assertIsNone(plan.opaque_box(self.alpha(100, 80, (2, 2, 96, 76)), 100, 80))
+
+    def test_a_matte_is_used_only_when_it_found_an_object(self):
+        self.assertTrue(plan.matte_usable(bytes([255]) * 30 + bytes(70)))
+        self.assertFalse(plan.matte_usable(bytes(100)))  # nothing found
+        self.assertFalse(plan.matte_usable(bytes([255]) * 99 + bytes(1)))  # all of it: no cut
+
+    def test_the_mark_keeps_only_the_object(self):
+        self.assertEqual(plan.cut_mark(bytes([255, 255, 128, 0]), bytes([0, 200, 255, 255])),
+                         bytes([0, 200, 128, 0]))
+        with self.assertRaises(ValueError):
+            plan.cut_mark(bytes(3), bytes(4))

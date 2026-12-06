@@ -56,6 +56,9 @@ def marked_instruction(kind, text, light_from=None, height_share=None):
 # fal's object-remove LoRA for Klein 4B (workflows.REMOVE_LORA) was trained on this one prompt,
 # with the object framed by a red box.
 REMOVE_HIGHLIGHTED = "Remove the highlighted object from the scene"
+ERASE_MASKED = ("Remove the object under the white area of the mask (second image), including its "
+                "shadow and reflection, and fill that area naturally with the surrounding "
+                "background.")  # erase-v1's (workflows.ERASE_LORA): checked on real photos
 
 
 def fill_instruction(fill_with=""):
@@ -70,6 +73,22 @@ def fill_instruction(fill_with=""):
     return ("Fill the flat grey patch in image 1 with a seamless continuation of the surrounding "
             "background, matching its texture, lighting and perspective; nothing remains where the "
             "patch was. " + KEEP)
+
+
+def limbs_instruction(text):
+    """Fix limbs: the marked limb was erased before Klein sees the picture (workflows.klein_edit
+    `erase`), so the user's words (`text`) say how it should be. Required: with a generic text
+    ("correct anatomy, natural for her pose") Klein drew no legs on a real gymnast and an extra
+    head on a breakdancer; with the position written ("both legs together raised straight up")
+    it drew two clean legs (2026-12-04)."""
+    text = _clean(text).rstrip(".")
+    if not text:
+        raise ValueError("fix limbs needs how the limb should be")
+    # the words follow a colon, so an order the local model kept ("correct the legs to be
+    # together") reads as well as a description; on real images both drew two clean legs and a
+    # breakdancer's "legs spread in a V" stayed a V (2026-12-05)
+    return (f"Draw the person's missing limbs exactly as described: {text}. Correct human "
+            "anatomy, matching the person's body, skin and clothes. " + KEEP)
 
 
 def style_instruction(phrase, description=""):
@@ -247,8 +266,79 @@ PHOTO = ("Turn image 1 into a real photograph taken with a camera. Keep the comp
          "focus and grain of one camera.")
 
 
+_ORDERS = ("add", "change", "check", "correct", "delete", "erase", "fix", "keep", "make", "put",
+           "remove", "replace", "take", "turn")  # first words of an instruction, not a description
+
+
 def photo_instruction(description=""):
     """Back to photo: the canvas repainted as one real photograph; `description` (optional)
-    says what it shows."""
+    says what it shows, or, when it starts with an order ("Remove the vehicles"), what else to
+    do (seen in real use: "It shows Remove the vehicles")."""
     text = _clean(description).rstrip(".")
-    return f"{PHOTO} It shows {text}." if text else PHOTO
+    if not text:
+        return PHOTO
+    if text.split()[0].lower().strip(",:;") in _ORDERS:
+        return f"{PHOTO} Also: {text}."
+    return f"{PHOTO} It shows {text}."
+
+
+CLEAN_FILL = ("Fill where they were with what is behind them, continuing the sky, the walls and "
+              "the ground.")
+
+
+def clean_instruction(things, kept=()):
+    """Remove clutter: Klein takes `things` (what to remove, e.g. "the utility poles") out of
+    the whole photo, with no mask, and keeps `kept` (e.g. "the buildings"), the sky, the colours
+    and the light. Checked on a real street: naming nothing to keep made it leave the cables and
+    repaint the sky; naming what was to be removed as kept made it keep it."""
+    things = [_clean(thing).rstrip(".") for thing in things]
+    things = [thing for thing in things if thing]
+    if not things:
+        raise ValueError("clean up needs at least one thing to remove")
+    kept = [_clean(thing).rstrip(".") for thing in kept if _clean(thing)]
+    keep = ", ".join(kept + ["the sky", "the colours", "the light and the shadows"])
+    return (f"Remove from the photo: {'; '.join(things)}. {CLEAN_FILL} Keep everything else "
+            f"exactly as it is: {keep}. Do not add anything.")
+
+
+DEVELOP_GOALS = {  # what only a model can do (no filter recovers a blown sky), in this order
+    "hdr": "a natural HDR look, as if exposed for both the shadows and the highlights: open up "
+           "the dark shadows and recover the detail in the bright highlights",
+    "sky": "recover the sky: real blue colour and cloud detail where it is washed out or white",
+    "haze": "clear the haze: crisp clear air and deeper colours in the distance",
+}
+_DEVELOP_SLIDERS = (  # (control, said when above zero, said when below); detail is not said:
+    # only Klein's light is kept and the photo's own detail comes back
+    ("brightness", "make the exposure brighter", "make the exposure darker"),
+    ("contrast", "raise the contrast", "lower the contrast"),
+    ("shadows", "open up the shadows", None),
+    ("highlights", "bring down the highlights", None),
+    ("local_contrast", "add local contrast and depth", None),
+    ("vibrance", "make the colours more vibrant", "mute the colours"),
+)
+DEVELOP_KEEP = ("Keep everything in the photo exactly as it is: the people, their faces, the "
+                "objects, the composition and the textures. Change only the exposure, the tones "
+                "and the colours.")
+
+
+def _degree(value):
+    size = abs(value)
+    return " slightly" if size <= 30 else " strongly" if size > 70 else ""
+
+
+def develop_instruction(goals, develop):
+    """Develop with Klein: the ticked `goals` (DEVELOP_GOALS keys) and the moved sliders of
+    `develop` (imaging.tone.Develop), each said with its degree, as one instruction.
+    ValueError for an unknown goal or when nothing is asked."""
+    unknown = [goal for goal in goals if goal not in DEVELOP_GOALS]
+    if unknown:
+        raise ValueError(f"unknown develop goals {unknown}; expected some of {tuple(DEVELOP_GOALS)}")
+    parts = [phrase for goal, phrase in DEVELOP_GOALS.items() if goal in goals]
+    for control, up, down in _DEVELOP_SLIDERS:
+        value = getattr(develop, control)
+        said = up if value > 0 else down if value < 0 else None
+        if said:
+            parts.append(said + _degree(value))
+    if not parts:
+        raise ValueError("developing with Klein needs a goal or a moved slider")
+    return f"Develop image 1 as a photograph: {'; '.join(parts)}. {DEVELOP_KEEP}"

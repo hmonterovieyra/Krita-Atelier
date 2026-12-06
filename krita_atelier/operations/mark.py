@@ -18,8 +18,9 @@ from PyQt5.QtGui import QColor, QImage
 from ..workbench import nodes
 from . import _krita, mask_io, plan
 
+# who: which person Wardrobe, Hair and Expression change; limbs: what Fix limbs redraws
 OPERATIONS = ("remove", "replace", "modify", "add", "details", "integrate", "cleanup",
-              "smooth", "who")  # who: which person Wardrobe, Hair and Expression change
+              "smooth", "who", "limbs")
 MARK_LAYER = "Atelier mark"  # Phase 1 name, and prefix of the per-operation names
 MARK_NAMES = {operation: f"{MARK_LAYER}: {operation}" for operation in OPERATIONS}
 from ..workbench.mark_colours import MARK_COLORS  # noqa: E402 - one table (the panel's chips)

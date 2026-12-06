@@ -342,6 +342,12 @@ KLEIN_FILES = {"UnetLoaderGGUF": ("unet_name", KLEIN_UNET),
 # filled the mark with the background where the grey patch made Klein draw a new stick.
 REMOVE_LORA = "flux-2-klein-4B-object-remove.safetensors"
 REMOVE_LORA_STRENGTH = 1.1
+ERASE_LORA = "erase_v1/erase_v1_diffusers.safetensors"  # slopshop's erase-v1 for Klein 4B: the
+# mask as image 2; checked on a real photo it removed what fal's box LoRA left (a figure, a rock)
+ERASE_LORA_STRENGTH = 1.0
+KEEP_LORA = "f2k_4B_consist_20260314.safetensors"  # a Klein 4B consistency LoRA: the higher its
+# weight, the more of image 1 Klein keeps; measured on Pixar, crayon and Minecraft, 0.3 still shows
+# the style strongly, 0.6 halfway and 1.0 is close to the photo, every step a whole picture
 
 
 @dataclass
@@ -357,14 +363,18 @@ class Klein:
     loras: tuple = ()  # ((file name in models/loras, strength), ...), applied in order
 
 
-def klein_edit(model, instruction, width, height, images, prefix="atelier_edit", exact=0):
+def klein_edit(model, instruction, width, height, images, prefix="atelier_edit", exact=0,
+               erase=None, erase_model=MAT_MODEL):
     """Edit with FLUX.2 Klein: `images` are uploaded names, the picture to edit first and then
     the references; each is encoded and chained as a reference latent on both conditionings.
     The first `exact` images are already width x height and are encoded as they are; the others
     are scaled to about one megapixel. Rescaled, the picture being edited landed on a grid 0.3 %
     larger than the result and Klein moved every edge by up to ~13 px of a 4032 px photo (doubled
-    edges once blended back; checked on a real photo, 2026-12-04). Without images it is text to
-    image. The result is width x height (multiples of 16)."""
+    edges once blended back; checked on a real photo, 2026-12-04). With `erase` (an uploaded
+    mask, white where to erase, the size of the first image) the first image is filled there with
+    the inpaint model first, so Klein draws that part anew instead of copying it: editing a
+    deformed limb kept its three legs, erased it drew two clean ones (Fix limbs, 2026-12-04).
+    Without images it is text to image. The result is width x height (multiples of 16)."""
     if width % 16 or height % 16:
         raise ValueError(f"klein_edit needs a size in multiples of 16, got {width}x{height}")
     g = Graph()
@@ -378,6 +388,11 @@ def klein_edit(model, instruction, width, height, images, prefix="atelier_edit",
         scaled = loaded if index < exact else g.add(
             "ImageScaleToTotalPixels", image=g.out(loaded), upscale_method="lanczos",
             megapixels=1.0, resolution_steps=1)
+        if erase is not None and index == 0:
+            filler = g.add("INPAINT_LoadInpaintModel", model_name=erase_model)
+            hole = g.add("LoadImageMask", image=erase, channel="red")
+            scaled = g.add("INPAINT_InpaintWithModel", inpaint_model=g.out(filler),
+                           image=g.out(scaled), mask=g.out(hole), seed=int(model.seed))
         latent = g.out(g.add("VAEEncode", pixels=g.out(scaled), vae=g.out(vae)))
         positive = g.out(g.add("ReferenceLatent", conditioning=positive, latent=latent))
         negative = g.out(g.add("ReferenceLatent", conditioning=negative, latent=latent))

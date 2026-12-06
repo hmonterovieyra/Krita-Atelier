@@ -47,6 +47,13 @@ STRINGS = {
         "catalog_search": "Search painter, style, period or technique...",
         "by_style": "By style",
         "by_painter": "By painter",
+        "by_popular": "Popular",
+        "popular_group.animation": "Animation",
+        "popular_group.comics": "Comics",
+        "popular_group.games": "Video games",
+        "popular_group.drawing": "Hand drawing",
+        "catalog_example": "Example made by the plugin's own model, to show the style; it is not "
+                           "used to paint.",
         "catalog_add": "Add selected",
         "catalog_clash": "{new} does not mix with {old}: FLUX.2 Klein keeps only one of them. "
                          "Remove {old} first, or use Per region to paint them in two places.",
@@ -66,9 +73,12 @@ STRINGS = {
         "reference_weight": "Weight",
         "drop_references": "Or drag image files onto this tab",
         "model_menu": "Model",
-        "technique_strength_klein": "With FLUX.2 Klein: how much of its full repaint shows over the "
-                                    "canvas (the opacity of the \"Klein techniques\" group, which "
-                                    "you can still change in Krita). 1 shows the whole repaint.",
+        "technique_strength_klein": "With FLUX.2 Klein: how much of the style Klein paints. With the "
+                                    "keep LoRA (f2k_4B_consist) installed, Klein itself keeps more "
+                                    "of the canvas at lower values and the layers stay at full "
+                                    "opacity for the fine tuning in Krita; without it, this is the "
+                                    "opacity of the \"Klein techniques\" group. 1 paints the whole "
+                                    "style.",
         "remove_what": "What to remove",
         "remove_what_placeholder": "e.g. the fox, the lamp post (FLUX.2 Klein)",
         "remove_what_tooltip": "FLUX.2 Klein needs the name of what to remove; SDXL fills the mark "
@@ -340,7 +350,8 @@ STRINGS = {
         "group_landscape": "Landscape",
         "tab_scene_cleanup": "Clean up the scene",
         "hint_scene_cleanup": "Cables, poles, lamps, signs and what a cleanup left behind: "
-                              "found, marked and filled from around them.",
+                              "Klein takes out what is named; what is hard to name is marked "
+                              "and filled from around it.",
         "group_objects": "Objects",
         "group_output": "Output",
         "tab_add": "Add object",
@@ -420,7 +431,8 @@ STRINGS = {
                            "colour, grain and focus, and stops looking painted or pasted. The "
                            "result is a new \"Back to photo\" layer.",
         "photoreal_description": "What it shows",
-        "photoreal_description_placeholder": "Optional, e.g. a woman on a beach at sunset",
+        "photoreal_description_placeholder": "e.g. a woman on a beach at sunset (left empty, the "
+                                             "local model describes the picture)",
         "photoreal_strength": "Strength",
         "photoreal_strength_tooltip": "Low only evens out what was added; high makes everything "
                                       "a photograph but changes more details (faces too). With "
@@ -768,19 +780,30 @@ STRINGS = {
         "humanize_kind": "It is",
         "humanize_kind.animal": "An animal",
         "humanize_kind.object": "An object",
-        "humanize_percent": "How human",
-        "humanize_percent_tooltip": "FLUX.2 Klein adds human traits in this order as the "
-                                    "percentage grows: eyes, smile, face, arms and hands, standing "
-                                    "upright, human proportions, skin, clothes. Turn off what "
-                                    "should not change.",
-        "humanize_summary": "At {percent} %: {changes}.",
-        "humanize_nothing": "Nothing changes at this level: raise the percentage or turn on "
-                            "an aspect.",
-        "humanize_aspects": "What may change",
+        "humanize_percent_tooltip": "How strongly this trait changes, in four steps: "
+                                    "subtle (1-25 %), moderate, strong and full (76-100 %). For "
+                                    "example arms: paws with longer toes, then hands, then human "
+                                    "arms, then human arms and shoulders.",
+        "humanize_summary": "Changes: {changes}.",
+        "humanize_trait": "{trait} {percent} % ({level})",
+        "humanize_level.subtle": "Subtle",
+        "humanize_level.moderate": "Moderate",
+        "humanize_level.strong": "Strong",
+        "humanize_level.full": "Full",
+        "humanize_nothing": "Tick at least one human trait to add.",
+        "humanize_aspects": "Human traits and their strength",
+        "prepare.medium": "Preparing: the local model looks at the picture's style...",
+        "humanize_medium": "Style kept: {medium}.",
+        "humanize_medium_photo": "photo",
+        "humanize_marks_used": "Humanized: {text}. The strokes and the word were cleared: mark "
+                               "the next one and the local model looks at it again.",
+        "humanize_medium_unknown": "The local model could not tell the picture's style: Klein was "
+                                   "not told to keep it.",
         "humanize_aspect.eyes": "Eyes",
         "humanize_aspect.expression": "Expression",
         "humanize_aspect.face": "Face",
         "humanize_aspect.limbs": "Arms and hands",
+        "humanize_aspect.legs": "Legs and feet",
         "humanize_aspect.posture": "Standing upright",
         "humanize_aspect.proportions": "Proportions",
         "humanize_aspect.skin": "Skin",
@@ -793,8 +816,10 @@ STRINGS = {
                                  "size: standing upright makes it taller.",
         "humanize_hint": "Region: the selection if there is one, else the animal or object found "
                          "in the photo (only the marked ones, with Mark which). Left empty, the "
-                         "word is written by the local model from the mark or the selection. The "
-                         "result goes on a new layer; the photo is not changed.",
+                         "word is written by the local model from the mark or the selection. With "
+                         "the local model on, the picture's style is detected first, so a drawing "
+                         "stays a drawing and a photo stays photorealistic. The result goes on a "
+                         "new layer; the photo is not changed.",
         "humanize_run": "Humanize",
         "error_humanize_name_failed": "The local model could not name what is marked: write "
                                       "which animal or object to humanize.",
@@ -1193,6 +1218,24 @@ STRINGS = {
         "develop_reset_tooltip": "Every control to zero and the develop layers removed. Use it "
                                  "after retouching the photo: the next move reads its dark and "
                                  "bright areas again.",
+        "develop_klein_title": "Develop with Klein",
+        "hint_develop_klein": "What no filter does: tick it and press Develop with Klein. The "
+                              "sliders above go with it in words. Only Klein's light is kept, "
+                              "with the photo's own detail; then the sliders, back at zero, "
+                              "fine-tune it live and the group's opacity says how much shows.",
+        "develop_goal.hdr": "Real HDR",
+        "develop_goal.hdr_tooltip": "As if exposed for both: open shadows and highlights with "
+                                    "their detail back.",
+        "develop_goal.sky": "Recover the sky",
+        "develop_goal.sky_tooltip": "Colour and clouds where the sky is washed out or white.",
+        "develop_goal.haze": "Clear the haze",
+        "develop_goal.haze_tooltip": "Clear air and deeper colours in the distance.",
+        "develop_klein": "Develop with Klein",
+        "develop_klein_tooltip": "FLUX.2 Klein develops the photo as ticked and as the sliders "
+                                 "say, in an Atelier develop (Klein) group under the live one.",
+        "develop_klein_done": "Developed with Klein: the sliders are back at zero to fine-tune it; "
+                              "lower the group's opacity for less.",
+        "error_develop_klein_nothing": "Tick a goal or move a slider (other than Detail) first.",
         "develop_done": "Develop layers: {count}",
         "develop_removed": "Develop removed: the photo is as it was.",
         "hint_create": "Describe the image, enhance the prompt if you want to edit it, and generate "
@@ -1315,9 +1358,21 @@ STRINGS = {
         "colour.orange": "orange",
         "colour.purple": "purple",
         "cleanup_title": "Remove clutter",
-        "hint_cleanup": "Tick what dirties the photo and press Find: it is painted in cyan. Add "
-                        "what was missed with the brush, take out what must stay with the eraser, "
-                        "then Clean up fills it from its surroundings.",
+        "hint_cleanup": "Tick what dirties the photo, or write it, and press Remove with Klein: "
+                        "Klein takes it out of the whole photo by itself, with no mark. Only what "
+                        "it changed goes on a new Cleaned layer; its mask can be retouched and "
+                        "its opacity lowered.",
+        "cleanup_other": "Also remove",
+        "cleanup_other_placeholder": "e.g. the scaffolding, the red kiosk",
+        "cleanup_klein": "Remove with Klein",
+        "cleanup_klein_tooltip": "FLUX.2 Klein is told what to remove and redraws the photo "
+                                 "without it; the difference with the photo limits the Cleaned "
+                                 "layer, so the rest keeps its own pixels.",
+        "cleanup_nothing_changed": "Klein left the photo as it was: name it in other words, or "
+                                   "mark it and use Fill the mark.",
+        "hint_cleanup_mark": "Hard to name? Find it (or paint the cyan mark with the brush), "
+                             "retouch the mark, then Fill the mark fills it from its "
+                             "surroundings.",
         "clutter.cables": "Cables and power lines",
         "clutter.poles": "Poles",
         "clutter.lamps": "Street lamps",
@@ -1330,7 +1385,7 @@ STRINGS = {
         "cleanup_find": "Find",
         "cleanup_find_tooltip": "SAM 3.1 looks for every ticked kind and paints what it finds into "
                                 "the cyan mark, added to what is painted.",
-        "cleanup": "Clean up",
+        "cleanup": "Fill the mark",
         "cleanup_fill": "Fill with",
         "cleanup_fill_tooltip": "MAT did better on thin cables, LaMa on large holes such as a pole. "
                                 "LaMa needs big-lama.pt in ComfyUI's models/inpaint.",
@@ -1338,9 +1393,9 @@ STRINGS = {
         "fill.lama": "LaMa",
         "cleanup_tooltip": "Fills the cyan mark (or the selection) from what surrounds it, with no "
                            "description, on a new Cleaned layer.",
-        "cleanup_found": "Marked {count} pieces in cyan: retouch the mark, then Clean up.",
+        "cleanup_found": "Marked {count} pieces in cyan: retouch the mark, then Fill the mark.",
         "cleanup_nothing_found": "Nothing of that was found: paint the mark with the brush.",
-        "error_cleanup_no_category": "Tick at least one kind of thing to look for.",
+        "error_cleanup_no_category": "Tick or write at least one thing to remove.",
         "error_no_mask_cleanup": "Find, paint the cyan mark or select what to clean up first.",
         "colour.cyan": "cyan",
         "smooth_title": "Smooth artifacts",
@@ -1362,6 +1417,21 @@ STRINGS = {
                                 "first.",
         "colour.pink": "pink",
         "colour.lime": "lime green",
+        "colour.brown": "brown",
+        "tab_limbs": "Fix limbs",
+        "hint_limbs": "Paint the brown mark (or select) over a badly made arm, leg or hand and "
+                      "write how it should be. The mark is erased first and FLUX.2 Klein draws "
+                      "the limb anew, so the deformation is not copied, on a new Fixed limbs "
+                      "layer. Say the position: with only \"correct anatomy\" Klein may draw "
+                      "no limb.",
+        "limbs_text": "How it should be",
+        "limbs_text_placeholder": "both legs together, raised straight up, green leggings",
+        "limbs_text_tooltip": "Which limb, its position and what covers it (sleeve, trousers, "
+                              "bare skin). Any language.",
+        "fix_limbs": "Fix limbs",
+        "error_empty_limbs": "Write how the arm, leg or hand should be (for example \"both "
+                             "arms raised above the head\").",
+        "error_no_mask_limbs": "Paint the brown mark (or select) over the limb to fix first.",
         "cleanup_not_seen": "The local model did not see: {kinds} (not looked for).",
         "cleanup_none_seen": "The local model sees none of the ticked kinds in the photo: nothing "
                              "was looked for. Paint the mark with the brush if something is there.",
@@ -1382,6 +1452,12 @@ STRINGS = {
                                     "surroundings (0 = no colour layer).",
         "integrate_strength_tooltip": "How much the object is repainted: low keeps it, high fixes "
                                       "more but may change it.",
+        "modify_strength_tooltip": "How much the marked area is repainted: low keeps its shape, "
+                                   "high changes more.",
+        "klein_strength_tooltip": "With FLUX.2 Klein: how much Klein changes (1 = the whole edit). "
+                                  "With the keep LoRA (f2k_4B_consist) installed Klein itself keeps "
+                                  "more at lower values and the layer stays opaque for the fine "
+                                  "tuning in Krita; without it, this is the layer's opacity.",
         "error_no_mask_integrate": "Mark the object to integrate with the brush or select it first "
                                    "(no mark and no active selection).",
         "details_face": "Faces",
@@ -1507,6 +1583,13 @@ STRINGS = {
         "catalog_search": "Buscar pintor, estilo, período o técnica...",
         "by_style": "Por estilo",
         "by_painter": "Por pintor",
+        "by_popular": "Populares",
+        "popular_group.animation": "Animación",
+        "popular_group.comics": "Cómics",
+        "popular_group.games": "Videojuegos",
+        "popular_group.drawing": "Dibujo a mano",
+        "catalog_example": "Ejemplo hecho por el modelo del propio plugin, para mostrar el estilo; "
+                           "no se usa para pintar.",
         "catalog_add": "Agregar seleccionado",
         "catalog_clash": "{new} no se mezcla con {old}: FLUX.2 Klein conserva solo uno de los dos. "
                          "Quite {old} antes, o use Por región para pintarlos en dos lugares.",
@@ -1526,9 +1609,12 @@ STRINGS = {
         "reference_weight": "Peso",
         "drop_references": "O arrastre archivos de imagen a esta pestaña",
         "model_menu": "Modelo",
-        "technique_strength_klein": "Con FLUX.2 Klein: cuánto de su repintado completo se ve sobre "
-                                    "el lienzo (la opacidad del grupo \"Klein techniques\", que "
-                                    "puede seguir cambiando en Krita). 1 muestra todo el repintado.",
+        "technique_strength_klein": "Con FLUX.2 Klein: cuánto del estilo pinta Klein. Con la LoRA "
+                                    "de conservar (f2k_4B_consist) instalada, el propio Klein "
+                                    "conserva más del lienzo con valores bajos y las capas quedan "
+                                    "a opacidad completa para el ajuste fino en Krita; sin ella, "
+                                    "es la opacidad del grupo \"Klein techniques\". 1 pinta todo "
+                                    "el estilo.",
         "remove_what": "Qué quitar",
         "remove_what_placeholder": "p. ej. el zorro, el poste de luz (FLUX.2 Klein)",
         "remove_what_tooltip": "FLUX.2 Klein necesita el nombre de lo que hay que quitar; SDXL "
@@ -1803,7 +1889,8 @@ STRINGS = {
         "group_landscape": "Paisaje",
         "tab_scene_cleanup": "Limpiar escena",
         "hint_scene_cleanup": "Cables, postes, luminarias, carteles y lo que dejó una limpieza: "
-                              "se encuentran, se marcan y se rellenan con lo que los rodea.",
+                              "Klein quita lo que se nombra; lo difícil de nombrar se marca y se "
+                              "rellena con lo que lo rodea.",
         "group_objects": "Objetos",
         "group_output": "Salida",
         "tab_add": "Agregar objeto",
@@ -1885,7 +1972,8 @@ STRINGS = {
                            "color, el grano y el foco de la foto, y deja de verse pintado o "
                            "pegado. El resultado es una capa nueva \"Back to photo\".",
         "photoreal_description": "Qué muestra",
-        "photoreal_description_placeholder": "Opcional, p. ej. una mujer en una playa al atardecer",
+        "photoreal_description_placeholder": "p. ej. una mujer en una playa al atardecer (vacío, el "
+                                             "modelo local describe la imagen)",
         "photoreal_strength": "Fuerza",
         "photoreal_strength_tooltip": "Baja solo empareja lo agregado; alta vuelve todo una "
                                       "fotografía pero cambia más detalles (también las caras). "
@@ -2246,19 +2334,31 @@ STRINGS = {
         "humanize_kind": "Es",
         "humanize_kind.animal": "Un animal",
         "humanize_kind.object": "Un objeto",
-        "humanize_percent": "Cuán humano",
-        "humanize_percent_tooltip": "FLUX.2 Klein agrega rasgos humanos en este orden a medida "
-                                    "que sube el porcentaje: ojos, sonrisa, cara, brazos y manos, "
-                                    "de pie, proporciones humanas, piel, ropa. Desactive lo que no "
-                                    "deba cambiar.",
-        "humanize_summary": "Con {percent} %: {changes}.",
-        "humanize_nothing": "En este nivel no cambia nada: suba el porcentaje o active un "
-                            "aspecto.",
-        "humanize_aspects": "Qué puede cambiar",
+        "humanize_percent_tooltip": "Con cuánta fuerza cambia este rasgo, en cuatro "
+                                    "pasos: sutil (1-25 %), moderada, fuerte y total (76-100 %). "
+                                    "Por ejemplo los brazos: patas con dedos más largos, después "
+                                    "manos, después brazos humanos, después brazos y hombros "
+                                    "humanos.",
+        "humanize_summary": "Cambios: {changes}.",
+        "humanize_trait": "{trait} {percent} % ({level})",
+        "humanize_level.subtle": "Sutil",
+        "humanize_level.moderate": "Moderada",
+        "humanize_level.strong": "Fuerte",
+        "humanize_level.full": "Total",
+        "humanize_nothing": "Marque al menos un rasgo humano para agregar.",
+        "humanize_aspects": "Rasgos humanos y su fuerza",
+        "prepare.medium": "Preparando: el modelo local mira el estilo de la imagen...",
+        "humanize_medium": "Estilo conservado: {medium}.",
+        "humanize_medium_photo": "foto",
+        "humanize_marks_used": "Humanizado: {text}. Se borraron los trazos y la palabra: marque "
+                               "el siguiente y el modelo local lo vuelve a mirar.",
+        "humanize_medium_unknown": "El modelo local no pudo reconocer el estilo de la imagen: no "
+                                   "se le pidió a Klein que lo conserve.",
         "humanize_aspect.eyes": "Ojos",
         "humanize_aspect.expression": "Expresión",
         "humanize_aspect.face": "Cara",
         "humanize_aspect.limbs": "Brazos y manos",
+        "humanize_aspect.legs": "Piernas y pies",
         "humanize_aspect.posture": "De pie",
         "humanize_aspect.proportions": "Proporciones",
         "humanize_aspect.skin": "Piel",
@@ -2272,7 +2372,9 @@ STRINGS = {
         "humanize_hint": "Región: la selección si la hay; si no, el animal u objeto encontrado "
                          "en la foto (solo los marcados, con Marcar cuál). Si la palabra queda "
                          "vacía, el modelo local la escribe a partir de la marca o la selección. "
-                         "El resultado va en una capa nueva; la foto no cambia.",
+                         "Con el modelo local activado, primero se reconoce el estilo de la "
+                         "imagen: un dibujo sigue siendo dibujo y una foto sigue siendo "
+                         "fotorrealista. El resultado va en una capa nueva; la foto no cambia.",
         "humanize_run": "Humanizar",
         "error_humanize_name_failed": "El modelo local no pudo nombrar lo marcado: escriba qué "
                                       "animal u objeto humanizar.",
@@ -2684,6 +2786,27 @@ STRINGS = {
         "develop_reset_tooltip": "Todos los controles a cero y las capas de revelado quitadas. "
                                  "Úselo después de retocar la foto: el próximo cambio vuelve a "
                                  "leer sus zonas oscuras y claras.",
+        "develop_klein_title": "Revelar con Klein",
+        "hint_develop_klein": "Lo que ningún filtro hace: márquelo y pulse Revelar con Klein. Los "
+                              "deslizadores de arriba van con él en palabras. De Klein se toma "
+                              "solo la luz, con el detalle propio de la foto; después los "
+                              "deslizadores, en cero, lo ajustan en vivo y la opacidad del grupo "
+                              "dice cuánto se ve.",
+        "develop_goal.hdr": "HDR real",
+        "develop_goal.hdr_tooltip": "Como expuesta para ambas: sombras abiertas y luces altas con "
+                                    "su detalle recuperado.",
+        "develop_goal.sky": "Recuperar el cielo",
+        "develop_goal.sky_tooltip": "Color y nubes donde el cielo está lavado o blanco.",
+        "develop_goal.haze": "Quitar la bruma",
+        "develop_goal.haze_tooltip": "Aire limpio y colores más profundos a lo lejos.",
+        "develop_klein": "Revelar con Klein",
+        "develop_klein_tooltip": "FLUX.2 Klein revela la foto según lo marcado y lo que dicen los "
+                                 "deslizadores, en un grupo Atelier develop (Klein) bajo el de "
+                                 "revelado en vivo.",
+        "develop_klein_done": "Revelado con Klein: los deslizadores volvieron a cero para el ajuste "
+                              "fino; baje la opacidad del grupo para que se note menos.",
+        "error_develop_klein_nothing": "Primero marque un objetivo o mueva un deslizador (que no "
+                                       "sea Detalle).",
         "develop_done": "Capas de revelado: {count}",
         "develop_removed": "Revelado quitado: la foto quedó como estaba.",
         "hint_create": "Describa la imagen, mejore el prompt si quiere editarlo y genérela como "
@@ -2807,9 +2930,21 @@ STRINGS = {
         "colour.orange": "naranja",
         "colour.purple": "violeta",
         "cleanup_title": "Quitar estorbos",
-        "hint_cleanup": "Marque lo que ensucia la foto y pulse Buscar: se pinta en cian. Agregue "
-                        "lo que falte con el pincel, quite con la goma lo que deba quedar y luego "
-                        "Limpiar lo rellena con lo que lo rodea.",
+        "hint_cleanup": "Marque lo que ensucia la foto, o escríbalo, y pulse Quitar con Klein: "
+                        "Klein lo quita de toda la foto por sí solo, sin marca. Solo lo que cambió "
+                        "va a una capa nueva Cleaned; puede retocar su máscara y bajar su "
+                        "opacidad.",
+        "cleanup_other": "Quitar también",
+        "cleanup_other_placeholder": "p. ej. el andamio, el quiosco rojo",
+        "cleanup_klein": "Quitar con Klein",
+        "cleanup_klein_tooltip": "A FLUX.2 Klein se le dice qué quitar y redibuja la foto sin eso; "
+                                 "la diferencia con la foto limita la capa Cleaned, así el resto "
+                                 "conserva sus propios píxeles.",
+        "cleanup_nothing_changed": "Klein dejó la foto como estaba: nómbrelo con otras palabras, o "
+                                   "márquelo y use Rellenar la marca.",
+        "hint_cleanup_mark": "¿Difícil de nombrar? Búsquelo (o pinte la marca cian con el "
+                             "pincel), retoque la marca y luego Rellenar la marca lo rellena con "
+                             "lo que lo rodea.",
         "clutter.cables": "Cables y tendido eléctrico",
         "clutter.poles": "Postes",
         "clutter.lamps": "Luminarias",
@@ -2822,7 +2957,7 @@ STRINGS = {
         "cleanup_find": "Buscar",
         "cleanup_find_tooltip": "SAM 3.1 busca cada tipo marcado y pinta lo que encuentra en la "
                                 "marca cian, sumado a lo ya pintado.",
-        "cleanup": "Limpiar",
+        "cleanup": "Rellenar la marca",
         "cleanup_fill": "Rellenar con",
         "cleanup_fill_tooltip": "MAT rindió mejor con cables finos y LaMa con huecos grandes, como "
                                 "un poste. LaMa necesita big-lama.pt en models/inpaint de ComfyUI.",
@@ -2830,9 +2965,10 @@ STRINGS = {
         "fill.lama": "LaMa",
         "cleanup_tooltip": "Rellena la marca cian (o la selección) con lo que la rodea, sin "
                            "descripción, en una capa nueva Cleaned.",
-        "cleanup_found": "Se marcaron {count} elementos en cian: retoque la marca y luego Limpiar.",
+        "cleanup_found": "Se marcaron {count} elementos en cian: retoque la marca y luego Rellenar "
+                         "la marca.",
         "cleanup_nothing_found": "No se encontró nada de eso: pinte la marca con el pincel.",
-        "error_cleanup_no_category": "Marque al menos un tipo de cosa para buscar.",
+        "error_cleanup_no_category": "Marque o escriba al menos una cosa para quitar.",
         "error_no_mask_cleanup": "Primero Buscar, pinte la marca cian o seleccione lo que hay que "
                                  "limpiar.",
         "colour.cyan": "cian",
@@ -2856,6 +2992,22 @@ STRINGS = {
                                 "hay que suavizar.",
         "colour.pink": "rosa",
         "colour.lime": "verde lima",
+        "colour.brown": "marrón",
+        "tab_limbs": "Corregir extremidades",
+        "hint_limbs": "Pinte la marca marrón (o seleccione) sobre un brazo, una pierna o una mano "
+                      "mal hechos y escriba cómo deben quedar. Primero se borra lo marcado y "
+                      "FLUX.2 Klein dibuja la extremidad de nuevo, sin copiar la deformación, en "
+                      "una capa nueva Fixed limbs. Indique la posición: con solo \"anatomía "
+                      "correcta\" Klein puede no dibujar nada.",
+        "limbs_text": "Cómo debe quedar",
+        "limbs_text_placeholder": "las dos piernas juntas, estiradas hacia arriba, calzas verdes",
+        "limbs_text_tooltip": "Qué extremidad, su posición y qué la cubre (manga, pantalón, piel "
+                              "al descubierto). En cualquier idioma.",
+        "fix_limbs": "Corregir extremidades",
+        "error_empty_limbs": "Escriba cómo debe quedar el brazo, la pierna o la mano (por "
+                             "ejemplo \"los dos brazos levantados sobre la cabeza\").",
+        "error_no_mask_limbs": "Primero pinte la marca marrón (o seleccione) sobre la "
+                               "extremidad a corregir.",
         "cleanup_not_seen": "El modelo local no vio: {kinds} (no se buscó).",
         "cleanup_none_seen": "El modelo local no ve en la foto ninguno de los tipos marcados: no se "
                              "buscó nada. Si hay algo, pinte la marca con el pincel.",
@@ -2876,6 +3028,12 @@ STRINGS = {
                                     "lo rodea (0 = sin capa de color).",
         "integrate_strength_tooltip": "Cuánto se repinta el objeto: bajo lo conserva, alto corrige "
                                       "más pero puede cambiarlo.",
+        "modify_strength_tooltip": "Cuánto se repinta el área marcada: bajo conserva su forma, "
+                                   "alto cambia más.",
+        "klein_strength_tooltip": "Con FLUX.2 Klein: cuánto cambia Klein (1 = la edición completa). "
+                                  "Con la LoRA de conservar (f2k_4B_consist) instalada, el propio "
+                                  "Klein conserva más con valores bajos y la capa queda opaca para "
+                                  "el ajuste fino en Krita; sin ella, es la opacidad de la capa.",
         "error_no_mask_integrate": "Marque con el pincel o seleccione primero el objeto a integrar "
                                    "(sin marca y sin selección activa).",
         "details_face": "Caras",

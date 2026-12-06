@@ -117,6 +117,22 @@ orange details mark (or make a selection) over it, say what the marked areas are
 foot) and press **Enhance**. Each separate painted area is repainted on its own crop with that
 part's prompt, and the details mark is discarded afterwards.
 
+## Fixing arms, legs and hands
+
+**Fix limbs** (People) redraws a badly made arm, leg or hand: an extra arm, three legs, a leg
+bent the wrong way. Paint the brown mark (or select) over the limb and write in **How it should
+be** which limb, its position and what covers it, in any language (for example "both legs
+together, raised straight up, green leggings, bare feet"), then press **Fix limbs**.
+
+The marked area is erased first with the MAT inpaint model (the one Remove clutter uses) and
+FLUX.2 Klein draws the limb anew from your words, on the usual crop around the mark; the result is
+a new "Fixed limbs" layer with a soft mask, and the mark is used up. Erasing first is what makes
+it work: on real images with broken limbs, Klein editing the limb as it was kept the three legs,
+and a skeleton read by DWPose was wrong exactly on those bodies (arms swapped, stray hand lines),
+so guiding SDXL with it made them worse. The position has to be written: with only "correct
+anatomy, natural for her pose" Klein drew no legs on a gymnast and an extra head on a
+breakdancer. Klein only; an extra limb that should simply go is a job for **Remove**.
+
 ## Changing a face
 
 The **Change face** tab puts the face of a **Reference face** image (chosen, or dragged onto the
@@ -207,21 +223,34 @@ smile, tears of joy, menacing smile); they show as "Mix: …".
 
 **Objects > Humanize** gives an animal or an object human traits with FLUX.2 Klein. Write which one
 (the word SAM 3 looks for, English works best) or select it, say whether it is **An animal** or
-**An object**, and set **How human** from 0 to 100 %. Klein cannot regenerate a picture part way,
-so the percentage adds concrete changes in order: human eyes (10 %), a smile (20 %), a human face
-(40 %), arms and hands (50 %), standing upright (70 %), human proportions (80 %), human skin (90 %,
-animals only) and clothes (100 %); the line under the slider lists what changes at that level.
-**What may change** switches any of them off, and **Keep** names the animal's fur and colours,
-ears and tail once it stands upright. An object stays made of the same material and colours. The
-crop Klein sees is kept tight around the subject (with the usual context a small cat hardly
-changed), **Room around** is 10 % by default, and the result is a new "Humanized" layer over the
-untouched photo, with **Variants** as in Wardrobe. From standing upright on, its shape changes a
-lot and the result says so: the colours and the traits kept are what still make it the same
-animal or object. With several of them in the photo, **Mark which** works like Wardrobe's
+**An object**. **Human traits and their strength** lists the traits: eyes, expression, face,
+arms and hands, legs and feet (animals only), standing upright, proportions, skin (animals only)
+and clothes, each with its own slider. Tick the ones to change and set how much of each you want
+(1 to 100 %, in four steps: subtle 1-25 %, moderate 26-50 %, strong 51-75 %, full 76-100 %);
+eyes, expression, face and arms are ticked at first, all at 50 %. The strongest trait says how far
+the whole change goes ("some human traits" up to "a strongly humanized character"), and it stands
+up only when its standing-upright slider is strong. Each trait has its own words at each step (arms: paws with longer toes, then
+human arms holding open hands with five fingers in front of the chest, then longer arms with
+shoulders), because Klein ignores words such as "half human" or "strongly"; the line under the
+sliders shows each trait with its strength and step. From moderate on, arms and hands replace the front legs and
+legs replace the hind legs, so the result never has extra limbs: with both, only two arms and two legs are left.
+Clothes stay above the waist (a shirt, a jacket, a tie) unless the legs are human too: trousers
+and shoes on an animal that keeps its hind legs drew a second, standing body in front of it.
+With the local model on, the vision model first looks at the picture's style, and Klein is told
+to keep it: a pencil sketch or a watercolour stays one, a photo stays photorealistic (on real
+pictures it named "pencil sketch", "watercolor painting" and "digital photo"); the result says
+which style was kept, or that it could not tell. **Keep** names the animal's fur and colours, ears
+and tail when its posture, proportions, skin or clothes are at 51 % or more. An object stays made of the same
+material and colours. The crop Klein sees is kept tight around the subject (with the usual
+context a small cat hardly changed), **Room around** is 10 % by default, and the result is a new
+"Humanized" layer over the untouched photo, with **Variants** as in Wardrobe. Standing upright and
+proportions from 51 % change its shape a lot and the result says so: the colours and the traits kept are
+what still make it the same animal or object. With several of them in the photo, **Mark which** works like Wardrobe's
 **Mark the person**: paint a stroke on each one to humanize, and only those SAM 3 finds under a
 stroke change, whole; without strokes, every one found changes. With the local model on, the
 word can be left empty: the vision model names what each stroke (or the selection) points at,
-writes it in the field, where you can correct it, and Humanize runs with it. Strokes on different
+writes it in the field, where you can correct it, and Humanize runs with it. That word and the strokes are used once: after the run both are cleared, so the next stroke
+starts from zero and the model looks at it again (a word you type yourself stays). Strokes on different
 kinds of things (a cat and a teapot) are refused: Klein turns one kind at a time.
 
 ## Changing the light (Light Lab)
@@ -379,7 +408,7 @@ and the settings are the same for every image.
 The panel groups its tabs by subject, each tab with its own inputs and its own run button:
 **Create** (Create, References, Painters and styles, Expand); **Photo** (Straighten, Develop,
 Reduce noise, Sharpen, Finish, Back to photo, Light Lab, Upscale); **People** (Portrait, Enhance
-details, Change face, Wardrobe, Hair, Expression); **Landscape** (Landscape, Clean up the scene,
+details, Fix limbs, Change face, Wardrobe, Hair, Expression); **Landscape** (Landscape, Clean up the scene,
 with Remove clutter and Smooth artifacts);
 **Objects** (Detect, Background, From another image, Remove, Replace, Modify, Humanize, Add
 object, Integrate); **Output** (Save, Settings). Above the tabs sits the local-model switch; below them sit **Seed** (empty for a random seed), **Cancel**, the progress
@@ -404,8 +433,13 @@ bar and the status lines, shared by every tab. The progress bar starts at the cl
    set** asks the local vision model for the look the references share; the **Shared mood** field
    (editable, English phrases) is added to the prompt of Create and Painters and styles when it is
    not empty.
-3. **Painters and styles**: browse **By style** (movements and techniques with their painters) or
-   **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia), or type in the
+3. **Painters and styles**: browse the tabs **By style** (movements and techniques with their
+   painters), **By painter** (with periods such as Picasso's Blue Period or La Tauromaquia) or
+   **Popular** (animation such as Pixar-style 3D or classic Disney, comics such as Mafalda or
+   Peanuts strips with their authors, video games such as GTA or Minecraft, and hand drawing such as
+   coloured pencils or a child's crayons; each shows an example the plugin rendered itself, only to
+   show the style: FLUX.2 Klein paints from its words, since a whole example leaked its scene into
+   the picture), or type in the
    search box (accent- and typo-tolerant, English or Spanish names). Add items with double-click or
    **Add selected** and set each weight (0.1–2.0). **Apply to canvas** repaints what the canvas shows
    with every chosen technique (image-to-image at **Strength** 0.1–0.95, default 0.8: low keeps the

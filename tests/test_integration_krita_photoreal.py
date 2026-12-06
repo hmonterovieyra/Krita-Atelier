@@ -41,12 +41,14 @@ class KritaPhotorealTest(unittest.TestCase):
                                        "zone": True})
         self.assertEqual(s["stages"], ["generate", "layers", "upload"])
 
-    def test_klein_edits_into_a_photo_at_the_strength_s_opacity(self):
+    def test_klein_edits_into_a_photo_at_the_strength(self):
+        # the strength goes to Klein's edit (keep LoRA or the layer's opacity, klein_edit.edit)
         k = self.result["klein"]
         self.assertEqual(k["layer"], "Back to photo")
-        self.assertEqual(k["layers"]["Back to photo"], {"opacity": 204, "masks": []})
+        self.assertEqual(k["layers"]["Back to photo"], {"opacity": 255, "masks": []})
         self.assertTrue(k["call"]["instruction"].startswith("Turn image 1 into a real photograph"))
-        self.assertEqual(k["call"]["common"], ["seed"])
+        self.assertEqual(k["call"]["common"], ["seed", "strength"])
+        self.assertEqual(k["call"]["strength"], 0.8)
 
     def test_a_zone_of_another_size_is_refused(self):
         self.assertIn("120x80", self.result["bad_zone"])

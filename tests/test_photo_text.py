@@ -41,6 +41,12 @@ class KleinPhotoTest(unittest.TestCase):
     def test_a_description_is_named(self):
         self.assertIn("It shows a red car.", klein_text.photo_instruction(" a red car "))
 
+    def test_an_instruction_written_as_the_description_is_kept_as_an_instruction(self):
+        # seen in real use: "It shows Remove the vehicles, keeping the rest of the scene intact."
+        text = klein_text.photo_instruction("remove the vehicles, keeping the rest intact")
+        self.assertTrue(text.endswith(" Also: remove the vehicles, keeping the rest intact."), text)
+        self.assertNotIn("It shows", text)
+
 
 class PhotoStrengthTest(unittest.TestCase):
     def test_strength_becomes_a_denoise_that_keeps_the_picture(self):

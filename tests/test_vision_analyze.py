@@ -200,6 +200,33 @@ class NamePointedTest(FakeServer, unittest.TestCase):
         self.assertNotIn("green stroke", system["content"])
 
 
+class PictureMediumTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"photo": False, "medium": "  Pencil sketch. "})
+
+    def test_says_whether_the_picture_is_a_photo_and_its_technique(self):
+        self.assertEqual(vision.picture_medium(PNG, self.client()), (False, "pencil sketch"))
+        self.assertEqual(len(self.rec.requests), 1)
+        system, user = self.rec.last()["messages"]
+        self.assertIn("real photograph", system["content"])
+        self.assertEqual(user["images"], [base64.b64encode(PNG).decode()])
+
+
+class PhotoMediumTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"photo": "yes", "medium": ""})
+
+    def test_a_photo_needs_no_technique_and_a_non_boolean_answer_is_refused(self):
+        with self.assertRaises(vision.VisionError):
+            vision.picture_medium(PNG, self.client())
+
+
+class EmptyDrawingMediumTest(FakeServer, unittest.TestCase):
+    reply = json.dumps({"photo": False, "medium": " "})
+
+    def test_a_drawing_without_its_technique_raises(self):
+        with self.assertRaises(vision.VisionError):
+            vision.picture_medium(PNG, self.client())
+
+
 class EmptyNamePointedTest(FakeServer, unittest.TestCase):
     reply = json.dumps({"object": " "})
 
@@ -228,3 +255,40 @@ class AspectsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PhotoDescriptionTest(unittest.TestCase):
+    """Back to photo with nothing written: the vision model says what the picture shows so the
+    photo keeps its subjects, colours, setting and light."""
+
+    class Client:
+        def __init__(self, reply=None, error=None):
+            self.reply, self.error, self.messages = reply, error, None
+
+        def chat(self, messages, json_mode=False, temperature=0.4):
+            self.messages = messages
+            if self.error is not None:
+                raise self.error
+            return self.reply
+
+    def test_the_picture_is_described_in_plain_words(self):
+        client = self.Client(reply='  "A red barn beside a green field,\n orange sunset sky."  ')
+        text = vision.describe_for_photo(PNG, client=client)
+        self.assertEqual(text, "A red barn beside a green field, orange sunset sky.")
+        system, user = client.messages
+        self.assertEqual(user["images"], [base64.b64encode(PNG).decode()])
+        for word in ("subjects", "colours", "setting", "light"):
+            self.assertIn(word, system["content"])
+
+    def test_a_lead_in_is_dropped(self):
+        # Back to photo already says "It shows …"
+        text = vision.describe_for_photo(PNG, client=self.Client(
+            reply="The image shows a dark grey river with teal streaks."))
+        self.assertEqual(text, "A dark grey river with teal streaks.")
+
+    def test_no_words_or_a_failed_model_is_a_vision_error(self):
+        from krita_atelier.prompting.llm import LlmError
+        with self.assertRaises(vision.VisionError):
+            vision.describe_for_photo(PNG, client=self.Client(reply="  "))
+        with self.assertRaises(vision.VisionError):
+            vision.describe_for_photo(PNG, client=self.Client(error=LlmError("down")))

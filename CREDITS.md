@@ -35,6 +35,13 @@ on Wikimedia Commons whose file page states it is in the public domain;
 licence, and `tests/test_paintings.py` refuses any work that is not public domain or whose
 painter died in 1956 or later.
 
+## Style examples
+
+The examples of the **Popular** tab (`krita_atelier/assets/styles/`) were rendered by this plugin
+with ZavyChroma XL, one shared scene per style (`scripts/render_styles.py`); none is a copy of a
+work. Studio, game and author names only describe a style in the prompt; they belong to their
+owners, and the plugin is not affiliated with any of them.
+
 ## Models
 
 The licence column says where it was checked. "Model card" means it was not checked for this file:

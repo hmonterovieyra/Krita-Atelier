@@ -1,6 +1,6 @@
 import unittest
 
-from krita_atelier.prompting.enhancer import (TECHNIQUES, emphasis, enhance, fix_bare_weights,
+from krita_atelier.prompting.enhancer import (TECHNIQUES, detect_language, emphasis, enhance, fix_bare_weights,
                                               restore_emphasis)
 
 
@@ -65,6 +65,25 @@ class EnhanceLanguageTest(unittest.TestCase):
         result = enhance("a ferret holding playing cards")
         self.assertEqual(result.language, "en")
         self.assertEqual(result.warnings, [])
+
+
+class DetectLanguageTest(unittest.TestCase):
+    """detect_language weighs Spanish against English evidence; short fields count too."""
+
+    def test_short_spanish_fields_are_spanish(self):
+        for text in ("camisa azul", "el gato gris", "pelo corto rizado", "mirando hacia abajo",
+                     "sonrisa triste", "un vestido rojo", "corriendo", "chaqueta de cuero negra"):
+            self.assertEqual(detect_language(text), "es", text)
+
+    def test_english_stays_english(self):
+        for text in ("a ferret holding playing cards", "blue shirt", "red dress", "cat",
+                     "a woman with a red dress on the beach", "looking down", "",
+                     "a portrait of Frida Kahlo in Coyoacán", "golden hour, soft light"):
+            self.assertEqual(detect_language(text), "en", text)
+
+    def test_mixed_text_follows_the_stronger_side(self):
+        self.assertEqual(detect_language("the old cantina with a taco stand on the street"), "en")
+        self.assertEqual(detect_language("un gato con un sombrero, cinematic"), "es")
 
 
 class EnhancePaintingTest(unittest.TestCase):

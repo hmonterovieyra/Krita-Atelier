@@ -209,6 +209,14 @@ def union_masks(width, height, masks):
     return combined
 
 
+def intersect_masks(a, b):
+    """Per-pixel minimum of two same-sized masks: what both hold, keeping their grades (a graded
+    dark-areas mask limited to the user's selection)."""
+    if len(a) != len(b):
+        raise ValueError(f"masks differ in size: {len(a)} and {len(b)} bytes")
+    return bytes(map(min, a, b))
+
+
 def invert_mask(mask):
     """255 - value, so a white region becomes black (used to keep objects in colour)."""
     return bytes(255 - value for value in mask)
@@ -233,6 +241,14 @@ def depth_blur_area(depth, subject, sky=None, span=DEPTH_SPAN):
     centre = under[len(under) // 2]
     return bytes(0 if s >= 128 else min(255, abs(d - centre) * 255 // span)
                  for d, s in zip(depth, subject))
+
+
+def noise_bytes(count, seed, amount):
+    """`count` grey values spread evenly within `amount` of mid grey (128), the same for the same
+    seed: the grain layer, built in one go."""
+    import random
+    table = bytes(128 - amount + (value * (2 * amount + 1)) // 256 for value in range(256))
+    return random.Random(seed).randbytes(count).translate(table)
 
 
 def radial_mask(width, height, inner=0.45, feather=0.25):
@@ -629,3 +645,59 @@ def tile_boxes(width, height, tile=CLEANUP_TILE, overlap=CLEANUP_OVERLAP):
     tw, th = min(tile, width), min(tile, height)
     return [(x, y, tw, th) for y in _starts(height, tile, overlap)
             for x in _starts(width, tile, overlap)]
+
+
+FINISHING_STRENGTH_RANGE = (10, 200)  # percent; 100 is each finishing effect as first tuned
+
+
+def finishing_settings(effect, strength=100):
+    """The filter properties (tone, focus, depth of field) or layer opacity (vignette, grain) of a
+    finishing effect at `strength` percent: the filter's own values are scaled, so more is really
+    stronger (not only a more opaque layer)."""
+    lowest, highest = FINISHING_STRENGTH_RANGE
+    s = min(highest, max(lowest, strength)) / 100
+    if effect == "tone":  # lifted shadows (gamma above 1) and a lowered white point
+        return {"gammavalue": round(1 + 0.4 * s, 3), "outblackvalue": 0,
+                "outwhitevalue": round(255 - 5 * s)}
+    if effect == "focus":  # unsharp masking: original + amount x (original - blurred by radius)
+        return {"amount": round(1.0 * s, 3), "radius": 3}
+    if effect == "depth_of_field":
+        radius = max(1, round(16 * s))
+        return {"horizRadius": radius, "vertRadius": radius, "lockAspect": True}
+    if effect == "vignette":
+        return {"opacity": min(255, round(120 * s))}
+    if effect == "grain":
+        return {"opacity": min(255, round(90 * s))}
+    raise ValueError(f"unknown finishing effect {effect!r}")
+
+
+PHOTO_STRENGTH_RANGE = (0.1, 1.0)  # Back to photo: how far the canvas is repainted as a photo
+DEFAULT_PHOTO_STRENGTH = 0.5
+PHOTO_DENOISE = (0.2, 0.65)  # SDXL's denoise at the lowest and highest strength: above, the
+# repaint stops following the picture
+
+
+def photo_denoise(strength):
+    """SDXL's denoise for Back to photo at `strength` (PHOTO_STRENGTH_RANGE, linear)."""
+    low, high = PHOTO_STRENGTH_RANGE
+    if not low <= strength <= high:
+        raise ValueError(f"photo strength must be within {low}..{high}, got {strength}")
+    first, last = PHOTO_DENOISE
+    return round(first + (last - first) * (strength - low) / (high - low), 3)
+
+
+PHOTO_PASSES_RANGE = (1, 10)  # Back to photo run again on its own result: a drawing gets closer
+# to a photo each time, alternating SDXL and Klein worked best (the user's trials)
+
+
+def photo_passes(first, count, alternate=False):
+    """The model of each Back to photo pass: `first` ("sdxl" or "klein") `count` times, or, when
+    alternating, `count` rounds of both models from `first` (5 is 5 SDXL and 5 Klein passes)."""
+    low, high = PHOTO_PASSES_RANGE
+    if not low <= count <= high:
+        raise ValueError(f"passes must be within {low}..{high}, got {count}")
+    families = ("sdxl", "klein")
+    if first not in families:
+        raise ValueError(f"model must be one of {families}, got {first!r}")
+    other = families[1 - families.index(first)]
+    return [first, other] * count if alternate else [first] * count

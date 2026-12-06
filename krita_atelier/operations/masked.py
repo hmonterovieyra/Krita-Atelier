@@ -5,21 +5,22 @@ Requires Krita and PyQt5; import only from code running inside Krita.
 """
 from ..comfyui import workflows as wf
 from ..workbench.compose import add_refine_layer
-from . import _krita, mark, plan, progress
+from . import _krita, mark, mask_io, plan, progress
 
 STAGES = ("upload", "generate", "layers")
 
 
 def check_selection(selection, message):
-    if selection is None or selection.width() <= 0 or selection.height() <= 0:
+    if not mask_io.nonempty(selection):
         raise ValueError(message)
 
 
-def marked_region(doc, selection, operation="remove"):
+def marked_region(doc, selection, operation="remove", context=0.5):
     """(bbox, crop, grow, feather, mask) of a marked area: the selection's box, the crop around it
-    with context, and the softened mask of the crop (plan.mask_softening for `operation`)."""
+    with `context` (a share of its long side on each side, plan.crop_box), and the softened mask
+    of the crop (plan.mask_softening for `operation`)."""
     bbox = (selection.x(), selection.y(), selection.width(), selection.height())
-    crop = plan.crop_box(bbox, doc.width(), doc.height())
+    crop = plan.crop_box(bbox, doc.width(), doc.height(), margin_ratio=context)
     grow, feather = plan.mask_softening(bbox, operation)
     return bbox, crop, grow, feather, _krita.softened_mask(selection, crop, grow, feather)
 
@@ -58,7 +59,7 @@ def inpaint_selection(doc, selection, enhanced, seed, denoise, engine, settings,
         stages.start("layers")
         layer = add_refine_layer(doc, patch, mask, x=cx, y=cy, name=layer_name, mask_name=mask_name)
     if mark_operation is not None:
-        mark.discard_mark(doc, mark_operation)  # the job succeeded: this mark did its job
+        mark.consume(doc, mark_operation, selection)  # the job succeeded: its area is used up
     params = {"selection": list(bbox), "crop": list(crop), "work_size": [work_w, work_h],
               "grow": grow, "feather": feather, "denoise": denoise, "sharpen": sharpen}
     return layer, params

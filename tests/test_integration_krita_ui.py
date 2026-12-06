@@ -142,6 +142,70 @@ class KritaPanelTest(unittest.TestCase):
     def test_the_mark_message_names_the_operation_colour(self):
         self.assertIn(tr("colour.blue", "en"), self.r["prep_mark_replace"])
 
+    def test_the_klein_create_prompt_and_painters_description_are_prepared(self):
+        p = self.r["prepare_all"]
+        c = p["klein_create"]
+        self.assertEqual((c["shown"], c["original"], c["prepared"]),
+                         (True, tr("translation_original", "en",
+                                   text="un zorro en la nieve al amanecer"),
+                          tr("translation_text", "en", text="a fox in the snow at dawn")))
+        self.assertEqual((c["kinds"], c["prompt"]), (["klein"], "a fox in the snow at dawn"))
+        self.assertIn("These words describe the picture to create", c["about"])
+        m = p["klein_mix"]
+        self.assertEqual((m["shown"], m["kinds"], m["description"]),
+                         (True, ["klein"], "a woman in a red dress by a window"))
+        self.assertIn("These words describe what the picture shows", m["about"])
+
+    def test_every_free_text_is_prepared_the_same_way(self):
+        p = self.r["prepare_all"]
+        k = p["klein_spanish"]  # a Klein text is translated and improved in Klein's own phrasing
+        self.assertTrue(k["shown"])
+        self.assertEqual(k["original"], tr("translation_original", "en", text="hazlo acuarela"))
+        self.assertEqual(k["prepared"], tr("translation_text", "en",
+                                           text="turn it into a watercolour painting"))
+        self.assertEqual(k["kinds"], ["klein"])
+        self.assertEqual((k["field"], k["text"]), ("turn it into a watercolour painting",) * 2)
+        c = p["concept"]  # a SAM 3 field looks for the English noun phrase
+        self.assertTrue(c["shown"])
+        self.assertEqual(c["kinds"], ["concept"])
+        self.assertEqual((c["field"], c["text"]), ("blue shirt", "blue shirt"))
+        d = p["look_details"]
+        self.assertTrue(d["shown"])
+        self.assertEqual(d["kinds"], ["klein"])
+        self.assertIn("with a side part", d["words"])
+        self.assertNotIn("con raya al costado", d["words"])
+
+    def test_the_check_shows_whenever_the_model_changed_the_text(self):
+        e = self.r["prepare_all"]["sdxl_english"]
+        self.assertTrue(e["shown"])  # English too: it used to run silently
+        self.assertEqual(e["original"], tr("translation_original", "en", text="a blue vase"))
+        self.assertEqual(e["enhanced"], "LLM POSITIVE a red apple")
+
+    def test_keep_my_text_runs_the_users_words_and_is_remembered(self):
+        p = self.r["prepare_all"]
+        self.assertEqual(p["keep_label"], tr("keep_text", "en"))
+        self.assertEqual((tr("keep_text", "en"), tr("keep_text", "es")),
+                         ("Keep my text", "Usar mi texto"))
+        k = p["klein_keep"]
+        self.assertTrue(k["shown"])
+        self.assertEqual(k["prepared"], tr("translation_text", "en",
+                                           text="make the whole picture deep blue"))
+        self.assertEqual((k["field"], k["text"], k["asked"]), ("make it blue", "make it blue", 1))
+        self.assertTrue(k["notice_hidden"])
+        self.assertEqual(p["klein_keep_again"], {"box_hidden": True, "asked": 0,
+                                                 "text": "make it blue"})
+
+    def test_improve_follows_the_tabs_model(self):
+        p = self.r["prepare_all"]
+        self.assertEqual(p["improve_klein"], {"field": "replace it with a tall blue ceramic vase",
+                                              "kinds": ["klein"]})
+        self.assertEqual(p["improve_sdxl"], {"field": "LLM POSITIVE a red apple",
+                                             "kinds": ["sdxl"]})
+
+    def test_with_the_model_off_klein_reads_the_words_as_written(self):
+        self.assertEqual(self.r["prepare_all"]["model_off"],
+                         {"asked": 0, "box_hidden": True, "text": "hazlo sepia"})
+
     def test_editing_the_translation_keeps_it_in_the_field_without_running(self):
         e = self.r["translation_edit"]
         self.assertTrue(e["box_hidden"])
@@ -171,14 +235,40 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["colour_per_object"]["error"], "")
         self.assertIn("Atelier desaturate", self.r["colour_per_object"]["layers"])
 
+    def test_finish_finds_every_subject_and_takes_the_ones_picked(self):
+        f = self.r["finish_subjects"]
+        # the same job as Detect, with the subject field as its request
+        self.assertEqual((f["top"], f["children"]), ("woman", ["face", "hand"]))
+        self.assertFalse(f["subject_before"])
+        # two picked: the subject is their union at document size
+        self.assertEqual(f["union"], {"face": 255, "hand": 255, "woman_only": 0, "size": [120, 80]})
+        self.assertEqual(f["label"], tr("subjects_picked", "en", names="face, hand"))
+        self.assertTrue(f["preview"])
+        self.assertEqual(f["focus"]["error"], "")
+        # a job tags its layers with the image they came from ("Atelier focus · Background")
+        self.assertTrue(any(n.startswith("Atelier focus") for n in f["focus"]["layers"]),
+                        f["focus"]["layers"])
+        self.assertEqual(f["cleared"], {"subject": True, "label": tr("subject_none", "en")})
+        # a search by name replaces the picks: one subject at a time
+        self.assertEqual(f["by_name"]["picked"], 0)
+        self.assertEqual(f["by_name"]["label"], tr("subject_found", "en", name="cat", count=1))
+        self.assertEqual(f["by_name"]["at_cat"], 255)
+
     def test_finishing_from_the_docker_needs_effects_and_the_subject(self):
         self.assertEqual(self.r["finish_no_subject"], tr("error_no_subject", "en"))
         self.assertEqual(self.r["finish_none"], tr("error_no_finishing", "en"))
         f = self.r["finishing"]
         self.assertEqual(f["error"], "")
+        # every finishing runs as a job: the job line says it started and finished
+        self.assertEqual(f["jobs"], [tr("apply_finishing", "en")])
+        self.assertEqual(f["job_label"], tr("job_done", "en", job=tr("apply_finishing", "en")))
         self.assertIn("Atelier tone", f["layers"])
         self.assertIn("Atelier vignette", f["layers"])
         self.assertIn("Atelier focus", f["layers"])
+        # each effect's strength slider: off until its effect is chosen; 150 % of the vignette's
+        # usual opacity (120) reaches its layer
+        self.assertEqual((f["strength_off"], f["strength_on"]), (False, True))
+        self.assertEqual(f["vignette_opacity"], 180)
         plain, da3 = self.r["dof_plain"], self.r["dof_da3"]
         self.assertEqual((plain["error"], plain["depth_calls"]), ("", 0))
         self.assertEqual(plain["result"], tr("finishing_done", "en", count=1))
@@ -188,10 +278,21 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(da3["result"], tr("finishing_done", "en", count=1) + "\n" +
                          tr("finishing_depth", "en"))
 
+    def test_styles_klein_cannot_mix_are_not_offered_together(self):
+        c = self.r["style_clash"]
+        self.assertEqual((c["chosen"], c["shown"]), (["oil_impasto"], True))
+        self.assertEqual(c["text"], tr("catalog_clash", "en", new="Watercolor", old="Oil impasto"))
+        self.assertEqual(c["after"], [["oil_impasto", "chiaroscuro"], False])
+        self.assertEqual(self.r["style_clash_regions"], ["oil_impasto", "watercolor"])
+        self.assertEqual(self.r["style_clash_run"],
+                         {"error": tr("error_style_clash", "en").format(new="Watercolor",
+                                                                         old="Oil impasto"),
+                          "calls": 0})
+
     def test_the_confirm_summary_shows_the_recipe_and_the_estimate(self):
         c = self.r["confirm"]
         self.assertIn(tr("summary_style", "en", style=tr("painting", "en")), c)
-        self.assertIn(tr("summary_techniques", "en", techniques="oil_impasto 1, watercolor 1"), c)
+        self.assertIn(tr("summary_techniques", "en", techniques="oil_impasto 1, chiaroscuro 1"), c)
         self.assertIn(tr("summary_colour", "en", colour=tr("colour_sepia", "en")), c)
         self.assertIn(tr("finish_grain", "en"), c)
         self.assertIn("Estimate", c)
@@ -204,7 +305,7 @@ class KritaPanelTest(unittest.TestCase):
         m = self.r["mix"]
         self.assertEqual(m["error"], "")
         self.assertEqual([n for n in m["layers"] if n.startswith("Technique: ")],
-                         ["Technique: Oil impasto", "Technique: Watercolor"])
+                         ["Technique: Oil impasto", "Technique: Chiaroscuro"])
         self.assertTrue(m["result"].startswith(tr("mix_done", "en", layers="").strip()), m["result"])
         self.assertEqual(m["regions"], ["subject", "background"])
         self.assertEqual(m["masks"], ["background", "subject"])
@@ -220,6 +321,8 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(m["subject"], [255, 0])
         self.assertNotEqual(m["found_subject"], m["subject"])
         self.assertEqual(m["missing"], {"error": tr("error_no_region_subject", "en"), "calls": 0})
+        # one technique per region: it paints only the selection, the rest stays as it is
+        self.assertEqual(m["one"], {"regions": ["subject"], "error": ""})
 
     def test_applying_techniques_needs_a_description_when_the_model_cannot_write_it(self):
         n = self.r["mix_needs_description"]
@@ -231,6 +334,20 @@ class KritaPanelTest(unittest.TestCase):
         self.assertIn("70 % Vincent van Gogh", text)
         self.assertIn("30 % Watercolor", text)
         self.assertIn("swirling", text)  # each technique's own description
+
+    def test_painters_with_a_reference_painting_are_marked(self):
+        m = self.r["painting_mark"]
+        self.assertEqual(m["gogh"]["text"], "\u25c6 Vincent van Gogh")
+        self.assertEqual(m["gogh"]["tip"], tr("catalog_painting_tooltip", "en",
+                                              painting="The Starry Night (1889)"))
+        self.assertEqual(m["agnes"]["text"], "Agnes Martin")
+        self.assertEqual(m["agnes"]["tip"], tr("catalog_no_painting_tooltip", "en"))
+        self.assertEqual(m["legend"], tr("catalog_painting_legend", "en"))
+        self.assertTrue(m["legend_shown"])
+        self.assertIn(["\u25c6 Vincent van Gogh", tr("catalog_painting_tooltip", "en",
+                                                      painting="The Starry Night (1889)")],
+                      m["chosen"])  # JSON: lists
+        self.assertIn(["Watercolor", ""], m["chosen"])
 
     def test_describe_runs_only_on_request(self):
         n = self.r["mix_not_described"]
@@ -397,7 +514,7 @@ class KritaPanelTest(unittest.TestCase):
         e = self.r["examples"]
         self.assertEqual(e["labels"], [True, True])
         self.assertEqual(e["pixmaps"], [True, True])
-        self.assertEqual(e["results"], ["oil_impasto", "watercolor"])
+        self.assertEqual(sorted(e["results"]), ["chiaroscuro", "oil_impasto"])
         self.assertEqual(e["result"], tr("examples_done", "en", count=2))
         self.assertTrue(all(e["buttons"].values()))
 
@@ -490,10 +607,12 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["tabs"], [tr("group_" + g, "en") for g in groups])
         sections = {"create": ("create", "references", "techniques", "expand"),
                     "photo": ("straighten", "develop", "denoise", "sharpen", "finish",
-                              "upscale"),
-                    "people": ("portrait", "details", "faceswap"),
+                              "photoreal", "light", "upscale"),
+                    "people": ("portrait", "details", "limbs", "faceswap", "wardrobe", "hair",
+                               "expression"),
                     "landscape": ("landscape", "scene_cleanup"),
-                    "objects": ("detect", "remove", "replace", "modify", "add", "integrate"),
+                    "objects": ("detect", "background", "transfer", "remove", "replace", "modify",
+                                "humanize", "add", "integrate"),
                     "output": ("save", "settings")}
         self.assertEqual(self.r["sections"], {
             g: [tr("tab_" + k, "en") for k in keys] if keys else None
@@ -509,12 +628,13 @@ class KritaPanelTest(unittest.TestCase):
                          ("integrate", "integrate"),
                          ("expand", "expand"), ("upscale", "upscale_x2"),
                          ("finish", "apply_finishing"), ("faceswap", "swap_faces"),
-                         ("develop", "develop_auto")):
+                         ("develop", "develop_auto"), ("background", "background_change"),
+                         ("transfer", "transfer_bring")):
             self.assertIn(run, buttons[tab], tab)
         for tab in ("replace", "modify", "add", "integrate"):
             self.assertEqual(buttons[tab].count("mark_brush"), 1, tab)
             self.assertEqual(buttons[tab].count("clear_mark"), 1, tab)
-        # Remove holds its own mark; Clean up the photo and Smooth artifacts moved to Landscape
+        # Remove holds its own mark; Remove clutter and Smooth artifacts moved to Landscape
         self.assertEqual(buttons["remove"].count("mark_brush"), 1)
         self.assertNotIn("cleanup", buttons["remove"])
         scene = buttons["scene_cleanup"]
@@ -522,6 +642,229 @@ class KritaPanelTest(unittest.TestCase):
         for button in ("cleanup", "cleanup_find", "smooth", "smooth_find"):
             self.assertIn(button, scene)
         self.assertNotIn("mark_brush", buttons["create"])
+
+    def test_background_tab_removes_and_changes_the_background_behind_the_subject(self):
+        b = self.r["background_tab"]
+        self.assertEqual(b["sources"], ["colour", "gradient", "image", "generated"])
+        self.assertEqual(b["colour_fields"], [True, False])  # a colour: only the first one
+        self.assertEqual(b["no_subject"], {"error": tr("error_background_no_subject", "en"),
+                                           "calls": 0})
+        self.assertEqual(b["removed"]["top"], ["Photo", "Subject"])
+        self.assertFalse(b["removed"]["photo_visible"])
+        self.assertIn(tr("background_removed", "en"), b["removed"]["result"])
+        self.assertEqual(b["removed"]["error"], "")
+        self.assertEqual(b["gradient_fields"], {"colours": [True, True], "photo": False,
+                                                "text": False})
+        c = b["changed"]
+        self.assertEqual(c["error"], "")
+        self.assertEqual(c["top"], ["Photo", "Subject", "New background", "Subject",
+                                    "Subject light"])
+        self.assertEqual((c["light"], c["shadow"], c["klein"]), (0.3, False, False))
+        self.assertEqual(c["top_pixel"], [0, 0, 255, 255])  # BGRA: red at the top
+        self.assertEqual(c["bottom_pixel"], [255, 0, 0, 255])  # blue at the bottom
+        self.assertEqual(b["no_text"], {"error": tr("error_background_no_text", "en"),
+                                        "calls": 0})
+        self.assertEqual(b["no_photo"], tr("error_background_no_photo", "en"))
+
+    def test_transfer_tab_brings_the_other_images_selection_into_the_picture(self):
+        t = self.r["transfer_tab"]
+        if "no_source" in t:  # only when no other image was open before the reference
+            self.assertEqual(t["no_source"], tr("error_transfer_no_source", "en"))
+        self.assertTrue(t["sources_have_reference"])
+        self.assertTrue(t["sources_skip_front"])
+        self.assertEqual(t["no_object"], {"error": tr("error_transfer_no_object", "en"),
+                                          "calls": 1})
+        b = t["brought"]
+        self.assertEqual(b["error"], "")
+        self.assertEqual(b["top"], ["Picture", "Transferred object"])
+        self.assertEqual((b["box"], b["refine"]), ([10, 20, 100, 60], False))
+        self.assertIn(tr("transfer_done", "en"), b["result"])
+
+    def test_a_wide_panel_puts_the_groups_left_and_the_job_column_right(self):
+        w = self.r["wide_layout"]
+        self.assertFalse(w["start"])
+        self.assertEqual(w["wide"], {"wide": True, "west": True, "side_right": True,
+                                     "side_below": False})
+        self.assertEqual(w["narrow"], {"wide": False, "west": False, "side_right": False,
+                                       "side_below": True})
+
+    def test_light_lab_presets_fill_the_controls_and_light_the_picture(self):
+        li = self.r["light_tab"]
+        self.assertEqual(li["families"], ["time", "weather", "studio", "indoor", "cinematic",
+                                          "gels"])
+        self.assertEqual(li["engines"], ["layers", "klein", "iclight"])
+        self.assertEqual(li["regions"], ["whole", "subject", "background", "selection"])
+        self.assertEqual(li["loop_controls"], ["top_left", 35, 70, True, False])
+        self.assertEqual(li["setup"], {"roles": ["key", "rim"], "key": ["right", 3200],
+                                       "rim": ["back"]})
+        self.assertEqual(li["no_subject"], {"error": tr("error_light_no_subject", "en"),
+                                            "calls": 0})
+        lay = li["layers"]
+        self.assertEqual((lay["error"], lay["region"], lay["depth"], lay["depth_calls"]),
+                         ("", "whole", None, 0))
+        self.assertEqual(lay["top"], ["Photo", "Atelier light"])
+        self.assertIn(tr("light_done", "en"), lay["result"])
+        self.assertEqual(li["before"], [False, tr("light_before", "en")])
+        self.assertEqual(li["after"], [True, tr("light_after", "en")])
+        r = li["relight"]
+        self.assertEqual((r["error"], r["args"], r["region"]), ("", ["warm haze"], "whole"))
+        self.assertEqual(r["top"], ["Photo", "Atelier light", "Atelier relight"])
+        self.assertEqual(li["keep_enabled"], [False, True])  # IC-Light only
+        from krita_atelier.workbench import light as lt
+        co = li["coherence"]
+        self.assertEqual(co["sunset_mood"], lt.preset("time", "sunset").mood)
+        self.assertEqual(co["cold_mood"], "")  # 9000 K contradicts "red-orange sunset light"
+        self.assertEqual((co["gel_kelvin"], co["kelvin_back"]), (False, True))
+        self.assertEqual(co["engines"], {"layers": [False, True], "klein": [True, False],
+                                         "iclight": [True, False]})
+        m = li["iclight_missing"]
+        self.assertEqual((m["error"], m["keep"]), (tr("error_iclight_missing", "en"), True))
+        self.assertEqual(m["top"], ["Photo", "Atelier light", "Atelier relight"])
+        ic = li["iclight"]
+        self.assertEqual((ic["error"], ic["calls"]), ("", 2))
+        self.assertEqual(ic["top"], ["Photo", "Atelier light", "Atelier relight",
+                                     "Atelier relight"])
+        s = li["saved"]
+        self.assertEqual(s["families"][0], "user")
+        self.assertEqual((s["family"], s["preset"], s["kelvin"], s["file"]),
+                         ("user", "my loop", 3200, True))
+        self.assertEqual(s["result"], tr("light_saved", "en").format(name="my loop"))
+
+    def test_humanize_marks_which_animal_or_object_to_change(self):
+        w = self.r["humanize_tab"]["which"]
+        self.assertEqual(w["layer"], "Atelier mark: who")
+        self.assertEqual(w["button"], tr("humanize_who_mark", "en"))
+        self.assertEqual(w["tooltip"], tr("humanize_who_tooltip", "en"))
+        self.assertTrue(w["busy"])  # off while a job runs
+        self.assertTrue(w["cleared"])
+
+    def test_a_marked_subject_is_named_by_the_vision_model_when_the_word_is_empty(self):
+        from krita_atelier.workbench import humanize as hz
+        n = self.r["humanize_tab"]["named"]
+        self.assertEqual(n["pointers"], ["stroke", "stroke"])  # one picture per marked thing
+        # the model's word is used once: the field and the mark start from zero after the run
+        self.assertEqual((n["field"], n["args"], n["error"]), ("", ["cat"], ""))
+        self.assertFalse(n["mark_after"])
+        self.assertEqual(n["again"], {"args": ["dog"], "named": 3})
+        self.assertEqual(n["typed"], {"field": "fox", "named": 3, "mark": True})
+        self.assertTrue(n["looked"])  # the picture went to the vision model for its style
+        self.assertEqual(n["medium"], str(hz.Medium(False, "pencil sketch")))
+        self.assertIn(tr("humanize_medium", "en", medium="pencil sketch"), n["result"])
+        u = n["unknown"]  # the vision model fails: Humanize still runs, without a style
+        self.assertTrue(u["ran"])
+        self.assertIsNone(u["medium"])
+        self.assertIn(tr("humanize_medium_unknown", "en"), u["result"])
+        self.assertEqual(n["kinds_error"], tr("error_humanize_kinds", "en", names="cat, teapot"))
+        self.assertFalse(n["kinds_ran"])
+        self.assertEqual(n["model_off"], tr("error_humanize_subject", "en"))
+
+    def test_humanize_sends_the_subject_the_level_and_the_options(self):
+        from krita_atelier.workbench import humanize as hz
+        h = self.r["humanize_tab"]
+        self.assertEqual(h["empty_error"], tr("error_humanize_subject", "en"))
+        self.assertEqual(h["defaults"], {"kind": "animal", "room": 10,
+                                         "strengths": dict.fromkeys(hz.ASPECTS, 50),
+                                         "sliders_on": list(hz.DEFAULT_ASPECTS),
+                                         "aspects": list(hz.DEFAULT_ASPECTS),
+                                         "keep": list(hz.TRAITS)})
+
+        def summary(each):
+            return tr("humanize_summary", "en", changes=", ".join(tr(
+                "humanize_trait", "en", trait=tr("humanize_aspect." + a, "en"), percent=v,
+                level=tr("humanize_level." + hz.LEVELS[hz.level(v) - 1], "en").lower())
+                for a, v in each.items()))
+        self.assertEqual(h["summary_50"], summary(dict.fromkeys(hz.DEFAULT_ASPECTS, 50)))
+        self.assertEqual(h["summary_80"], summary(dict.fromkeys(hz.DEFAULT_ASPECTS, 80)))
+        self.assertEqual(h["summary_each"], summary({"eyes": 80, "limbs": 80, "posture": 30}))
+        self.assertIn("Eyes 80 % (full)", h["summary_each"])
+        self.assertEqual(h["nothing_summary"], tr("humanize_nothing", "en"))
+        c = h["call"]
+        self.assertEqual(h["error"], "")
+        self.assertEqual((c["args"], c["kind"], c["strength"], c["room"], c["variants"]),
+                         (["dog"], "animal", {"eyes": 80, "limbs": 80, "posture": 30}, 0.1, 2))
+        self.assertIsNone(c["medium"])  # the local model is off: no style is detected
+        self.assertEqual(c["enabled"], ["eyes", "limbs", "posture"])
+        self.assertEqual(c["keep"], ["fur", "tail"])
+        # standing upright at 30 % only sits it up straighter: its shape is not said to change
+        self.assertNotIn(tr("humanize_shape_changed", "en"), h["result"])
+        o = h["object"]
+        self.assertEqual((o["skin_enabled"], o["keep_enabled"], o["call_kind"]),
+                         (False, False, "object"))
+        self.assertNotIn("skin", o["enabled"])
+        self.assertFalse(o["legs_enabled"])  # an object's legs come with standing upright
+
+    def test_each_look_tab_marks_who_to_change(self):
+        w = self.r["looks_tab"]["who"]
+        self.assertEqual(w["layer"], "Atelier mark: who")
+        self.assertEqual(w["buttons"], [tr("look_who_mark", "en")] * 3)
+        self.assertEqual(w["tooltip"], tr("look_who_tooltip", "en"))
+        self.assertTrue(w["busy"])  # off while a job runs
+        self.assertTrue(w["cleared"])
+
+    def test_each_hairstyle_shows_its_thumbnail_and_the_chosen_one_a_preview(self):
+        from krita_atelier.catalog import looks
+        lr = self.r["looks_tab"]
+        self.assertEqual(lr["hair_preview_none"], {"text": tr("look_hair_no_preview", "en"),
+                                                   "pixmap": False})
+        p = lr["hair_preview"]
+        self.assertEqual((p["icons"], p["items"]), (len(looks.HAIRSTYLES), len(looks.HAIRSTYLES)))
+        self.assertFalse(p["none_icon"])  # "(my words only)" has no picture
+        self.assertTrue(p["bob_icon"])
+        self.assertEqual(p["size"], [128, 128])
+        self.assertEqual(p["tooltip"], tr("look_hair_preview_tooltip", "en"))
+        self.assertEqual(p["wardrobe_icons"], 0)  # only the hairstyles have thumbnails
+
+    def test_wardrobe_hair_and_expression_tabs_send_the_look_and_the_region(self):
+        lk = self.r["looks_tab"]
+        self.assertEqual(lk["tabs"], ["expression", "hair", "wardrobe"])
+        self.assertEqual(lk["empty"], {"error": tr("error_look_empty", "en"), "calls": 0})
+        self.assertEqual(lk["reduces"], {"error": tr("error_wardrobe_reduces", "en"), "calls": 0})
+        h = lk["hair"]
+        self.assertEqual(h["error"], "")
+        self.assertEqual(h["args"], ["a chin-length bob, golden blonde, with a side part"])
+        self.assertEqual((h["room"], h["variants"], h["region"]), (0.2, 2, None))
+        self.assertEqual(h["top"], ["Photo", "Atelier hair variants"])
+        self.assertIn(tr("look_variants_done", "en"), h["result"])
+        self.assertEqual(lk["colour_only"], ["the same hairstyle, natural grey"])
+        from krita_atelier.catalog import looks as hair_cat
+        hc = lk["hair_coherence"]
+        self.assertEqual(hc["buzz_colours"], [None] + list(hair_cat.hair_colours("buzz_cut")))
+        self.assertEqual(hc["colour"], None)
+        self.assertEqual(hc["long_colours"], [None] + list(hair_cat.HAIR_COLOURS))
+        self.assertEqual(hc["kept"], "blue")
+        e = lk["expression"]
+        self.assertEqual((e["error"], e["args"], e["region"], e["has_room"]),
+                         ("", ["a warm, gentle smile"], True, False))
+        self.assertIn(tr("look_done", "en"), e["result"])
+        self.assertEqual(e["intensity"], 3)
+        self.assertEqual(lk["intensity_default"],
+                         {"value": 3, "range": [1, 5], "label": tr("look_intensity.3", "en"),
+                          "tooltip": tr("look_intensity_tooltip", "en"), "others": [True, True]})
+        self.assertEqual(lk["intensity_strong_label"], tr("look_intensity.5", "en"))
+        self.assertEqual(lk["intensity_strong"], 5)
+        from krita_atelier.catalog import looks as cat
+        c = lk["expression_coherence"]
+        self.assertEqual(c["emotions"], [None] + list(cat.EMOTIONS))
+        self.assertEqual(c["sad_actions"], [None] + list(cat.face_actions("sad")))
+        self.assertNotIn("wink", c["sad_actions"])
+        self.assertEqual(c["all_actions"], [None] + list(cat.FACE_ACTIONS))
+        self.assertEqual(c["sad"], [["a sad expression"], "the eyes looking to the left"])
+        self.assertEqual(c["kept_on_change"], "look_left")
+        self.assertEqual(c["no_emotion"], {"intensity_enabled": False, "args": [""],
+                                           "extra": "a playful wink"})
+        self.assertEqual((c["wink_dropped"], c["intensity_back"]), (None, True))
+        self.assertEqual(c["placeholder"], tr("look_details_placeholder_expression", "en"))
+        self.assertNotIn("smile", c["placeholder"])  # the hint never suggests an expression
+        self.assertEqual(c["action_label"], tr("look_action_tooltip", "en"))
+        wc = lk["wardrobe_coherence"]
+        self.assertEqual(wc["clothes"], [None] + list(cat.OUTFITS))
+        self.assertEqual(wc["hat"], [None] + list(cat.GARMENT_LOOKS["hat"]))
+        self.assertEqual(wc["hat_call"], [["a fedora"], "hat"])
+        self.assertEqual(wc["photo"], {"choice_enabled": False, "args": [""]})  # fedora ignored
+        self.assertTrue(wc["choice_back"])
+        w = lk["wardrobe"]
+        self.assertEqual((w["error"], w["args"], w["garment"], w["reference"], w["room"]),
+                         ("", [""], "jacket", True, 0.05))
 
     def test_change_face_puts_the_reference_face_on_every_face_or_the_selected_ones(self):
         self.assertEqual(self.r["faceswap_no_reference"],
@@ -591,7 +934,7 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(g["top_level"], ["Background", "Generated"])
         self.assertTrue(g["existing_unchanged"])
         self.assertIn(tr("result_layer", "en", layer="Generated"), g["result"])
-        self.assertIn("ui.atelier", g["result"])
+        self.assertIn(os.sep + "Recipes" + os.sep + "ui · ", g["result"])  # not next to the photo
         self.assertEqual(g["error"], "")
         self.assertEqual(g["job"], tr("job_done", "en", job=tr("generate", "en")))
 
@@ -641,6 +984,14 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(f["area"], tr("area.mark", "en"))
         self.assertEqual(f["remove_area"], tr("area.none", "en"))  # Remove keeps its own mark
         self.assertEqual(c["clean"], {"error": "", "layers": ["Cleaned"], "mark_left": False})
+        # Remove with Klein comes first: the ticked kinds and the user's words, no mark
+        k = c["klein"]
+        self.assertEqual((k["args"], k["error"], k["added"]),
+                         ([["poles", "cars"], " a red kiosk "], "", 1))
+        self.assertEqual(k["texts"], [tr("cleanup_klein", "en"), tr("cleanup", "en")])
+        self.assertEqual(k["primary"], [True, False])  # the mark's fill is the second way
+        self.assertEqual(c["klein_nothing"], {"error": tr("error_cleanup_no_category", "en"),
+                                              "calls": 0})
         self.assertEqual((c["fills"], c["fill_default"], c["fill_sent"]), (["mat", "lama"], "mat", "mat"))
         p = c["pieces"]  # the pole found is one piece in the mark's panel, named by its kind
         self.assertEqual(p["names"], [tr("clutter.poles", "en")])
@@ -675,6 +1026,31 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual((h["draws"], h["error"]), (1, ""))
         self.assertEqual(h["result"], tr("develop_hdr_done", "en", look=tr("hdr.dramatic", "en")))
         self.assertIn("Detail", h["group"])  # the gritty-detail layer shows
+
+    def test_develop_only_in_the_selection(self):
+        z = self.r["develop_tab"]["zone"]
+        self.assertEqual((z["no_selection"], z["checked"]), (tr("error_no_selection_zone", "en"), False))
+        self.assertEqual(z["error"], "")
+        self.assertTrue(z["button"])
+        self.assertGreater(sum(z["left"]), sum(z["left_before"]), z)  # inside: developed
+        self.assertEqual(z["right"], z["right_before"], z)  # outside: as it was
+        # a new selection is followed at the next slider move: the old zone is back as it was
+        self.assertEqual(z["moved_left"], z["left_before"], z)
+        self.assertGreater(sum(z["moved_right"]), sum(z["right_before"]), z)
+        self.assertGreater(sum(z["whole_right"]), sum(z["right_before"]), z)  # unticked: all
+        self.assertFalse(z["button_off"])
+
+    def test_develop_with_klein_sends_goals_and_sliders_then_sliders_fine_tune(self):
+        k = self.r["develop_tab"]["klein"]
+        self.assertEqual((k["args"], k["sent"], k["error"]), ([["sky"]], [40, 20], ""))
+        # the sliders went into Klein's result: back to zero, Detail kept (Klein's is not)
+        self.assertEqual(k["values"], {"brightness": 0, "contrast": 0, "shadows": 0,
+                                       "highlights": 0, "local_contrast": 0, "detail": 20,
+                                       "vibrance": 0})
+        self.assertEqual(k["layers"], ["Atelier develop (Klein)", "Atelier develop"])
+        self.assertEqual(k["result"], tr("develop_klein_done", "en"))
+        self.assertEqual(self.r["develop_tab"]["klein_nothing"],
+                         {"error": tr("error_develop_klein_nothing", "en"), "calls": 0})
 
     def test_develop_tab_is_live_automatic_and_reset(self):
         d = self.r["develop_tab"]
@@ -859,8 +1235,10 @@ class KritaPanelTest(unittest.TestCase):
                          ("right", 0.5, 0.45, False))
         self.assertEqual(s["layers"], ["Integrated colour", "Integrated object"])
         self.assertEqual((s["shadow_ticked"], s["contact_shadow"]), (True, True))  # on by default
-        self.assertFalse(i["strength_with_klein"])  # Klein has no repaint strength
-        self.assertEqual(i["klein"], {"klein": True, "error": ""})
+        self.assertEqual(i["strength_with_klein"], {"enabled": True, "value": 1.0,
+                                                    "range": [0.1, 1.0]})
+        self.assertEqual(i["klein"], {"klein": True, "error": "", "strength": 0.7})
+        self.assertEqual(i["sdxl_strength_back"], 0.45)  # each model keeps its own value
         self.assertEqual(i["no_area"], tr("error_no_mask_integrate", "en"))
         self.assertEqual(i["describe_button"], {"text": "the yellow square", "error": "", "calls": 0})
         self.assertEqual(i["auto_described"], {"args": ["the yellow square"],
@@ -944,8 +1322,9 @@ class KritaPanelTest(unittest.TestCase):
     def test_model_menus_choose_klein_per_tab(self):
         m = self.r["model_menus"]
         self.assertEqual(m["tabs"], ["create", "techniques", "remove", "replace", "modify", "add",
-                                     "integrate", "expand", "details", "faceswap"])
-        self.assertEqual(m["defaults"], ["sdxl"] * 10)
+                                     "integrate", "expand", "photoreal", "background", "details",
+                                     "faceswap"])
+        self.assertEqual(m["defaults"], ["sdxl"] * 12)
         self.assertEqual(m["fixed"], ["expand", "details"])
         self.assertEqual(m["klein_item_missing"], False)
         self.assertEqual(m["klein_tooltip_missing"], tr("model_klein_missing", "en", files=(
@@ -967,15 +1346,37 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(k["remove"], {"call": "edit_marked", "kind": "remove",
                                        "text": "the yellow square"})
         self.assertFalse(k["remove_fill_sdxl"])  # SDXL never needs a name
-        self.assertEqual(k["remove_fill"], {"enabled": True, "text": "", "fill": True,
-                                            "described": 0, "error": ""})
+        # nothing named: Clean up's MAT fill on the remove mark, not Klein (which kept the flat
+        # grey patch as an object on a real photo)
+        lm = k["limbs"]  # Fix limbs: People, the text and a mark first, then Klein's fix_limbs
+        self.assertEqual(lm["group"], "people")
+        self.assertEqual(lm["empty"], tr("error_empty_limbs", "en"))
+        self.assertEqual(lm["no_mask"], tr("error_no_mask_limbs", "en"))
+        self.assertEqual(lm["call"], {"text": "both arms raised above the head", "error": "",
+                                      "layers": ["Fixed limbs"]})
+        self.assertEqual(k["remove_fill"], {"enabled": True, "klein_calls": 0, "described": 0,
+                                            "cleaned": {"operation": "remove", "fill": "mat",
+                                                        "layer": ["Removed object",
+                                                                  "Removed area"]}})
+        erase = k["remove_erase"]
+        self.assertEqual((erase["klein_calls"], erase["fill"], erase["cleaned"], erase["error"]),
+                         (1, True, 0, ""))
+        self.assertEqual(list(erase["args"])[-2:], ["remove", ""])
         self.assertTrue(k["remove_fill_with_enabled"])
         self.assertEqual(k["remove_fill_with"], {"text": "la pared beige", "fill": True})
-        self.assertEqual(k["sdxl_only_disabled"], {"techniques": False, "modify": False,
+        self.assertEqual(k["sdxl_only_disabled"], {"techniques": False,
+                                                   "modify": [True, 1.0, 1.0],
                                                    "faceswap": False})
         self.assertEqual(k["sdxl_again_enabled"], True)
         # Intensity stays usable with Klein (the opacity of its repaint) and reaches 1 there only
         self.assertEqual(k["strength_with_klein"], {"enabled": True, "max": 1.0})
+        self.assertEqual(k["paintings_klein"], {"enabled": True, "checked": True,
+                                                "text": tr("technique_paintings", "en")})
+        self.assertFalse(k["paintings_sdxl"])  # SDXL has no image 2
+        p = k["painting_mix"]
+        self.assertEqual((p["use_paintings"], p["error"]), (True, ""))
+        self.assertIn(tr("painting_used", "en", painter="Vincent van Gogh",
+                         title="The Starry Night", year="1889"), p["result"])
         self.assertEqual(k["strength_max_sdxl"], 0.95)
         # back on SDXL the people model option follows its install state again (not installed here)
         self.assertEqual(k["people_model_after_toggle"], False)
@@ -998,6 +1399,7 @@ class KritaPanelTest(unittest.TestCase):
     def test_remove_and_add_object_with_selection(self):
         self.assertEqual(self.r["remove"]["top_level"][-1], "Removed object")
         self.assertEqual(self.r["remove"]["error"], "")
+        self.assertTrue(self.r["remove"]["selection_used_up"])  # the selection it used is gone
         a = self.r["add_object"]
         self.assertEqual(a["error"], "")
         self.assertEqual(a["top_level"][-2:], ["Added object", "AI refine"])
@@ -1087,6 +1489,13 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(self.r["picker_search_first"], ["pablo_picasso:tauromaquia"])
         self.assertTrue(self.r["picker_style_mode_has_surrealism"])
         self.assertTrue(self.r["picker_painter_mode_has_matta"])
+        popular = self.r["picker_popular"]
+        self.assertEqual(popular["tabs"], ["By style", "By painter", "Popular"])
+        self.assertTrue(popular["has_minecraft"])
+        self.assertTrue(popular["first_expanded"])
+        self.assertTrue(popular["heading_chosen"])  # nothing added
+        self.assertFalse(popular["heading_example"])
+        self.assertEqual(popular["style_example"], [True, True])
 
     def test_picker_choices_reach_the_enhancer(self):
         e = self.r["picker_enhance"]
@@ -1105,6 +1514,75 @@ class KritaPanelTest(unittest.TestCase):
     def test_mark_with_brush_paints_even_after_the_eraser(self):
         self.assertEqual(self.r["brush_reset"], {"preset": "BASIC-1", "blend": "normal",
                                                  "opacity": 1.0, "eraser_on": False})
+
+    def test_every_mask_panel_has_line_and_polygon(self):
+        p = self.r["mask_polygon"]
+        self.assertEqual(p["buttons"], [tr("mask_line", "en"), tr("mask_polygon", "en")])
+        self.assertTrue(p["portrait"])
+        self.assertTrue(p["details"])  # Enhance details has the same tools as every mark
+        self.assertEqual([k for k, ok in p["chips"].items() if not ok], [])  # chip = paint
+        self.assertEqual(p["status"], tr("mask_polygoning", "en", part=tr("tab_remove", "en")))
+        self.assertFalse(p["old_selection_painted"])  # only a new polygon counts
+        self.assertEqual((p["painted"], p["outside"]), (255, 0))  # the polygon is in the mark
+        self.assertEqual((p["taken_away"], p["still_there"]), (0, 255))  # Polygon −
+        self.assertFalse(p["selection_left"])  # cleared for the next polygon
+        self.assertEqual(p["line_status"], tr("mask_lining", "en", part=tr("tab_remove", "en")))
+        self.assertEqual(p["after_line"], 0)  # Line chosen: a new selection is left alone
+        self.assertTrue(p["kept_selection"])
+
+    def test_back_to_photo_on_the_whole_picture_or_the_selection(self):
+        b = self.r["back_to_photo"]
+        self.assertEqual((b["group"], b["button"]), ("photo", tr("back_to_photo", "en")))
+        self.assertEqual(b["strength"], [0.1, 1.0, 0.5])
+        self.assertEqual(b["no_selection"], {"error": tr("error_no_selection_zone", "en"),
+                                             "calls": 0})
+        s = b["sdxl"]
+        self.assertEqual(s["error"], "")
+        self.assertEqual(s["call"], {"klein": False, "strength": 0.7, "zone": [120, 80, 255, 0],
+                                     "description": "", "has_settings": True})
+        self.assertIn("Back to photo", s["layers"])
+        k = b["klein"]
+        self.assertEqual(k["error"], "")
+        self.assertEqual((k["call"]["klein"], k["call"]["zone"]), (True, None))
+        self.assertFalse(k["improve_enabled"])  # Klein reads the user's words as written
+        self.assertTrue(b["alternate_at_one"])  # one pass alternating: one SDXL and one Klein
+        # 3 passes alternating from SDXL: each runs both models
+        self.assertEqual(b["passes"]["models"], ["sdxl", "klein"] * 3)
+        self.assertEqual(b["passes"]["error"], "")
+        self.assertEqual(b["passes"]["layers"][-6:],
+                         [f"Back to photo (pass {n} of 6)" for n in range(1, 7)])
+        # "What it shows" left empty: the picture is described first and that text is used
+        caption = "a red barn beside a green field under an orange sunset sky"
+        self.assertEqual(b["described"], {"asked": 1, "png": True, "field": caption,
+                                          "description": caption, "error": ""})
+        self.assertEqual(b["not_described"], {"asked": 1, "description": ""})
+
+    def test_a_mark_used_up_forgets_its_pieces_and_refine_edge(self):
+        m = self.r["mark_life"]
+        self.assertEqual((m["calls"], m["error"]), (1, ""))
+        self.assertIn("mark:remove", m["applied"])  # Touch to remove goes out before the job
+        self.assertFalse(m["mark_left"])
+        self.assertEqual((m["refine_left"], m["picking_left"]), ([], []))
+        self.assertEqual(m["refine_after_new_mark"], [])  # a new mark: Refine starts from it
+        self.assertEqual(self.r["mark_life_area"], tr("area.none", "en"))  # current after a job
+        self.assertEqual(m["klein_no_area"], {"error": tr("error_no_selection_remove", "en"),
+                                              "jobs": []})  # said before any job starts
+        self.assertEqual(self.r["subject_other_photo"], {"error": tr("error_no_subject", "en"),
+                                                         "forgotten": True})
+
+    def test_another_photo_starts_with_empty_texts_and_each_keeps_its_own(self):
+        s = self.r["switch"]
+        self.assertEqual(s["same"]["prompt"], "a red boat")
+        self.assertEqual({k: s["new"][k] for k in ("prompt", "remove", "subject", "details",
+                                                    "light")},
+                         {"prompt": "", "remove": "", "subject": "", "details": "", "light": ""})
+        self.assertEqual((s["new"]["seed"], s["new"]["folder"], s["new"]["url"], s["new"]["spin"]),
+                         ("42", "/tmp/atelier-out", s["url"], 75))
+        self.assertEqual({k: s["back"][k] for k in ("prompt", "remove", "subject", "details",
+                                                     "light")},
+                         {"prompt": "a red boat", "remove": "lamp post", "subject": "cat",
+                          "details": "blue coat", "light": "warm sunset"})
+        self.assertEqual(s["back_b"], "a castle")
 
     def test_docker_wraps_the_panel(self):
         self.assertEqual(self.r["docker"], {"title": "Krita Atelier", "panel": "AtelierPanel"})

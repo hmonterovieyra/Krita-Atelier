@@ -16,22 +16,14 @@ from PyQt5.QtCore import QByteArray
 from PyQt5.QtGui import QColor, QImage
 
 from ..workbench import nodes
-from . import plan
+from . import _krita, mask_io, plan
 
+# who: which person Wardrobe, Hair and Expression change; limbs: what Fix limbs redraws
 OPERATIONS = ("remove", "replace", "modify", "add", "details", "integrate", "cleanup",
-              "smooth")
+              "smooth", "who", "limbs")
 MARK_LAYER = "Atelier mark"  # Phase 1 name, and prefix of the per-operation names
 MARK_NAMES = {operation: f"{MARK_LAYER}: {operation}" for operation in OPERATIONS}
-MARK_COLORS = {
-    "remove": (230, 30, 30),   # red
-    "replace": (40, 110, 230),  # blue
-    "modify": (40, 170, 90),   # green
-    "add": (235, 190, 30),     # yellow
-    "details": (240, 140, 20),  # orange: what Enhance details repaints
-    "integrate": (150, 70, 210),  # purple: the object Integrate blends into the scene
-    "cleanup": (0, 200, 220),  # cyan: what Clean up the photo fills
-    "smooth": (255, 90, 170),  # pink: what Smooth artifacts fills from around
-}
+from ..workbench.mark_colours import MARK_COLORS  # noqa: E402 - one table (the panel's chips)
 MARK_OPACITY = 128  # about 50 %: the image stays visible under the paint
 BRUSH_TOOL = "KritaShape/KisToolBrush"
 ERASE_MODE = "erase_action"  # Krita's eraser-mode toggle (E)
@@ -60,12 +52,63 @@ def _is_mark(node):
 def find_mark(doc, operation=None):
     """The mark of `operation`; without an operation, the first mark layer of any operation."""
     name = mark_name(operation) if operation is not None else None
-    return next((node for node in doc.rootNode().childNodes()
-                 if _is_mark(node) and (name is None or node.name() == name)), None)
+    return next((node for node in marks(doc) if name is None or node.name() == name), None)
+
+
+def _walk(node):
+    for child in node.childNodes():
+        yield child
+        if child.type() == "grouplayer":
+            yield from _walk(child)
 
 
 def marks(doc):
-    return [node for node in doc.rootNode().childNodes() if _is_mark(node)]
+    """Every mark, also one the user moved into a group (it was missed: a second mark was made
+    and the moved one reached the engine)."""
+    return [node for node in _walk(doc.rootNode()) if _is_mark(node)]
+
+
+PREVIEW_LAYER = "Atelier preview"  # Detect's coloured preview (operations.preview)
+POINTS_LAYER = "Atelier points"  # SAM's + / - points (operations.mask_points)
+MASKS_GROUP_SUFFIX = " masks"  # "Atelier face N masks", "Atelier landscape masks"
+
+
+def is_helper(node):
+    """A layer the plugin shows over the photo while working, never part of the photo: a mark,
+    the Detect preview, SAM's points or a group of masks (Portrait, Landscape)."""
+    name = node.name()
+    return (_is_mark(node) or name in (PREVIEW_LAYER, POINTS_LAYER)
+            or (name.startswith("Atelier") and name.endswith(MASKS_GROUP_SUFFIX)))
+
+
+def helpers(doc):
+    return [node for node in doc.rootNode().childNodes() if is_helper(node)] + \
+        [node for node in marks(doc) if node.parentNode().uniqueId()
+         != doc.rootNode().uniqueId()]  # a mark moved into a group
+
+
+@contextmanager
+def helpers_hidden(doc, hide=()):
+    """Every helper (and the layers in `hide`) hidden while the photo is read, shown again
+    afterwards: the one way the plugin reads what the photo is."""
+    hidden = [node for node in helpers(doc) if node.visible()]
+    hidden += [node for node in hide if node.visible() and node not in hidden]
+    for node in hidden:
+        node.setVisible(False)
+    try:
+        doc.refreshProjection()
+        yield
+    finally:
+        for node in hidden:
+            node.setVisible(True)
+        if hidden:
+            doc.refreshProjection()
+
+
+def photo(doc, hide=()):
+    """The photo as the screen shows it without the helpers (or `hide`), an ARGB32 QImage."""
+    with helpers_hidden(doc, hide):
+        return _krita.projection(doc)
 
 
 def ensure_mark(doc, operation="remove"):
@@ -106,6 +149,26 @@ def clear_mark(doc, operation="remove"):
 def discard_mark(doc, operation="remove"):
     """After a successful job the mark did its job: delete it (same as `clear_mark`)."""
     return clear_mark(doc, operation)
+
+
+def _same(a, b):
+    box = (a.x(), a.y(), a.width(), a.height())
+    if box != (b.x(), b.y(), b.width(), b.height()):
+        return False
+    return bytes(a.pixelData(*box)) == bytes(b.pixelData(*box))
+
+
+def consume(doc, operation, used):
+    """After a successful job, the area it used is used up: the active selection when that was
+    `used` (deselected; the mark, hidden by the user, was not used and stays), else this
+    operation's mark (deleted). A selection the job did not use stays."""
+    active = mask_io.active_selection(doc)
+    if used is not None and active is not None and _same(active, used):
+        doc.setSelection(None)
+        doc.refreshProjection()
+        return "selection"
+    clear_mark(doc, operation)
+    return "mark"
 
 
 def _painted(doc, operation="remove", graded=False):
@@ -155,20 +218,18 @@ def mask_selection(doc, operation="remove"):
     selection = mark_selection(doc, operation)
     if selection is not None:
         return selection
-    selection = doc.selection()
-    if selection is None or selection.width() <= 0 or selection.height() <= 0:
-        return None
-    return selection
+    return mask_io.active_selection(doc)
 
 
 @contextmanager
 def hidden_marks(doc, operation="remove"):
-    """Hide every mark while the operation reads the image (no mark may reach the engine).
+    """Hide every helper (is_helper) while the operation reads the image (none may reach the
+    engine).
 
     On failure all of them are shown again; on success the other operations' marks are shown and
     this operation's mark stays hidden (the caller discards it with `discard_mark`). With
     `operation=None` (a job without a mark of its own) every mark is shown again."""
-    current = [node for node in marks(doc) if node.visible()]
+    current = [node for node in helpers(doc) if node.visible()]  # points and masks too
     for node in current:
         node.setVisible(False)
     if current:
@@ -205,7 +266,9 @@ def activate_mark_tool(app, doc, operation, mode="add"):
     return activate_colour(app, doc, mark_color(operation), mode)
 
 
-MASK_MODES = ("add", "erase", "soften")
+MASK_MODES = ("add", "erase", "soften", "line", "polygon", "polygon_erase")
+LINE_TOOL = "KisToolPolyline"  # straight lines in the brush: click, click, double-click ends
+POLYGON_TOOL = "KisToolSelectPolygonal"  # a polygon outline, painted in by fill_selection
 SOFTEN_PRESETS = ("x) Filter Blur", "k) Blender Blur")  # Krita's brushes that blur what they
 # pass over (the pixels and their alpha): a mask's edge becomes soft where it is brushed
 
@@ -213,15 +276,25 @@ SOFTEN_PRESETS = ("x) Filter Blur", "k) Blender Blur")  # Krita's brushes that b
 def activate_colour(app, doc, color, mode="add"):
     """The freehand brush in `color` (r, g, b), plain and sized for the document; `mode` "erase"
     puts it in Krita's eraser mode (what it paints over is taken out), "soften" takes a blur
-    brush (what it passes over is blurred)."""
+    brush (what it passes over is blurred), "line" Krita's polyline tool with that brush (straight
+    lines, e.g. a cable) and "polygon" its polygonal selection tool (the caller paints each
+    closed polygon into the mask: fill_selection)."""
     if mode not in MASK_MODES:
         raise ValueError(f"mode must be one of {MASK_MODES}, got {mode!r}")
-    action = app.action(BRUSH_TOOL)
-    if action is not None:
+    shape = {"line": LINE_TOOL, "polygon": POLYGON_TOOL, "polygon_erase": POLYGON_TOOL}.get(mode)
+    action = app.action(shape or BRUSH_TOOL)
+    if action is not None and shape is None:
         action.trigger()
     window = app.activeWindow()
     view = window.activeView() if window is not None else None
-    if view is not None:
+    if view is not None and mode in ("polygon", "polygon_erase"):
+        # the colour only: choosing a brush preset while a selection tool is active makes Krita
+        # take the brush again, and the polygonal selection never showed
+        view.setForeGroundColor(ManagedColor.fromQColor(QColor(*color), view.canvas()))
+        erase = app.action(ERASE_MODE)
+        if erase is not None and erase.isChecked():
+            erase.trigger()  # the eraser mode off, like the plain brush does
+    elif view is not None:
         _plain_brush(app, view)
         view.setForeGroundColor(ManagedColor.fromQColor(QColor(*color), view.canvas()))
         view.setBrushSize(float(plan.mark_brush_size(doc.width(), doc.height())))
@@ -233,6 +306,8 @@ def activate_colour(app, doc, color, mode="add"):
     eraser = app.action(ERASE_MODE)
     if mode == "erase" and eraser is not None and not eraser.isChecked():
         eraser.trigger()  # after the plain brush, which turns the eraser mode off
+    if action is not None and shape is not None:
+        action.trigger()  # last: nothing chosen after it takes the freehand brush back
     return {"tool": action is not None, "view": view is not None, "mode": mode}
 
 
@@ -256,25 +331,10 @@ def _plain_brush(app, view):
 def paint_union(doc, node, masks, color, add=True):
     """Paint the union of `masks` (Grayscale8, document size) into `node` in `color`, over what it
     holds (`add`) or instead of it."""
-    from PyQt5.QtGui import QPainter
     from ..workbench import nodes
     width, height = doc.width(), doc.height()
     union = plan.union_masks(width, height, [bytes(nodes.gray_bytes(m)) for m in masks])
-    paint = QImage(width, height, QImage.Format_ARGB32)
-    paint.fill(QColor(*color))
-    paint.setAlphaChannel(QImage(union, width, height, width, QImage.Format_Grayscale8).copy())
-    if add:
-        current = QImage(bytes(node.pixelData(0, 0, width, height)), width, height, width * 4,
-                         QImage.Format_ARGB32).copy()
-    else:
-        current = QImage(width, height, QImage.Format_ARGB32)
-        current.fill(QColor(0, 0, 0, 0))
-    painter = QPainter(current)
-    painter.drawImage(0, 0, paint)
-    painter.end()
-    current = current.convertToFormat(QImage.Format_ARGB32)
-    node.setPixelData(QByteArray(bytes(current.constBits().asstring(width * height * 4))),
-                      0, 0, width, height)
+    mask_io.write(node, (0, 0, width, height), union, color, add=add)
 
 
 def mark_from_masks(doc, operation, masks):
@@ -289,16 +349,36 @@ def mark_from_masks(doc, operation, masks):
 
 def mark_from_selection(doc, operation):
     """Paint the active selection (e.g. Detect -> Make it the selection) into this operation's
-    mark, over what it holds, then deselect so the brush and the eraser can add or remove parts
-    anywhere (Krita confines strokes to a live selection). Returns the mark layer, or None when
-    nothing is selected."""
-    from ..workbench import nodes
-    selection = doc.selection()
-    if selection is None or selection.width() <= 0 or selection.height() <= 0:
+    mark, over what it holds, then deselect (fill_selection). Returns the mark layer, or None
+    when nothing is selected."""
+    node = ensure_mark(doc, operation)
+    if not fill_selection(doc, node, mark_color(operation)):
         return None
-    width, height = doc.width(), doc.height()
-    mask = nodes.gray_image(selection.pixelData(0, 0, width, height), width, height)
-    node = mark_from_masks(doc, operation, [mask])
-    doc.setSelection(None)  # Selection() would leave an empty live selection: nothing paints
-    doc.refreshProjection()
+    doc.setActiveNode(node)
     return node
+
+
+def fill_selection(doc, node, color):
+    """Paint the active selection into `node` in `color` (r, g, b), over what it holds, then
+    deselect: Krita confines every brush stroke to a live selection, and an empty one left
+    behind (Selection()) lets nothing paint and is taken as a job's area. False, and nothing
+    done, without a selection."""
+    mask = mask_io.selection_image(doc)
+    if mask is None:
+        return False
+    paint_union(doc, node, [mask], color)
+    doc.setSelection(None)
+    doc.refreshProjection()
+    return True
+
+
+def erase_selection(doc, node):
+    """Take the active selection out of `node` (Polygon −), then deselect like fill_selection.
+    False, and nothing done, without a selection."""
+    mask = mask_io.selection_bytes(doc)
+    if mask is None:
+        return False
+    mask_io.erase(node, (0, 0, doc.width(), doc.height()), mask)
+    doc.setSelection(None)
+    doc.refreshProjection()
+    return True

@@ -33,6 +33,54 @@ class MarkedInstructionsTest(unittest.TestCase):
             kt.marked_instruction("paint", "x")
 
 
+class CleanInstructionTest(unittest.TestCase):
+    def test_lists_what_to_remove_and_names_what_stays(self):
+        # a keep clause naming nothing made Klein leave the cables and repaint the sky
+        text = kt.clean_instruction(["the utility poles", "the street lamps"],
+                                    ["the buildings", "the people"])
+        self.assertTrue(text.startswith("Remove from the photo: the utility poles; the street "
+                                        "lamps. "), text)
+        self.assertIn("what is behind them", text)
+        self.assertIn("Keep everything else exactly as it is: the buildings, the people, the "
+                      "sky, the colours, the light and the shadows.", text)
+        self.assertIn("Do not add anything", text)
+
+    def test_needs_something_to_remove(self):
+        with self.assertRaises(ValueError):
+            kt.clean_instruction([" ", ""])
+
+
+class DevelopInstructionTest(unittest.TestCase):
+    def test_the_ticked_goals_and_the_moved_sliders_become_one_instruction(self):
+        from krita_atelier.imaging.tone import Develop
+        text = kt.develop_instruction(["sky", "hdr"], Develop(brightness=-20, shadows=50,
+                                                              highlights=80, vibrance=40))
+        self.assertTrue(text.startswith("Develop image 1 as a photograph: a natural HDR look"),
+                        text)
+        hdr, sky = text.index("HDR"), text.index("recover the sky")
+        self.assertLess(hdr, sky)  # in the order of DEVELOP_GOALS
+        for phrase in ("make the exposure darker slightly", "open up the shadows",
+                       "bring down the highlights strongly", "make the colours more vibrant"):
+            self.assertIn(phrase, text)
+        self.assertIn("Keep everything in the photo exactly as it is", text)
+        self.assertIn("Change only the exposure, the tones and the colours.", text)
+
+    def test_detail_stays_on_its_slider(self):
+        # Klein's own detail is dropped: only its light is kept, the photo's detail comes back
+        from krita_atelier.imaging.tone import Develop
+        self.assertNotIn("detail", kt.develop_instruction([], Develop(contrast=-50, detail=60))
+                         .split(":", 1)[1].split(".")[0])
+        with self.assertRaises(ValueError):
+            kt.develop_instruction([], Develop(detail=60))
+
+    def test_needs_a_goal_or_a_slider_and_known_goals(self):
+        from krita_atelier.imaging.tone import Develop
+        with self.assertRaises(ValueError):
+            kt.develop_instruction([], Develop())
+        with self.assertRaises(ValueError):
+            kt.develop_instruction(["sunset"], Develop())
+
+
 class OtherInstructionsTest(unittest.TestCase):
     def test_style_instruction_keeps_the_picture_and_its_people(self):
         text = kt.style_instruction("watercolor painting, soft washes", "two kids on a beach")
@@ -40,6 +88,40 @@ class OtherInstructionsTest(unittest.TestCase):
         self.assertIn("two kids on a beach", text)
         self.assertIn("Keep the composition", text)
         self.assertNotIn("Description", kt.style_instruction("pop art", ""))
+
+    def test_painting_instruction_takes_only_the_paint_of_image_2(self):
+        text = kt.painting_instruction("painting in the style of Claude Monet, broken brushstrokes",
+                                       "a woman in a garden")
+        self.assertTrue(text.startswith("Image 2 is a detail of a painting."), text)
+        self.assertIn("brushwork, colour palette, texture and paint handling of image 2", text)
+        self.assertIn("painting in the style of Claude Monet, broken brushstrokes", text)
+        self.assertIn("Description of the picture: a woman in a garden.", text)
+        self.assertIn("Keep the composition", text)
+        self.assertIn("take nothing else from image 2", text)
+        self.assertNotIn("Description", kt.painting_instruction("x", ""))
+
+    def test_painting_instruction_drops_the_people_the_phrase_names(self):
+        # "sensual stylized figures" made Klein paint Klimt's figures into a plain background,
+        # with or without the painting (seeds 3, 7, 11); the detail already carries the paint
+        text = kt.painting_instruction(
+            "painting in the style of Gustav Klimt, gold leaf patterns, mosaic-like ornament, "
+            "sensual stylized figures", "a woman, front")
+        self.assertIn("(painting in the style of Gustav Klimt, gold leaf patterns, mosaic-like "
+                      "ornament)", text)
+        self.assertNotIn("figures", text)
+        self.assertIn("Description of the picture: a woman, front.", text)  # the user's words stay
+        for phrase, kept in (
+                ("painting in the style of Edgar Degas, ballet dancers, pastel textures",
+                 "painting in the style of Edgar Degas, pastel textures"),
+                ("painting in the style of Rembrandt, introspective faces, thick impasto",
+                 "painting in the style of Rembrandt, thick impasto"),
+                ("painting in the style of Frida Kahlo, intense self-portraits, joined eyebrows, "
+                 "lush plants", "painting in the style of Frida Kahlo, lush plants")):
+            self.assertIn(f"({kept})", kt.painting_instruction(phrase))
+
+    def test_the_text_only_style_instruction_keeps_the_whole_phrase(self):
+        text = kt.style_instruction("painting in the style of Gustav Klimt, sensual stylized figures")
+        self.assertIn("sensual stylized figures", text)
 
     def test_face_instruction_takes_the_face_of_image_2(self):
         text = kt.face_instruction()
@@ -162,3 +244,24 @@ class FillInstructionTest(unittest.TestCase):
         self.assertTrue(text.startswith("Fill the flat grey patch in image 1 with la pared beige; "
                                         "do not extend people, hair or clothes into the patch."))
         self.assertTrue(text.endswith(kt.KEEP))
+
+
+class LimbsInstructionTest(unittest.TestCase):
+    def test_draws_the_limb_as_the_user_says_with_correct_anatomy(self):
+        text = kt.limbs_instruction("  both legs together, raised straight up. ")
+        self.assertEqual(text, "Draw the person's missing limbs exactly as described: both legs "
+                               "together, raised straight up. Correct human anatomy, matching "
+                               "the person's body, skin and clothes. " + kt.KEEP)
+
+    def test_needs_to_be_told_how_the_limb_should_be(self):
+        with self.assertRaises(ValueError):
+            kt.limbs_instruction("   ")
+
+
+
+class LimbsOrderTest(unittest.TestCase):
+    def test_an_order_from_the_local_model_still_reads_as_one_sentence(self):
+        # gemma3 kept the user's order: "correct the legs to be together and stretched upwards"
+        text = kt.limbs_instruction("correct the legs to be together and stretched upwards")
+        self.assertNotIn("person's correct", text)
+        self.assertIn(": correct the legs to be together and stretched upwards.", text)

@@ -1,6 +1,7 @@
 """Automatic file names for "Save everything": from the document, the painters and the styles."""
 import shutil
 import tempfile
+import os
 import unittest
 from pathlib import Path
 
@@ -128,9 +129,36 @@ class SaveFolderTest(unittest.TestCase):
             self.assertEqual(names.save_folder(root, "uno.png", when).name,
                              "2026-11-21 10-30 · uno-2")
 
-    def test_recipe_folder_of_a_document(self):
-        self.assertEqual(names.recipe_folder("/w/foto bar.kra"), Path("/w/foto bar.atelier"))
-        self.assertIsNone(names.recipe_folder(""))
+    def test_recipes_live_in_their_own_folder_not_next_to_the_photo(self):
+        # they cluttered the user's Pictures folder: one "<photo>.atelier" folder per photo
+        folder = names.recipe_folder("/w/foto bar.kra", "/p")
+        self.assertEqual(folder.parent, Path("/p/Krita Atelier/Recipes"))
+        self.assertTrue(folder.name.startswith("foto bar · "), folder.name)
+        # two photos named alike in two folders keep their recipes apart; the same photo, one
+        self.assertNotEqual(folder, names.recipe_folder("/other/foto bar.kra", "/p"))
+        self.assertEqual(folder, names.recipe_folder("/w/foto bar.kra", "/p"))
+        self.assertIsNone(names.recipe_folder("", "/p"))
+        self.assertEqual(names.legacy_recipe_folder("/w/foto bar.kra"), Path("/w/foto bar.atelier"))
+
+    def test_the_pictures_folder_can_be_set_for_tests(self):
+        old = os.environ.get("ATELIER_PICTURES")
+        os.environ["ATELIER_PICTURES"] = "/tmp/pics"
+        try:
+            self.assertEqual(names.pictures_dir(), Path("/tmp/pics"))
+        finally:
+            if old is None:
+                del os.environ["ATELIER_PICTURES"]
+            else:
+                os.environ["ATELIER_PICTURES"] = old
+
+    def test_the_pictures_folder_follows_the_desktop_s_user_dirs(self):
+        with tempfile.TemporaryDirectory() as home:
+            config = Path(home) / ".config"
+            config.mkdir()
+            (config / "user-dirs.dirs").write_text('XDG_PICTURES_DIR="$HOME/Imágenes"\n')
+            self.assertEqual(names.pictures_dir(home=home, environ={}), Path(home) / "Imágenes")
+            self.assertEqual(names.pictures_dir(home=home + "/none", environ={}),
+                             Path(home + "/none") / "Pictures")
 
 
 if __name__ == "__main__":

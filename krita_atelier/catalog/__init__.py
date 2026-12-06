@@ -9,6 +9,8 @@ from dataclasses import dataclass
 
 CATALOG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "catalog.json")
 LANGUAGES = ("en", "es")
+# The Popular tab's groups, in the order it shows them (a style's optional "group").
+POPULAR_GROUPS = ("animation", "comics", "games", "drawing")
 
 
 def _check_lang(lang):
@@ -19,7 +21,7 @@ def _check_lang(lang):
 @dataclass(frozen=True)
 class Style:
     id: str
-    category: str  # "movement" or "technique"
+    category: str  # "movement", "technique" or "popular" (only in the Popular tab)
     name: str
     name_es: str
     period: str
@@ -29,6 +31,7 @@ class Style:
     keywords: tuple
     artists: tuple
     reference_artist: str = ""
+    group: str = ""  # one of POPULAR_GROUPS when the Popular tab lists it
 
     def display_name(self, lang="en"):
         _check_lang(lang)
@@ -99,7 +102,7 @@ def parse(data):
             id=raw["id"], category=raw["category"], name=raw["name"], name_es=raw["name_es"],
             period=raw["period"], description=raw["description"], description_es=raw["description_es"],
             phrase=raw["phrase"], keywords=tuple(raw["keywords"]), artists=tuple(raw["artists"]),
-            reference_artist=raw.get("reference_artist", ""))
+            reference_artist=raw.get("reference_artist", ""), group=raw.get("group", ""))
     artists, facets = {}, {}
     for raw in data["artists"]:
         artist_facets = tuple(_facet(raw, f) for f in raw.get("facets", ()))

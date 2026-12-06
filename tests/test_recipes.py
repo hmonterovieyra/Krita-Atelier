@@ -29,10 +29,12 @@ class RecipeTest(unittest.TestCase):
         recipe = sample()
         self.assertEqual(Recipe.from_json(recipe.to_json()), recipe)
 
-    def test_saved_next_to_document_in_recipes_folder(self):
-        doc = self.tmp / "scene.kra"
-        path = sample().save_next_to(doc, stamp="20261108-170000")
-        self.assertEqual(path, self.tmp / "scene.atelier" / "20261108-170000-generate.json")
+    def test_saved_in_its_folder_without_overwriting(self):
+        folder = self.tmp / "Recipes" / "scene · abc123"
+        path = sample().save_in(folder, stamp="20261108-170000")
+        self.assertEqual(path, folder / "20261108-170000-generate.json")
+        self.assertEqual(sample().save_in(folder, stamp="20261108-170000").name,
+                         "20261108-170000-generate-2.json")
         data = json.loads(path.read_text())
         self.assertEqual(data["operation"], "generate")
         self.assertEqual(data["seed"], 42)
@@ -41,8 +43,8 @@ class RecipeTest(unittest.TestCase):
 
     def test_same_stamp_does_not_overwrite(self):
         doc = self.tmp / "scene.kra"
-        first = sample().save_next_to(doc, stamp="s")
-        second = sample().save_next_to(doc, stamp="s")
+        first = sample().save_in(self.tmp / "Recipes", stamp="s")
+        second = sample().save_in(self.tmp / "Recipes", stamp="s")
         self.assertNotEqual(first, second)
         self.assertTrue(first.exists() and second.exists())
 
@@ -84,7 +86,7 @@ class RecipeV2Test(unittest.TestCase):
         self.assertEqual((recipe.seed, recipe.analysis, recipe.finishing), (1, [], []))
 
     def test_saved_recipe_carries_the_blocks(self):
-        path = self.phase2().save_next_to(self.tmp / "scene.kra", stamp="s")
+        path = self.phase2().save_in(self.tmp / "Recipes", stamp="s")
         data = json.loads(path.read_text())
         self.assertEqual(data["version"], 2)
         self.assertEqual(data["techniques"][1], ["pablo_picasso:tauromaquia", 0.3])

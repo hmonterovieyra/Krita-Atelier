@@ -24,7 +24,7 @@ from ..vision import detect, segment
 from ..workbench import face_parts as fp
 from ..workbench import landscape as ls
 from ..workbench import nodes
-from . import _krita, mark, mask_layers, plan, preview
+from . import _krita, mark, mask_io, mask_layers, plan, preview
 
 GROUP = "Atelier landscape"
 MASKS = "Atelier landscape masks"
@@ -295,7 +295,7 @@ def read_masks(doc, scene):
         layer = layers.get(MASK_LAYER.format(area=area))
         if layer is None:
             continue
-        alpha = bytes(layer.pixelData(x, y, w, h))[3::4]
+        alpha = mask_io.alpha(layer, (x, y, w, h))
         if any(alpha):
             masks[area] = nodes.gray_image(alpha, w, h)
     return replace(scene, masks=masks, version=scene.version + 1)

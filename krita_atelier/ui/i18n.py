@@ -9,10 +9,12 @@ STRINGS = {
         "title": "Krita Atelier",
         "prompt": "Prompt",
         "prompt_placeholder": "Describe the image (works best in English)",
-        "enhance": "Enhance",
+        "enhance": "Improve text",
         "llm_toggle": "Use the local LLM (Ollama)",
-        "llm_tooltip": "Translate and rewrite the prompt with the local model; it falls back to "
-                       "the rules when Ollama is not running.",
+        "llm_tooltip": "Prepare every text you write with the local model: translated when "
+                       "needed and improved for the model that reads it (SDXL, FLUX.2 Klein or "
+                       "SAM 3); you check the result before the job. Without Ollama, SDXL texts "
+                       "use the rules and the others are used as written.",
         "llm_unknown": "Local model: checking...",
         "llm_ready": "Local model ready ({model})",
         "llm_missing": "Local model missing ({model}): pull it with ollama pull {model}",
@@ -20,20 +22,24 @@ STRINGS = {
         "llm_starting": "Starting the local model...",
         "llm_start_failed": "The local model did not start; run scripts/ollama.sh start",
         "start_llm": "Start local model",
-        "translation_title": "Check the translation",
-        "translation_original": "Original: {text}",
-        "translation_text": "Translation: {text}",
-        "use_translation": "Use translation",
+        "translation_title": "Check the prepared text",
+        "translation_original": "You wrote: {text}",
+        "translation_text": "Prepared (translated and improved): {text}",
+        "use_translation": "Use prepared text",
+        "keep_text": "Keep my text",
         "edit_translation": "Edit text",
-        "enhancing": "Enhancing with the local model...",
+        "enhancing": "Improving with the local model...",
         "improve": "Improve text",
         "improving": "Improving the text...",
-        "enhanced_with": "Enhanced with the {engine} engine.",
+        "enhanced_with": "Improved with the {engine} engine.",
         "notice_llm_fallback": "The local model is not available: the rule-based enhancer was used.",
         "positive": "Positive prompt",
         "negative": "Negative prompt",
-        "notice_not_english": "Your prompt is not in English: it is kept as written. "
-                              "Prompts work best in English.",
+        "notice_not_english": "Your text is not in English and the local model is off: it is used "
+                              "as written. Turn the local model on to translate and improve it.",
+        "notice_text_kept": "The local model is off or did not answer: your text is used as "
+                            "written.",
+        "text_prepared": "Text prepared with the local model.",
         "style": "Style",
         "photo": "Photo",
         "painting": "Painting",
@@ -41,30 +47,52 @@ STRINGS = {
         "catalog_search": "Search painter, style, period or technique...",
         "by_style": "By style",
         "by_painter": "By painter",
+        "by_popular": "Popular",
+        "popular_group.animation": "Animation",
+        "popular_group.comics": "Comics",
+        "popular_group.games": "Video games",
+        "popular_group.drawing": "Hand drawing",
+        "catalog_example": "Example made by the plugin's own model, to show the style; it is not "
+                           "used to paint.",
         "catalog_add": "Add selected",
+        "catalog_clash": "{new} does not mix with {old}: FLUX.2 Klein keeps only one of them. "
+                         "Remove {old} first, or use Per region to paint them in two places.",
+        "error_style_clash": "{new} does not mix with {old}: FLUX.2 Klein keeps only one of "
+                             "them. Remove one, or tick Per region.",
         "catalog_selected": "Chosen painters and styles (weight)",
+        "catalog_painting_legend": "◆ FLUX.2 Klein paints this painter from a detail of one of "
+                                   "their real paintings. Without ◆, from the name and "
+                                   "description only.",
+        "catalog_painting_tooltip": "Reference painting: {painting}. FLUX.2 Klein paints from a "
+                                    "detail of it.",
+        "catalog_no_painting_tooltip": "No reference painting: FLUX.2 Klein paints from the name "
+                                       "and description only.",
         "references": "References",
         "add_reference": "Add reference...",
         "remove_reference": "Remove",
         "reference_weight": "Weight",
         "drop_references": "Or drag image files onto this tab",
         "model_menu": "Model",
-        "technique_strength_klein": "With FLUX.2 Klein: how much of its full repaint shows over the "
-                                    "canvas (the opacity of the \"Klein techniques\" group, which "
-                                    "you can still change in Krita). 1 shows the whole repaint.",
+        "technique_strength_klein": "With FLUX.2 Klein: how much of the style Klein paints. With the "
+                                    "keep LoRA (f2k_4B_consist) installed, Klein itself keeps more "
+                                    "of the canvas at lower values and the layers stay at full "
+                                    "opacity for the fine tuning in Krita; without it, this is the "
+                                    "opacity of the \"Klein techniques\" group. 1 paints the whole "
+                                    "style.",
         "remove_what": "What to remove",
         "remove_what_placeholder": "e.g. the fox, the lamp post (FLUX.2 Klein)",
         "remove_what_tooltip": "FLUX.2 Klein needs the name of what to remove; SDXL fills the mark "
                                "from its surroundings without it",
         "error_empty_remove_klein": "With FLUX.2 Klein, write what to remove.",
         "remove_fill": "Fill without naming",
-        "remove_fill_tooltip": "FLUX.2 Klein: the mark is covered by a grey patch and filled with "
-                               "the background around it, so nothing has to be named. For what is "
-                               "hard to describe, like an arm cut by the edge of the photo.",
+        "remove_fill_tooltip": "Nothing has to be named: the mark is filled with the background "
+                               "around it (Clean up's MAT or LaMa fill). For what is hard to "
+                               "describe, like an arm cut by the edge of the photo.",
         "remove_fill_with": "Fill with",
         "remove_fill_with_placeholder": "optional, e.g. the beige wall",
-        "remove_fill_with_tooltip": "Fill without naming: what should be there instead. Without "
-                                    "it Klein continues what surrounds the mark, people included.",
+        "remove_fill_with_tooltip": "Optional: what should be there instead, e.g. \"the beige "
+                                    "wall\"; then Klein paints it. Empty, the surroundings are "
+                                    "continued (leave it empty for that, do not write it).",
         "describe_marked": "Describe the mark",
         "describe_marked_tooltip": "The local vision model names what the mark covers; you can "
                                    "correct it before running.",
@@ -198,6 +226,12 @@ STRINGS = {
         "subject": "Subject to find",
         "subject_placeholder": "subject for segmentation (default: the prompt)",
         "find_subject": "Find subject",
+        "find_subjects": "Find subjects",
+        "find_subjects_tooltip": "Lists every person and object in the picture with their parts "
+                                 "(the field above, when filled, is what to look for); click one "
+                                 "or several: together they are the subject of Focus and Depth "
+                                 "of field.",
+        "subjects_picked": "Subject: {names}",
         "subject_none": "Subject: none found",
         "subject_found": "Subject: {name} ({count} match(es))",
         "colour": "Colour",
@@ -212,15 +246,24 @@ STRINGS = {
         "finish_depth_of_field": "Depth of field",
         "finish_vignette": "Vignette",
         "finish_grain": "Grain",
+        "finish_strength_tooltip": "How strong this effect is: 100 % is the usual effect; more "
+                                   "makes the filter itself stronger (more sharpening, more blur, "
+                                   "brighter shadows), not only its layer more opaque.",
         "apply_finishing": "Apply finishing",
         "finishing_done": "Finishing layers: {count}",
         "finishing_depth": "Depth of field followed the photo's depth (Depth Anything 3).",
         "mix": "Mix techniques",
-        "mix_regions": "Per region: first technique on the subject, second on the background",
+        "mix_regions": "Per region: the first technique only in the selection (a second one, outside it)",
         "show_examples": "Show technique examples",
         "rendering_examples": "Rendering technique examples...",
         "examples_done": "Technique examples ready: {count}",
         "mix_done": "Technique layers: {layers}",
+        "technique_paintings": "Paint from a real painting",
+        "technique_paintings_tooltip": "With FLUX.2 Klein, a painter in the public domain is painted "
+                                       "from a detail of one of their real paintings, shipped with "
+                                       "the plugin: closer brushwork and palette. Off: the painter "
+                                       "is described in words.",
+        "painting_used": "{painter}: painted from a detail of {title} ({year}).",
         "summary_style": "Style: {style}",
         "summary_techniques": "Techniques: {techniques}",
         "summary_references": "References: {count}",
@@ -253,7 +296,7 @@ STRINGS = {
         "colour.yellow": "yellow",
         "prepare.translate": "Preparing: the local model translates and improves the text...",
         "prepare.describe": "Preparing: the local model describes the canvas...",
-        "prepare.confirm": "Waiting for you: check the translation under the tabs and confirm it.",
+        "prepare.confirm": "Waiting for you: check the prepared text under the tabs and choose.",
         "job_preparing": "Job: {job} preparing...",
         "mark_ready_place": "Paint where the object should stand on the {colour} mark layer "
                             "(feet at the bottom of the paint).",
@@ -280,6 +323,11 @@ STRINGS = {
         "stage.cut": "Cutting out",
         "stage.masks": "Building masks",
         "stage.layers": "Adding layers",
+        "stage.tone": "Tone",
+        "stage.focus": "Focus",
+        "stage.depth_of_field": "Depth of field",
+        "stage.vignette": "Vignette",
+        "stage.grain": "Grain",
         "stage_steps": "{stage} {value}/{maximum}",
         "stage_line": "{stage} (step {index} of {count})",
         "tech.oil_impasto": "Oil impasto",
@@ -295,14 +343,15 @@ STRINGS = {
         "tab_techniques": "Painters and styles",
         "tab_remove": "Remove",
         "tab_replace": "Replace",
-        "tab_modify": "Change",
+        "tab_modify": "Modify",
         "group_create": "Create",
         "group_photo": "Photo",
         "group_people": "People",
         "group_landscape": "Landscape",
         "tab_scene_cleanup": "Clean up the scene",
         "hint_scene_cleanup": "Cables, poles, lamps, signs and what a cleanup left behind: "
-                              "found, marked and filled from around them.",
+                              "Klein takes out what is named; what is hard to name is marked "
+                              "and filled from around it.",
         "group_objects": "Objects",
         "group_output": "Output",
         "tab_add": "Add object",
@@ -376,6 +425,32 @@ STRINGS = {
         "upscale_clean_tooltip": "Removes the blocks and halos of JPEG compression before "
                                  "upscaling (1xDeJPG; about 10 s more on a 2.6 MP photo).",
         "tab_finish": "Finish",
+        "tab_photoreal": "Back to photo",
+        "photoreal_intro": "Repaint the picture, or the selected part, as one real photograph: "
+                           "what was added, drawn or changed takes the photo's light, shadows, "
+                           "colour, grain and focus, and stops looking painted or pasted. The "
+                           "result is a new \"Back to photo\" layer.",
+        "photoreal_description": "What it shows",
+        "photoreal_description_placeholder": "e.g. a woman on a beach at sunset (left empty, the "
+                                             "local model describes the picture)",
+        "photoreal_strength": "Strength",
+        "photoreal_strength_tooltip": "Low only evens out what was added; high makes everything "
+                                      "a photograph but changes more details (faces too). With "
+                                      "Klein it is the result layer's opacity.",
+        "photoreal_zone": "Only in the selection",
+        "photoreal_zone_tooltip": "Only the selected part becomes a photo, the rest stays as it "
+                                  "is. Select it first: Find → Make it the selection, or Krita's "
+                                  "selection tools (Shift adds, Alt takes away).",
+        "photoreal_passes": "Passes",
+        "photoreal_passes_tooltip": "How many times it runs, each pass on the previous result: a "
+                                    "drawing gets closer to a photo each time. Each pass leaves "
+                                    "its own layer. With Alternate, each pass runs both models "
+                                    "(5 is 5 SDXL and 5 Klein passes).",
+        "photoreal_alternate": "Alternate SDXL and Klein",
+        "photoreal_alternate_tooltip": "Each pass runs both models, the one chosen above first "
+                                       "(SDXL, Klein, SDXL, Klein…): in trials it got to a photo "
+                                       "fastest.",
+        "back_to_photo": "Back to photo",
         "tab_portrait": "Portrait",
         "tab_landscape": "Landscape",
         "hint_landscape": "The sky, the vegetation and the water of the photo: their colour, and "
@@ -530,6 +605,418 @@ STRINGS = {
         "error_integrate_no_layer": "Choose the layer with the object (a paint layer) in Krita's "
                                     "Layers docker first.",
         "error_integrate_layer_empty": "That layer has nothing painted to integrate.",
+        "tab_background": "Background",
+        "hint_background": "Find the subject (or select it), then remove the background or put a "
+                           "new one behind it: a colour, a gradient, your photo or one described "
+                           "in words. The photo is never changed: every result is new layers. To "
+                           "blur the background, use Photo → Finish → Depth of field.",
+        "background_subject": "Subject",
+        "background_subject_placeholder": "person, dog, car… (default: the prompt)",
+        "background_subject_hint": "Uses the active selection, else the subject found here or in Finish.",
+        "background_refine": "Refine the edge with BiRefNet (hair included)",
+        "background_refine_tooltip": "BiRefNet (ComfyUI node atelier_birefnet) moves the subject's "
+                                     "edge to the photo's before cutting it out.",
+        "background_remove": "Remove background",
+        "background_remove_tooltip": "The subject on its own layer over transparency; the other "
+                                     "layers are hidden, not changed. Export as PNG to keep it.",
+        "background_removed": "Background removed: the other layers are hidden, not changed. "
+                              "Export as PNG to keep the transparency.",
+        "background_source": "New background",
+        "background_source.colour": "Colour",
+        "background_source.gradient": "Gradient",
+        "background_source.image": "My photo",
+        "background_source.generated": "Described in words",
+        "background_colour": "Colour",
+        "background_colour_bottom": "Bottom colour",
+        "background_photo": "Photo",
+        "background_photo_placeholder": "a photo file, placed behind the subject",
+        "background_text": "Description",
+        "background_text_placeholder": "a quiet beach at sunset",
+        "background_light": "Match the light",
+        "background_light_tooltip": "How much the subject takes the colour and light of the new "
+                                    "background (0 keeps it as it is). Its own layer: dose it with "
+                                    "the opacity.",
+        "background_change": "Change background",
+        "error_background_no_subject": "There is no subject: find it or select it first.",
+        "error_background_no_photo": "Choose the background photo first.",
+        "error_background_no_text": "Describe the new background first.",
+        "tab_transfer": "From another image",
+        "hint_transfer": "Bring an object from another open image into the picture in front: "
+                         "select it there (or name it), come back to the picture and press Bring. "
+                         "It lands on its own layer: move or scale it with the Transform tool "
+                         "(Ctrl+T), then Integrate → Mark the active layer and Integrate match "
+                         "its light.",
+        "transfer_source": "Take from",
+        "transfer_refresh": "Refresh",
+        "transfer_open": "Open an image…",
+        "transfer_opened": "Opened {name}: select the object there (or name it below), then come back to the picture.",
+        "transfer_unnamed": "(unnamed image)",
+        "transfer_what": "Object",
+        "transfer_what_placeholder": "the lamp, the dog… (empty: that image's selection)",
+        "transfer_refine": "Refine the object's edge with BiRefNet",
+        "transfer_bring": "Bring to the picture",
+        "transfer_done": "Move or scale it with the Transform tool (Ctrl+T), then Integrate → "
+                         "Mark the active layer and Integrate to match its light and shadows.",
+        "error_transfer_no_object": "There is no object: select it or name it in the other image first.",
+        "error_transfer_no_source": "Open another image to take the object from (Open an image…).",
+        "error_transfer_not_found": "That object was not found in the other image.",
+        "error_transfer_open": "Krita could not open {path}.",
+        "tab_light": "Light Lab",
+        "hint_light": "Change the lighting: choose a preset (it fills the controls), adjust the key light, then Light it. Light layers are instant and editable; FLUX.2 Klein or IC-Light repaints the light and keeps the photo's detail.",
+        "light_layers": "Light layers",
+        "relight": "Relight",
+        "relight_iclight": "Relight with IC-Light",
+        "light_engine": "Engine",
+        "light_engine.layers": "Light layers (no AI, editable)",
+        "light_engine.klein": "AI relight (FLUX.2 Klein)",
+        "light_engine.iclight": "AI relight (IC-Light, SD 1.5)",
+        "light_keep_background": "Keep the background (IC-Light)",
+        "light_keep_background_tooltip": "IC-Light lights the subject to match the photo's own background instead of painting a new one; it changes little in front of a plain wall.",
+        "light_engine_tooltip": "Light layers: one layer per light in a group, instant. Klein: repaints the light and keeps the person as is. IC-Light (SD 1.5): faster, more cinematic light and a new background, but it may change the face; the photo's fine detail is kept with both.",
+        "light_family": "Family",
+        "light_preset": "Preset",
+        "light_family.user": "My presets",
+        "light_family.time": "Time of day",
+        "light_family.weather": "Weather",
+        "light_family.studio": "Studio portrait",
+        "light_family.indoor": "Indoor",
+        "light_family.cinematic": "Cinematic",
+        "light_family.gels": "Colour gels",
+        "light_direction": "Key light from",
+        "light_elevation": "Elevation",
+        "light_intensity": "Intensity",
+        "light_hardness": "Hardness",
+        "light_kelvin": "Temperature",
+        "light_gel": "Gel colour",
+        "light_gel_colour": "Colour",
+        "light_ambient": "Ambient fill",
+        "light_shadow": "Shadow depth",
+        "light_fill": "Fill light (opposite side)",
+        "light_rim": "Rim light (from behind)",
+        "light_region": "Light",
+        "light_region.whole": "The whole picture",
+        "light_region.subject": "Only the subject",
+        "light_region.background": "Only the background",
+        "light_region.selection": "Only the selection",
+        "light_depth": "Shape by depth (DA3)",
+        "light_depth_tooltip": "Near things catch more light than far ones (needs DA3-Small in ComfyUI; without it the light is flat in depth).",
+        "light_words": "Mood",
+        "light_words_placeholder": "optional, for the AI relight: warm haze, rain on the window…",
+        "light_run": "Light it",
+        "light_compare": "Before / after",
+        "light_save": "Save preset",
+        "light_save_placeholder": "name of your preset",
+        "light_saved": "Saved as {name} in My presets.",
+        "light_done": "Dim, recolour or turn off each light layer; Before / after compares.",
+        "light_before": "Before: the light is off.",
+        "light_after": "After: the light is on.",
+        "error_light_no_subject": "Find the subject first (Background or Per region: Find subject), or light another region.",
+        "error_iclight_missing": "IC-Light is not installed in ComfyUI: it needs ComfyUI-IC-Light, iclight_sd15_fc and iclight_sd15_fbc, Realistic Vision V5.1 and BiRefNet (see the README).",
+        "error_light_no_selection": "Select the area to light first.",
+        "error_light_no_result": "Light the picture first.",
+        "error_light_no_name": "Give your preset a name first.",
+        "error_light_not_saved": "The preset could not be saved.",
+        "light_dir.left": "Left",
+        "light_dir.right": "Right",
+        "light_dir.top": "Above",
+        "light_dir.bottom": "Below",
+        "light_dir.top_left": "Upper left",
+        "light_dir.top_right": "Upper right",
+        "light_dir.bottom_left": "Lower left",
+        "light_dir.bottom_right": "Lower right",
+        "light_dir.front": "Front",
+        "light_dir.back": "Behind",
+        "light_preset.time.sunrise": "Sunrise",
+        "light_preset.time.morning": "Morning",
+        "light_preset.time.midday": "Midday",
+        "light_preset.time.golden_hour": "Golden hour",
+        "light_preset.time.sunset": "Sunset",
+        "light_preset.time.blue_hour": "Blue hour",
+        "light_preset.time.moonlight": "Moonlight",
+        "light_preset.time.street_lights": "Night, street lights",
+        "light_preset.weather.clear_sun": "Clear sun",
+        "light_preset.weather.overcast": "Overcast",
+        "light_preset.weather.fog": "Fog",
+        "light_preset.weather.rain": "Rain",
+        "light_preset.weather.storm": "Storm",
+        "light_preset.weather.snow": "Snow light",
+        "light_preset.studio.rembrandt": "Rembrandt",
+        "light_preset.studio.butterfly": "Butterfly (paramount)",
+        "light_preset.studio.loop": "Loop",
+        "light_preset.studio.split": "Split",
+        "light_preset.studio.broad": "Broad",
+        "light_preset.studio.short": "Short",
+        "light_preset.studio.clamshell": "Clamshell",
+        "light_preset.studio.rim": "Rim light",
+        "light_preset.studio.back": "Back light",
+        "light_preset.studio.high_key": "High key",
+        "light_preset.studio.low_key": "Low key",
+        "light_preset.indoor.window": "Window light",
+        "light_preset.indoor.lamp": "Lamp",
+        "light_preset.indoor.candle": "Candle",
+        "light_preset.indoor.fireplace": "Fireplace",
+        "light_preset.indoor.office": "Fluorescent office",
+        "light_preset.indoor.spotlight": "Stage spotlight",
+        "light_preset.cinematic.noir": "Film noir",
+        "light_preset.cinematic.neon": "Neon",
+        "light_preset.cinematic.teal_orange": "Teal and orange",
+        "light_preset.cinematic.horror": "Horror (from below)",
+        "light_preset.cinematic.scifi": "Science fiction",
+        "light_preset.cinematic.chiaroscuro": "Dramatic chiaroscuro",
+        "light_preset.gels.amber": "Warm amber",
+        "light_preset.gels.blue": "Cool blue",
+        "light_preset.gels.magenta": "Magenta",
+        "light_preset.gels.green": "Green",
+        "light_preset.gels.red": "Red",
+        "tab_wardrobe": "Wardrobe",
+        "hint_wardrobe": "Change the clothes of the person: choose an outfit and/or describe it, or give a photo of the garment. FLUX.2 Klein changes only the clothes (the selection, else what is found); new clothes always cover at least as much as the old ones.",
+        "tab_hair": "Hair",
+        "hint_hair": "Change the hairstyle or the hair colour: FLUX.2 Klein changes only the hair (the selection, else what is found) and keeps the face.",
+        "tab_expression": "Expression",
+        "tab_humanize": "Humanize",
+        "humanize": "Humanize",
+        "humanize_subject": "Animal or object",
+        "humanize_subject_placeholder": "cat, dog, teapot... (found in the photo, or the selection)",
+        "humanize_kind": "It is",
+        "humanize_kind.animal": "An animal",
+        "humanize_kind.object": "An object",
+        "humanize_percent_tooltip": "How strongly this trait changes, in four steps: "
+                                    "subtle (1-25 %), moderate, strong and full (76-100 %). For "
+                                    "example arms: paws with longer toes, then hands, then human "
+                                    "arms, then human arms and shoulders.",
+        "humanize_summary": "Changes: {changes}.",
+        "humanize_trait": "{trait} {percent} % ({level})",
+        "humanize_level.subtle": "Subtle",
+        "humanize_level.moderate": "Moderate",
+        "humanize_level.strong": "Strong",
+        "humanize_level.full": "Full",
+        "humanize_nothing": "Tick at least one human trait to add.",
+        "humanize_aspects": "Human traits and their strength",
+        "prepare.medium": "Preparing: the local model looks at the picture's style...",
+        "humanize_medium": "Style kept: {medium}.",
+        "humanize_medium_photo": "photo",
+        "humanize_marks_used": "Humanized: {text}. The strokes and the word were cleared: mark "
+                               "the next one and the local model looks at it again.",
+        "humanize_medium_unknown": "The local model could not tell the picture's style: Klein was "
+                                   "not told to keep it.",
+        "humanize_aspect.eyes": "Eyes",
+        "humanize_aspect.expression": "Expression",
+        "humanize_aspect.face": "Face",
+        "humanize_aspect.limbs": "Arms and hands",
+        "humanize_aspect.legs": "Legs and feet",
+        "humanize_aspect.posture": "Standing upright",
+        "humanize_aspect.proportions": "Proportions",
+        "humanize_aspect.skin": "Skin",
+        "humanize_aspect.clothing": "Clothes",
+        "humanize_keep": "Keep",
+        "humanize_trait.fur": "Fur and colours",
+        "humanize_trait.ears": "Ears",
+        "humanize_trait.tail": "Tail",
+        "humanize_room_tooltip": "Extra room around the animal or object, as a share of its "
+                                 "size: standing upright makes it taller.",
+        "humanize_hint": "Region: the selection if there is one, else the animal or object found "
+                         "in the photo (only the marked ones, with Mark which). Left empty, the "
+                         "word is written by the local model from the mark or the selection. With "
+                         "the local model on, the picture's style is detected first, so a drawing "
+                         "stays a drawing and a photo stays photorealistic. The result goes on a "
+                         "new layer; the photo is not changed.",
+        "humanize_run": "Humanize",
+        "error_humanize_name_failed": "The local model could not name what is marked: write "
+                                      "which animal or object to humanize.",
+        "error_humanize_kinds": "The marks are on different kinds of things ({names}): humanize "
+                                "one kind at a time.",
+        "humanize_who": "Which",
+        "humanize_who_mark": "Mark which",
+        "humanize_who_tooltip": "With several animals or objects, paint a stroke on each one to "
+                                "humanize: only those SAM 3 finds under a stroke change, whole. "
+                                "The stroke only says which; it is not the area. Without it, every "
+                                "one found changes. The mark stays, to change the same ones again.",
+        "error_humanize_not_marked": "The mark touches none of what was looked for: paint it on "
+                                     "the animal or object to change, or clear it to change them "
+                                     "all.",
+        "humanize_shape_changed": "Its shape changed a lot: the colours and the traits you kept "
+                                  "are what still make it the same animal or object.",
+        "error_humanize_subject": "Write which animal or object to humanize (or, with the local "
+                                  "model on, mark it or select it and leave this empty).",
+        "hint_expression": "Change the facial expression or where the eyes look: FLUX.2 Klein changes only the face (the selection, else what is found) and keeps the identity.",
+        "look_wardrobe": "Wardrobe",
+        "look_hair": "Hair",
+        "look_expression": "Expression",
+        "look_garment": "Change",
+        "look_choice_wardrobe": "Outfit",
+        "look_choice_hair": "Hairstyle",
+        "look_choice_expression": "Expression",
+        "look_hair_colour": "Colour",
+        "look_none": "(my words only)",
+        "look_who": "Who",
+        "look_who_mark": "Mark the person",
+        "look_who_tooltip": "With several people, paint a stroke on the one to change: only "
+                            "their clothes, hair or face found by SAM 3 change. The stroke only "
+                            "says who; it is not the area. Without it, everyone found changes. "
+                            "The mark stays, to change the same person again.",
+        "error_look_not_marked": "The mark touches none of what was looked for: paint it on the "
+                                 "person to change, or clear it to change everyone.",
+        "look_intensity": "Strength",
+        "look_intensity_tooltip": "How strong the new expression is: from a barely visible hint "
+                                  "to an exaggerated one. FLUX.2 Klein reads it as words, so the "
+                                  "steps are approximate.",
+        "look_intensity.1": "Barely",
+        "look_intensity.2": "Subtle",
+        "look_intensity.3": "Natural",
+        "look_intensity.4": "Pronounced",
+        "look_intensity.5": "Exaggerated",
+        "look_hair_preview_tooltip": "How the chosen hairstyle looks (an example painted by "
+                                     "FLUX.2 Klein; the colour chosen below is not shown).",
+        "look_hair_no_preview": "No hairstyle chosen",
+        "look_details": "Details",
+        "look_details_placeholder_wardrobe": "navy, with gold buttons… (any language)",
+        "look_details_placeholder_hair": "with a side part… (any language)",
+        "look_details_placeholder_expression": "more about the expression… (any language)",
+        "look_action": "Eyes and mouth",
+        "look_action_tooltip": "What the eyes or the mouth do, with the expression or on their own. "
+                               "Only what fits the chosen expression is offered (a sad face does "
+                               "not wink); the strength applies to the expression.",
+        "look_photo": "Garment photo",
+        "look_photo_placeholder": "optional: a photo of the garment to put on",
+        "look_room": "Room around",
+        "look_room_tooltip": "Grow the region by this share of its size, so a longer hairstyle or a wider garment has room.",
+        "look_variants": "Variants",
+        "look_variants_tooltip": "Several versions with different seeds, each on its own layer.",
+        "look_region_hint_wardrobe": "Region: the selection if there is one, else the chosen garment found in the photo.",
+        "look_region_hint_hair": "Region: the selection if there is one, else the hair found in the photo.",
+        "look_region_hint_expression": "Region: the selection if there is one, else the face found in the photo.",
+        "look_run_wardrobe": "Change clothes",
+        "look_run_hair": "Change hair",
+        "look_run_expression": "Change expression",
+        "look_done": "Lower the layer's opacity or paint on its mask to blend it.",
+        "look_variants_done": "Compare the variants turning their layers on and off in the group.",
+        "error_look_empty": "Choose a look or describe it first.",
+        "error_look_no_region": "That part was not found: select it or describe it differently.",
+        "error_look_whole_image": "What was found covers almost the whole picture: select the part "
+                                  "to change and try again.",
+        "error_wardrobe_reduces": "Wardrobe changes clothes into other clothes; it never removes or reduces them.",
+        "garment.clothes": "All the clothes",
+        "garment.shirt": "Shirt or top",
+        "garment.jacket": "Jacket",
+        "garment.coat": "Coat",
+        "garment.dress": "Dress",
+        "garment.trousers": "Trousers",
+        "garment.skirt": "Skirt",
+        "garment.shoes": "Shoes",
+        "garment.hat": "Hat",
+        "look.casual_jeans": "Casual: t-shirt and jeans",
+        "look.casual_summer": "Summer: linen shirt and chinos",
+        "look.business_suit": "Business suit",
+        "look.business_dress": "Business dress with blazer",
+        "look.formal_tuxedo": "Tuxedo",
+        "look.evening_gown": "Evening gown",
+        "look.sports_tracksuit": "Tracksuit",
+        "look.sports_running": "Running clothes",
+        "look.winter_coat": "Winter coat and scarf",
+        "look.raincoat": "Yellow raincoat",
+        "look.leather_jacket": "Leather jacket",
+        "look.denim_jacket": "Denim jacket and hoodie",
+        "look.knit_sweater": "Knit sweater",
+        "look.uniform_doctor": "Doctor",
+        "look.uniform_chef": "Chef",
+        "look.uniform_pilot": "Airline pilot",
+        "look.traditional_kimono": "Kimono",
+        "look.traditional_poncho": "Andean poncho",
+        "look.period_victorian": "Victorian",
+        "look.period_twenties": "1920s",
+        "look.period_renaissance": "Renaissance",
+        "look.fantasy_knight": "Knight's armour",
+        "look.fantasy_wizard": "Wizard's robe",
+        "look.scifi_suit": "Science-fiction suit",
+        "look.astronaut": "Astronaut",
+        "look.white_shirt": "White shirt",
+        "look.flannel_shirt": "Flannel shirt",
+        "look.hawaiian_shirt": "Hawaiian shirt",
+        "look.plain_tshirt": "Plain T-shirt",
+        "look.silk_blouse": "Silk blouse",
+        "look.blazer": "Blazer",
+        "look.bomber_jacket": "Bomber jacket",
+        "look.trench_coat": "Trench coat",
+        "look.wool_overcoat": "Wool overcoat",
+        "look.summer_dress": "Summer dress",
+        "look.little_black_dress": "Little black dress",
+        "look.blue_jeans": "Jeans",
+        "look.chinos": "Chinos",
+        "look.suit_trousers": "Suit trousers",
+        "look.cargo_trousers": "Cargo trousers",
+        "look.pencil_skirt": "Pencil skirt",
+        "look.pleated_skirt": "Pleated skirt",
+        "look.maxi_skirt": "Maxi skirt",
+        "look.denim_skirt": "Denim skirt",
+        "look.white_sneakers": "White sneakers",
+        "look.ankle_boots": "Ankle boots",
+        "look.high_heels": "High heels",
+        "look.loafers": "Loafers",
+        "look.fedora": "Fedora",
+        "look.beanie": "Beanie",
+        "look.baseball_cap": "Baseball cap",
+        "look.sun_hat": "Sun hat",
+        "look.pixie": "Pixie cut",
+        "look.buzz_cut": "Buzz cut",
+        "look.crew_cut": "Crew cut",
+        "look.undercut": "Undercut",
+        "look.side_part": "Side part",
+        "look.quiff": "Quiff",
+        "look.bob": "Bob",
+        "look.long_bob": "Long bob",
+        "look.fringe": "Fringe (bangs)",
+        "look.curtain_bangs": "Curtain bangs",
+        "look.layers": "Layered, medium length",
+        "look.long_straight": "Long straight",
+        "look.long_waves": "Long wavy",
+        "look.beach_waves": "Beach waves",
+        "look.curly": "Curly",
+        "look.afro": "Afro",
+        "look.braids": "Two braids",
+        "look.box_braids": "Box braids",
+        "look.french_braid": "French braid",
+        "look.ponytail": "Ponytail",
+        "look.bun": "Bun",
+        "look.messy_bun": "Messy bun",
+        "look.updo": "Updo",
+        "look.mohawk": "Mohawk",
+        "look.kids_bowl": "Children: bowl cut",
+        "look.kids_pigtails": "Children: pigtails",
+        "look.fantasy_long": "Fantasy: very long",
+        "look.black": "Black",
+        "look.dark_brown": "Dark brown",
+        "look.chestnut": "Chestnut",
+        "look.auburn": "Auburn",
+        "look.copper": "Copper red",
+        "look.blonde": "Blonde",
+        "look.platinum": "Platinum blonde",
+        "look.grey": "Grey",
+        "look.white": "White",
+        "look.highlights": "Highlights",
+        "look.balayage": "Balayage",
+        "look.ombre": "Ombré",
+        "look.pastel_pink": "Pastel pink",
+        "look.blue": "Blue",
+        "look.smile": "Smile",
+        "look.big_smile": "Big smile",
+        "look.laugh": "Laughing",
+        "look.sad": "Sad",
+        "look.surprised": "Surprised",
+        "look.angry": "Angry",
+        "look.calm": "Calm",
+        "look.serious": "Serious",
+        "look.bittersweet": "Mix: bittersweet",
+        "look.nervous_smile": "Mix: nervous smile",
+        "look.tears_of_joy": "Mix: tears of joy",
+        "look.menacing_smile": "Mix: menacing smile",
+        "look.look_left": "Looking left",
+        "look.look_right": "Looking right",
+        "look.look_camera": "Looking at the camera",
+        "look.raised_eyebrows": "Raised eyebrows",
+        "look.eyes_closed": "Eyes closed",
+        "look.eyes_wide": "Eyes wide open",
+        "look.mouth_open": "Mouth slightly open",
+        "look.wink": "Wink",
         "error_integrate_no_added": "The added object's layer is gone: mark the object or use "
                                     "Mark the active layer.",
         "points_title": "Points",
@@ -586,6 +1073,24 @@ STRINGS = {
                                  "of an object or of what surrounds it.",
         "refine_followed": "The {part} mask follows the photo's edge. Hide the masks to see "
                            "the result.",
+        "mask_line": "Line",
+        "mask_line_tooltip": "Straight lines on this mask (a cable, a wire, an edge): click where "
+                             "it starts, click at each bend, double-click where it ends. As wide "
+                             "as the brush.",
+        "mask_lining": "Lines on the {part} mask: click the start, each bend, double-click the "
+                       "end. Hide the masks to see the result.",
+        "mask_polygon": "Polygon",
+        "mask_polygon_tooltip": "An exact outline on this mask: click each corner and "
+                                "double-click to close; the polygon is painted into the mask. "
+                                "Draw as many as you need.",
+        "mask_polygoning": "Polygons on the {part} mask: click each corner, double-click to "
+                           "close; each one is painted into the mask.",
+        "mask_polygon_minus": "Polygon −",
+        "mask_polygon_minus_tooltip": "Take an exact outline out of this mask: click each "
+                                      "corner and double-click to close; the polygon is taken "
+                                      "out. Draw as many as you need.",
+        "mask_polygon_erasing": "Taking polygons out of the {part} mask: click each corner, "
+                                "double-click to close.",
         "mask_soften": "Soften edge",
         "mask_soften_tooltip": "A blur brush on this mask: pass it along the edge and the mask "
                                "fades there instead of stopping sharply.",
@@ -658,7 +1163,7 @@ STRINGS = {
         "undertone.warm": "Warm",
         "undertone.neutral": "Neutral",
         "undertone.cool": "Cool",
-        "tone_strength": "Intensity",
+        "tone_strength": "Strength",
         "tone_strength_tooltip": "How much of the tone shows over the skin.",
         "tone_realistic": "Realistic (FLUX.2 Klein, about 25 s per tone)",
         "tone_realistic_tooltip": "FLUX.2 Klein paints the tone with real skin shading; only its "
@@ -699,10 +1204,38 @@ STRINGS = {
         "hdr.detail": "Gritty detail",
         "develop_vibrance": "Vibrance",
         "develop_vibrance_tooltip": "More or less colour saturation.",
+        "develop_zone": "Only in the selection",
+        "develop_zone_tooltip": "Develop only the selected part of the photo. Select it first: "
+                                "Find → pick the object → Make it the selection, or draw it; "
+                                "Krita's selection tools add (Shift) or take away (Alt) parts.",
+        "develop_zone_update": "Use the selection again",
+        "develop_zone_update_tooltip": "Redraw now with the current selection (moving a slider "
+                                       "also follows a new or edited selection).",
+        "develop_zone_done": "Develop limited to the selection.",
+        "error_no_selection_zone": "Select a part of the photo first (Find → Make it the "
+                                   "selection, or Krita's selection tools).",
         "develop_reset": "Reset",
         "develop_reset_tooltip": "Every control to zero and the develop layers removed. Use it "
                                  "after retouching the photo: the next move reads its dark and "
                                  "bright areas again.",
+        "develop_klein_title": "Develop with Klein",
+        "hint_develop_klein": "What no filter does: tick it and press Develop with Klein. The "
+                              "sliders above go with it in words. Only Klein's light is kept, "
+                              "with the photo's own detail; then the sliders, back at zero, "
+                              "fine-tune it live and the group's opacity says how much shows.",
+        "develop_goal.hdr": "Real HDR",
+        "develop_goal.hdr_tooltip": "As if exposed for both: open shadows and highlights with "
+                                    "their detail back.",
+        "develop_goal.sky": "Recover the sky",
+        "develop_goal.sky_tooltip": "Colour and clouds where the sky is washed out or white.",
+        "develop_goal.haze": "Clear the haze",
+        "develop_goal.haze_tooltip": "Clear air and deeper colours in the distance.",
+        "develop_klein": "Develop with Klein",
+        "develop_klein_tooltip": "FLUX.2 Klein develops the photo as ticked and as the sliders "
+                                 "say, in an Atelier develop (Klein) group under the live one.",
+        "develop_klein_done": "Developed with Klein: the sliders are back at zero to fine-tune it; "
+                              "lower the group's opacity for less.",
+        "error_develop_klein_nothing": "Tick a goal or move a slider (other than Detail) first.",
         "develop_done": "Develop layers: {count}",
         "develop_removed": "Develop removed: the photo is as it was.",
         "hint_create": "Describe the image, enhance the prompt if you want to edit it, and generate "
@@ -745,7 +1278,7 @@ STRINGS = {
         "technique_people_model_tooltip": "The canvas is repainted a second time with Painter's Checkpoint and its people are kept over the first repaint: the people (faces too) look painted and stay recognisable, while the rest keeps the painter's look. Twice the time when the canvas has people.",
         "technique_people_model_missing": "Needs Painter's Checkpoint (PaintersCheckpoint_1.1.safetensors) in ComfyUI's checkpoints folder.",
         "apply_technique": "Apply to canvas",
-        "mix_regions_tooltip": "The subject is the active selection (draw it, or use Detect → Make it the selection); without a selection, the subject found in the Finish tab.",
+        "mix_regions_tooltip": "The first technique paints only the active selection (draw it, or use Detect → Make it the selection, then add with Shift or take away with Alt using Krita's selection tools); with one technique the rest of the picture stays as it is, a second one paints outside the selection. Without a selection, the subject found in the Finish tab.",
         "error_no_region_subject": "Per region needs a subject: select it (or use Detect → Make it the selection), or find it in the Finish tab.",
         "expand_prompt": "Description",
         "expand_placeholder": "what continues outside, e.g. more beach and sky",
@@ -761,7 +1294,7 @@ STRINGS = {
         "technique_share": "{share} % {name}: {phrase}",
         "describing_canvas": "Describing the canvas with the local model...",
         "canvas_described": "Canvas: {text}",
-        "tab_detect": "Find",
+        "tab_detect": "Detect",
         "hint_detect": "1. Detect. 2. Click items in the list: what you pick turns magenta on the "
                        "canvas (click again to drop it). 3. Choose what to do with it: Remove, "
                        "Replace, Modify, or make it the selection.",
@@ -792,7 +1325,7 @@ STRINGS = {
         "faceswap_face": "Face {number}",
         "faceswap_found": "{count} face(s) found: click the ones to change.",
         "error_no_faces_chosen": "Pick the faces to change in the list (press Find faces first).",
-        "faceswap_selected": "Only the selection",
+        "faceswap_selected": "Only the faces in the selection",
         "faceswap_selected_tooltip": "Only the faces inside the active selection change (draw it, or use Detect → Make it the selection).",
         "faceswap_model": "Swap model",
         "faceswap_model_tooltip": "ReActor's model that draws the new face. HyperSwap is sharper "
@@ -824,10 +1357,22 @@ STRINGS = {
         "error_no_mask_details": "Paint the details mark (or select) over what to enhance first.",
         "colour.orange": "orange",
         "colour.purple": "purple",
-        "cleanup_title": "Clean up the photo",
-        "hint_cleanup": "Tick what dirties the photo and press Find: it is painted in cyan. Add "
-                        "what was missed with the brush, take out what must stay with the eraser, "
-                        "then Clean up fills it from its surroundings.",
+        "cleanup_title": "Remove clutter",
+        "hint_cleanup": "Tick what dirties the photo, or write it, and press Remove with Klein: "
+                        "Klein takes it out of the whole photo by itself, with no mark. Only what "
+                        "it changed goes on a new Cleaned layer; its mask can be retouched and "
+                        "its opacity lowered.",
+        "cleanup_other": "Also remove",
+        "cleanup_other_placeholder": "e.g. the scaffolding, the red kiosk",
+        "cleanup_klein": "Remove with Klein",
+        "cleanup_klein_tooltip": "FLUX.2 Klein is told what to remove and redraws the photo "
+                                 "without it; the difference with the photo limits the Cleaned "
+                                 "layer, so the rest keeps its own pixels.",
+        "cleanup_nothing_changed": "Klein left the photo as it was: name it in other words, or "
+                                   "mark it and use Fill the mark.",
+        "hint_cleanup_mark": "Hard to name? Find it (or paint the cyan mark with the brush), "
+                             "retouch the mark, then Fill the mark fills it from its "
+                             "surroundings.",
         "clutter.cables": "Cables and power lines",
         "clutter.poles": "Poles",
         "clutter.lamps": "Street lamps",
@@ -840,7 +1385,7 @@ STRINGS = {
         "cleanup_find": "Find",
         "cleanup_find_tooltip": "SAM 3.1 looks for every ticked kind and paints what it finds into "
                                 "the cyan mark, added to what is painted.",
-        "cleanup": "Clean up",
+        "cleanup": "Fill the mark",
         "cleanup_fill": "Fill with",
         "cleanup_fill_tooltip": "MAT did better on thin cables, LaMa on large holes such as a pole. "
                                 "LaMa needs big-lama.pt in ComfyUI's models/inpaint.",
@@ -848,9 +1393,9 @@ STRINGS = {
         "fill.lama": "LaMa",
         "cleanup_tooltip": "Fills the cyan mark (or the selection) from what surrounds it, with no "
                            "description, on a new Cleaned layer.",
-        "cleanup_found": "Marked {count} pieces in cyan: retouch the mark, then Clean up.",
+        "cleanup_found": "Marked {count} pieces in cyan: retouch the mark, then Fill the mark.",
         "cleanup_nothing_found": "Nothing of that was found: paint the mark with the brush.",
-        "error_cleanup_no_category": "Tick at least one kind of thing to look for.",
+        "error_cleanup_no_category": "Tick or write at least one thing to remove.",
         "error_no_mask_cleanup": "Find, paint the cyan mark or select what to clean up first.",
         "colour.cyan": "cyan",
         "smooth_title": "Smooth artifacts",
@@ -871,6 +1416,22 @@ STRINGS = {
         "error_no_mask_smooth": "Find artifacts, paint the pink mark or select what to smooth "
                                 "first.",
         "colour.pink": "pink",
+        "colour.lime": "lime green",
+        "colour.brown": "brown",
+        "tab_limbs": "Fix limbs",
+        "hint_limbs": "Paint the brown mark (or select) over a badly made arm, leg or hand and "
+                      "write how it should be. The mark is erased first and FLUX.2 Klein draws "
+                      "the limb anew, so the deformation is not copied, on a new Fixed limbs "
+                      "layer. Say the position: with only \"correct anatomy\" Klein may draw "
+                      "no limb.",
+        "limbs_text": "How it should be",
+        "limbs_text_placeholder": "both legs together, raised straight up, green leggings",
+        "limbs_text_tooltip": "Which limb, its position and what covers it (sleeve, trousers, "
+                              "bare skin). Any language.",
+        "fix_limbs": "Fix limbs",
+        "error_empty_limbs": "Write how the arm, leg or hand should be (for example \"both "
+                             "arms raised above the head\").",
+        "error_no_mask_limbs": "Paint the brown mark (or select) over the limb to fix first.",
         "cleanup_not_seen": "The local model did not see: {kinds} (not looked for).",
         "cleanup_none_seen": "The local model sees none of the ticked kinds in the photo: nothing "
                              "was looked for. Paint the mark with the brush if something is there.",
@@ -891,6 +1452,12 @@ STRINGS = {
                                     "surroundings (0 = no colour layer).",
         "integrate_strength_tooltip": "How much the object is repainted: low keeps it, high fixes "
                                       "more but may change it.",
+        "modify_strength_tooltip": "How much the marked area is repainted: low keeps its shape, "
+                                   "high changes more.",
+        "klein_strength_tooltip": "With FLUX.2 Klein: how much Klein changes (1 = the whole edit). "
+                                  "With the keep LoRA (f2k_4B_consist) installed Klein itself keeps "
+                                  "more at lower values and the layer stays opaque for the fine "
+                                  "tuning in Krita; without it, this is the layer's opacity.",
         "error_no_mask_integrate": "Mark the object to integrate with the brush or select it first "
                                    "(no mark and no active selection).",
         "details_face": "Faces",
@@ -957,8 +1524,9 @@ STRINGS = {
                                       "prompts are translated from the first job.",
         "settings_save_recipes": "Save recipes",
         "settings_save_recipes_tooltip": "After each job, write how it was made (prompt, model, seed, "
-                                         "settings) in a <document>.atelier folder next to the "
-                                         "document. Off: no folder is created.",
+                                         "settings) in Pictures/Krita Atelier/Recipes, one folder "
+                                         "per document (never next to the photo). Off: nothing is "
+                                         "written.",
         "settings_auto_model_tooltip": "Photos use a photographic model, painters and styles an artistic one and anime or manga an anime one, among the checkpoints ComfyUI lists. The model above is used when none fits.",
         "models_by_style": "Models in use - photo: {photo}; painting: {art}; anime: {anime}",
         "models_unknown": "Models in use: waiting for the server's list of checkpoints.",
@@ -976,10 +1544,12 @@ STRINGS = {
         "title": "Krita Atelier",
         "prompt": "Prompt",
         "prompt_placeholder": "Describa la imagen (funciona mejor en inglés)",
-        "enhance": "Mejorar",
+        "enhance": "Mejorar texto",
         "llm_toggle": "Usar el LLM local (Ollama)",
-        "llm_tooltip": "Traduce y reescribe el prompt con el modelo local; si Ollama no está "
-                       "corriendo, usa las reglas.",
+        "llm_tooltip": "Prepara con el modelo local cada texto que escriba: lo traduce si hace "
+                       "falta y lo mejora para el modelo que lo lee (SDXL, FLUX.2 Klein o SAM 3); "
+                       "usted revisa el resultado antes del trabajo. Sin Ollama, los textos de "
+                       "SDXL usan las reglas y los demás se usan tal como fueron escritos.",
         "llm_unknown": "Modelo local: comprobando...",
         "llm_ready": "Modelo local listo ({model})",
         "llm_missing": "Falta el modelo local ({model}): bajalo con ollama pull {model}",
@@ -987,10 +1557,11 @@ STRINGS = {
         "llm_starting": "Arrancando el modelo local...",
         "llm_start_failed": "El modelo local no arrancó; ejecutá scripts/ollama.sh start",
         "start_llm": "Arrancar modelo local",
-        "translation_title": "Revise la traducción",
-        "translation_original": "Original: {text}",
-        "translation_text": "Traducción: {text}",
-        "use_translation": "Usar traducción",
+        "translation_title": "Revise el texto preparado",
+        "translation_original": "Usted escribió: {text}",
+        "translation_text": "Preparado (traducido y mejorado): {text}",
+        "use_translation": "Usar texto preparado",
+        "keep_text": "Usar mi texto",
         "edit_translation": "Editar texto",
         "enhancing": "Mejorando con el modelo local...",
         "improve": "Mejorar texto",
@@ -999,8 +1570,12 @@ STRINGS = {
         "notice_llm_fallback": "El modelo local no está disponible: se usó el mejorador por reglas.",
         "positive": "Prompt positivo",
         "negative": "Prompt negativo",
-        "notice_not_english": "El prompt no está en inglés: se conserva tal como fue escrito. "
-                              "Los prompts funcionan mejor en inglés.",
+        "notice_not_english": "Su texto no está en inglés y el modelo local está apagado: "
+                              "se usa tal como fue escrito. Active el modelo local para traducirlo y "
+                              "mejorarlo.",
+        "notice_text_kept": "El modelo local está apagado o no respondió: su texto se usa tal "
+                            "como fue escrito.",
+        "text_prepared": "Texto preparado con el modelo local.",
         "style": "Estilo",
         "photo": "Fotografía",
         "painting": "Pintura",
@@ -1008,30 +1583,52 @@ STRINGS = {
         "catalog_search": "Buscar pintor, estilo, período o técnica...",
         "by_style": "Por estilo",
         "by_painter": "Por pintor",
+        "by_popular": "Populares",
+        "popular_group.animation": "Animación",
+        "popular_group.comics": "Cómics",
+        "popular_group.games": "Videojuegos",
+        "popular_group.drawing": "Dibujo a mano",
+        "catalog_example": "Ejemplo hecho por el modelo del propio plugin, para mostrar el estilo; "
+                           "no se usa para pintar.",
         "catalog_add": "Agregar seleccionado",
+        "catalog_clash": "{new} no se mezcla con {old}: FLUX.2 Klein conserva solo uno de los dos. "
+                         "Quite {old} antes, o use Por región para pintarlos en dos lugares.",
+        "error_style_clash": "{new} no se mezcla con {old}: FLUX.2 Klein conserva solo uno de "
+                             "los dos. Quite uno, o marque Por región.",
         "catalog_selected": "Pintores y estilos elegidos (peso)",
+        "catalog_painting_legend": "◆ FLUX.2 Klein pinta a este pintor a partir de un detalle de "
+                                   "una de sus pinturas reales. Sin ◆, solo a partir del nombre y "
+                                   "la descripción.",
+        "catalog_painting_tooltip": "Pintura de referencia: {painting}. FLUX.2 Klein pinta a partir "
+                                    "de un detalle de ella.",
+        "catalog_no_painting_tooltip": "Sin pintura de referencia: FLUX.2 Klein pinta solo a partir "
+                                       "del nombre y la descripción.",
         "references": "Referencias",
         "add_reference": "Agregar referencia...",
         "remove_reference": "Quitar",
         "reference_weight": "Peso",
         "drop_references": "O arrastre archivos de imagen a esta pestaña",
         "model_menu": "Modelo",
-        "technique_strength_klein": "Con FLUX.2 Klein: cuánto de su repintado completo se ve sobre "
-                                    "el lienzo (la opacidad del grupo \"Klein techniques\", que "
-                                    "puede seguir cambiando en Krita). 1 muestra todo el repintado.",
+        "technique_strength_klein": "Con FLUX.2 Klein: cuánto del estilo pinta Klein. Con la LoRA "
+                                    "de conservar (f2k_4B_consist) instalada, el propio Klein "
+                                    "conserva más del lienzo con valores bajos y las capas quedan "
+                                    "a opacidad completa para el ajuste fino en Krita; sin ella, "
+                                    "es la opacidad del grupo \"Klein techniques\". 1 pinta todo "
+                                    "el estilo.",
         "remove_what": "Qué quitar",
         "remove_what_placeholder": "p. ej. el zorro, el poste de luz (FLUX.2 Klein)",
         "remove_what_tooltip": "FLUX.2 Klein necesita el nombre de lo que hay que quitar; SDXL "
                                "rellena la marca con su entorno sin él",
         "error_empty_remove_klein": "Con FLUX.2 Klein, escriba qué quitar.",
         "remove_fill": "Rellenar sin nombrar",
-        "remove_fill_tooltip": "FLUX.2 Klein: lo marcado se tapa con un parche gris y se rellena con "
-                               "el fondo que lo rodea, sin tener que nombrarlo. Para lo que es "
+        "remove_fill_tooltip": "Sin tener que nombrarlo: lo marcado se rellena con el fondo que lo "
+                               "rodea (el relleno MAT o LaMa de Limpiar escena). Para lo que es "
                                "difícil de describir, como un brazo cortado por el borde de la foto.",
         "remove_fill_with": "Rellenar con",
         "remove_fill_with_placeholder": "opcional, p. ej. la pared beige",
-        "remove_fill_with_tooltip": "Rellenar sin nombrar: lo que debería verse en su lugar. Sin "
-                                    "esto Klein continúa lo que rodea la marca, personas incluidas.",
+        "remove_fill_with_tooltip": "Opcional: lo que debería verse en su lugar, p. ej. \"la pared "
+                                    "beige\"; entonces lo pinta Klein. Vacío, se continúa el "
+                                    "entorno (déjelo vacío para eso, no lo escriba).",
         "describe_marked": "Describir lo marcado",
         "describe_marked_tooltip": "El modelo de visión local nombra lo que cubre la marca; puede "
                                    "corregirlo antes de ejecutar.",
@@ -1166,6 +1763,12 @@ STRINGS = {
         "subject": "Sujeto a buscar",
         "subject_placeholder": "sujeto para segmentar (por defecto: el prompt)",
         "find_subject": "Buscar sujeto",
+        "find_subjects": "Buscar sujetos",
+        "find_subjects_tooltip": "Lista todas las personas y objetos de la imagen con sus partes "
+                                 "(el campo de arriba, si tiene texto, dice qué buscar); haga clic "
+                                 "en uno o varios: juntos son el sujeto de Foco y Profundidad de "
+                                 "campo.",
+        "subjects_picked": "Sujeto: {names}",
         "subject_none": "Sujeto: no encontrado",
         "subject_found": "Sujeto: {name} ({count} coincidencia(s))",
         "colour": "Color",
@@ -1180,16 +1783,25 @@ STRINGS = {
         "finish_depth_of_field": "Profundidad de campo",
         "finish_vignette": "Viñeta",
         "finish_grain": "Grano",
+        "finish_strength_tooltip": "Qué tan fuerte es este efecto: 100 % es el efecto habitual; "
+                                   "más hace más fuerte el filtro mismo (más nitidez, más "
+                                   "desenfoque, sombras más claras), no solo más opaca su capa.",
         "apply_finishing": "Aplicar acabado",
         "finishing_done": "Capas de acabado: {count}",
         "finishing_depth": "La profundidad de campo siguió la profundidad de la foto "
                            "(Depth Anything 3).",
         "mix": "Mezclar técnicas",
-        "mix_regions": "Por región: la primera técnica en el sujeto, la segunda en el fondo",
+        "mix_regions": "Por región: la primera técnica solo en la selección (una segunda, fuera de ella)",
         "show_examples": "Ver ejemplos de técnicas",
         "rendering_examples": "Renderizando ejemplos de técnicas...",
         "examples_done": "Ejemplos de técnicas listos: {count}",
         "mix_done": "Capas de técnicas: {layers}",
+        "technique_paintings": "Pintar desde una obra real",
+        "technique_paintings_tooltip": "Con FLUX.2 Klein, un pintor de dominio público se pinta "
+                                       "desde un detalle de una de sus obras reales, incluido en el "
+                                       "plugin: pincelada y paleta más fieles. Apagado: el pintor se "
+                                       "describe con palabras.",
+        "painting_used": "{painter}: pintado desde un detalle de {title} ({year}).",
         "summary_style": "Estilo: {style}",
         "summary_techniques": "Técnicas: {techniques}",
         "summary_references": "Referencias: {count}",
@@ -1222,7 +1834,8 @@ STRINGS = {
         "colour.yellow": "amarilla",
         "prepare.translate": "Preparando: el modelo local traduce y mejora el texto...",
         "prepare.describe": "Preparando: el modelo local describe el lienzo...",
-        "prepare.confirm": "Esperando su confirmación: revise la traducción bajo las pestañas y confírmela.",
+        "prepare.confirm": "Esperando su decisión: revise el texto preparado bajo las pestañas "
+                           "y elija.",
         "job_preparing": "Trabajo: {job} en preparación...",
         "mark_ready_place": "Pinte dónde debe ubicarse el objeto en la capa de marca {colour} "
                             "(pies en la parte inferior de la marca).",
@@ -1249,6 +1862,11 @@ STRINGS = {
         "stage.cut": "Recortando",
         "stage.masks": "Creando máscaras",
         "stage.layers": "Agregando capas",
+        "stage.tone": "Tono",
+        "stage.focus": "Foco",
+        "stage.depth_of_field": "Profundidad de campo",
+        "stage.vignette": "Viñeta",
+        "stage.grain": "Grano",
         "stage_steps": "{stage} {value}/{maximum}",
         "stage_line": "{stage} (paso {index} de {count})",
         "tech.oil_impasto": "Óleo empastado",
@@ -1264,14 +1882,15 @@ STRINGS = {
         "tab_techniques": "Pintores y estilos",
         "tab_remove": "Quitar",
         "tab_replace": "Reemplazar",
-        "tab_modify": "Cambiar",
+        "tab_modify": "Modificar",
         "group_create": "Crear",
         "group_photo": "Foto",
         "group_people": "Personas",
         "group_landscape": "Paisaje",
         "tab_scene_cleanup": "Limpiar escena",
         "hint_scene_cleanup": "Cables, postes, luminarias, carteles y lo que dejó una limpieza: "
-                              "se encuentran, se marcan y se rellenan con lo que los rodea.",
+                              "Klein quita lo que se nombra; lo difícil de nombrar se marca y se "
+                              "rellena con lo que lo rodea.",
         "group_objects": "Objetos",
         "group_output": "Salida",
         "tab_add": "Agregar objeto",
@@ -1347,6 +1966,33 @@ STRINGS = {
         "upscale_clean_tooltip": "Quita los bloques y halos de la compresión JPEG antes de "
                                  "escalar (1xDeJPG; unos 10 s más en una foto de 2,6 MP).",
         "tab_finish": "Acabado",
+        "tab_photoreal": "Volver a foto",
+        "photoreal_intro": "Repinta la imagen, o la parte seleccionada, como una sola fotografía "
+                           "real: lo agregado, dibujado o cambiado toma la luz, las sombras, el "
+                           "color, el grano y el foco de la foto, y deja de verse pintado o "
+                           "pegado. El resultado es una capa nueva \"Back to photo\".",
+        "photoreal_description": "Qué muestra",
+        "photoreal_description_placeholder": "p. ej. una mujer en una playa al atardecer (vacío, el "
+                                             "modelo local describe la imagen)",
+        "photoreal_strength": "Fuerza",
+        "photoreal_strength_tooltip": "Baja solo empareja lo agregado; alta vuelve todo una "
+                                      "fotografía pero cambia más detalles (también las caras). "
+                                      "Con Klein es la opacidad de la capa del resultado.",
+        "photoreal_zone": "Solo en la selección",
+        "photoreal_zone_tooltip": "Solo la parte seleccionada pasa a ser foto, el resto queda "
+                                  "como está. Selecciónela primero: Detectar → Convertir en "
+                                  "selección, o las herramientas de selección de Krita (Mayús "
+                                  "agrega, Alt quita).",
+        "photoreal_passes": "Pasadas",
+        "photoreal_passes_tooltip": "Cuántas veces se corre, cada pasada sobre el resultado "
+                                    "anterior: un dibujo se acerca más a una foto cada vez. Cada "
+                                    "pasada deja su propia capa. Con Alternar, cada pasada corre "
+                                    "los dos modelos (5 son 5 pasadas de SDXL y 5 de Klein).",
+        "photoreal_alternate": "Alternar SDXL y Klein",
+        "photoreal_alternate_tooltip": "Cada pasada corre los dos modelos, primero el elegido arriba "
+                                       "(SDXL, Klein, SDXL, Klein…): en las pruebas fue lo que más "
+                                       "rápido llegó a una foto.",
+        "back_to_photo": "Volver a foto",
         "tab_portrait": "Retrato",
         "tab_landscape": "Paisaje",
         "hint_landscape": "El cielo, la vegetación y el agua de la foto: su color y un cielo "
@@ -1514,6 +2160,419 @@ STRINGS = {
         "error_integrate_no_layer": "Elija primero la capa con el objeto (una capa de pintura) en "
                                     "el panel de Capas de Krita.",
         "error_integrate_layer_empty": "Esa capa no tiene nada pintado para integrar.",
+        "tab_background": "Fondo",
+        "hint_background": "Busque el sujeto (o selecciónelo); luego quite el fondo o ponga uno "
+                           "nuevo detrás: un color, un degradado, su foto o uno descrito con "
+                           "palabras. La foto nunca cambia: cada resultado son capas nuevas. Para "
+                           "desenfocar el fondo, use Foto → Acabado → Profundidad de campo.",
+        "background_subject": "Sujeto",
+        "background_subject_placeholder": "persona, perro, auto… (por defecto: el prompt)",
+        "background_subject_hint": "Usa la selección activa; si no hay, el sujeto encontrado aquí o en Acabado.",
+        "background_refine": "Afinar el borde con BiRefNet (cabello incluido)",
+        "background_refine_tooltip": "BiRefNet (nodo de ComfyUI atelier_birefnet) lleva el borde "
+                                     "del sujeto al de la foto antes de recortarlo.",
+        "background_remove": "Quitar fondo",
+        "background_remove_tooltip": "El sujeto en su propia capa sobre transparencia; las demás "
+                                     "capas se ocultan, no se modifican. Exporte como PNG para conservarla.",
+        "background_removed": "Fondo quitado: las demás capas están ocultas, no modificadas. "
+                              "Exporte como PNG para conservar la transparencia.",
+        "background_source": "Fondo nuevo",
+        "background_source.colour": "Color",
+        "background_source.gradient": "Degradado",
+        "background_source.image": "Mi foto",
+        "background_source.generated": "Descrito con palabras",
+        "background_colour": "Color",
+        "background_colour_bottom": "Color de abajo",
+        "background_photo": "Foto",
+        "background_photo_placeholder": "un archivo de foto, puesto detrás del sujeto",
+        "background_text": "Descripción",
+        "background_text_placeholder": "una playa tranquila al atardecer",
+        "background_light": "Igualar la luz",
+        "background_light_tooltip": "Cuánto toma el sujeto el color y la luz del fondo nuevo (0 lo "
+                                    "deja como está). Es su propia capa: dósela con la opacidad.",
+        "background_change": "Cambiar fondo",
+        "error_background_no_subject": "No hay sujeto: búsquelo o selecciónelo primero.",
+        "error_background_no_photo": "Elija primero la foto del fondo.",
+        "error_background_no_text": "Describa primero el fondo nuevo.",
+        "tab_transfer": "Desde otra imagen",
+        "hint_transfer": "Traiga un objeto de otra imagen abierta a la imagen del frente: "
+                         "selecciónelo allí (o nómbrelo), vuelva a la imagen y pulse Traer. "
+                         "Llega en su propia capa: muévalo o escálelo con la herramienta "
+                         "Transformar (Ctrl+T); luego Integrar → Marcar la capa activa e "
+                         "Integrar igualan su luz.",
+        "transfer_source": "Tomar de",
+        "transfer_refresh": "Actualizar",
+        "transfer_open": "Abrir una imagen…",
+        "transfer_opened": "Se abrió {name}: seleccione allí el objeto (o nómbrelo abajo) y vuelva a la imagen.",
+        "transfer_unnamed": "(imagen sin nombre)",
+        "transfer_what": "Objeto",
+        "transfer_what_placeholder": "la lámpara, el perro… (vacío: la selección de esa imagen)",
+        "transfer_refine": "Afinar el borde del objeto con BiRefNet",
+        "transfer_bring": "Traer a la imagen",
+        "transfer_done": "Muévalo o escálelo con la herramienta Transformar (Ctrl+T); luego "
+                         "Integrar → Marcar la capa activa e Integrar para igualar su luz y sombras.",
+        "error_transfer_no_object": "No hay objeto: selecciónelo o nómbrelo primero en la otra imagen.",
+        "error_transfer_no_source": "Abra otra imagen de la que tomar el objeto (Abrir una imagen…).",
+        "error_transfer_not_found": "No se encontró ese objeto en la otra imagen.",
+        "error_transfer_open": "Krita no pudo abrir {path}.",
+        "tab_light": "Laboratorio de luz",
+        "hint_light": "Cambie la iluminación: elija un preset (llena los controles), ajuste la luz principal y pulse Iluminar. Las capas de luz son instantáneas y editables; FLUX.2 Klein o IC-Light repintan la luz y conservan el detalle de la foto.",
+        "light_layers": "Capas de luz",
+        "relight": "Reiluminar",
+        "relight_iclight": "Reiluminar con IC-Light",
+        "light_engine": "Motor",
+        "light_engine.layers": "Capas de luz (sin IA, editables)",
+        "light_engine.klein": "Reiluminación con IA (FLUX.2 Klein)",
+        "light_engine.iclight": "Reiluminación con IA (IC-Light, SD 1.5)",
+        "light_keep_background": "Conservar el fondo (IC-Light)",
+        "light_keep_background_tooltip": "IC-Light ilumina al sujeto según el fondo de la propia foto en lugar de pintar uno nuevo; delante de una pared lisa cambia poco.",
+        "light_engine_tooltip": "Capas de luz: una capa por luz en un grupo, al instante. Klein: repinta la luz y conserva a la persona tal cual. IC-Light (SD 1.5): más rápido, luz más cinematográfica y un fondo nuevo, pero puede cambiar la cara; con ambos se conserva el detalle fino de la foto.",
+        "light_family": "Familia",
+        "light_preset": "Preset",
+        "light_family.user": "Mis presets",
+        "light_family.time": "Hora del día",
+        "light_family.weather": "Clima",
+        "light_family.studio": "Retrato de estudio",
+        "light_family.indoor": "Interior",
+        "light_family.cinematic": "Cinematográfico",
+        "light_family.gels": "Geles de color",
+        "light_direction": "Luz principal desde",
+        "light_elevation": "Elevación",
+        "light_intensity": "Intensidad",
+        "light_hardness": "Dureza",
+        "light_kelvin": "Temperatura",
+        "light_gel": "Color de gel",
+        "light_gel_colour": "Color",
+        "light_ambient": "Relleno ambiente",
+        "light_shadow": "Profundidad de sombra",
+        "light_fill": "Luz de relleno (lado opuesto)",
+        "light_rim": "Contraluz (desde atrás)",
+        "light_region": "Iluminar",
+        "light_region.whole": "Toda la imagen",
+        "light_region.subject": "Solo el sujeto",
+        "light_region.background": "Solo el fondo",
+        "light_region.selection": "Solo la selección",
+        "light_depth": "Modelar por profundidad (DA3)",
+        "light_depth_tooltip": "Lo cercano recibe más luz que lo lejano (necesita DA3-Small en ComfyUI; sin él la luz es plana en profundidad).",
+        "light_words": "Ambiente",
+        "light_words_placeholder": "opcional, para la reiluminación con IA: bruma cálida, lluvia en la ventana…",
+        "light_run": "Iluminar",
+        "light_compare": "Antes / después",
+        "light_save": "Guardar preset",
+        "light_save_placeholder": "nombre de su preset",
+        "light_saved": "Guardado como {name} en Mis presets.",
+        "light_done": "Atenúe, cambie de color o apague cada capa de luz; Antes / después compara.",
+        "light_before": "Antes: la luz está apagada.",
+        "light_after": "Después: la luz está encendida.",
+        "error_light_no_subject": "Busque primero el sujeto (Fondo o Por región: Buscar sujeto), o ilumine otra región.",
+        "error_iclight_missing": "IC-Light no está instalado en ComfyUI: necesita ComfyUI-IC-Light, iclight_sd15_fc e iclight_sd15_fbc, Realistic Vision V5.1 y BiRefNet (vea el README).",
+        "error_light_no_selection": "Seleccione primero la zona a iluminar.",
+        "error_light_no_result": "Ilumine primero la imagen.",
+        "error_light_no_name": "Póngale primero un nombre a su preset.",
+        "error_light_not_saved": "No se pudo guardar el preset.",
+        "light_dir.left": "Izquierda",
+        "light_dir.right": "Derecha",
+        "light_dir.top": "Arriba",
+        "light_dir.bottom": "Abajo",
+        "light_dir.top_left": "Arriba a la izquierda",
+        "light_dir.top_right": "Arriba a la derecha",
+        "light_dir.bottom_left": "Abajo a la izquierda",
+        "light_dir.bottom_right": "Abajo a la derecha",
+        "light_dir.front": "De frente",
+        "light_dir.back": "Desde atrás",
+        "light_preset.time.sunrise": "Amanecer",
+        "light_preset.time.morning": "Mañana",
+        "light_preset.time.midday": "Mediodía",
+        "light_preset.time.golden_hour": "Hora dorada",
+        "light_preset.time.sunset": "Atardecer",
+        "light_preset.time.blue_hour": "Hora azul",
+        "light_preset.time.moonlight": "Luz de luna",
+        "light_preset.time.street_lights": "Noche, farolas",
+        "light_preset.weather.clear_sun": "Sol despejado",
+        "light_preset.weather.overcast": "Nublado",
+        "light_preset.weather.fog": "Niebla",
+        "light_preset.weather.rain": "Lluvia",
+        "light_preset.weather.storm": "Tormenta",
+        "light_preset.weather.snow": "Luz de nieve",
+        "light_preset.studio.rembrandt": "Rembrandt",
+        "light_preset.studio.butterfly": "Mariposa (paramount)",
+        "light_preset.studio.loop": "Loop",
+        "light_preset.studio.split": "Dividida",
+        "light_preset.studio.broad": "Amplia",
+        "light_preset.studio.short": "Corta",
+        "light_preset.studio.clamshell": "Concha",
+        "light_preset.studio.rim": "Luz de borde",
+        "light_preset.studio.back": "Contraluz",
+        "light_preset.studio.high_key": "Clave alta",
+        "light_preset.studio.low_key": "Clave baja",
+        "light_preset.indoor.window": "Luz de ventana",
+        "light_preset.indoor.lamp": "Lámpara",
+        "light_preset.indoor.candle": "Vela",
+        "light_preset.indoor.fireplace": "Chimenea",
+        "light_preset.indoor.office": "Oficina fluorescente",
+        "light_preset.indoor.spotlight": "Foco de escenario",
+        "light_preset.cinematic.noir": "Cine negro",
+        "light_preset.cinematic.neon": "Neón",
+        "light_preset.cinematic.teal_orange": "Verde azulado y naranja",
+        "light_preset.cinematic.horror": "Terror (desde abajo)",
+        "light_preset.cinematic.scifi": "Ciencia ficción",
+        "light_preset.cinematic.chiaroscuro": "Claroscuro dramático",
+        "light_preset.gels.amber": "Ámbar cálido",
+        "light_preset.gels.blue": "Azul frío",
+        "light_preset.gels.magenta": "Magenta",
+        "light_preset.gels.green": "Verde",
+        "light_preset.gels.red": "Rojo",
+        "tab_wardrobe": "Vestuario",
+        "hint_wardrobe": "Cambie la ropa de la persona: elija un atuendo y/o descríbalo, o dé una foto de la prenda. FLUX.2 Klein cambia solo la ropa (la selección, si no lo que encuentra); la ropa nueva siempre cubre al menos tanto como la anterior.",
+        "tab_hair": "Pelo",
+        "hint_hair": "Cambie el peinado o el color del pelo: FLUX.2 Klein cambia solo el pelo (la selección, si no lo que encuentra) y conserva la cara.",
+        "tab_expression": "Expresión",
+        "tab_humanize": "Humanizar",
+        "humanize": "Humanizar",
+        "humanize_subject": "Animal u objeto",
+        "humanize_subject_placeholder": "cat, dog, teapot... (se busca en la foto, o la selección)",
+        "humanize_kind": "Es",
+        "humanize_kind.animal": "Un animal",
+        "humanize_kind.object": "Un objeto",
+        "humanize_percent_tooltip": "Con cuánta fuerza cambia este rasgo, en cuatro "
+                                    "pasos: sutil (1-25 %), moderada, fuerte y total (76-100 %). "
+                                    "Por ejemplo los brazos: patas con dedos más largos, después "
+                                    "manos, después brazos humanos, después brazos y hombros "
+                                    "humanos.",
+        "humanize_summary": "Cambios: {changes}.",
+        "humanize_trait": "{trait} {percent} % ({level})",
+        "humanize_level.subtle": "Sutil",
+        "humanize_level.moderate": "Moderada",
+        "humanize_level.strong": "Fuerte",
+        "humanize_level.full": "Total",
+        "humanize_nothing": "Marque al menos un rasgo humano para agregar.",
+        "humanize_aspects": "Rasgos humanos y su fuerza",
+        "prepare.medium": "Preparando: el modelo local mira el estilo de la imagen...",
+        "humanize_medium": "Estilo conservado: {medium}.",
+        "humanize_medium_photo": "foto",
+        "humanize_marks_used": "Humanizado: {text}. Se borraron los trazos y la palabra: marque "
+                               "el siguiente y el modelo local lo vuelve a mirar.",
+        "humanize_medium_unknown": "El modelo local no pudo reconocer el estilo de la imagen: no "
+                                   "se le pidió a Klein que lo conserve.",
+        "humanize_aspect.eyes": "Ojos",
+        "humanize_aspect.expression": "Expresión",
+        "humanize_aspect.face": "Cara",
+        "humanize_aspect.limbs": "Brazos y manos",
+        "humanize_aspect.legs": "Piernas y pies",
+        "humanize_aspect.posture": "De pie",
+        "humanize_aspect.proportions": "Proporciones",
+        "humanize_aspect.skin": "Piel",
+        "humanize_aspect.clothing": "Ropa",
+        "humanize_keep": "Conservar",
+        "humanize_trait.fur": "Pelaje y colores",
+        "humanize_trait.ears": "Orejas",
+        "humanize_trait.tail": "Cola",
+        "humanize_room_tooltip": "Espacio extra alrededor del animal u objeto, como parte de su "
+                                 "tamaño: ponerse de pie lo hace más alto.",
+        "humanize_hint": "Región: la selección si la hay; si no, el animal u objeto encontrado "
+                         "en la foto (solo los marcados, con Marcar cuál). Si la palabra queda "
+                         "vacía, el modelo local la escribe a partir de la marca o la selección. "
+                         "Con el modelo local activado, primero se reconoce el estilo de la "
+                         "imagen: un dibujo sigue siendo dibujo y una foto sigue siendo "
+                         "fotorrealista. El resultado va en una capa nueva; la foto no cambia.",
+        "humanize_run": "Humanizar",
+        "error_humanize_name_failed": "El modelo local no pudo nombrar lo marcado: escriba qué "
+                                      "animal u objeto humanizar.",
+        "error_humanize_kinds": "Las marcas están sobre cosas de distinto tipo ({names}): "
+                                "humanice un tipo a la vez.",
+        "humanize_who": "Cuál",
+        "humanize_who_mark": "Marcar cuál",
+        "humanize_who_tooltip": "Si hay varios animales u objetos, pinte un trazo sobre cada uno "
+                                "que quiere humanizar: solo cambian, enteros, los que SAM 3 "
+                                "encuentra bajo un trazo. El trazo solo indica cuál; no es el "
+                                "área. Sin trazo, cambian todos. La marca queda, para volver a "
+                                "cambiar los mismos.",
+        "error_humanize_not_marked": "La marca no toca nada de lo buscado: píntela sobre el "
+                                     "animal u objeto que quiere cambiar, o bórrela para cambiar "
+                                     "todos.",
+        "humanize_shape_changed": "Su forma cambió mucho: los colores y los rasgos que conservó "
+                                  "son lo que lo sigue haciendo el mismo animal u objeto.",
+        "error_humanize_subject": "Escriba qué animal u objeto humanizar (o, con el modelo local "
+                                  "activado, márquelo o selecciónelo y deje esto vacío).",
+        "hint_expression": "Cambie la expresión del rostro o hacia dónde miran los ojos: FLUX.2 Klein cambia solo la cara (la selección, si no lo que encuentra) y conserva la identidad.",
+        "look_wardrobe": "Vestuario",
+        "look_hair": "Peinado",
+        "look_expression": "Expresión",
+        "look_garment": "Cambiar",
+        "look_choice_wardrobe": "Atuendo",
+        "look_choice_hair": "Peinado",
+        "look_choice_expression": "Expresión",
+        "look_hair_colour": "Color",
+        "look_none": "(solo mis palabras)",
+        "look_who": "A quién",
+        "look_who_mark": "Marcar a la persona",
+        "look_who_tooltip": "Si hay varias personas, pinte un trazo sobre la que quiere cambiar: "
+                            "solo cambian su ropa, su pelo o su cara encontrados por SAM 3. El "
+                            "trazo solo indica a quién; no es el área. Sin trazo, cambian todas. "
+                            "La marca queda, para volver a cambiar a la misma persona.",
+        "error_look_not_marked": "La marca no toca nada de lo buscado: píntela sobre la persona "
+                                 "que quiere cambiar, o bórrela para cambiar a todas.",
+        "look_intensity": "Fuerza",
+        "look_intensity_tooltip": "Qué tan marcada es la nueva expresión: desde un leve indicio "
+                                  "hasta una exagerada. FLUX.2 Klein la lee como palabras, así "
+                                  "que los pasos son aproximados.",
+        "look_intensity.1": "Apenas",
+        "look_intensity.2": "Sutil",
+        "look_intensity.3": "Natural",
+        "look_intensity.4": "Marcada",
+        "look_intensity.5": "Exagerada",
+        "look_hair_preview_tooltip": "Cómo se ve el peinado elegido (un ejemplo pintado por "
+                                     "FLUX.2 Klein; no muestra el color elegido abajo).",
+        "look_hair_no_preview": "Ningún peinado elegido",
+        "look_details": "Detalles",
+        "look_details_placeholder_wardrobe": "azul marino, con botones dorados… (cualquier idioma)",
+        "look_details_placeholder_hair": "con raya al costado… (cualquier idioma)",
+        "look_details_placeholder_expression": "más detalles del gesto… (cualquier idioma)",
+        "look_action": "Ojos y boca",
+        "look_action_tooltip": "Lo que hacen los ojos o la boca, con la expresión o solos. Solo "
+                               "se ofrece lo que encaja con la expresión elegida (una cara triste "
+                               "no guiña); la fuerza se aplica a la expresión.",
+        "look_photo": "Foto de la prenda",
+        "look_photo_placeholder": "opcional: una foto de la prenda a poner",
+        "look_room": "Margen alrededor",
+        "look_room_tooltip": "Agranda la región en esta proporción de su tamaño, para que un peinado más largo o una prenda más amplia tengan lugar.",
+        "look_variants": "Variantes",
+        "look_variants_tooltip": "Varias versiones con semillas distintas, cada una en su propia capa.",
+        "look_region_hint_wardrobe": "Región: la selección si la hay; si no, la prenda elegida encontrada en la foto.",
+        "look_region_hint_hair": "Región: la selección si la hay; si no, el pelo encontrado en la foto.",
+        "look_region_hint_expression": "Región: la selección si la hay; si no, la cara encontrada en la foto.",
+        "look_run_wardrobe": "Cambiar ropa",
+        "look_run_hair": "Cambiar peinado",
+        "look_run_expression": "Cambiar expresión",
+        "look_done": "Baje la opacidad de la capa o pinte en su máscara para fundirla.",
+        "look_variants_done": "Compare las variantes activando y desactivando sus capas en el grupo.",
+        "error_look_empty": "Elija un aspecto o descríbalo primero.",
+        "error_look_no_region": "No se encontró esa parte: selecciónela o descríbala de otra manera.",
+        "error_look_whole_image": "Lo encontrado cubre casi toda la imagen: seleccione la parte "
+                                  "que quiere cambiar e inténtelo de nuevo.",
+        "error_wardrobe_reduces": "Vestuario cambia ropa por otra ropa; nunca la quita ni la reduce.",
+        "garment.clothes": "Toda la ropa",
+        "garment.shirt": "Camisa o blusa",
+        "garment.jacket": "Chaqueta",
+        "garment.coat": "Abrigo",
+        "garment.dress": "Vestido",
+        "garment.trousers": "Pantalón",
+        "garment.skirt": "Falda",
+        "garment.shoes": "Zapatos",
+        "garment.hat": "Sombrero",
+        "look.casual_jeans": "Informal: camiseta y vaqueros",
+        "look.casual_summer": "Verano: camisa de lino y chinos",
+        "look.business_suit": "Traje de negocios",
+        "look.business_dress": "Vestido de oficina con blazer",
+        "look.formal_tuxedo": "Esmoquin",
+        "look.evening_gown": "Vestido de gala",
+        "look.sports_tracksuit": "Chándal",
+        "look.sports_running": "Ropa para correr",
+        "look.winter_coat": "Abrigo de invierno y bufanda",
+        "look.raincoat": "Impermeable amarillo",
+        "look.leather_jacket": "Chaqueta de cuero",
+        "look.denim_jacket": "Chaqueta vaquera y sudadera",
+        "look.knit_sweater": "Suéter de punto",
+        "look.uniform_doctor": "Médico",
+        "look.uniform_chef": "Cocinero",
+        "look.uniform_pilot": "Piloto de avión",
+        "look.traditional_kimono": "Kimono",
+        "look.traditional_poncho": "Poncho andino",
+        "look.period_victorian": "Victoriano",
+        "look.period_twenties": "Años veinte",
+        "look.period_renaissance": "Renacimiento",
+        "look.fantasy_knight": "Armadura de caballero",
+        "look.fantasy_wizard": "Túnica de mago",
+        "look.scifi_suit": "Traje de ciencia ficción",
+        "look.astronaut": "Astronauta",
+        "look.white_shirt": "Camisa blanca",
+        "look.flannel_shirt": "Camisa de franela",
+        "look.hawaiian_shirt": "Camisa hawaiana",
+        "look.plain_tshirt": "Camiseta lisa",
+        "look.silk_blouse": "Blusa de seda",
+        "look.blazer": "Blazer",
+        "look.bomber_jacket": "Chaqueta bomber",
+        "look.trench_coat": "Gabardina",
+        "look.wool_overcoat": "Abrigo de lana",
+        "look.summer_dress": "Vestido de verano",
+        "look.little_black_dress": "Vestido negro corto",
+        "look.blue_jeans": "Vaqueros",
+        "look.chinos": "Pantalón chino",
+        "look.suit_trousers": "Pantalón de traje",
+        "look.cargo_trousers": "Pantalón cargo",
+        "look.pencil_skirt": "Falda lápiz",
+        "look.pleated_skirt": "Falda plisada",
+        "look.maxi_skirt": "Falda larga",
+        "look.denim_skirt": "Falda vaquera",
+        "look.white_sneakers": "Zapatillas blancas",
+        "look.ankle_boots": "Botines",
+        "look.high_heels": "Tacones altos",
+        "look.loafers": "Mocasines",
+        "look.fedora": "Sombrero fedora",
+        "look.beanie": "Gorro de lana",
+        "look.baseball_cap": "Gorra de béisbol",
+        "look.sun_hat": "Pamela",
+        "look.pixie": "Pixie",
+        "look.buzz_cut": "Rapado",
+        "look.crew_cut": "Corte militar",
+        "look.undercut": "Undercut",
+        "look.side_part": "Raya al costado",
+        "look.quiff": "Tupé",
+        "look.bob": "Bob",
+        "look.long_bob": "Bob largo",
+        "look.fringe": "Flequillo recto",
+        "look.curtain_bangs": "Flequillo cortina",
+        "look.layers": "En capas, media melena",
+        "look.long_straight": "Largo y lacio",
+        "look.long_waves": "Largo y ondulado",
+        "look.beach_waves": "Ondas playeras",
+        "look.curly": "Rizado",
+        "look.afro": "Afro",
+        "look.braids": "Dos trenzas",
+        "look.box_braids": "Trenzas africanas",
+        "look.french_braid": "Trenza francesa",
+        "look.ponytail": "Coleta alta",
+        "look.bun": "Moño",
+        "look.messy_bun": "Moño desenfadado",
+        "look.updo": "Recogido",
+        "look.mohawk": "Cresta",
+        "look.kids_bowl": "Niños: corte taza",
+        "look.kids_pigtails": "Niños: dos coletas",
+        "look.fantasy_long": "Fantasía: muy largo",
+        "look.black": "Negro",
+        "look.dark_brown": "Castaño oscuro",
+        "look.chestnut": "Castaño",
+        "look.auburn": "Caoba",
+        "look.copper": "Cobrizo",
+        "look.blonde": "Rubio",
+        "look.platinum": "Rubio platino",
+        "look.grey": "Canoso",
+        "look.white": "Blanco",
+        "look.highlights": "Reflejos",
+        "look.balayage": "Balayage",
+        "look.ombre": "Ombré",
+        "look.pastel_pink": "Rosa pastel",
+        "look.blue": "Azul",
+        "look.smile": "Sonrisa",
+        "look.big_smile": "Sonrisa amplia",
+        "look.laugh": "Risa",
+        "look.sad": "Tristeza",
+        "look.surprised": "Sorpresa",
+        "look.angry": "Enojo",
+        "look.calm": "Calma",
+        "look.serious": "Seriedad",
+        "look.bittersweet": "Mezcla: agridulce",
+        "look.nervous_smile": "Mezcla: sonrisa nerviosa",
+        "look.tears_of_joy": "Mezcla: lágrimas de alegría",
+        "look.menacing_smile": "Mezcla: sonrisa amenazante",
+        "look.look_left": "Mirando a la izquierda",
+        "look.look_right": "Mirando a la derecha",
+        "look.look_camera": "Mirando a la cámara",
+        "look.raised_eyebrows": "Cejas levantadas",
+        "look.eyes_closed": "Ojos cerrados",
+        "look.eyes_wide": "Ojos muy abiertos",
+        "look.mouth_open": "Boca entreabierta",
+        "look.wink": "Guiño",
         "error_integrate_no_added": "La capa del objeto agregado ya no está: marque el objeto o "
                                     "use Marcar la capa activa.",
         "points_title": "Puntos",
@@ -1576,6 +2635,24 @@ STRINGS = {
                                  "máscara de un objeto o de lo que lo rodea.",
         "refine_followed": "La máscara de {part} sigue el borde de la foto. Oculte las máscaras "
                            "para ver el resultado.",
+        "mask_line": "Línea",
+        "mask_line_tooltip": "Líneas rectas en esta máscara (un cable, un alambre, un borde): "
+                             "clic donde empieza, clic en cada quiebre, doble clic donde termina. "
+                             "Del ancho del pincel.",
+        "mask_lining": "Líneas en la máscara de {part}: clic en el inicio, en cada quiebre y "
+                       "doble clic en el final. Oculte las máscaras para ver el resultado.",
+        "mask_polygon": "Polígono",
+        "mask_polygon_tooltip": "Un contorno exacto en esta máscara: clic en cada esquina y doble "
+                                "clic para cerrar; el polígono se pinta en la máscara. Dibuje "
+                                "todos los que necesite.",
+        "mask_polygoning": "Polígonos en la máscara de {part}: clic en cada esquina y doble clic "
+                           "para cerrar; cada uno se pinta en la máscara.",
+        "mask_polygon_minus": "Polígono −",
+        "mask_polygon_minus_tooltip": "Quita un contorno exacto de esta máscara: clic en cada "
+                                      "esquina y doble clic para cerrar; el polígono se quita. "
+                                      "Dibuje todos los que necesite.",
+        "mask_polygon_erasing": "Quitando polígonos de la máscara de {part}: clic en cada "
+                                "esquina y doble clic para cerrar.",
         "mask_soften": "Suavizar borde",
         "mask_soften_tooltip": "Un pincel que difumina esta máscara: páselo por el borde y la "
                                "máscara se desvanece ahí en vez de cortar en seco.",
@@ -1651,7 +2728,7 @@ STRINGS = {
         "undertone.warm": "Cálido",
         "undertone.neutral": "Neutro",
         "undertone.cool": "Frío",
-        "tone_strength": "Intensidad",
+        "tone_strength": "Fuerza",
         "tone_strength_tooltip": "Cuánto del tono se ve sobre la piel.",
         "tone_realistic": "Realista (FLUX.2 Klein, unos 25 s por tono)",
         "tone_realistic_tooltip": "FLUX.2 Klein pinta el tono con el sombreado de una piel real; "
@@ -1693,10 +2770,43 @@ STRINGS = {
         "hdr.detail": "Detalle marcado",
         "develop_vibrance": "Viveza",
         "develop_vibrance_tooltip": "Más o menos saturación del color.",
+        "develop_zone": "Solo en la selección",
+        "develop_zone_tooltip": "Revela solo la parte seleccionada de la foto. Selecciónela "
+                                "primero: Detectar → elija el objeto → Convertir en selección, o "
+                                "dibújela; las herramientas de selección de Krita agregan "
+                                "(Mayús) o quitan (Alt) partes.",
+        "develop_zone_update": "Volver a tomar la selección",
+        "develop_zone_update_tooltip": "Redibuja ahora con la selección actual (mover un "
+                                       "deslizador también sigue una selección nueva o editada).",
+        "develop_zone_done": "Revelado limitado a la selección.",
+        "error_no_selection_zone": "Primero seleccione una parte de la foto (Detectar → "
+                                   "Convertir en selección, o las herramientas de selección de "
+                                   "Krita).",
         "develop_reset": "Restablecer",
         "develop_reset_tooltip": "Todos los controles a cero y las capas de revelado quitadas. "
                                  "Úselo después de retocar la foto: el próximo cambio vuelve a "
                                  "leer sus zonas oscuras y claras.",
+        "develop_klein_title": "Revelar con Klein",
+        "hint_develop_klein": "Lo que ningún filtro hace: márquelo y pulse Revelar con Klein. Los "
+                              "deslizadores de arriba van con él en palabras. De Klein se toma "
+                              "solo la luz, con el detalle propio de la foto; después los "
+                              "deslizadores, en cero, lo ajustan en vivo y la opacidad del grupo "
+                              "dice cuánto se ve.",
+        "develop_goal.hdr": "HDR real",
+        "develop_goal.hdr_tooltip": "Como expuesta para ambas: sombras abiertas y luces altas con "
+                                    "su detalle recuperado.",
+        "develop_goal.sky": "Recuperar el cielo",
+        "develop_goal.sky_tooltip": "Color y nubes donde el cielo está lavado o blanco.",
+        "develop_goal.haze": "Quitar la bruma",
+        "develop_goal.haze_tooltip": "Aire limpio y colores más profundos a lo lejos.",
+        "develop_klein": "Revelar con Klein",
+        "develop_klein_tooltip": "FLUX.2 Klein revela la foto según lo marcado y lo que dicen los "
+                                 "deslizadores, en un grupo Atelier develop (Klein) bajo el de "
+                                 "revelado en vivo.",
+        "develop_klein_done": "Revelado con Klein: los deslizadores volvieron a cero para el ajuste "
+                              "fino; baje la opacidad del grupo para que se note menos.",
+        "error_develop_klein_nothing": "Primero marque un objetivo o mueva un deslizador (que no "
+                                       "sea Detalle).",
         "develop_done": "Capas de revelado: {count}",
         "develop_removed": "Revelado quitado: la foto quedó como estaba.",
         "hint_create": "Describa la imagen, mejore el prompt si quiere editarlo y genérela como "
@@ -1740,7 +2850,7 @@ STRINGS = {
         "technique_people_model_tooltip": "El lienzo se repinta una segunda vez con Painter's Checkpoint y se toman de ahí las personas: quedan pintadas (caras incluidas) y reconocibles, mientras el resto conserva el estilo del pintor. Tarda el doble cuando hay personas.",
         "technique_people_model_missing": "Requiere Painter's Checkpoint (PaintersCheckpoint_1.1.safetensors) en la carpeta de checkpoints de ComfyUI.",
         "apply_technique": "Aplicar al lienzo",
-        "mix_regions_tooltip": "El sujeto es la selección activa (dibújela, o use Detectar → Convertir en selección); sin selección, el sujeto encontrado en la pestaña Acabado.",
+        "mix_regions_tooltip": "La primera técnica pinta solo la selección activa (dibújela, o use Detectar → Convertir en selección, y luego agregue con Mayús o quite con Alt con las herramientas de selección de Krita); con una sola técnica el resto de la imagen queda como está, una segunda pinta fuera de la selección. Sin selección, el sujeto encontrado en la pestaña Acabado.",
         "error_no_region_subject": "Por región necesita un sujeto: selecciónelo (o use Detectar → Convertir en selección), o búsquelo en la pestaña Acabado.",
         "expand_prompt": "Descripción",
         "expand_placeholder": "qué continúa afuera, p. ej. más playa y cielo",
@@ -1756,7 +2866,7 @@ STRINGS = {
         "technique_share": "{share} % {name}: {phrase}",
         "describing_canvas": "Describiendo el lienzo con el modelo local...",
         "canvas_described": "Lienzo: {text}",
-        "tab_detect": "Buscar",
+        "tab_detect": "Detectar",
         "hint_detect": "1. Detecte. 2. Haga clic en los elementos de la lista: lo elegido se pinta de "
                        "magenta en el lienzo (otro clic lo quita). 3. Elija qué hacer: Quitar, "
                        "Reemplazar, Modificar o convertirlo en selección.",
@@ -1787,7 +2897,7 @@ STRINGS = {
         "faceswap_face": "Cara {number}",
         "faceswap_found": "Se encontraron {count} cara(s): haga clic en las que quiere cambiar.",
         "error_no_faces_chosen": "Elija en la lista las caras a cambiar (primero pulse Buscar caras).",
-        "faceswap_selected": "Solo la selección",
+        "faceswap_selected": "Solo las caras de la selección",
         "faceswap_selected_tooltip": "Solo cambian las caras dentro de la selección activa (dibújela, o use Detectar → Convertir en selección).",
         "faceswap_model": "Modelo de intercambio",
         "faceswap_model_tooltip": "El modelo de ReActor que dibuja la cara nueva. HyperSwap es "
@@ -1819,10 +2929,22 @@ STRINGS = {
         "error_no_mask_details": "Primero pinte la marca de detalles (o seleccione) sobre lo que quiere mejorar.",
         "colour.orange": "naranja",
         "colour.purple": "violeta",
-        "cleanup_title": "Limpiar la foto",
-        "hint_cleanup": "Marque lo que ensucia la foto y pulse Buscar: se pinta en cian. Agregue "
-                        "lo que falte con el pincel, quite con la goma lo que deba quedar y luego "
-                        "Limpiar lo rellena con lo que lo rodea.",
+        "cleanup_title": "Quitar estorbos",
+        "hint_cleanup": "Marque lo que ensucia la foto, o escríbalo, y pulse Quitar con Klein: "
+                        "Klein lo quita de toda la foto por sí solo, sin marca. Solo lo que cambió "
+                        "va a una capa nueva Cleaned; puede retocar su máscara y bajar su "
+                        "opacidad.",
+        "cleanup_other": "Quitar también",
+        "cleanup_other_placeholder": "p. ej. el andamio, el quiosco rojo",
+        "cleanup_klein": "Quitar con Klein",
+        "cleanup_klein_tooltip": "A FLUX.2 Klein se le dice qué quitar y redibuja la foto sin eso; "
+                                 "la diferencia con la foto limita la capa Cleaned, así el resto "
+                                 "conserva sus propios píxeles.",
+        "cleanup_nothing_changed": "Klein dejó la foto como estaba: nómbrelo con otras palabras, o "
+                                   "márquelo y use Rellenar la marca.",
+        "hint_cleanup_mark": "¿Difícil de nombrar? Búsquelo (o pinte la marca cian con el "
+                             "pincel), retoque la marca y luego Rellenar la marca lo rellena con "
+                             "lo que lo rodea.",
         "clutter.cables": "Cables y tendido eléctrico",
         "clutter.poles": "Postes",
         "clutter.lamps": "Luminarias",
@@ -1835,7 +2957,7 @@ STRINGS = {
         "cleanup_find": "Buscar",
         "cleanup_find_tooltip": "SAM 3.1 busca cada tipo marcado y pinta lo que encuentra en la "
                                 "marca cian, sumado a lo ya pintado.",
-        "cleanup": "Limpiar",
+        "cleanup": "Rellenar la marca",
         "cleanup_fill": "Rellenar con",
         "cleanup_fill_tooltip": "MAT rindió mejor con cables finos y LaMa con huecos grandes, como "
                                 "un poste. LaMa necesita big-lama.pt en models/inpaint de ComfyUI.",
@@ -1843,9 +2965,10 @@ STRINGS = {
         "fill.lama": "LaMa",
         "cleanup_tooltip": "Rellena la marca cian (o la selección) con lo que la rodea, sin "
                            "descripción, en una capa nueva Cleaned.",
-        "cleanup_found": "Se marcaron {count} elementos en cian: retoque la marca y luego Limpiar.",
+        "cleanup_found": "Se marcaron {count} elementos en cian: retoque la marca y luego Rellenar "
+                         "la marca.",
         "cleanup_nothing_found": "No se encontró nada de eso: pinte la marca con el pincel.",
-        "error_cleanup_no_category": "Marque al menos un tipo de cosa para buscar.",
+        "error_cleanup_no_category": "Marque o escriba al menos una cosa para quitar.",
         "error_no_mask_cleanup": "Primero Buscar, pinte la marca cian o seleccione lo que hay que "
                                  "limpiar.",
         "colour.cyan": "cian",
@@ -1868,6 +2991,23 @@ STRINGS = {
         "error_no_mask_smooth": "Primero Buscar artefactos, pinte la marca rosa o seleccione lo que "
                                 "hay que suavizar.",
         "colour.pink": "rosa",
+        "colour.lime": "verde lima",
+        "colour.brown": "marrón",
+        "tab_limbs": "Corregir extremidades",
+        "hint_limbs": "Pinte la marca marrón (o seleccione) sobre un brazo, una pierna o una mano "
+                      "mal hechos y escriba cómo deben quedar. Primero se borra lo marcado y "
+                      "FLUX.2 Klein dibuja la extremidad de nuevo, sin copiar la deformación, en "
+                      "una capa nueva Fixed limbs. Indique la posición: con solo \"anatomía "
+                      "correcta\" Klein puede no dibujar nada.",
+        "limbs_text": "Cómo debe quedar",
+        "limbs_text_placeholder": "las dos piernas juntas, estiradas hacia arriba, calzas verdes",
+        "limbs_text_tooltip": "Qué extremidad, su posición y qué la cubre (manga, pantalón, piel "
+                              "al descubierto). En cualquier idioma.",
+        "fix_limbs": "Corregir extremidades",
+        "error_empty_limbs": "Escriba cómo debe quedar el brazo, la pierna o la mano (por "
+                             "ejemplo \"los dos brazos levantados sobre la cabeza\").",
+        "error_no_mask_limbs": "Primero pinte la marca marrón (o seleccione) sobre la "
+                               "extremidad a corregir.",
         "cleanup_not_seen": "El modelo local no vio: {kinds} (no se buscó).",
         "cleanup_none_seen": "El modelo local no ve en la foto ninguno de los tipos marcados: no se "
                              "buscó nada. Si hay algo, pinte la marca con el pincel.",
@@ -1888,6 +3028,12 @@ STRINGS = {
                                     "lo rodea (0 = sin capa de color).",
         "integrate_strength_tooltip": "Cuánto se repinta el objeto: bajo lo conserva, alto corrige "
                                       "más pero puede cambiarlo.",
+        "modify_strength_tooltip": "Cuánto se repinta el área marcada: bajo conserva su forma, "
+                                   "alto cambia más.",
+        "klein_strength_tooltip": "Con FLUX.2 Klein: cuánto cambia Klein (1 = la edición completa). "
+                                  "Con la LoRA de conservar (f2k_4B_consist) instalada, el propio "
+                                  "Klein conserva más con valores bajos y la capa queda opaca para "
+                                  "el ajuste fino en Krita; sin ella, es la opacidad de la capa.",
         "error_no_mask_integrate": "Marque con el pincel o seleccione primero el objeto a integrar "
                                    "(sin marca y sin selección activa).",
         "details_face": "Caras",
@@ -1955,9 +3101,9 @@ STRINGS = {
                                       "que los prompts se traduzcan desde el primer trabajo.",
         "settings_save_recipes": "Guardar recetas",
         "settings_save_recipes_tooltip": "Después de cada trabajo, guarda cómo se hizo (prompt, "
-                                         "modelo, semilla, ajustes) en una carpeta "
-                                         "<documento>.atelier junto al documento. Desactivado: no se "
-                                         "crea ninguna carpeta.",
+                                         "modelo, semilla, ajustes) en Imágenes/Krita Atelier/Recipes, "
+                                         "una carpeta por documento (nunca junto a la foto). "
+                                         "Desactivado: no se escribe nada.",
         "settings_auto_model_tooltip": "Las fotos usan un modelo fotográfico, los pintores y estilos uno artístico y el anime o manga uno de anime, entre los checkpoints que lista ComfyUI. Si ninguno corresponde, se usa el modelo de arriba.",
         "models_by_style": "Modelos en uso - foto: {photo}; pintura: {art}; anime: {anime}",
         "models_unknown": "Modelos en uso: esperando la lista de checkpoints del servidor.",

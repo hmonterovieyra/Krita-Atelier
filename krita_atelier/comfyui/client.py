@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import websocket
-from .workflows import KLEIN_FILES
+from .workflows import ICLIGHT_FILES, KLEIN_FILES
 
 DEFAULT_URL = "http://127.0.0.1:8188"
 
@@ -236,6 +236,20 @@ class ComfyClient:
         edit with Klein. A missing loader node (ComfyUI-GGUF not installed) counts as missing."""
         missing = []
         for node, (field, name) in KLEIN_FILES.items():
+            try:
+                listed = self._choices(node, field)
+            except ComfyError:
+                listed = []
+            if name not in listed:
+                missing.append(name)
+        return missing
+
+    def iclight_missing(self):
+        """The IC-Light files (workflows.ICLIGHT_FILES) the server cannot load; [] when the Light
+        Lab can relight with IC-Light. A missing node (ComfyUI-IC-Light not installed) counts as
+        missing."""
+        missing = []
+        for node, field, name in ICLIGHT_FILES:
             try:
                 listed = self._choices(node, field)
             except ComfyError:

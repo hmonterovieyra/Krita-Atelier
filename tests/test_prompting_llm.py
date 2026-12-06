@@ -304,5 +304,94 @@ class EnhanceWithLlmTest(ServerMixin, unittest.TestCase):
         self.assertEqual(self.rec.requests, [])
 
 
+class ScriptedClient:
+    """Answers every chat with `reply` (or raises it when it is an exception); records calls."""
+
+    def __init__(self, reply):
+        self.reply, self.calls = reply, []
+
+    def chat(self, messages, json_mode=False, temperature=0.4):
+        self.calls.append((messages, json_mode))
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
+class PrepareForKleinTest(unittest.TestCase):
+    def test_translates_and_improves_into_one_english_instruction(self):
+        client = ScriptedClient(json.dumps({"instruction": "a navy blue jacket with gold buttons"}))
+        result = llm.prepare_for_klein("  un saco azul marino,  con botones dorados ",
+                                       client=client)
+        self.assertEqual((result.positive, result.negative, result.language, result.warnings,
+                          result.source),
+                         ("a navy blue jacket with gold buttons", "", "es", [], "llm"))
+        (messages, json_mode), = client.calls
+        system, user = messages[0]["content"], messages[-1]["content"]
+        self.assertTrue(json_mode)
+        self.assertIn("FLUX.2 Klein", system)
+        self.assertIn("never add one the words do not name", system)
+        # no example nouns: "hurón = ferret" made the real model add a ferret to "a sad smile"
+        self.assertNotIn("ferret", system)
+        self.assertIn("never a comma-separated list of tags", system)
+        self.assertIn("un saco azul marino, con botones dorados", user)
+
+    def test_the_words_are_kept_about_what_they_describe(self):
+        # without it the real model read "con raya al costado" as "a car with a stripe on the side"
+        client = ScriptedClient(json.dumps({"instruction": "with a side part"}))
+        llm.prepare_for_klein("con raya al costado", client=client, about="the new hairstyle")
+        user = client.calls[0][0][-1]["content"]
+        self.assertIn("These words describe the new hairstyle", user)
+        self.assertIn("add no other subject", user)
+        self.assertIn("con raya al costado", user)
+        client = ScriptedClient(json.dumps({"instruction": "make the sky an orange sunset"}))
+        llm.prepare_for_klein("cielo naranja", client=client)
+        self.assertNotIn("These words describe", client.calls[0][0][-1]["content"])
+
+    def test_english_text_is_improved_too(self):
+        client = ScriptedClient(json.dumps({"instruction": "make the shirt bright red"}))
+        result = llm.prepare_for_klein("shirt red", client=client)
+        self.assertEqual((result.positive, result.language, result.source),
+                         ("make the shirt bright red", "en", "llm"))
+
+    def test_the_users_text_is_kept_when_the_model_fails_or_answers_nothing(self):
+        for reply in (LlmError("down"), "no json here", json.dumps({"instruction": " "}),
+                      json.dumps({"positive": "a tag, list"})):
+            result = llm.prepare_for_klein("con raya al costado", client=ScriptedClient(reply))
+            self.assertEqual((result.positive, result.negative, result.source),
+                             ("con raya al costado", "", "user"), reply)
+
+    def test_empty_text_is_rejected_before_any_call(self):
+        client = ScriptedClient("{}")
+        with self.assertRaises(ValueError):
+            llm.prepare_for_klein("   ", client=client)
+        self.assertEqual(client.calls, [])
+
+
+class PrepareConceptTest(unittest.TestCase):
+    def test_the_english_noun_phrase_of_what_to_find(self):
+        client = ScriptedClient(json.dumps({"concept": "blue shirt"}))
+        result = llm.prepare_concept("camisa azul", client=client)
+        self.assertEqual((result.positive, result.negative, result.language, result.source),
+                         ("blue shirt", "", "en" if enhancer.detect_language("camisa azul") == "en"
+                          else "es", "llm"))
+        (messages, json_mode), = client.calls
+        self.assertTrue(json_mode)
+        self.assertIn("SAM 3", messages[0]["content"])
+        self.assertIn("hurón = ferret", messages[0]["content"])
+        self.assertIn("camisa azul", messages[-1]["content"])
+
+    def test_the_text_is_kept_when_the_model_fails_or_answers_a_sentence(self):
+        long = json.dumps({"concept": "the man on the left who is wearing a hat and a coat"})
+        for reply in (LlmError("down"), "nothing", json.dumps({"concept": ""}), long):
+            result = llm.prepare_concept("el hurón", client=ScriptedClient(reply))
+            self.assertEqual((result.positive, result.source), ("el hurón", "user"), reply)
+
+    def test_empty_text_is_rejected_before_any_call(self):
+        client = ScriptedClient("{}")
+        with self.assertRaises(ValueError):
+            llm.prepare_concept(" ", client=client)
+        self.assertEqual(client.calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()

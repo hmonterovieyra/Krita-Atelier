@@ -25,10 +25,11 @@ from krita import Selection
 from PyQt5.QtCore import QByteArray, QRectF, Qt
 from PyQt5.QtGui import QColor, QImage, QPainter
 
+from ..comfyui import workflows as wf
 from ..vision import detect, segment
 from ..workbench import face_parts as fp
 from ..workbench import nodes
-from . import _krita, mark, plan, preview, smooth
+from . import _krita, mark, mask_io, plan, preview, smooth
 
 GROUP = "Atelier face {number}"
 MASKS = "Atelier face {number} masks"
@@ -170,6 +171,15 @@ def find_parts(doc, face, engine=None, settings=None):
         if kept:
             masks[part] = _krita.scaled(_union(kept, bw, bh), cw, ch).convertToFormat(
                 QImage.Format_Grayscale8)
+    parsed = _parsed(engine, settings, image, bw, bh)
+    if parsed is not None:  # the parser's verdict on its parts, a part it did not find included
+        for part in fp.PARSER_CLASSES:
+            masks.pop(part, None)
+            boxes.pop(part, None)
+        for part, (mask, part_boxes) in parsed.items():
+            masks[part] = _krita.scaled(nodes.gray_image(mask, bw, bh), cw, ch).convertToFormat(
+                QImage.Format_Grayscale8)
+            boxes[part] = [tuple(v / scale for v in box) for box in part_boxes]
     skin_rgb = _mean_colour(canvas.copy(*crop), masks["skin"]) if "skin" in masks else None
     teeth = _teeth(canvas.copy(*crop), boxes.get("lips", []), skin_rgb)
     if teeth is not None:
@@ -196,6 +206,22 @@ def find_parts(doc, face, engine=None, settings=None):
     if skin is not None:
         placed["skin"] = skin
     return Parts(face, rect, placed, canvas.copy(*rect), skin_rgb, lips_rgb)
+
+
+def _parsed(engine, settings, image, width, height):
+    """The parts Krita Atelier's face parser finds in the uploaded crop (face_parts.parsed_parts),
+    or None when ComfyUI does not have it or it fails (SAM's parts stay). On a real photo SAM
+    found no eyes, eyebrows or nose where the parser found all of them, and drew "lips" around an
+    eye where the mouth was out of the picture: the parser's verdict wins for its parts."""
+    has_node = getattr(engine, "has_node", None)
+    if has_node is None or not has_node(wf.FACE_PARSE_NODE):
+        return None
+    try:
+        labels = _krita.run_image(engine, wf.face_parse(image), settings, width, height)
+    except Exception:  # noqa: BLE001 - an optional refinement: SAM's parts are used as they are
+        return None
+    gray = labels.convertToFormat(QImage.Format_Grayscale8)
+    return fp.parsed_parts(bytes(nodes.gray_bytes(gray)), width, height)
 
 
 def _teeth(region, lip_boxes, skin_rgb):
@@ -359,7 +385,7 @@ def read_masks(doc, parts):
         layer = layers.get(MASK_LAYER.format(part=part))
         if layer is None:
             continue
-        alpha = bytes(layer.pixelData(x, y, w, h))[3::4]
+        alpha = mask_io.alpha(layer, (x, y, w, h))
         if any(alpha):
             masks[part] = nodes.gray_image(alpha, w, h)
     return replace(parts, masks=masks, version=parts.version + 1)

@@ -1,9 +1,11 @@
 """Local LLM adapter (Ollama) and the LLM-backed prompt enhancer (stdlib only, no PyQt/Krita).
 
 The model translates any language into English and rewrites the prompt for SDXL, answering with a
-small JSON object. It runs with `keep_alive: 0`, so the model leaves the VRAM as soon as the reply
-arrives and an image job can use the GPU afterwards. When Ollama is missing, slow or answers
-garbage, `enhance_with_llm` falls back to the rule-based enhancer unchanged.
+small JSON object; `prepare_for_klein` and `prepare_concept` prepare the other free texts the same
+way (one English instruction for FLUX.2 Klein, one English noun phrase for SAM 3). It runs with
+`keep_alive: 0`, so the model leaves the VRAM as soon as the reply arrives and an image job can
+use the GPU afterwards. When Ollama is missing, slow or answers garbage, `enhance_with_llm` falls
+back to the rule-based enhancer unchanged and the other two keep the user's words.
 """
 import json
 import os
@@ -98,6 +100,12 @@ class OllamaClient:
             pass
 
 
+_EXACT_NOUNS = (
+    "- Translate every noun by its exact meaning: an animal must stay that exact animal "
+    "(hurón = ferret, never a monkey or a weasel), an object must stay that exact object. Never "
+    "substitute a similar or more common animal, object or person, and never add or drop one.\n"
+)
+
 _SYSTEM = (
     "You are the prompt engineer of Krita Atelier, a Krita plugin that renders with Stable "
     "Diffusion XL. Rewrite the user's prompt as one English positive prompt and one negative "
@@ -112,12 +120,46 @@ _SYSTEM = (
     "\"emphasized\".\n"
     "- The negative prompt lists defects to avoid (blur, bad anatomy, extra limbs, low quality, "
     "text, watermark, signature), plus 'photo, photorealistic, 3d render' for painting.\n"
-    "- Translate every noun by its exact meaning: an animal must stay that exact animal "
-    "(hurón = ferret, never a monkey or a weasel), an object must stay that exact object. Never "
-    "substitute a similar or more common animal, object or person, and never add or drop one.\n"
+    + _EXACT_NOUNS +
     "Answer only with a JSON object: {\"positive\": \"...\", \"negative\": \"...\", "
     "\"emphasized\": [\"...\"]}."
 )
+
+# No example nouns here: the SDXL prompt's "hurón = ferret" example made the model put a ferret
+# into texts that named no animal ("a sad smile" came back as "A ferret with a sad smile").
+_SAME_NOUNS = (
+    "- Use only the subjects and objects the user named, each translated by its exact meaning; "
+    "never add one the words do not name, and never swap one for a similar or more common one. "
+    "Words that name no subject (an expression, a colour, a light) stay without a subject.\n"
+)
+
+_KLEIN_SYSTEM = (
+    "You prepare the user's words for FLUX.2 Klein, an image editor that follows plain "
+    "instructions, inside Krita Atelier. Rewrite the words as one clear, concrete English phrase "
+    "(under 40 words) that says exactly what the picture should show or how it should change.\n"
+    "- Translate to English when the words are in another language; improve English words the "
+    "same way. Keep every action, number, colour and place the user wrote.\n"
+    "- Keep the user's form: a description stays a description (\"a black leather jacket with "
+    "silver zips\"), an order stays an order (\"make the sky an orange sunset\"), a fragment stays a "
+    "fragment (\"with a side part\"). Never start "
+    "with \"Show\", \"Depict\" or \"An image of\".\n"
+    "- Write natural language, never a comma-separated list of tags; no quality words "
+    "(masterpiece, best quality, 8k, highly detailed) and no weights.\n"
+    + _SAME_NOUNS +
+    "Answer only with a JSON object: {\"instruction\": \"...\"}."
+)
+
+_CONCEPT_SYSTEM = (
+    "You prepare the user's words for SAM 3, a model that finds things in a picture from a short "
+    "English noun phrase. Turn the words into that noun phrase: the thing to find, with the "
+    "colour or kind the user gave, 1 to 5 words, no verbs, no article, no sentence. The answer is "
+    "always English, never the user's language (camisa azul = blue shirt; el gato gris = grey "
+    "cat; las sillas de madera = wooden chairs; hurón = ferret).\n"
+    + _SAME_NOUNS +
+    "Answer only with a JSON object: {\"concept\": \"...\"}."
+)
+
+CONCEPT_MAX_WORDS = 6
 
 
 def _user_message(text, style, techniques):
@@ -198,6 +240,55 @@ def enhance_with_llm(user_prompt, style="photo", techniques=(), client=None):
         return enhancer.enhance(text, style, techniques)
     return enhancer.EnhancedPrompt(positive=positive, negative=negative,
                                    language=enhancer.detect_language(text), warnings=[], source="llm")
+
+
+def _kept(text):
+    """The user's words as they are (the model is off, failed or answered nothing usable)."""
+    return enhancer.EnhancedPrompt(positive=text, negative="",
+                                   language=enhancer.detect_language(text), warnings=[],
+                                   source="user")
+
+
+def _prepare(text, system, key, client, max_words=None, about=""):
+    """One JSON field the model wrote for `text`, as an EnhancedPrompt; the text kept otherwise."""
+    text = " ".join(text.split())
+    if not text:
+        raise ValueError("text is empty")
+    client = client or OllamaClient()
+    try:
+        content = client.chat([{"role": "system", "content": system},
+                               {"role": "user", "content": _words_message(text, about)}],
+                              json_mode=True)
+        answer = " ".join(str(parse_json_object(content).get(key) or "").split()).strip(" .")
+    except (LlmError, TypeError, ValueError):
+        return _kept(text)
+    if not answer or (max_words and len(answer.split()) > max_words):
+        return _kept(text)
+    return enhancer.EnhancedPrompt(positive=answer, negative="",
+                                   language=enhancer.detect_language(text), warnings=[],
+                                   source="llm")
+
+
+def _words_message(text, about):
+    """The user message: the words, and what they describe when known (a fragment such as "con
+    raya al costado" needs it: alone, the real model read it as "a car with a stripe")."""
+    if not about:
+        return f"User words: {text}"
+    return (f"These words describe {about}; keep them about it and add no other subject.\n"
+            f"User words: {text}")
+
+
+def prepare_for_klein(text, client=None, about=""):
+    """The user's words as one clear English instruction for FLUX.2 Klein (translated when
+    needed and improved, never a tag list), about `about` when given ("the new hairstyle"); the
+    words unchanged (source "user") when the model is unavailable."""
+    return _prepare(text, _KLEIN_SYSTEM, "instruction", client, about=about)
+
+
+def prepare_concept(text, client=None):
+    """The short English noun phrase SAM 3 looks for ("camisa azul" -> "blue shirt"); the words
+    unchanged (source "user") when the model is unavailable or answers more than a phrase."""
+    return _prepare(text, _CONCEPT_SYSTEM, "concept", client, max_words=CONCEPT_MAX_WORDS)
 
 
 def ensure_server(client=None, binary=None, wait=20, spawn=None, sleep=time.sleep):

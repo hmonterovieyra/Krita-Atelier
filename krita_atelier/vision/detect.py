@@ -25,18 +25,8 @@ class Detection:
 
 
 def _canvas(doc):
-    shown = [node for node in mark.marks(doc) if node.visible()]
-    for node in shown:
-        node.setVisible(False)
-    try:
-        if shown:
-            doc.refreshProjection()
-        return _krita.projection(doc)
-    finally:
-        for node in shown:
-            node.setVisible(True)
-        if shown:
-            doc.refreshProjection()
+    """The photo without the plugin's helpers (mark.photo)."""
+    return mark.photo(doc)
 
 
 def segment_concepts(engine, image, names, size, timeout, limit=wf.SAM3_MAX_DETECTIONS,
@@ -93,6 +83,13 @@ def union_alpha(masks, width, height):
     """The chosen masks as one Alpha8 image (0/255) at document size."""
     union = plan.union_masks(width, height, [bytes(nodes.gray_bytes(m)) for m in masks])
     return QImage(union, width, height, width, QImage.Format_Alpha8).copy()
+
+
+def union_gray(masks, width, height):
+    """The chosen masks as one Grayscale8 image (0/255) at document size: a subject made of
+    several detected items."""
+    union = plan.union_masks(width, height, [bytes(nodes.gray_bytes(m)) for m in masks])
+    return QImage(union, width, height, width, QImage.Format_Grayscale8).copy()
 
 
 def selection_from_masks(masks):

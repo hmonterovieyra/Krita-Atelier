@@ -441,3 +441,47 @@ def union_rect(a, b):
     x0, y0 = min(a[0], b[0]), min(a[1], b[1])
     x1, y1 = max(a[0] + a[2], b[0] + b[2]), max(a[1] + a[3], b[1] + b[3])
     return (x0, y0, x1 - x0, y1 - y0)
+
+# A face parser's classes (CelebAMask-HQ, comfyui_nodes/atelier_faceparse) for Portrait's parts:
+# each class of a part has its own boxes (an eye, an eyebrow), except where they make one part
+# (the lips). The mouth (11, open lips) is left to Portrait's teeth heuristic.
+PARSER_CLASSES = {"skin": ((1,),), "eyebrows": ((2,), (3,)), "eyes": ((4,), (5,)),
+                  "nose": ((10,),), "lips": ((12, 13),)}
+
+
+def _table(classes, on):
+    return bytes(on if v in classes else 0 for v in range(256))
+
+
+def _box(data, width, height, classes):
+    """(x, y, w, h) around the pixels of `classes` in a class map, or None (rows read in C)."""
+    hits = data.translate(_table(classes, 1))
+    top = bottom = left = right = None
+    for y in range(height):
+        row = hits[y * width:(y + 1) * width]
+        first = row.find(1)
+        if first < 0:
+            continue
+        last = row.rfind(1)
+        top = y if top is None else top
+        bottom = y
+        left = first if left is None else min(left, first)
+        right = last if right is None else max(right, last)
+    if top is None:
+        return None
+    return left, top, right - left + 1, bottom - top + 1
+
+
+def parsed_parts(labels, width, height):
+    """{part: (mask bytes 0/255, [boxes (x, y, w, h)])} of a face parser's class map (one byte
+    per pixel), for the parts PARSER_CLASSES knows; a part the parser did not find is absent."""
+    if len(labels) != width * height:
+        raise ValueError(f"labels must be {width}x{height} bytes, got {len(labels)}")
+    out = {}
+    for part, groups in PARSER_CLASSES.items():
+        wanted = {c for group in groups for c in group}
+        mask = bytes(labels).translate(_table(wanted, 255))
+        boxes = [box for box in (_box(labels, width, height, set(g)) for g in groups) if box]
+        if boxes:
+            out[part] = (mask, boxes)
+    return out

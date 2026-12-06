@@ -14,7 +14,7 @@ from . import _krita, finishing, mark, preview, selective_color
 
 FINAL_LAYER = "Final image"
 OWN_PREFIX = "Atelier "  # the plugin's previews and masks ("Atelier landscape", "Atelier face 1")
-POINTS_LAYER = "Atelier points"  # operations.mask_points.LAYER: SAM's points, never an image
+POINTS_LAYER = mark.POINTS_LAYER  # SAM's points, never an image
 FLAT_LAYER = "Flat image"  # what the screen showed, as one layer (flatten_visible)
 
 
@@ -84,29 +84,13 @@ def _members(doc, source):
             if source in _image_of(node) and export_names.untag(node.name())[0] != FINAL_LAYER]
 
 
-def _helper(node):
-    """A layer the plugin shows over the photo while working: a mark, the Detect preview, SAM's
-    points or a group of masks (Portrait, Landscape)."""
-    name = node.name()
-    return (name in (preview.PREVIEW_LAYER, POINTS_LAYER) or mark._is_mark(node)
-            or (name.startswith("Atelier") and name.endswith(" masks")))
+_helper = mark.is_helper  # the one list of the plugin's helper layers
 
 
 def photo_projection(doc, hide=()):
     """What the screen shows without the plugin's marks, masks, points or Detect preview, nor the
-    layers in `hide`; they are shown again afterwards."""
-    hidden = [node for node in nodes.top_level(doc) if _helper(node) and node.visible()]
-    hidden += [node for node in hide if node.visible() and node not in hidden]
-    for node in hidden:
-        node.setVisible(False)
-    try:
-        doc.refreshProjection()
-        return _krita.projection(doc)
-    finally:
-        for node in hidden:
-            node.setVisible(True)
-        if hidden:
-            doc.refreshProjection()
+    layers in `hide` (mark.photo)."""
+    return mark.photo(doc, hide)
 
 
 def _free_name(doc, base):

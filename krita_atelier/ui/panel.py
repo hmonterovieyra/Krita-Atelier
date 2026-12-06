@@ -1,7 +1,7 @@
 """The Krita Atelier panel: one tab per operation, each with its own inputs and run button.
 
-Shared controls sit outside the tabs: the local-model switch, the translation check, the seed,
-cancel, progress and the status lines.
+Shared controls sit outside the tabs: the local-model switch, the box to check a prepared text,
+the seed, cancel, progress and the status lines.
 
 `AtelierPanel` is a plain QWidget so it can be built and driven in tests; `docker.AtelierDocker`
 only wraps it. Everything it needs is injectable: the engine factory, the operations, the
@@ -15,8 +15,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from PyQt5.QtCore import QLocale, QSize, Qt, QTimer
-from PyQt5.QtGui import QIcon, QImage
-from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+from PyQt5.QtGui import QColor, QIcon, QImage, QPixmap
+from PyQt5.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QBoxLayout, QButtonGroup, QCheckBox,
+                             QColorDialog, QComboBox,
+                             QDoubleSpinBox, QFileDialog,
                              QFormLayout, QListWidget, QListWidgetItem,
                              QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                              QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
@@ -31,6 +33,9 @@ from ..comfyui.server import ensure_server as ensure_comfy_server
 from ..comfyui.server import is_startable as can_start_comfy_server
 from ..operations import models as model_choice
 from ..operations.plan import (DEFAULT_DETAIL_STRENGTH, DETAIL_KINDS, DETAIL_STRENGTH_RANGE,
+                               FINISHING_STRENGTH_RANGE, PHOTO_STRENGTH_RANGE,
+                               PHOTO_PASSES_RANGE, photo_passes,
+                               DEFAULT_PHOTO_STRENGTH,
                                DEFAULT_FIDELITY, DEFAULT_MODIFY_STRENGTH, DEFAULT_STYLE_REFERENCE,
                                DEFAULT_FACE_IDENTITY, DEFAULT_PEOPLE_STRENGTH, FACE_IDENTITY_RANGE, DEFAULT_TECHNIQUE_STRENGTH, FIDELITY_RANGE,
                                MODIFY_STRENGTH_RANGE, PEOPLE_STRENGTH_RANGE, STYLE_REFERENCE_RANGE, TECHNIQUE_STRENGTH_RANGE, mark_brush_size,
@@ -42,8 +47,9 @@ from ..workbench import landscape as landscape_areas
 from ..workbench.geometry import LIGHT_SIDES
 from ..vision import clutter, inventory, scenery
 from ..interview.questions import build_interview, interview_section
-from ..prompting.llm import OllamaClient, enhance_with_llm, ensure_server
-from ..prompting import sizes
+from ..prompting.llm import (OllamaClient, enhance_with_llm, ensure_server, prepare_concept,
+                             prepare_for_klein)
+from ..prompting import klein_text, sizes
 from . import payload
 from .catalog_picker import CatalogPicker
 from .mask_panel import MaskPanel
@@ -54,49 +60,60 @@ from .worker import ThreadedEngine, start_async
 
 FACE_SWAP_DETAIL = 0.35  # operations.face_swap.DETAIL_STRENGTH (that module needs Krita)
 
-MARK_COLOUR_NAMES = {"remove": "red", "replace": "blue", "modify": "green", "add": "yellow",
-                     "details": "orange", "integrate": "purple", "cleanup": "cyan",
-                     "smooth": "pink"}
+from ..workbench.mark_colours import MARK_COLORS, MARK_COLOUR_NAMES  # noqa: E402
 TAB_MARKS = {"scene_cleanup": ("cleanup", "smooth")}  # a tab holding more marks than its own
-MARK_PANEL_OPERATIONS = ("remove", "replace", "modify", "add", "integrate", "cleanup", "smooth")
-# the mask panel on their marks (Details keeps a plain mark row)
-REMOVAL_JOBS = ("cleanup", "smooth", "remove_object")  # Landscape redraws its new sky after them
+MARK_PANEL_OPERATIONS = ("remove", "replace", "modify", "add", "details", "integrate", "cleanup",
+                         "smooth", "limbs")  # every mark has the same mask panel
+REMOVAL_JOBS = ("cleanup", "cleanup_klein", "smooth", "remove_object")  # Landscape redraws its new sky after them
 MARK_LABELS = {"cleanup": "cleanup_title", "smooth": "smooth_title"}  # else "tab_<operation>"  # a tab holding more than its own mark
 
 # The tabs grouped by subject, each group's sections in the order of work (a group of one section
 # shows its page with no second row of tabs).
 GROUPS = (("create", ("create", "references", "techniques", "expand")),
-          ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "upscale")),
-          ("people", ("portrait", "details", "faceswap")),
+          ("photo", ("straighten", "develop", "denoise", "sharpen", "finish", "photoreal",
+                     "light", "upscale")),
+          ("people", ("portrait", "details", "limbs", "faceswap", "wardrobe", "hair",
+                      "expression")),
           ("landscape", ("landscape", "scene_cleanup")),
-          ("objects", ("detect", "remove", "replace", "modify", "add", "integrate")),
+          ("objects", ("detect", "background", "transfer", "remove", "replace", "modify", "humanize",
+                       "add", "integrate")),
           ("output", ("save", "settings")))
 
 EXPAND_SIDES = ("left", "top", "right", "bottom")
 MAX_EXPAND = 4096
 # Tabs with a model menu (SDXL or FLUX.2 Klein), and tabs whose function exists only in SDXL
 # (their menu shows SDXL and cannot change).
+WIDE_WIDTH = 900  # px: from this width the panel switches to the wide layout (set_wide)
+SIDE_WIDTH = 340  # px: the job and status column in the wide layout
+QWIDGETSIZE_MAX = (1 << 24) - 1  # Qt's QWIDGETSIZE_MAX, not exported by PyQt5
 MODEL_TABS = ("create", "techniques", "remove", "replace", "modify", "add", "integrate",
-              "faceswap")
+              "faceswap", "background", "photoreal")
 SDXL_ONLY_TABS = ("expand", "details")
+BACKGROUND_SOURCES = ("colour", "gradient", "image", "generated")  # workbench.backdrop.SOURCES
+BACKGROUND_COLOURS = ((255, 255, 255), (40, 44, 60))  # a plain white, or white to a dark blue-grey
+BACKGROUND_LIGHT = 0.5  # operations.background.DEFAULT_LIGHT
 KLEIN_STRENGTH_RANGE = (0.1, 1.0)  # operations.klein_edit.mix: the opacity of its repaint
 PROGRESS_SCALE = 1000  # progress bar range: overall advance of the job in thousandths
 MIN_ADD_HEIGHT = 8  # px: the smallest object Size from the scene asks for
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 LOOK_FOLDERS = {"sky": "skies", "water": "waters"}  # their thumbnails (scripts/render_skies.py)
 LOOK_ICON = (72, 48)
+HAIR_FOLDER = "hairstyles"  # the hairstyles' thumbnails (scripts/render_hairstyles.py)
+HAIR_ICON = 40  # in the list
+HAIR_PREVIEW = 128  # the chosen one, beside the list
 OWN_PHOTO = "own"
 LANDSCAPE_MASK_COLOURS = {"sky": "red", "vegetation": "yellow", "water": "pink"}
 PORTRAIT_MASK_COLOURS = {"eyes": "cyan", "eyebrows": "green", "nose": "yellow", "lips": "pink",
                          "teeth": "purple", "skin": "orange", "heal": "white",
                          "under_eyes": "blue"}  # workbench.face_parts.MASK_COLOURS, by name
 TONE_STRENGTH = 50  # Skin tone's intensity at first: half a big jump still looks like skin
+REMOVED_LAYER = ("Removed object", "Removed area")  # klein_edit.MARKED_LAYERS["remove"]
 DEVELOP_DELAY_MS = 150  # Develop redraws this long after a slider stops: not on every step
 
 
 def default_operations():
     """The real use cases (imported here: they need Krita)."""
-    from ..operations import mark, plan
+    from ..operations import mark, mask_io, plan
     from ..operations.add_object import add_object
     from ..operations.finishing import apply_finishing, depth_area, depth_ready
     from ..operations.selective_color import apply_color
@@ -122,20 +139,32 @@ def default_operations():
     from ..operations import portrait
     from ..operations import landscape
     from ..operations import mask_layers
+    from ..operations import looks
+    from ..operations import light_lab
     from ..operations import straighten
     from ..operations import shadow_area
     from ..operations import sharpen as sharpening
     from ..operations import denoise as denoising
     from ..operations import mask_points
+    from ..operations import background
+    from ..operations import transfer
+    from ..operations import photoreal
     klein = SimpleNamespace(generate=klein_edit.generate, edit=klein_edit.edit,
                             edit_marked=klein_edit.edit_marked, mix=klein_edit.mix,
-                            swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png)
+                            swap_faces=klein_edit.swap_faces, marked_png=klein_edit.marked_png,
+                            fix_limbs=klein_edit.fix_limbs, can_erase=klein_edit.can_erase)
     return SimpleNamespace(generate=generate, klein=klein, remove=remove, add_object=add_object,
+                           to_photo=photoreal.to_photo, to_photo_klein=photoreal.to_photo_klein,
                            expand=expand,
                            upscale=upscale, replace=replace, modify=modify,
                            placement_from_selection=plan.placement_from_selection,
                            placement_from_bbox=plan.placement_from_bbox,
                            ensure_mark=mark.ensure_mark, clear_mark=mark.clear_mark,
+                           fill_selection=mark.fill_selection,
+                           erase_selection=mark.erase_selection,
+                           active_selection=mask_io.active_selection,
+                           selection_bytes=mask_io.selection_bytes,
+                           selection_image=mask_io.selection_image,
                            find_mark=mark.find_mark, mark_color=mark.mark_color,
                            mask_selection=mark.mask_selection, mark_bbox=mark.mark_bbox,
                            activate_brush=mark.activate_brush, apply_color=apply_color,
@@ -148,8 +177,9 @@ def default_operations():
                            integrate=integrate,
                            integrate_mark_from_layer=integrate_mark_from_layer,
                            cleanup_find=cleanup.find, cleanup=cleanup.clean,
+                           cleanup_klein=cleanup.remove_with_klein,
                            develop_analyze=develop.analyze, develop_apply=develop.apply,
-                           develop_remove=develop.remove,
+                           develop_remove=develop.remove, develop_klein=develop.develop_klein,
                            smooth_find=smooth.find, smooth=smooth.smooth,
                            scene_scale=scene_scale.measure,
                            portrait_analyze=portrait.analyze, portrait_parts=portrait.find_parts,
@@ -190,6 +220,7 @@ def default_operations():
                            landscape_placed_photo=landscape.placed_photo,
                            landscape_photo_warmth=landscape.photo_warmth,
                            detection_selection=detect.selection_from_masks,
+                           subject_union=detect.union_gray,
                            enhance_details=enhance_details, enhance_marked=enhance_marked,
                            swap_faces=face_swap.swap_faces,
                            source_snapshot=sources.snapshot, tag_new=sources.tag_new,
@@ -197,7 +228,22 @@ def default_operations():
                            flatten_all=sources.flatten_all,
                            image_sources=sources.image_sources, consolidate=sources.consolidate,
                            show_preview=preview.show,
-                           clear_preview=preview.clear)
+                           clear_preview=preview.clear,
+                           background_remove=background.remove,
+                           background_change=background.change,
+                           transfer=transfer.transfer,
+                           look_wardrobe=looks.wardrobe, look_hair=looks.hair,
+                           look_expression=looks.expression, look_humanize=looks.humanize,
+                           look_subject_pngs=looks.subject_pngs,
+                           light_layers=light_lab.light_layers, relight=light_lab.relight,
+                           iclight_relight=light_lab.iclight_relight,
+                           light_depth=light_lab.depth_field)
+
+
+def _describe_for_photo(png, client=None):
+    """What the canvas shows (subjects, colours, setting, light) for Back to photo."""
+    from ..vision.analyze import describe_for_photo
+    return describe_for_photo(png, client=client)
 
 
 def _describe_canvas(png, client):
@@ -209,6 +255,23 @@ def _describe_canvas(png, client):
 def _krita_instance():
     from krita import Krita
     return Krita.instance()
+
+
+class _PlainField:
+    """A QPlainTextEdit seen as a one-line field (text, setText, setFocus), so the Create prompt
+    goes through the same preparation as the other free texts."""
+
+    def __init__(self, edit):
+        self._edit = edit
+
+    def text(self):
+        return self._edit.toPlainText()
+
+    def setText(self, text):
+        self._edit.setPlainText(text)
+
+    def setFocus(self):
+        self._edit.setFocus()
 
 
 class _InputError(Exception):
@@ -224,7 +287,8 @@ class AtelierPanel(QWidget):
                  krita_instance=_krita_instance, language=None, server_url=None,
                  llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None,
                  server_starter=None, canvas_describer=None, server_startable=None,
-                 config_path=None, object_lister=None, mood_describer=None):
+                 config_path=None, object_lister=None, mood_describer=None,
+                 photo_describer=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._config_path = config_path
@@ -241,6 +305,7 @@ class AtelierPanel(QWidget):
         self._server_startable = server_startable or can_start_comfy_server
         self._analyzer = analyzer
         self._canvas_describer = canvas_describer or _describe_canvas
+        self._photo_describer = photo_describer or _describe_for_photo
         self._object_lister = object_lister or inventory.list_objects
         self._detection = None  # the last Detect result (items and their masks)
         self._thumbnail_renderer = thumbnail_renderer
@@ -261,11 +326,21 @@ class AtelierPanel(QWidget):
         self.model_menus = {}  # tab key -> its model combo (SDXL or FLUX.2 Klein)
         self._sdxl_only = {}  # tab key -> the widgets that only work with SDXL
         self._klein_only = {}  # tab key -> the widgets that only work with FLUX.2 Klein
+        # Modify's and Integrate's Strength: SDXL's denoise or how much Klein changes, each
+        # model keeping its own value (Klein starts at 1, the whole edit)
+        self._strength_values = {"modify": {"sdxl": DEFAULT_MODIFY_STRENGTH, "klein": 1.0},
+                                 "integrate": {"sdxl": INTEGRATE_STRENGTH, "klein": 1.0}}
+        self._strength_model = {"modify": "sdxl", "integrate": "sdxl"}
         self._doc_family = {}  # document key -> model family of its last generation or technique
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
         self.reference_options = {}  # row widget -> its role combo, region check and region mask
         self._mood_describer = mood_describer
         self._marked_describer = None  # vision.analyze.describe_marked unless a test sets one
+        self._subject_namer = None  # vision.analyze.name_pointed unless a test sets one
+        self._humanize_from_model = False  # the field holds the word the vision model just wrote
+        self._medium_detector = None  # vision.analyze.picture_medium unless a test sets one
+        self._active_doc = None  # the image in front when the free texts were last stored
+        self._doc_texts = []  # [(document, {field: text})]: each image keeps its own texts
         self._clutter_checker = None  # vision.clutter.present unless a test sets one
         self._height_asker = sizes.ask_real_height  # tests replace the local model's answer
         self._portrait_pending = False  # a Portrait change waits for the running job
@@ -289,7 +364,7 @@ class AtelierPanel(QWidget):
         return button
 
     def _build(self):
-        """Shared controls on top (local model, translation check), one tab per operation, and
+        """Shared controls on top (local model, prepared-text check), one tab per operation, and
         the job controls and status lines below the tabs."""
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
@@ -326,9 +401,18 @@ class AtelierPanel(QWidget):
                            ("denoise", self._build_denoise_tab),
                            ("sharpen", self._build_sharpen_tab),
                            ("finish", self._build_finish_tab),
+                           ("light", self._build_light_tab),
+                           ("photoreal", self._build_photoreal_tab),
                            ("detect", self._build_detect_tab),
+                           ("background", self._build_background_tab),
+                           ("transfer", self._build_transfer_tab),
                            ("details", self._build_details_tab),
+                           ("limbs", self._build_limbs_tab),
                            ("faceswap", self._build_faceswap_tab),
+                           ("wardrobe", lambda p, l: self._build_look_tab("wardrobe", p, l)),
+                           ("hair", lambda p, l: self._build_look_tab("hair", p, l)),
+                           ("expression", lambda p, l: self._build_look_tab("expression", p, l)),
+                           ("humanize", self._build_humanize_tab),
                            ("portrait", self._build_portrait_tab),
                            ("landscape", self._build_landscape_tab),
                            ("scene_cleanup", self._build_scene_cleanup_tab),
@@ -343,14 +427,25 @@ class AtelierPanel(QWidget):
         self._build_groups()
         # One mark per operation; the remove one keeps the old attribute names for callers/tests.
         self.mark_button, self.clear_mark_button = self.mark_buttons["remove"], self.clear_mark_buttons["remove"]
-        layout.addWidget(self.tabs, 1)
+        self._body = QBoxLayout(QBoxLayout.TopToBottom)
+        self._body.addWidget(self.tabs, 1)
+        self._side = QWidget(self)
+        self._side.setObjectName("side_column")
+        side = QVBoxLayout(self._side)
+        side.setContentsMargins(0, 0, 0, 0)
+        self._body.addWidget(self._side)
+        layout.addLayout(self._body, 1)
+        self.wide = False
         for tabs in [self.tabs, *(t for t in self.group_tabs.values() if t is not None)]:
             tabs.currentChanged.connect(lambda _index: self._update_preview())
             tabs.currentChanged.connect(lambda _index: self._refresh_images())
             tabs.currentChanged.connect(lambda _index: self._update_area())
-        layout.addWidget(self._build_translation_box())
+            # Polygon paints every new selection into its mask: never a selection made elsewhere
+            tabs.currentChanged.connect(lambda _index: self._stop_polygon())
+        side.addWidget(self._build_translation_box())
 
-        layout.addWidget(self._build_job_box())
+        side.addWidget(self._build_job_box())
+        side.addStretch(0)
         self.action_buttons = [self.enhance_button, self.add_reference_button, self.generate_button,
                                self.replace_improve_button, self.modify_improve_button,
                                self.object_improve_button, self.expand_improve_button,
@@ -374,14 +469,39 @@ class AtelierPanel(QWidget):
                                self.detect_button,
                                *self.detect_mark_buttons.values(), self.detect_select_button,
                                self.detect_clear_button,
-                               self.details_button, self.faceswap_browse_button,
+                               self.details_button, self.limbs_button, self.faceswap_browse_button,
                                self.faceswap_find_button,
                                self.faceswap_button, self.develop_auto_button,
                                self.develop_reset_button,
                                self.smooth_find_button, self.smooth_button,
                                self.portrait_analyze_button,  # the rest: only with a face picked
-                               self.landscape_analyze_button]  # the rest: only once analyzed
+                               self.landscape_analyze_button,  # the rest: only once analyzed
+                               self.background_find_button, self.background_remove_button,
+                               self.background_change_button]  # its source fields: by source
+        self.action_buttons += [self.transfer_open_button, self.transfer_refresh_button,
+                                self.transfer_button]
+        self.action_buttons += [w.run_button for w in self.look_widgets.values()]
+        self.action_buttons += [b for w in self.look_widgets.values() for b in (w.who, w.who_clear)]
+        self.action_buttons += [self.humanize_widgets.who, self.humanize_widgets.who_clear]
+        self.action_buttons += [self.light_run_button]
         self._update_estimate()
+
+    def set_wide(self, wide):
+        """The wide layout (the docker floated or widened, e.g. on a second monitor): the groups
+        as a column of tabs on the left, the section in the middle and the job and status
+        column on the right; else everything stacked, as in a narrow docker (S8)."""
+        wide = bool(wide)
+        if wide == self.wide:
+            return
+        self.wide = wide
+        self.tabs.setTabPosition(QTabWidget.West if wide else QTabWidget.North)
+        self._body.setDirection(QBoxLayout.LeftToRight if wide else QBoxLayout.TopToBottom)
+        self._side.setMaximumWidth(SIDE_WIDTH if wide else QWIDGETSIZE_MAX)
+        self._side.setMinimumWidth(SIDE_WIDTH if wide else 0)
+
+    def resizeEvent(self, event):  # noqa: N802 - Qt's name
+        super().resizeEvent(event)
+        self.set_wide(event.size().width() >= WIDE_WIDTH)
 
     def _build_groups(self):
         """The six groups as the top row of tabs, their sections as a second row (GROUPS)."""
@@ -456,8 +576,10 @@ class AtelierPanel(QWidget):
         form.addWidget(self.translation_text)
         buttons = QHBoxLayout()
         self.use_translation_button = self._button("use_translation", self.on_use_translation)
+        self.keep_text_button = self._button("keep_text", self.on_keep_text)
         self.edit_translation_button = self._button("edit_translation", self.on_edit_translation)
         buttons.addWidget(self.use_translation_button)
+        buttons.addWidget(self.keep_text_button)
         buttons.addWidget(self.edit_translation_button)
         form.addLayout(buttons)
         self.translation_box.hide()
@@ -633,8 +755,14 @@ class AtelierPanel(QWidget):
         self._update_people_model()
         layout.addLayout(form)
         self.mix_regions_check = QCheckBox(self._t("mix_regions"), page)
+        self.catalog_picker.allow_clash = self.mix_regions_check.isChecked
         self.mix_regions_check.setToolTip(self._t("mix_regions_tooltip"))
         layout.addWidget(self.mix_regions_check)
+        self.technique_paintings = QCheckBox(self._t("technique_paintings"), page)
+        self.technique_paintings.setChecked(True)
+        self.technique_paintings.setToolTip(self._t("technique_paintings_tooltip"))
+        layout.addWidget(self.technique_paintings)
+        self._klein_only["techniques"] = [self.technique_paintings]
         self.estimate_label = QLabel("", page)
         layout.addWidget(self.estimate_label)
         self._sdxl_only["techniques"] = [self.technique_fidelity,
@@ -693,9 +821,40 @@ class AtelierPanel(QWidget):
             form.addRow(self._t("develop_" + key), row)
             self.develop_sliders[key], self.develop_values[key] = slider, value
         layout.addLayout(form)
+        # only in the selection: Detect's "Make it the selection" or a hand-drawn one, edited
+        # with Krita's own selection tools (Shift adds, Alt takes away)
+        zone_row = QHBoxLayout()
+        self.develop_zone_check = QCheckBox(self._t("develop_zone"), page)
+        self.develop_zone_check.setToolTip(self._t("develop_zone_tooltip"))
+        self.develop_zone_check.toggled.connect(self.on_develop_zone)
+        self.develop_zone_button = self._button("develop_zone_update", self.on_develop_zone_update)
+        self.develop_zone_button.setToolTip(self._t("develop_zone_update_tooltip"))
+        self.develop_zone_button.setEnabled(False)
+        zone_row.addWidget(self.develop_zone_check, 1)
+        zone_row.addWidget(self.develop_zone_button)
+        layout.addLayout(zone_row)
+        self._develop_zone = None
         self.develop_reset_button = self._button("develop_reset", self.on_develop_reset)
         self.develop_reset_button.setToolTip(self._t("develop_reset_tooltip"))
         layout.addWidget(self.develop_reset_button)
+        # what no filter does (a real HDR look, a recovered sky, no haze): the goals and the
+        # sliders become one Klein instruction; the sliders then fine-tune its result live
+        box = QGroupBox(self._t("develop_klein_title"), page)
+        column = QVBoxLayout(box)
+        hint = QLabel(self._t("hint_develop_klein"), box)
+        hint.setWordWrap(True)
+        column.addWidget(hint)
+        self.develop_klein_checks = {}
+        for goal in klein_text.DEVELOP_GOALS:
+            check = QCheckBox(self._t("develop_goal." + goal), box)
+            check.setToolTip(self._t("develop_goal." + goal + "_tooltip"))
+            self.develop_klein_checks[goal] = check
+            column.addWidget(check)
+        self.develop_klein_button = self._primary(self._button("develop_klein",
+                                                               self.on_develop_klein))
+        self.develop_klein_button.setToolTip(self._t("develop_klein_tooltip"))
+        column.addWidget(self.develop_klein_button)
+        layout.addWidget(box)
 
     def _build_remove_tab(self, page, layout):
         form = QFormLayout()
@@ -750,8 +909,9 @@ class AtelierPanel(QWidget):
         self._build_smooth(page, layout)
 
     def _build_cleanup(self, page, layout):
-        """Clean up the photo: tick what to look for, Find paints it into the cyan cleanup mark,
-        retouch it, Clean up fills it with the Fill with model (no prompt)."""
+        """Remove clutter: tick (or write) what to take out and Remove with Klein takes it out of
+        the whole photo, with no mark. What is hard to name: Find paints it into the cyan cleanup
+        mark, retouch it, Fill the mark fills it with the Fill with model (no prompt)."""
         box = QGroupBox(self._t("cleanup_title"), page)
         column = QVBoxLayout(box)
         hint = QLabel(self._t("hint_cleanup"), box)
@@ -765,6 +925,18 @@ class AtelierPanel(QWidget):
             self.cleanup_checks[category.key] = check
             grid.addWidget(check, index // 3, index % 3)
         column.addLayout(grid)
+        other_row = QFormLayout()
+        self.cleanup_other_edit = QLineEdit(box)
+        self.cleanup_other_edit.setPlaceholderText(self._t("cleanup_other_placeholder"))
+        other_row.addRow(self._t("cleanup_other"), self.cleanup_other_edit)
+        column.addLayout(other_row)
+        self.cleanup_klein_button = self._primary(self._button("cleanup_klein",
+                                                               self.on_cleanup_klein))
+        self.cleanup_klein_button.setToolTip(self._t("cleanup_klein_tooltip"))
+        column.addWidget(self.cleanup_klein_button)
+        marked = QLabel(self._t("hint_cleanup_mark"), box)
+        marked.setWordWrap(True)
+        column.addWidget(marked)
         self.cleanup_find_button = self._button("cleanup_find", self.on_cleanup_find)
         self.cleanup_find_button.setToolTip(self._t("cleanup_find_tooltip"))
         column.addWidget(self.cleanup_find_button)
@@ -776,7 +948,7 @@ class AtelierPanel(QWidget):
         self.cleanup_fill_combo.setToolTip(self._t("cleanup_fill_tooltip"))
         fill_row.addRow(self._t("cleanup_fill"), self.cleanup_fill_combo)
         column.addLayout(fill_row)
-        self.cleanup_button = self._primary(self._button("cleanup", self.on_cleanup))
+        self.cleanup_button = self._button("cleanup", self.on_cleanup)
         self.cleanup_button.setToolTip(self._t("cleanup_tooltip"))
         column.addWidget(self.cleanup_button)
         layout.addWidget(box)
@@ -817,7 +989,7 @@ class AtelierPanel(QWidget):
         self.modify_strength.setDecimals(2)
         self.modify_strength.setValue(DEFAULT_MODIFY_STRENGTH)
         form.addRow(self._t("modify_strength"), self.modify_strength)
-        self._sdxl_only["modify"] = [self.modify_strength]
+        self.modify_strength.setToolTip(self._t("modify_strength_tooltip"))
         layout.addLayout(form)
         layout.addLayout(self._mark_row("modify"))
         self.modify_button = self._primary(self._button("modify", self.on_modify))
@@ -878,7 +1050,7 @@ class AtelierPanel(QWidget):
         self.integrate_strength.setValue(INTEGRATE_STRENGTH)
         self.integrate_strength.setToolTip(self._t("integrate_strength_tooltip"))
         form.addRow(self._t("modify_strength"), self.integrate_strength)
-        self._sdxl_only["integrate"] = [self.integrate_strength]
+
         self.integrate_shadow_check = QCheckBox(self._t("integrate_shadow"), page)
         self.integrate_shadow_check.setChecked(True)
         self.integrate_shadow_check.setToolTip(self._t("integrate_shadow_tooltip"))
@@ -890,6 +1062,1118 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.integrate_layer_button)
         self.integrate_button = self._primary(self._button("integrate", self.on_integrate))
         layout.addWidget(self.integrate_button)
+
+    def _build_background_tab(self, page, layout):
+        """Remove the background behind the subject, or put a new one there: a colour, a
+        gradient, the user's photo or one generated from words (SDXL or Klein)."""
+        form = QFormLayout()
+        self.background_subject_edit = QLineEdit(page)
+        self.background_subject_edit.setPlaceholderText(self._t("background_subject_placeholder"))
+        self.background_find_button = self._button("find_subject", self.on_background_find,
+                                                   name="background_find")
+        form.addRow(self._t("background_subject"),
+                    self._field_row(page, self.background_subject_edit, self.background_find_button))
+        self.background_subject_label = QLabel(self._t("background_subject_hint"), page)
+        self.background_subject_label.setWordWrap(True)
+        form.addRow("", self.background_subject_label)
+        self.background_refine_check = QCheckBox(self._t("background_refine"), page)
+        self.background_refine_check.setToolTip(self._t("background_refine_tooltip"))
+        form.addRow("", self.background_refine_check)
+        layout.addLayout(form)
+        self.background_remove_button = self._button("background_remove", self.on_background_remove)
+        self.background_remove_button.setToolTip(self._t("background_remove_tooltip"))
+        layout.addWidget(self.background_remove_button)
+        form = QFormLayout()
+        self.background_source_combo = QComboBox(page)
+        for source in BACKGROUND_SOURCES:
+            self.background_source_combo.addItem(self._t("background_source." + source), source)
+        self.background_source_combo.currentIndexChanged.connect(
+            lambda _index: self._background_source_changed())
+        form.addRow(self._t("background_source"), self.background_source_combo)
+        self.background_colours = [QColor(*BACKGROUND_COLOURS[0]), QColor(*BACKGROUND_COLOURS[1])]
+        self.background_colour_buttons = []
+        for index, key in enumerate(("background_colour", "background_colour_bottom")):
+            button = self._button(key, lambda _checked=False, i=index: self.on_background_colour(i),
+                                  name=f"background_colour_{index}")
+            self.background_colour_buttons.append(button)
+            form.addRow(self._t(key), button)
+        self.background_photo_edit = QLineEdit(page)
+        self.background_photo_edit.setPlaceholderText(self._t("background_photo_placeholder"))
+        self.background_browse_button = self._button("choose_image", self.on_background_browse,
+                                                     name="background_browse")
+        form.addRow(self._t("background_photo"),
+                    self._field_row(page, self.background_photo_edit, self.background_browse_button))
+        self.background_text_edit = QLineEdit(page)
+        self.background_text_edit.setPlaceholderText(self._t("background_text_placeholder"))
+        form.addRow(self._t("background_text"), self.background_text_edit)
+        self.background_light = QDoubleSpinBox(page)
+        self.background_light.setRange(0.0, 1.0)
+        self.background_light.setSingleStep(0.05)
+        self.background_light.setDecimals(2)
+        self.background_light.setValue(BACKGROUND_LIGHT)
+        self.background_light.setToolTip(self._t("background_light_tooltip"))
+        form.addRow(self._t("background_light"), self.background_light)
+        self.background_light_combo = QComboBox(page)
+        for side in LIGHT_SIDES:
+            self.background_light_combo.addItem(self._t("light." + side), side)
+        self.background_light_combo.setToolTip(self._t("light_from_tooltip"))
+        form.addRow(self._t("light_from"), self.background_light_combo)
+        self.background_shadow_check = QCheckBox(self._t("integrate_shadow"), page)
+        self.background_shadow_check.setChecked(False)  # a portrait cut by the frame: no ground
+        self.background_shadow_check.setToolTip(self._t("integrate_shadow_tooltip"))
+        form.addRow("", self.background_shadow_check)
+        layout.addLayout(form)
+        self.background_change_button = self._primary(
+            self._button("background_change", self.on_background_change))
+        layout.addWidget(self.background_change_button)
+        self._paint_background_colours()
+        self._background_source_changed()
+
+    def _paint_background_colours(self):
+        for button, colour in zip(self.background_colour_buttons, self.background_colours):
+            text = "#000000" if colour.lightness() > 128 else "#ffffff"
+            button.setStyleSheet(f"background-color: {colour.name()}; color: {text};")
+            button.setText(colour.name())
+
+    def _background_source_changed(self):
+        """Only the fields of the chosen source are enabled."""
+        source = self.background_source_combo.currentData()
+        self.background_colour_buttons[0].setEnabled(source in ("colour", "gradient"))
+        self.background_colour_buttons[1].setEnabled(source == "gradient")
+        for widget in (self.background_photo_edit, self.background_browse_button):
+            widget.setEnabled(source == "image")
+        self.background_text_edit.setEnabled(source == "generated")
+
+    def on_background_colour(self, index):
+        colour = QColorDialog.getColor(self.background_colours[index], self,
+                                       self._t("background_colour"))
+        if colour.isValid():
+            self.background_colours[index] = colour
+            self._paint_background_colours()
+
+    def on_background_browse(self):
+        path, _ = QFileDialog.getOpenFileName(self, self._t("choose_image"),
+                                              self.background_photo_edit.text().strip(),
+                                              payload.IMAGE_FILTER)
+        if path:
+            self.background_photo_edit.setText(path)
+
+    def on_background_find(self):
+        if self._prepare_first(self.background_subject_edit, "_background_subject_concept",
+                               self.on_background_find, "find_subject", kind="concept"):
+            return
+
+        def job(doc, engine, progress):
+            text = self.background_subject_edit.text().strip() or self._prompt(required=False)
+            if not text:
+                raise _InputError("error_empty_subject")
+            return self._ops.find_subject(doc, text, engine=engine, settings=self._settings,
+                                          on_progress=progress)
+
+        def done(objects):
+            self._subject_found(objects)
+            self.background_subject_label.setText(self.subject_label.text())
+        self._run("find_subject", job, done=done)
+
+    def on_background_remove(self):
+        def job(doc, engine, progress):
+            return self._ops.background_remove(
+                doc, self._background_subject(doc), refine=self.background_refine_check.isChecked(),
+                engine=engine, settings=self._settings, on_progress=progress)
+
+        def done(result):
+            lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                         self.lang)
+            self.result_label.setText("\n".join(lines + [self._t("background_removed")]))
+        self._run("background_remove", job, done=done)
+
+    def _background_subject(self, doc):
+        """The active selection, else what Find subject found."""
+        try:
+            return self._region_subject(doc)
+        except _InputError:
+            raise _InputError("error_background_no_subject") from None
+
+    def _backdrop(self):
+        from ..workbench.backdrop import Backdrop
+        source = self.background_source_combo.currentData()
+        first, second = (tuple(c.getRgb()[:3]) for c in self.background_colours)
+        if source == "image":
+            path = self.background_photo_edit.text().strip()
+            if not path:
+                raise _InputError("error_background_no_photo")
+            return Backdrop("image", path=path)
+        if source == "generated":
+            text = self.background_text_edit.text().strip()
+            if not text:
+                raise _InputError("error_background_no_text")
+            return Backdrop("generated", text=text)
+        return Backdrop(source, first=first, second=second)
+
+    def on_background_change(self):
+        klein = self._klein("background")
+
+        def job(doc, engine, progress):
+            backdrop = self._backdrop()
+            settings = self._settings
+            if backdrop.kind == "generated" and not klein:
+                settings = self._edit_settings(doc, backdrop.text)
+            return self._ops.background_change(
+                doc, self._background_subject(doc), backdrop,
+                light=round(self.background_light.value(), 2),
+                light_from=self.background_light_combo.currentData(),
+                shadow=self.background_shadow_check.isChecked(),
+                refine=self.background_refine_check.isChecked(), klein=klein, seed=self._seed(),
+                engine=engine, settings=settings, on_progress=progress)
+        if klein and self.background_source_combo.currentData() == "generated":
+            if self._prepare_first(self.background_text_edit, "_background_text_klein",
+                                   self.on_background_change, "background_change",
+                                   about="the new background"):
+                return
+            return self._klein_run("background_change", job)
+        self._run("background_change", job)
+
+    def _build_light_tab(self, page, layout):
+        """Light Lab: a preset by family fills the key light's controls; light layers (no AI,
+        editable), FLUX.2 Klein's relight or IC-Light's (SD 1.5), both with the photo's detail
+        kept; the whole picture, the subject, the background or the selection."""
+        from ..workbench import light as lt
+        form = QFormLayout()
+        self.light_engine_combo = QComboBox(page)
+        self.light_engine_combo.setObjectName("light_engine")
+        for engine in ("layers", "klein", "iclight"):
+            self.light_engine_combo.addItem(self._t("light_engine." + engine), engine)
+        self.light_engine_combo.setToolTip(self._t("light_engine_tooltip"))
+        form.addRow(self._t("light_engine"), self.light_engine_combo)
+        self.light_keep_background_check = QCheckBox(self._t("light_keep_background"), page)
+        self.light_keep_background_check.setToolTip(self._t("light_keep_background_tooltip"))
+        self.light_keep_background_check.setEnabled(False)
+        form.addRow("", self.light_keep_background_check)
+        self.light_engine_combo.currentIndexChanged.connect(lambda _: self._light_engine_changed())
+        self.light_family_combo = QComboBox(page)
+        self.light_family_combo.setObjectName("light_family")
+        self.light_preset_combo = QComboBox(page)
+        self.light_preset_combo.setObjectName("light_preset")
+        form.addRow(self._t("light_family"), self.light_family_combo)
+        form.addRow(self._t("light_preset"), self.light_preset_combo)
+        self.light_direction_combo = QComboBox(page)
+        for direction in lt.DIRECTIONS:
+            self.light_direction_combo.addItem(self._t("light_dir." + direction), direction)
+        form.addRow(self._t("light_direction"), self.light_direction_combo)
+
+        def spin(key, low, high, suffix, step=1):
+            box = QSpinBox(page)
+            box.setObjectName(key)
+            box.setRange(low, high)
+            box.setSingleStep(step)
+            box.setSuffix(suffix)
+            form.addRow(self._t(key), box)
+            return box
+        self.light_elevation = spin("light_elevation", 0, 90, " °")
+        self.light_intensity = spin("light_intensity", 0, 100, " %")
+        self.light_hardness = spin("light_hardness", 0, 100, " %")
+        self.light_kelvin = spin("light_kelvin", lt.KELVIN_RANGE[0], lt.KELVIN_RANGE[1], " K", 100)
+        self.light_gel_check = QCheckBox(self._t("light_gel"), page)
+        self.light_gel_colour = QColor(255, 170, 60)
+        self.light_gel_button = self._button("light_gel_colour", self.on_light_gel,
+                                             name="light_gel_colour")
+        form.addRow(self.light_gel_check, self.light_gel_button)
+        self.light_ambient = spin("light_ambient", 0, 100, " %")
+        self.light_shadow = spin("light_shadow", 0, 100, " %")
+        self.light_fill_check = QCheckBox(self._t("light_fill"), page)
+        self.light_rim_check = QCheckBox(self._t("light_rim"), page)
+        form.addRow("", self.light_fill_check)
+        form.addRow("", self.light_rim_check)
+        self.light_region_combo = QComboBox(page)
+        self.light_region_combo.setObjectName("light_region")
+        for region in lt.REGIONS:
+            self.light_region_combo.addItem(self._t("light_region." + region), region)
+        form.addRow(self._t("light_region"), self.light_region_combo)
+        self.light_depth_check = QCheckBox(self._t("light_depth"), page)
+        self.light_depth_check.setChecked(True)
+        self.light_depth_check.setToolTip(self._t("light_depth_tooltip"))
+        form.addRow("", self.light_depth_check)
+        self.light_words_edit = QLineEdit(page)
+        self.light_words_edit.setPlaceholderText(self._t("light_words_placeholder"))
+        self.light_gel_check.toggled.connect(lambda on: self.light_kelvin.setEnabled(not on))
+        form.addRow(self._t("light_words"), self.light_words_edit)
+        layout.addLayout(form)
+        self.light_run_button = self._primary(self._button("light_run", self.on_light))
+        layout.addWidget(self.light_run_button)
+        self.light_compare_button = self._button("light_compare", self.on_light_compare)
+        layout.addWidget(self.light_compare_button)
+        self.light_save_name = QLineEdit(page)
+        self.light_save_name.setPlaceholderText(self._t("light_save_placeholder"))
+        self.light_save_button = self._button("light_save", self.on_light_save)
+        layout.addLayout(self._field_row(page, self.light_save_name, self.light_save_button))
+        self._light_last = None
+        self._light_base = lt.preset("time", "golden_hour")
+        self._light_user = lt.load_user_presets(self._light_presets_path())
+        self.light_family_combo.currentIndexChanged.connect(lambda _i: self._light_family_changed())
+        self.light_preset_combo.currentIndexChanged.connect(lambda _i: self._light_preset_changed())
+        self._fill_light_families()
+        self._paint_light_gel()
+        self._light_engine_changed()
+
+    def _light_presets_path(self):
+        return str(settings_file.path(self._config_path).with_name("light_presets.json"))
+
+    def _fill_light_families(self, family=None):
+        from ..workbench import light as lt
+        self.light_family_combo.blockSignals(True)
+        self.light_family_combo.clear()
+        if self._light_user:
+            self.light_family_combo.addItem(self._t("light_family.user"), "user")
+        for key in lt.PRESETS:
+            self.light_family_combo.addItem(self._t("light_family." + key), key)
+        index = self.light_family_combo.findData(family or "time")
+        self.light_family_combo.setCurrentIndex(max(0, index))
+        self.light_family_combo.blockSignals(False)
+        self._light_family_changed()
+
+    def _light_family_changed(self, name=None):
+        from ..workbench import light as lt
+        family = self.light_family_combo.currentData()
+        self.light_preset_combo.blockSignals(True)
+        self.light_preset_combo.clear()
+        if family == "user":
+            for key in self._light_user:
+                self.light_preset_combo.addItem(key, key)
+        else:
+            for key in lt.PRESETS.get(family, {}):
+                self.light_preset_combo.addItem(self._t(f"light_preset.{family}.{key}"), key)
+        if name is not None:
+            self.light_preset_combo.setCurrentIndex(max(0, self.light_preset_combo.findData(name)))
+        self.light_preset_combo.blockSignals(False)
+        self._light_preset_changed()
+
+    def _light_engine_changed(self):
+        """Each engine's own controls: keep background for IC-Light, words for the AI relights
+        (Klein, IC-Light), the depth for the light layers."""
+        kind = self.light_engine_combo.currentData()
+        self.light_keep_background_check.setEnabled(kind == "iclight")
+        self.light_words_edit.setEnabled(kind in ("klein", "iclight"))
+        self.light_depth_check.setEnabled(kind == "layers")
+
+    def _light_preset_changed(self):
+        """The chosen preset fills the controls (its key light, ambient, shadow, fill and rim)."""
+        from ..workbench import light as lt
+        family, name = self.light_family_combo.currentData(), self.light_preset_combo.currentData()
+        if name is None:
+            return
+        setup = self._light_user[name] if family == "user" else lt.preset(family, name)
+        self._light_base = setup
+        key = setup.key()
+        self.light_direction_combo.setCurrentIndex(self.light_direction_combo.findData(key.direction))
+        self.light_elevation.setValue(key.elevation)
+        self.light_intensity.setValue(round(100 * key.intensity))
+        self.light_hardness.setValue(round(100 * key.hardness))
+        self.light_kelvin.setValue(key.kelvin)
+        self.light_gel_check.setChecked(key.colour is not None)
+        if key.colour is not None:
+            self.light_gel_colour = QColor(*key.colour)
+            self._paint_light_gel()
+        self.light_ambient.setValue(round(100 * setup.ambient))
+        self.light_shadow.setValue(round(100 * setup.shadow))
+        roles = {light.role for light in setup.lights}
+        self.light_fill_check.setChecked("fill" in roles)
+        self.light_rim_check.setChecked("rim" in roles)
+
+    def _paint_light_gel(self):
+        colour = self.light_gel_colour
+        text = "#000000" if colour.lightness() > 128 else "#ffffff"
+        self.light_gel_button.setStyleSheet(f"background-color: {colour.name()}; color: {text};")
+        self.light_gel_button.setText(colour.name())
+
+    def on_light_gel(self):
+        colour = QColorDialog.getColor(self.light_gel_colour, self, self._t("light_gel"))
+        if colour.isValid():
+            self.light_gel_colour = colour
+            self.light_gel_check.setChecked(True)
+            self._paint_light_gel()
+
+    _OPPOSITE = {"left": "right", "right": "left", "top": "bottom", "bottom": "top",
+                 "top_left": "bottom_right", "top_right": "bottom_left",
+                 "bottom_left": "top_right", "bottom_right": "top_left", "front": "front",
+                 "back": "front"}
+
+    def light_setup(self):
+        """The setup the controls describe: the preset with its key light, ambient and shadow
+        changed, and its fill and rim kept, added or left out as checked."""
+        from dataclasses import replace as _replace
+        from ..workbench import light as lt
+        colour = (tuple(self.light_gel_colour.getRgb()[:3]) if self.light_gel_check.isChecked()
+                  else None)
+        direction = self.light_direction_combo.currentData()
+        kelvin = self.light_kelvin.value()
+        setup = lt.with_key(self._light_base, direction=direction,
+                            elevation=self.light_elevation.value(),
+                            intensity=self.light_intensity.value() / 100,
+                            hardness=self.light_hardness.value() / 100, kelvin=kelvin,
+                            colour=colour)
+        key = setup.key()
+        lights = [key]
+        wanted = {"fill": self.light_fill_check.isChecked(), "rim": self.light_rim_check.isChecked()}
+        defaults = {"fill": lt.Light("fill", self._OPPOSITE[direction], 20, 0.3, 0.1, kelvin),
+                    "rim": lt.Light("rim", "back", 20, 0.6, 0.5, kelvin)}
+        for role in ("fill", "rim"):
+            if wanted[role]:
+                lights.append(next((light for light in setup.lights
+                                    if light.role == role and light is not key), defaults[role]))
+        setup = _replace(setup, lights=tuple(lights[:lt.MAX_LIGHTS]),
+                         ambient=self.light_ambient.value() / 100,
+                         shadow=self.light_shadow.value() / 100)
+        return lt.fitted_mood(self._light_base, setup)  # a contradicted mood is not said
+
+    def _light_region(self, doc):
+        region = self.light_region_combo.currentData()
+        if region == "whole":
+            return region, None
+        if region == "selection":
+            mask = self._selected_region(doc)
+            if mask is None:
+                raise _InputError("error_light_no_selection")
+            return region, mask
+        if self._subject_mask is None:
+            raise _InputError("error_light_no_subject")
+        return region, self._subject_mask
+
+    def on_light(self):
+        """Light the picture with the controls' setup: light layers, Klein's or IC-Light's
+        relight."""
+        self._clear_error()
+        setup = self.light_setup()
+        engine_kind = self.light_engine_combo.currentData()
+        words = self.light_words_edit.text().strip()
+        use_depth = self.light_depth_check.isChecked()
+
+        def done(result):
+            self._light_last = result.layer
+            lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                         self.lang)
+            self.result_label.setText("\n".join(lines + [self._t("light_done")]))
+
+        if engine_kind in ("klein", "iclight") and self._prepare_first(
+                self.light_words_edit, "_light_words_text", self.on_light,
+                "relight" if engine_kind == "klein" else "relight_iclight",
+                about="the light of the photo"):
+            return
+        if engine_kind == "klein":
+            def job(doc, engine, progress):
+                region, mask = self._light_region(doc)
+                return self._ops.relight(doc, setup, words, region=region, mask=mask,
+                                         seed=self._seed(), engine=engine, settings=self._settings,
+                                         on_progress=progress)
+            return self._klein_run("relight", job, done=done)
+        if engine_kind == "iclight":
+            keep = self.light_keep_background_check.isChecked()
+
+            def job(doc, engine, progress):
+                region, mask = self._light_region(doc)
+                return self._ops.iclight_relight(doc, setup, words, region=region, mask=mask,
+                                                 keep_background=keep, seed=self._seed(),
+                                                 engine=engine, settings=self._settings,
+                                                 on_progress=progress)
+            return self._run("relight_iclight", job, done=done)
+
+        def job(doc, engine, progress):
+            region, mask = self._light_region(doc)
+            depth = (self._ops.light_depth(doc, engine=engine, settings=self._settings)
+                     if use_depth else None)
+            return self._ops.light_layers(doc, setup, region=region, mask=mask, depth=depth,
+                                          settings=self._settings)
+        self._run("light_layers", job, done=done)
+
+    def on_light_compare(self):
+        """Before / after: the last light group turned off and on."""
+        try:
+            layer = self._light_last
+            if layer is None:
+                raise RuntimeError
+            layer.setVisible(not layer.visible())
+        except Exception:  # noqa: BLE001 - deleted, or none yet
+            self._light_last = None
+            return self._show_error(self._t("error_light_no_result"))
+        try:
+            self._document().refreshProjection()
+        except Exception:  # noqa: BLE001 - no document in front: nothing to redraw
+            pass
+        self.result_label.setText(self._t("light_after" if layer.visible() else "light_before"))
+
+    def on_light_save(self):
+        from ..workbench import light as lt
+        name = self.light_save_name.text().strip()
+        if not name:
+            return self._show_error(self._t("error_light_no_name"))
+        try:
+            name = lt.save_user_preset(self._light_presets_path(), name, self.light_setup())
+        except OSError:
+            return self._show_error(self._t("error_light_not_saved"))
+        self._light_user = lt.load_user_presets(self._light_presets_path())
+        self._fill_light_families("user")
+        self._light_family_changed(name)
+        self.light_save_name.clear()
+        self.result_label.setText(self._t("light_saved").format(name=name))
+
+    def _build_look_tab(self, kind, page, layout):
+        """Wardrobe, Hair or Expression: FLUX.2 Klein changes the clothes, the hair or the face of
+        the person (the active selection, else what SAM 3 finds) to a look from the catalogue
+        and/or the user's words; with variants, each one is a layer to compare."""
+        from ..catalog import looks as cat
+        from ..operations.looks import MAX_VARIANTS, ROOM
+        w = SimpleNamespace()
+        form = QFormLayout()
+        w.garment = None
+        if kind == "wardrobe":
+            w.garment = QComboBox(page)
+            w.garment.setObjectName("look_garment")
+            for garment in cat.GARMENTS:
+                w.garment.addItem(self._t("garment." + garment), garment)
+            form.addRow(self._t("look_garment"), w.garment)
+        table = {"wardrobe": cat.OUTFITS, "hair": cat.HAIRSTYLES, "expression": cat.EMOTIONS}[kind]
+        w.choice = self._look_combo(page, table, "look_choice_" + kind,
+                                    HAIR_FOLDER if kind == "hair" else None)
+        w.preview = None
+        if kind == "hair":
+            w.preview = QLabel(page)
+            w.preview.setObjectName("look_hair_preview")
+            w.preview.setFixedSize(HAIR_PREVIEW, HAIR_PREVIEW)
+            w.preview.setToolTip(self._t("look_hair_preview_tooltip"))
+            w.choice.currentIndexChanged.connect(lambda *_: self._show_hair_preview())
+            column = QVBoxLayout()
+            column.addWidget(w.choice)
+            column.addWidget(w.preview)
+            form.addRow(self._t("look_choice_" + kind), column)
+        else:
+            form.addRow(self._t("look_choice_" + kind), w.choice)
+        w.action = None
+        if kind == "expression":  # what the eyes or the mouth do, among those the emotion allows
+            w.action = self._look_combo(page, cat.FACE_ACTIONS, "look_action")
+            w.action.setToolTip(self._t("look_action_tooltip"))
+            form.addRow(self._t("look_action"), w.action)
+            w.choice.currentIndexChanged.connect(lambda *_: self._expression_changed())
+        w.colour = None
+        if kind == "hair":
+            w.colour = self._look_combo(page, cat.HAIR_COLOURS, "look_hair_colour")
+            form.addRow(self._t("look_hair_colour"), w.colour)
+        w.details = QLineEdit(page)
+        w.details.setObjectName("look_details_" + kind)
+        w.details.setPlaceholderText(self._t("look_details_placeholder_" + kind))
+        form.addRow(self._t("look_details"), w.details)
+        w.photo = w.browse = None
+        if kind == "wardrobe":
+            w.photo = QLineEdit(page)
+            w.photo.setPlaceholderText(self._t("look_photo_placeholder"))
+            w.browse = self._button("choose_image", self.on_look_browse, name="look_browse")
+            form.addRow(self._t("look_photo"), self._field_row(page, w.photo, w.browse))
+        w.intensity = w.intensity_label = None
+        if kind == "expression":
+            w.intensity = QSlider(Qt.Horizontal, page)
+            w.intensity.setObjectName("look_intensity")
+            w.intensity.setRange(1, 5)
+            w.intensity.setPageStep(1)
+            w.intensity.setTickPosition(QSlider.TicksBelow)
+            w.intensity.setValue(3)
+            w.intensity.setToolTip(self._t("look_intensity_tooltip"))
+            w.intensity_label = QLabel(self._t("look_intensity.3"), page)
+            w.intensity_label.setMinimumWidth(90)
+            w.intensity.valueChanged.connect(
+                lambda value: w.intensity_label.setText(self._t(f"look_intensity.{value}")))
+            row = QHBoxLayout()
+            row.addWidget(w.intensity, 1)
+            row.addWidget(w.intensity_label)
+            form.addRow(self._t("look_intensity"), row)
+        w.room = None
+        if ROOM[kind]:
+            w.room = QSpinBox(page)
+            w.room.setRange(0, 50)
+            w.room.setSuffix(" %")
+            w.room.setValue(round(100 * ROOM[kind]))
+            w.room.setToolTip(self._t("look_room_tooltip"))
+            form.addRow(self._t("look_room"), w.room)
+        w.variants = QSpinBox(page)
+        w.variants.setRange(1, MAX_VARIANTS)
+        w.variants.setToolTip(self._t("look_variants_tooltip"))
+        form.addRow(self._t("look_variants"), w.variants)
+        w.who = self._button("look_who_mark", lambda _c=False: self.on_mark("who"),
+                             name=f"look_who_{kind}")
+        w.who.setToolTip(self._t("look_who_tooltip"))
+        w.who_clear = self._button("clear_mark", lambda _c=False: self.on_clear_mark("who"),
+                                   name=f"look_who_clear_{kind}")
+        who_row = QHBoxLayout()
+        who_row.addWidget(w.who)
+        who_row.addWidget(w.who_clear)
+        form.addRow(self._t("look_who"), who_row)
+        region = QLabel(self._t("look_region_hint_" + kind), page)
+        region.setWordWrap(True)
+        form.addRow("", region)
+        layout.addLayout(form)
+        w.run_button = self._primary(self._button("look_run_" + kind,
+                                                  lambda _checked=False: self.on_look(kind),
+                                                  name="look_run_" + kind))
+        layout.addWidget(w.run_button)
+        if not hasattr(self, "look_widgets"):
+            self.look_widgets = {}
+        self.look_widgets[kind] = w
+        if kind == "expression":
+            self._expression_changed()  # no emotion yet: no strength
+        if kind == "hair":  # a colour that needs length is not offered with a short cut
+            w.choice.currentIndexChanged.connect(lambda *_: self._hair_changed())
+        if kind == "wardrobe":  # the looks follow the garment; a garment photo replaces them
+            w.garment.currentIndexChanged.connect(lambda *_: self._wardrobe_changed())
+            w.photo.textChanged.connect(lambda *_: self._wardrobe_changed())
+        if kind == "hair":
+            self._show_hair_preview()
+
+    def _look_combo(self, page, table, name, folder=None):
+        """A catalogue's choices; with `folder`, each shows its thumbnail (assets/<folder>)."""
+        combo = QComboBox(page)
+        combo.setObjectName(name)
+        combo.addItem(self._t("look_none"), None)
+        if folder:
+            combo.setIconSize(QSize(HAIR_ICON, HAIR_ICON))
+        for key in table:
+            path = ASSETS / folder / f"{key}.jpg" if folder else None
+            if path is not None and path.is_file():
+                combo.addItem(QIcon(str(path)), self._t("look." + key), key)
+            else:
+                combo.addItem(self._t("look." + key), key)
+        return combo
+
+    def _hair_changed(self):
+        """The colours the chosen hairstyle can show, the current one kept when it still fits."""
+        from ..catalog import looks as cat
+        w = self.look_widgets["hair"]
+        allowed = cat.hair_colours(w.choice.currentData())
+        current = w.colour.currentData()
+        w.colour.blockSignals(True)
+        w.colour.clear()
+        w.colour.addItem(self._t("look_none"), None)
+        for key in allowed:
+            w.colour.addItem(self._t("look." + key), key)
+        w.colour.setCurrentIndex(max(0, w.colour.findData(current)) if current in allowed else 0)
+        w.colour.blockSignals(False)
+
+    def _wardrobe_changed(self):
+        """The looks the chosen garment offers (the outfits for all the clothes), the current one
+        kept when still offered; off while a garment photo is given."""
+        from ..catalog import looks as cat
+        w = self.look_widgets["wardrobe"]
+        choices = cat.wardrobe_choices(w.garment.currentData())
+        if [w.choice.itemData(i) for i in range(1, w.choice.count())] != list(choices):
+            current = w.choice.currentData()
+            w.choice.blockSignals(True)
+            w.choice.clear()
+            w.choice.addItem(self._t("look_none"), None)
+            for key in choices:
+                w.choice.addItem(self._t("look." + key), key)
+            w.choice.setCurrentIndex(max(0, w.choice.findData(current)) if current in choices
+                                     else 0)
+            w.choice.blockSignals(False)
+        w.choice.setEnabled(not w.photo.text().strip())
+
+    def _expression_changed(self):
+        """The eye and mouth actions the chosen emotion allows (the current one kept when it
+        still fits); the strength is the emotion's, so it is off without one."""
+        from ..catalog import looks as cat
+        w = self.look_widgets["expression"]
+        emotion = w.choice.currentData()
+        current = w.action.currentData()
+        allowed = cat.face_actions(emotion)
+        w.action.blockSignals(True)
+        w.action.clear()
+        w.action.addItem(self._t("look_none"), None)
+        for key in allowed:
+            w.action.addItem(self._t("look." + key), key)
+        w.action.setCurrentIndex(max(0, w.action.findData(current)) if current in allowed else 0)
+        w.action.blockSignals(False)
+        w.intensity.setEnabled(emotion is not None)
+        w.intensity_label.setEnabled(emotion is not None)
+
+    def _show_hair_preview(self):
+        """The chosen hairstyle's thumbnail beside the list; empty for none."""
+        w = self.look_widgets["hair"]
+        key = w.choice.currentData()
+        path = ASSETS / HAIR_FOLDER / f"{key}.jpg" if key else None
+        if path is None or not path.is_file():
+            w.preview.clear()
+            w.preview.setText(self._t("look_hair_no_preview"))
+            return
+        image = QImage(str(path)).scaled(HAIR_PREVIEW, HAIR_PREVIEW, Qt.KeepAspectRatio,
+                                         Qt.SmoothTransformation)
+        w.preview.setPixmap(QPixmap.fromImage(image))
+
+    def _build_humanize_tab(self, page, layout):
+        """Humanize an animal or an object: FLUX.2 Klein adds each ticked human trait at the
+        strength of its own slider (workbench.humanize), keeping the animal's traits."""
+        from ..operations.looks import MAX_VARIANTS, ROOM
+        from ..workbench import humanize as hz
+        w = SimpleNamespace()
+        form = QFormLayout()
+        w.subject = QLineEdit(page)
+        w.subject.setObjectName("humanize_subject")
+        w.subject.setPlaceholderText(self._t("humanize_subject_placeholder"))
+        w.subject.textEdited.connect(lambda *_: setattr(self, "_humanize_from_model", False))
+        form.addRow(self._t("humanize_subject"), w.subject)
+        w.kind = QComboBox(page)
+        w.kind.setObjectName("humanize_kind")
+        for kind in hz.KINDS:
+            w.kind.addItem(self._t("humanize_kind." + kind), kind)
+        form.addRow(self._t("humanize_kind"), w.kind)
+        w.aspects, w.strengths, w.strength_labels = {}, {}, {}
+        grid = QGridLayout()
+        for row, aspect in enumerate(hz.ASPECTS):  # each trait: its box and its own strength
+            box = QCheckBox(self._t("humanize_aspect." + aspect), page)
+            box.setChecked(aspect in hz.DEFAULT_ASPECTS)
+            box.toggled.connect(lambda *_: self._humanize_changed())
+            slider = QSlider(Qt.Horizontal, page)
+            slider.setObjectName("humanize_strength_" + aspect)
+            slider.setRange(1, 100)
+            slider.setSingleStep(5)
+            slider.setPageStep(25)
+            slider.setTickInterval(25)
+            slider.setTickPosition(QSlider.TicksBelow)
+            slider.setValue(50)
+            slider.setToolTip(self._t("humanize_percent_tooltip"))
+            slider.valueChanged.connect(lambda *_: self._humanize_changed())
+            value = QLabel(page)
+            value.setMinimumWidth(self.fontMetrics().horizontalAdvance("100 %") + 4)
+            grid.addWidget(box, row, 0)
+            grid.addWidget(slider, row, 1)
+            grid.addWidget(value, row, 2)
+            w.aspects[aspect], w.strengths[aspect], w.strength_labels[aspect] = box, slider, value
+        grid.setColumnStretch(1, 1)
+        form.addRow(self._t("humanize_aspects"), grid)
+        w.summary = QLabel(page)
+        w.summary.setWordWrap(True)
+        form.addRow("", w.summary)
+        w.keep = {}
+        keep_row = QHBoxLayout()
+        for trait in hz.TRAITS:
+            box = QCheckBox(self._t("humanize_trait." + trait), page)
+            box.setChecked(True)
+            keep_row.addWidget(box)
+            w.keep[trait] = box
+        keep_row.addStretch(1)
+        form.addRow(self._t("humanize_keep"), keep_row)
+        w.room = QSpinBox(page)
+        w.room.setRange(0, 60)
+        w.room.setSuffix(" %")
+        w.room.setValue(round(100 * ROOM["humanize"]))
+        w.room.setToolTip(self._t("humanize_room_tooltip"))
+        form.addRow(self._t("look_room"), w.room)
+        w.variants = QSpinBox(page)
+        w.variants.setRange(1, MAX_VARIANTS)
+        w.variants.setToolTip(self._t("look_variants_tooltip"))
+        form.addRow(self._t("look_variants"), w.variants)
+        w.who = self._button("humanize_who_mark", lambda _c=False: self.on_mark("who"),
+                             name="humanize_who")
+        w.who.setToolTip(self._t("humanize_who_tooltip"))
+        w.who_clear = self._button("clear_mark", lambda _c=False: self.on_clear_mark("who"),
+                                   name="humanize_who_clear")
+        who_row = QHBoxLayout()
+        who_row.addWidget(w.who)
+        who_row.addWidget(w.who_clear)
+        form.addRow(self._t("humanize_who"), who_row)
+        hint = QLabel(self._t("humanize_hint"), page)
+        hint.setWordWrap(True)
+        form.addRow("", hint)
+        layout.addLayout(form)
+        w.run_button = self._primary(self._button("humanize_run", lambda _c=False: self.on_humanize(),
+                                                  name="humanize_run"))
+        layout.addWidget(w.run_button)
+        self.humanize_widgets = w
+        w.kind.currentIndexChanged.connect(lambda *_: self._humanize_changed())
+        self._humanize_changed()
+
+    def _humanize_enabled(self):
+        w = self.humanize_widgets
+        return tuple(a for a, box in w.aspects.items() if box.isChecked() and box.isEnabled())
+
+    def _humanize_strengths(self):
+        """{trait: strength} of the ticked traits, each from its own slider."""
+        w = self.humanize_widgets
+        return {aspect: w.strengths[aspect].value() for aspect in self._humanize_enabled()}
+
+    def _humanize_changed(self):
+        """Skin, legs and the traits to keep are for animals; a trait's slider works while it is
+        ticked; the line under them says each trait's strength and step."""
+        from ..workbench import humanize as hz
+        w = self.humanize_widgets
+        kind = w.kind.currentData()
+        w.aspects["skin"].setEnabled(kind == "animal")
+        w.aspects["legs"].setEnabled(kind == "animal")
+        for box in w.keep.values():
+            box.setEnabled(kind == "animal")
+        for aspect, slider in w.strengths.items():
+            on = w.aspects[aspect].isChecked() and w.aspects[aspect].isEnabled()
+            slider.setEnabled(on)
+            w.strength_labels[aspect].setText(f"{slider.value()} %" if on else "")
+        changes = self._humanize_strengths()
+        if not changes:
+            w.summary.setText(self._t("humanize_nothing"))
+            return
+        w.summary.setText(self._t("humanize_summary").format(changes=", ".join(
+            self._t("humanize_trait", trait=self._t("humanize_aspect." + aspect), percent=value,
+                    level=self._t("humanize_level." + hz.LEVELS[hz.level(value) - 1]).lower())
+            for aspect, value in changes.items())))
+
+    def on_humanize(self, medium=...):
+        """Run Humanize on the selection, else on what SAM 3 finds for the subject's word. With
+        the local model on, the picture's style (`medium`) is detected first."""
+        from ..operations.looks import SHAPE_CHANGED
+        from ..workbench import humanize as hz
+        self._clear_error()
+        w = self.humanize_widgets
+        subject = " ".join(w.subject.text().split())
+        if not subject:
+            if self.llm_toggle.isChecked():
+                return self._name_humanize_subject()
+            return self._show_error(self._t("error_humanize_subject"))
+        kind, strength = w.kind.currentData(), self._humanize_strengths()
+        enabled = tuple(strength)
+        if not hz.chosen(kind, enabled):
+            return self._show_error(self._t("humanize_nothing"))
+        if self._prepare_first(w.subject, "_humanize_subject_concept", self.on_humanize,
+                               "humanize", kind="concept"):
+            return
+        if medium is ...:
+            if self.llm_toggle.isChecked():
+                return self._detect_medium()
+            medium = None
+        keep = tuple(t for t, box in w.keep.items() if box.isChecked())
+        variants, room = w.variants.value(), w.room.value() / 100
+        from_model, self._humanize_from_model = self._humanize_from_model, False
+        launched_on = self._krita().activeDocument()
+
+        def job(doc, engine, progress):
+            return self._ops.look_humanize(doc, subject, kind=kind, strength=strength,
+                                           enabled=enabled, keep=keep, medium=medium,
+                                           region=self._selected_region(doc), room=room,
+                                           variants=variants, seed=self._seed(), engine=engine,
+                                           settings=self._settings, on_progress=progress)
+
+        def done(result):
+            lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                         self.lang)
+            if SHAPE_CHANGED in result.warnings:
+                lines.append(self._t("humanize_shape_changed"))
+            if self.llm_toggle.isChecked():
+                lines.append(self._t("humanize_medium_unknown") if medium is None else
+                             self._t("humanize_medium", medium=medium.words or
+                                     self._t("humanize_medium_photo")))
+            lines.append(self._t("look_variants_done") if variants > 1 else self._t("look_done"))
+            if from_model:  # the next stroke starts from zero: the model looks at it again
+                self._forget_humanize_strokes(launched_on)
+                lines.append(self._t("humanize_marks_used", text=subject))
+            self.result_label.setText("\n".join(lines))
+        self._klein_run("humanize", job, done=done)
+
+    def _forget_humanize_strokes(self, doc):
+        """The word the vision model wrote and the "who" strokes it read on `doc` are used once;
+        when another image came in front meanwhile, its own field and strokes are left alone."""
+        if doc is None:
+            return
+        try:
+            self._ops.clear_mark(doc, "who")
+        except _InputError:
+            pass
+        if doc != self._krita().activeDocument():  # the word waits in that image's stored texts
+            field = self.humanize_widgets.subject
+            for stored_doc, texts in self._doc_texts:
+                if stored_doc == doc:
+                    texts.pop(field, None)
+            return
+        self.humanize_widgets.subject.clear()
+        self._picking.pop(("mark:who", "who"), None)
+        self._forget_mark_pieces("who")
+        self._update_area()
+
+    def _detect_medium(self):
+        """The local vision model says whether the picture is a photo and its technique; Humanize
+        then runs with it (or without it, said in the result, when the model fails)."""
+        from ..workbench.humanize import Medium
+        if self._job is not None:
+            return
+        try:
+            png = self._ops.canvas_png(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        detector = self._medium_detector
+        if detector is None:
+            from ..vision.analyze import picture_medium as detector
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._set_preparing(True, "prepare.medium", "humanize")
+
+        def detected(found, error):
+            self._set_preparing(False)
+            self.on_humanize(medium=None if error is not None or found is None
+                             else Medium(bool(found[0]), str(found[1] or "")))
+        start_async(lambda: detector(png, client), self._guarded(detected))
+
+    def _name_humanize_subject(self):
+        """The word left empty: the local vision model names what each of the "who" mark's
+        strokes (or the selection) points at, into the field where the user can correct it;
+        Humanize then runs with that word. Different kinds are refused: Klein turns one kind."""
+        if self._job is not None:
+            return
+        try:
+            doc = self._document()
+            pictures = self._ops.look_subject_pngs(doc, selection=doc.selection())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        if not pictures:
+            return self._show_error(self._t("error_humanize_subject"))
+        namer = self._subject_namer
+        if namer is None:
+            from ..vision.analyze import name_pointed as namer
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._set_preparing(True, "prepare.describe_marked", "humanize")
+        start_async(lambda: [namer(png, client, pointer) for png, pointer in pictures],
+                    self._guarded(self._humanize_named))
+
+    def _humanize_named(self, names, error):
+        from ..workbench import humanize as hz
+        self._set_preparing(False)
+        names = [" ".join(str(n).split()) for n in (names or []) if str(n).strip()] \
+            if error is None else []
+        if not names:
+            return self._show_error(self._t("error_humanize_name_failed"))
+        subject = hz.shared_subject(names)
+        if subject is None:
+            kinds = list(dict.fromkeys(n.lower().split()[-1] for n in names))
+            return self._show_error(self._t("error_humanize_kinds", names=", ".join(kinds)))
+        self.humanize_widgets.subject.setText(subject)
+        self._humanize_from_model = True
+        self.result_label.setText(self._t("marked_described", text=subject))
+        self.on_humanize()
+
+    def on_look_browse(self):
+        field = self.look_widgets["wardrobe"].photo
+        path, _ = QFileDialog.getOpenFileName(self, self._t("choose_image"), field.text().strip(),
+                                              payload.IMAGE_FILTER)
+        if path:
+            field.setText(path)
+
+    def _look_words(self, kind):
+        """The catalogue phrases chosen and the user's words, joined; "" when nothing."""
+        from ..catalog import looks as cat
+        w = self.look_widgets[kind]
+        table = {"wardrobe": cat.wardrobe_choices(w.garment.currentData()) if w.garment else {},
+                 "hair": cat.HAIRSTYLES, "expression": cat.EMOTIONS}[kind]
+        photo = w.photo is not None and w.photo.text().strip()
+        choice = None if photo else w.choice.currentData()  # a garment photo replaces the looks
+        parts = [table[choice]] if choice else []
+        if w.colour is not None and w.colour.currentData():
+            if not parts:
+                parts.append("the same hairstyle")
+            parts.append(cat.HAIR_COLOURS[w.colour.currentData()])
+        details = " ".join(w.details.text().split()).strip(" ,.")
+        if details:
+            parts.append(details)
+        return ", ".join(parts)
+
+    def _selected_region(self, doc):
+        """The active selection as a document-sized Grayscale8 mask, else None."""
+        selection = doc.selection()
+        if selection is None or selection.width() <= 0 or selection.height() <= 0:
+            return None
+        width, height = doc.width(), doc.height()
+        data = bytes(selection.pixelData(0, 0, width, height))
+        return QImage(data, width, height, width, QImage.Format_Grayscale8).copy()
+
+    def on_look(self, kind):
+        """Run Wardrobe, Hair or Expression on the person in front."""
+        from ..catalog import looks as cat
+        self._clear_error()
+        w = self.look_widgets[kind]
+        extra = None
+        if kind == "expression":
+            try:
+                words, extra = cat.expression_words(w.choice.currentData(), w.action.currentData(),
+                                                    w.details.text())
+            except ValueError:
+                return self._show_error(self._t("error_look_empty"))
+        else:
+            words = self._look_words(kind)
+        photo = w.photo.text().strip() if w.photo is not None else ""
+        if not words and not extra and not photo:
+            return self._show_error(self._t("error_look_empty"))
+        if kind == "wardrobe" and cat.reduces_clothing(words):
+            return self._show_error(self._t("error_wardrobe_reduces"))
+        about = {"wardrobe": f"the new {w.garment.currentData()}" if w.garment else "",
+                 "hair": "the new hairstyle", "expression": "the new facial expression"}[kind]
+        if self._prepare_first(w.details, f"_look_{kind}_details", lambda: self.on_look(kind),
+                               "look_" + kind, about=about):
+            return
+        variants = w.variants.value()
+
+        def job(doc, engine, progress):
+            common = dict(region=self._selected_region(doc), variants=variants, seed=self._seed(),
+                          engine=engine, settings=self._settings, on_progress=progress)
+            if w.room is not None:
+                common["room"] = w.room.value() / 100
+            if w.intensity is not None:
+                common["intensity"] = w.intensity.value()
+            if extra is not None:
+                common["extra"] = extra
+            if kind == "wardrobe":
+                return self._ops.look_wardrobe(doc, words, garment=w.garment.currentData(),
+                                               reference=photo or None, **common)
+            return getattr(self._ops, "look_" + kind)(doc, words, **common)
+
+        def done(result):
+            lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                         self.lang)
+            extra = self._t("look_variants_done") if variants > 1 else self._t("look_done")
+            self.result_label.setText("\n".join(lines + [extra]))
+        self._klein_run("look_" + kind, job, done=done)
+
+    def _build_transfer_tab(self, page, layout):
+        """Take an object out of another open image (its selection, or what Find finds there) and
+        bring it into the picture in front, on its own layer."""
+        form = QFormLayout()
+        self.transfer_source_combo = QComboBox(page)
+        self.transfer_source_combo.setObjectName("transfer_source")
+        self.transfer_refresh_button = self._button("transfer_refresh", self.refresh_transfer_sources)
+        form.addRow(self._t("transfer_source"),
+                    self._field_row(page, self.transfer_source_combo, self.transfer_refresh_button))
+        self.transfer_open_button = self._button("transfer_open", self.on_transfer_open)
+        form.addRow("", self.transfer_open_button)
+        self.transfer_what_edit = QLineEdit(page)
+        self.transfer_what_edit.setPlaceholderText(self._t("transfer_what_placeholder"))
+        form.addRow(self._t("transfer_what"), self.transfer_what_edit)
+        self.transfer_refine_check = QCheckBox(self._t("transfer_refine"), page)
+        self.transfer_refine_check.setToolTip(self._t("background_refine_tooltip"))
+        form.addRow("", self.transfer_refine_check)
+        layout.addLayout(form)
+        self.transfer_button = self._primary(self._button("transfer_bring", self.on_transfer))
+        layout.addWidget(self.transfer_button)
+        self._transfer_sources = []
+        self.refresh_transfer_sources()
+
+    def _photo_text_fields(self):
+        """The free text fields that belong to the image in front (what to remove, the prompt,
+        the look details...): every line and plain text field but the seed, the save folder and
+        the settings, and never the text box inside a number or a list."""
+        kept = {self.seed_edit, self.save_folder_edit, self.settings_checkpoint, self.settings_url,
+                self.light_save_name}
+        fields = [f for f in self.findChildren(QLineEdit)
+                  if f not in kept and not isinstance(f.parent(), (QAbstractSpinBox, QComboBox))]
+        return fields + self.findChildren(QPlainTextEdit)
+
+    def on_active_document(self):
+        """Krita changed the image in front (docker.canvasChanged): the texts typed for the
+        previous image are stored with it, and the new one gets its own, empty the first time."""
+        try:
+            doc = self._krita().activeDocument()
+        except Exception:  # noqa: BLE001 - no Krita yet: nothing to switch
+            return
+        if doc is None or (self._active_doc is not None and doc == self._active_doc):
+            return
+        fields = self._photo_text_fields()
+
+        def text(field):
+            return field.toPlainText() if isinstance(field, QPlainTextEdit) else field.text()
+        if self._active_doc is not None:
+            stored = {f: text(f) for f in fields if text(f)}
+            self._doc_texts = [(d, t) for d, t in self._doc_texts if d != self._active_doc]
+            self._doc_texts.append((self._active_doc, stored))
+        mine = next((t for d, t in self._doc_texts if d == doc), {}) \
+            if self._active_doc is not None else {f: text(f) for f in fields}
+        for field in fields:
+            value = mine.get(field, "")
+            if text(field) != value:
+                if isinstance(field, QPlainTextEdit):
+                    field.setPlainText(value)
+                else:
+                    field.setText(value)
+        self._active_doc = doc
+
+    def refresh_transfer_sources(self):
+        """The open images other than the one in front, by name."""
+        try:
+            krita = self._krita()
+            active = krita.activeDocument()
+            documents = [d for d in krita.documents() if d is not None and d != active]
+        except Exception:  # noqa: BLE001 - no Krita yet: an empty list
+            documents = []
+        current = self.transfer_source_combo.currentText()
+        self._transfer_sources = documents
+        self.transfer_source_combo.clear()
+        for doc in documents:
+            name = Path(doc.fileName()).name if doc.fileName() else doc.name()
+            self.transfer_source_combo.addItem(name or self._t("transfer_unnamed"))
+        index = self.transfer_source_combo.findText(current)
+        if index >= 0:
+            self.transfer_source_combo.setCurrentIndex(index)
+
+    def on_transfer_open(self):
+        path, _ = QFileDialog.getOpenFileName(self, self._t("choose_image"), "", payload.IMAGE_FILTER)
+        if not path:
+            return
+        krita = self._krita()
+        doc = krita.openDocument(path)
+        if doc is None:
+            return self._show_error(self._t("error_transfer_open", path=path))
+        window = krita.activeWindow()
+        if window is not None:
+            window.addView(doc)
+        self.refresh_transfer_sources()
+        name = Path(doc.fileName()).name if doc.fileName() else doc.name()
+        self.transfer_source_combo.setCurrentIndex(self.transfer_source_combo.findText(name))
+        self.result_label.setText(self._t("transfer_opened", name=name))
+
+    def _transfer_source(self):
+        index = self.transfer_source_combo.currentIndex()
+        if index < 0 or index >= len(self._transfer_sources):
+            raise _InputError("error_transfer_no_source")
+        return self._transfer_sources[index]
+
+    @staticmethod
+    def _selection_mask(doc):
+        """The document's selection as a document-sized Grayscale8 mask, or None."""
+        selection = doc.selection()
+        if selection is None or selection.width() <= 0 or selection.height() <= 0:
+            return None
+        width, height = doc.width(), doc.height()
+        data = bytes(selection.pixelData(0, 0, width, height))
+        return QImage(data, width, height, width, QImage.Format_Grayscale8).copy()
+
+    def on_transfer(self):
+        if self._prepare_first(self.transfer_what_edit, "_transfer_what_concept", self.on_transfer,
+                               "transfer_bring", kind="concept"):
+            return
+
+        def job(doc, engine, progress):
+            source = self._transfer_source()
+            what = self.transfer_what_edit.text().strip()
+            if what:
+                found = self._ops.find_subject(source, what, engine=engine,
+                                               settings=self._settings, on_progress=progress)
+                mask = max(found, key=lambda o: o.bbox[2] * o.bbox[3]).mask if found else None
+                if mask is None:
+                    raise _InputError("error_transfer_not_found")
+            else:
+                mask = self._selection_mask(source)
+            selection = doc.selection()
+            box = None
+            if selection is not None and selection.width() > 0 and selection.height() > 0:
+                box = (selection.x(), selection.y(), selection.width(), selection.height())
+            return self._ops.transfer(source, mask, doc,
+                                      refine=self.transfer_refine_check.isChecked(), box=box,
+                                      engine=engine, settings=self._settings, on_progress=progress)
+
+        def done(result):
+            lines = payload.result_lines(result.layer.name(), result.recipe_path, result.warnings,
+                                         self.lang)
+            self.result_label.setText("\n".join(lines + [self._t("transfer_done")]))
+        self.refresh_transfer_sources()
+        self._run("transfer_bring", job, done=done)
 
     def _build_expand_tab(self, page, layout):
         form = QFormLayout()
@@ -942,6 +2226,8 @@ class AtelierPanel(QWidget):
             widget.setEnabled(not klein)
         for widget in self._klein_only.get(key, ()):
             widget.setEnabled(klein)
+        if key in self._strength_model:
+            self._swap_strength(key, klein)
         if key == "techniques":
             # Klein's strength is how much of its full repaint shows, so it can reach 1
             self.technique_strength.setRange(*(KLEIN_STRENGTH_RANGE if klein
@@ -951,6 +2237,21 @@ class AtelierPanel(QWidget):
             if not klein:  # the people option also needs its model installed
                 self._update_people_model()
             self._update_estimate()
+
+    def _swap_strength(self, key, klein):
+        """Modify's or Integrate's Strength for the model now chosen, keeping the other's value."""
+        box = self.modify_strength if key == "modify" else self.integrate_strength
+        model = "klein" if klein else "sdxl"
+        current = self._strength_model[key]
+        if model == current:
+            return
+        self._strength_values[key][current] = box.value()
+        box.setRange(*(KLEIN_STRENGTH_RANGE if klein else MODIFY_STRENGTH_RANGE))
+        box.setValue(self._strength_values[key][model])
+        box.setToolTip(self._t("klein_strength_tooltip" if klein else
+                               "integrate_strength_tooltip" if key == "integrate"
+                               else "modify_strength_tooltip"))
+        self._strength_model[key] = model
 
     def _show_klein(self):
         """Klein in the menus only when the server has its files; the missing ones are named."""
@@ -1011,7 +2312,7 @@ class AtelierPanel(QWidget):
         return self.reference_rows()
 
     def _klein_run(self, job_key, call, done=None):
-        """Run a Klein job: no translation (Klein reads any language), the menu's model."""
+        """Run a Klein job with the menu's model (its free text was prepared by the caller)."""
         if self._klein_missing:
             return self._show_error(self._t("error_klein_missing"))
         self._run(job_key, call, done=done)
@@ -1023,10 +2324,25 @@ class AtelierPanel(QWidget):
         text = field.text().strip() if field is not None else ""
         if field is not None and not text:
             return self._show_error(self._t(empty_key))
+        if kind != "modify" and not self._has_mask(missing_key, kind):
+            return  # Modify without an area edits the whole canvas
+        store = {"replace": "_replace_enhanced", "modify": "_modify_enhanced",
+                 "add": "_object_enhanced"}.get(kind, "_" + kind) + "_klein"
+        about = {"replace": "the new object", "add": "the object to add",
+                 "limbs": "how a person's arm, leg or hand should be"}.get(kind, "")
+        if self._prepare_first(field, store, lambda: self._klein_marked(
+                kind, job_key, field, empty_key, missing_key), job_key, about=about):
+            return
 
         def job(doc, engine, progress):
+            if kind == "limbs":
+                return self._ops.klein.fix_limbs(doc, self._mask(doc, missing_key, kind), text,
+                                                 seed=self._seed(), engine=engine,
+                                                 settings=self._settings, on_progress=progress)
             common = dict(references=self._klein_refs(), seed=self._seed(), engine=engine,
                           settings=self._settings, on_progress=progress)
+            if kind == "modify":  # how much Klein changes (the keep LoRA, else the opacity)
+                common["strength"] = round(self.modify_strength.value(), 2)
             if kind == "modify" and self._ops.mask_selection(doc, "modify") is None:
                 return self._ops.klein.edit(doc, text, **common)
             area = self._mask(doc, missing_key, kind)
@@ -1054,6 +2370,7 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.portrait_list)
         self.portrait_masks_panel = self._masks_panel(
             page, "portrait", [(part, self._t("part." + part), PORTRAIT_MASK_COLOURS[part],
+                                face_parts.MASK_COLOURS[part],
                                 "portrait_heal_paint" if part == "heal" else "portrait_edit_mask")
                                for part in reversed(face_parts.PARTS)],
             "portrait_masks_tooltip", self.on_portrait_masks, self.on_portrait_compare,
@@ -1337,10 +2654,7 @@ class AtelierPanel(QWidget):
         panel = MaskPanel(self._t, items, page, show_tooltip, show_toggle)
         self.mask_panels[kind] = panel
         panel.on_show, panel.on_compare = on_show, on_compare
-        panel.on_edit = lambda key, mode: (
-            self._mask_pick(kind, key) if mode == "pick"
-            else self._mask_points(kind, key, mode) if mode.startswith("point_")
-            else on_edit(key, mode))
+        panel.on_edit = lambda key, mode: self._mask_edit(kind, key, mode, on_edit)
         panel.on_refine = lambda key, values: self._refine_mask(kind, key, values)
         panel.on_refine_done = lambda key: self._refine_bases.pop((kind, key), None)
         panel.on_piece = lambda key, index, included: self._mask_piece(kind, key, index, included)
@@ -1348,6 +2662,67 @@ class AtelierPanel(QWidget):
         return panel
 
     # -- what the mask panel does, the same in every tab ---------------------------------------
+
+    POLYGON_POLL_MS = 250
+
+    def _mask_edit(self, kind, key, mode, on_edit):
+        """One of the panel's tools on a mask: Polygon (or Polygon −) keeps watching the
+        selection, and each new closed polygon is painted into (or taken out of) this mask,
+        until another tool is chosen, the tab changes or a job starts."""
+        self._stop_polygon()
+        if mode == "pick":
+            return self._mask_pick(kind, key)
+        if mode.startswith("point_"):
+            return self._mask_points(kind, key, mode)
+        on_edit(key, mode)
+        if mode in ("polygon", "polygon_erase") and not self.error_label.text():
+            try:  # the target once: the mask's layer and colour (it was resolved every tick)
+                doc, layer, _rect, colour = self._mask_target(kind, key)
+            except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+                return self._show_error(payload.error_message(exc, self.lang))
+            # a selection already there (Detect's, a hand-drawn one) is not a polygon
+            self._polygon_watch = SimpleNamespace(
+                doc=doc, layer=layer, colour=colour, erase=mode == "polygon_erase",
+                mark=kind.startswith("mark:"), baseline=self._ops.selection_bytes(doc))
+            if getattr(self, "_polygon_timer", None) is None:
+                self._polygon_timer = QTimer(self)
+                self._polygon_timer.setInterval(self.POLYGON_POLL_MS)
+                self._polygon_timer.timeout.connect(self._polygon_tick)
+            self._polygon_timer.start()
+
+    def _stop_polygon(self):
+        self._polygon_watch = None
+        timer = getattr(self, "_polygon_timer", None)
+        if timer is not None:
+            timer.stop()
+
+    def _polygon_tick(self):
+        """A new polygon was closed (a selection other than the one there at the start): paint
+        it into the watched mask, or take it out of it."""
+        watch = getattr(self, "_polygon_watch", None)
+        if watch is None or self._job is not None:
+            return self._stop_polygon()
+        doc = watch.doc
+        try:
+            if self._krita().activeDocument() is not doc or \
+                    doc.nodeByUniqueID(watch.layer.uniqueId()) is None:
+                return self._stop_polygon()  # another photo, or the mask layer is gone
+            current = self._ops.selection_bytes(doc)
+            if current is None:
+                watch.baseline = None
+                return
+            if current == watch.baseline:
+                return
+            if watch.erase:
+                self._ops.erase_selection(doc, watch.layer)
+            else:
+                self._ops.fill_selection(doc, watch.layer, watch.colour)
+            watch.baseline = None
+            if watch.mark:
+                self._update_area()
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            self._stop_polygon()
+            self._show_error(payload.error_message(exc, self.lang))
 
     def _mask_panel_of(self, kind):
         return self.mask_panels[kind]
@@ -1565,6 +2940,12 @@ class AtelierPanel(QWidget):
             self._show_error(payload.error_message(exc, self.lang))
 
     def _editing_text(self, name, colour, mode):
+        if mode == "line":
+            return self._t("mask_lining", part=name)
+        if mode == "polygon":
+            return self._t("mask_polygoning", part=name)
+        if mode == "polygon_erase":
+            return self._t("mask_polygon_erasing", part=name)
         if mode == "erase":
             return self._t("mask_erasing", part=name)
         if mode == "soften":
@@ -1752,6 +3133,7 @@ class AtelierPanel(QWidget):
         layout.addWidget(self.landscape_analyze_button)
         self.landscape_masks_panel = self._masks_panel(
             page, "landscape", [(area, self._t("area." + area), LANDSCAPE_MASK_COLOURS[area],
+                                 landscape_areas.MASK_COLOURS[area],
                                  "portrait_edit_mask") for area in landscape_areas.AREAS],
             "landscape_masks_tooltip", self.on_landscape_masks, self._landscape_compare,
             self.on_landscape_edit)
@@ -2319,6 +3701,123 @@ class AtelierPanel(QWidget):
             key, roll=f"{p['roll']:+.1f}", pitch=f"{p['pitch']:+.1f}",
             zoom=round(100 * (p["zoom"] - 1)))]))
 
+    PHOTO_FIDELITY = 0.6  # Back to photo keeps the canvas edges this strongly (SDXL union)
+
+    def _build_photoreal_tab(self, page, layout):
+        """Back to photo: the whole canvas, or the selection, repainted as one real photograph
+        (operations.photoreal), so what was added or painted belongs to the photo again."""
+        intro = QLabel(self._t("photoreal_intro"), page)
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        form = QFormLayout()
+        self.photo_edit, self.photo_improve_button = self._modifier_field(
+            page, form, "photo", "photoreal_description", "photoreal_description_placeholder")
+        self.photo_strength = QDoubleSpinBox(page)
+        self.photo_strength.setRange(*PHOTO_STRENGTH_RANGE)
+        self.photo_strength.setSingleStep(0.05)
+        self.photo_strength.setDecimals(2)
+        self.photo_strength.setValue(DEFAULT_PHOTO_STRENGTH)
+        self.photo_strength.setToolTip(self._t("photoreal_strength_tooltip"))
+        form.addRow(self._t("photoreal_strength"), self.photo_strength)
+        self.photo_passes = QSpinBox(page)
+        self.photo_passes.setRange(*PHOTO_PASSES_RANGE)
+        self.photo_passes.setValue(1)
+        self.photo_passes.setToolTip(self._t("photoreal_passes_tooltip"))
+        form.addRow(self._t("photoreal_passes"), self.photo_passes)
+        self.photo_alternate_check = QCheckBox(self._t("photoreal_alternate"), page)
+        self.photo_alternate_check.setToolTip(self._t("photoreal_alternate_tooltip"))
+        layout.addLayout(form)
+        layout.addWidget(self.photo_alternate_check)
+        self.photo_zone_check = QCheckBox(self._t("photoreal_zone"), page)
+        self.photo_zone_check.setToolTip(self._t("photoreal_zone_tooltip"))
+        layout.addWidget(self.photo_zone_check)
+        self._sdxl_only["photoreal"] = [self.photo_improve_button]
+        self.photo_button = self._primary(self._button("back_to_photo", self.on_back_to_photo))
+        layout.addWidget(self.photo_button)
+
+    def _photo_zone(self, doc):
+        """The selection as the zone when "Only in the selection" is ticked, else None."""
+        if not self.photo_zone_check.isChecked():
+            return None
+        data = self._selection_bytes(doc)
+        if data is None:
+            raise _InputError("error_no_selection_zone")
+        return QImage(data, doc.width(), doc.height(), doc.width(),
+                      QImage.Format_Grayscale8).copy()
+
+    def on_back_to_photo(self):
+        """Back to photo, once or several passes (each on the previous result), with the tab's
+        model or alternating SDXL and Klein from it: a drawing gets closer to a photo each time."""
+        strength = round(self.photo_strength.value(), 2)
+        first = "klein" if self._klein("photoreal") else "sdxl"
+        families = photo_passes(first, self.photo_passes.value(),
+                                alternate=self.photo_alternate_check.isChecked())
+        self._clear_error()
+        if "klein" in families and self._klein_missing:
+            return self._show_error(self._t("error_klein_missing"))
+        if not self.photo_edit.text().strip() and self.llm_toggle.isChecked():
+            return self._describe_for_photo()  # then Back to photo again, with the description
+
+        def job(doc, engine, progress):
+            zone = self._photo_zone(doc)  # read once: every pass works on the same area
+            text = self.photo_edit.text().strip()
+            enhanced = self._improved_text(self.photo_edit, "_photo_enhanced") if text else None
+            fidelity = (self.PHOTO_FIDELITY if wf.CONTROLNET_UNION_SDXL in self._controlnets
+                        else None)
+            result = None
+            for index, family in enumerate(families):
+                if family == "klein":  # the field's text, prepared for Klein when Klein alone runs
+                    result = self._ops.to_photo_klein(
+                        doc, self._ops.klein, strength=strength, zone=zone, description=text,
+                        seed=self._seed(), engine=engine, settings=self._settings,
+                        on_progress=progress)
+                else:
+                    result = self._ops.to_photo(
+                        doc, strength=strength, zone=zone,
+                        description=enhanced.positive if enhanced else text, fidelity=fidelity,
+                        seed=self._seed(), engine=engine,
+                        settings=self._settings_for("photo", doc), on_progress=progress)
+                if len(families) > 1:
+                    result.layer.setName(f"Back to photo (pass {index + 1} of {len(families)})")
+            return result
+        if "sdxl" in families and self.photo_edit.text().strip():  # SDXL reads English
+            return self._prepare_modifier(self.photo_edit, "_photo_enhanced",
+                                          "error_empty_prompt",
+                                          lambda: self._run("back_to_photo", job),
+                                          job_key="back_to_photo")
+        if self._prepare_first(self.photo_edit, "_photo_enhanced_klein", self.on_back_to_photo,
+                               "back_to_photo"):
+            return
+        self._run("back_to_photo", job)
+
+    def _describe_for_photo(self):
+        """Nothing written in "What it shows": the local vision model describes the canvas
+        (subjects, colours, setting, light) into the field, then Back to photo runs with it."""
+        try:
+            png = self._ops.canvas_png(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._set_preparing(True, "prepare.describe", "back_to_photo")
+        start_async(lambda: self._photo_describer(png, client),
+                    self._guarded(self._photo_described))
+
+    def _photo_described(self, text, error):
+        try:
+            self._set_preparing(False)
+            text = " ".join((text or "").split()) if error is None else ""
+            if not text:
+                return self._show_error(self._t("error_describe_failed"))
+            self.photo_edit.setText(text)
+            # the vision model writes English for both models: used as it is, never re-prepared
+            prepared = EnhancedPrompt(positive=text, negative="", language="en", source="user")
+            self._photo_enhanced = self._photo_enhanced_klein = (text, prepared, text)
+            self.on_back_to_photo()
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
+
     def _build_upscale_tab(self, page, layout):
         row = QHBoxLayout()
         self.upscale2_button = self._primary(self._button("upscale_x2", lambda: self.on_upscale(2)))
@@ -2338,6 +3837,17 @@ class AtelierPanel(QWidget):
         row.addWidget(self.subject_edit, 1)
         row.addWidget(self.find_subject_button)
         layout.addLayout(row)
+        self.find_subjects_button = self._button("find_subjects", self.on_find_subjects)
+        self.find_subjects_button.setToolTip(self._t("find_subjects_tooltip"))
+        layout.addWidget(self.find_subjects_button)
+        self.finish_tree = QTreeWidget(page)
+        self.finish_tree.setHeaderHidden(True)
+        self.finish_tree.setMinimumHeight(120)
+        # a click picks or unpicks a subject; the union of the picked ones is the subject
+        self.finish_tree.setSelectionMode(QTreeWidget.MultiSelection)
+        self.finish_tree.itemSelectionChanged.connect(self._subjects_picked)
+        layout.addWidget(self.finish_tree)
+        self._finish_detection = None
         self.subject_label = QLabel(self._t("subject_none"), page)
         self.subject_label.setWordWrap(True)
         layout.addWidget(self.subject_label)
@@ -2351,11 +3861,25 @@ class AtelierPanel(QWidget):
         colour_row.addWidget(self.colour_button)
         layout.addLayout(colour_row)
         checks = QGridLayout()
-        self.finish_checks = {}
+        self.finish_checks, self.finish_strengths = {}, {}
         for i, key in enumerate(("tone", "focus", "depth_of_field", "vignette", "grain")):
             check = QCheckBox(self._t("finish_" + key), page)
-            self.finish_checks[key] = check
-            checks.addWidget(check, i // 2, i % 2)
+            slider = QSlider(Qt.Horizontal, page)
+            slider.setRange(*FINISHING_STRENGTH_RANGE)
+            slider.setSingleStep(10)
+            slider.setPageStep(25)
+            slider.setValue(100)
+            slider.setEnabled(False)  # a strength for an effect that is not made would mislead
+            slider.setToolTip(self._t("finish_strength_tooltip"))
+            value = QLabel("100 %", page)
+            value.setMinimumWidth(48)
+            slider.valueChanged.connect(lambda v, label=value: label.setText(f"{v} %"))
+            check.toggled.connect(slider.setEnabled)
+            self.finish_checks[key], self.finish_strengths[key] = check, slider
+            checks.addWidget(check, i, 0)
+            checks.addWidget(slider, i, 1)
+            checks.addWidget(value, i, 2)
+        checks.setColumnStretch(1, 1)
         layout.addLayout(checks)
         self.finish_button = self._primary(self._button("apply_finishing", self.on_apply_finishing))
         layout.addWidget(self.finish_button)
@@ -2400,11 +3924,16 @@ class AtelierPanel(QWidget):
         if self._job is not None:
             return
         self._clear_error()
-        request = self.detect_request_edit.text().strip()
         self.detect_tree.clear()
         self._detection = None
+        self._start_detect(self.detect_request_edit.text().strip(), self._detected)
+
+    def _start_detect(self, request, done):
+        """Detect's job: the vision model lists what is in the picture (or `request`, or the
+        defaults, without it), then SAM segments it; `done(detection)` receives the result."""
         if not self.llm_toggle.isChecked():
-            return self._detect_job(inventory.parse_request(request) or inventory.DEFAULT_LISTING)
+            return self._detect_job(inventory.parse_request(request) or inventory.DEFAULT_LISTING,
+                                    done)
         try:
             png = self._ops.canvas_png(self._document())
         except _InputError as exc:
@@ -2415,27 +3944,28 @@ class AtelierPanel(QWidget):
         self._set_preparing(True, "prepare.detect", "detect")
         language = self.lang
         start_async(lambda: self._object_lister(png, client, request=request, language=language),
-                    self._guarded(lambda listing, error: self._listed(listing, error, request)))
+                    self._guarded(lambda listing, error: self._listed(listing, error, request,
+                                                                      done)))
 
-    def _listed(self, listing, error, request):
+    def _listed(self, listing, error, request, done):
         try:
             self._set_preparing(False)
             if error is not None or not listing:  # the model failed: what the user typed, or defaults
                 self.result_label.setText(self._t("detect_model_failed"))
                 listing = inventory.parse_request(request) or inventory.DEFAULT_LISTING
-            self._detect_job(listing)
+            self._detect_job(listing, done)
         except RuntimeError:  # the panel was deleted while the model answered
             pass
 
-    def _detect_job(self, listing):
+    def _detect_job(self, listing, done):
         self._detect_labels = dict(getattr(listing, "labels", {}))
         self._run("detect", lambda doc, engine, progress: self._ops.detect(
             doc, listing, engine=engine, settings=self._settings, on_progress=progress),
-            done=self._detected)
+            done=done)
 
-    def _detected(self, detection):
-        self._detection = detection
-        self.detect_tree.clear()
+    def _fill_tree(self, tree, detection):
+        """The detected objects with their parts under them, each holding its item key."""
+        tree.clear()
         widgets = {}
         labels = getattr(self, "_detect_labels", {})
         for item in detection.items:
@@ -2444,11 +3974,15 @@ class AtelierPanel(QWidget):
             widget.setData(0, Qt.UserRole, item.key)
             widget.setToolTip(0, "{} - x {}, y {}, {} x {} px".format(item.name, *item.bbox))
             if parent is None:
-                self.detect_tree.addTopLevelItem(widget)
+                tree.addTopLevelItem(widget)
             else:
                 parent.addChild(widget)
             widgets[item.key] = widget
-        self.detect_tree.expandAll()
+        tree.expandAll()
+
+    def _detected(self, detection):
+        self._detection = detection
+        self._fill_tree(self.detect_tree, detection)
         key = "detect_found" if detection.items else "detect_nothing"
         self.result_label.setText(self._t(key, count=len(detection.items)))
 
@@ -2485,6 +4019,8 @@ class AtelierPanel(QWidget):
                 masks = self._checked_masks()
             elif current is self.tab_pages.get("faceswap"):
                 masks = self._picked_face_masks()
+            elif current is self.tab_pages.get("finish"):
+                masks = self._picked_subject_masks()
             elif current is self.tab_pages.get("portrait") and self._portrait_mask is not None:
                 masks = [self._portrait_mask]  # the face picked, until its parts are found
             else:
@@ -2518,6 +4054,8 @@ class AtelierPanel(QWidget):
         try:
             self._clear_preview()
             self._ops.mark_from_masks(self._document(), operation, masks)
+            if "mark:" + operation in self.mask_panels:
+                self._forget_refine("mark:" + operation)  # Refine starts from the new mark
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
@@ -2542,6 +4080,27 @@ class AtelierPanel(QWidget):
             return self._show_error(self._t(exc.key))
         self._update_area()
         self.result_label.setText(self._t("detect_selected", count=len(masks)))
+
+    def _build_limbs_tab(self, page, layout):
+        """Fix limbs: the brown mark (or a selection) on a badly made arm, leg or hand, and how it
+        should be; the mark is erased and FLUX.2 Klein draws the limb anew
+        (operations.klein_edit.fix_limbs)."""
+        form = QFormLayout()
+        mark_row = QWidget(page)
+        mark_row.setLayout(self._mark_row("limbs"))
+        form.addRow(mark_row)
+        self.limbs_edit = QLineEdit(page)
+        self.limbs_edit.setObjectName("limbs_text")
+        self.limbs_edit.setPlaceholderText(self._t("limbs_text_placeholder"))
+        self.limbs_edit.setToolTip(self._t("limbs_text_tooltip"))
+        form.addRow(self._t("limbs_text"), self.limbs_edit)
+        layout.addLayout(form)
+        self.limbs_button = self._primary(self._button("fix_limbs", self.on_fix_limbs))
+        layout.addWidget(self.limbs_button)
+
+    def on_fix_limbs(self):
+        self._klein_marked("limbs", "limbs", self.limbs_edit, "error_empty_limbs",
+                           "error_no_mask_limbs")
 
     def _build_details_tab(self, page, layout):
         """Faces, hands and feet found by SAM 3.1, or the areas the user marks when the detection
@@ -2822,10 +4381,8 @@ class AtelierPanel(QWidget):
 
     @staticmethod
     def _pictures_dir():
-        from pathlib import Path
-        from PyQt5.QtCore import QStandardPaths
-        pictures = QStandardPaths.writableLocation(QStandardPaths.PicturesLocation)
-        return str(pictures or Path.home() / "Pictures")
+        from ..export_names import pictures_dir
+        return str(pictures_dir())  # the one place that knows it (recipes, Save)
 
     def default_save_folder(self, doc):
         """One dated folder per save: "<Pictures>/Krita Atelier/<date time> · <document>"."""
@@ -2848,9 +4405,8 @@ class AtelierPanel(QWidget):
 
     @staticmethod
     def _has_recipes(doc):
-        from ..export_names import recipe_folder
-        folder = recipe_folder(doc.fileName())
-        return folder is not None and folder.is_dir() and any(folder.glob("*.json"))
+        from ..operations.export import _recipe_files
+        return bool(_recipe_files(doc.fileName()))
 
     def on_choose_save_folder(self):
         folder = QFileDialog.getExistingDirectory(self, self._t("choose_folder"),
@@ -3084,7 +4640,7 @@ class AtelierPanel(QWidget):
             panel = self._masks_panel(
                 self, "mark:" + operation,
                 [(operation, self._t(MARK_LABELS.get(operation, "tab_" + operation)),
-                  MARK_COLOUR_NAMES[operation],
+                  MARK_COLOUR_NAMES[operation], MARK_COLORS[operation],
                   "mark_brush")], "mark_tooltip", None,
                 lambda pressed, op=operation: self._mark_compare(op, pressed),
                 lambda _key, mode, op=operation: self._mark_edit(op, mode), show_toggle=False)
@@ -3130,9 +4686,7 @@ class AtelierPanel(QWidget):
                 if doc is None:
                     label.setText("")
                     continue
-                selection = doc.selection()
-                has_selection = (selection is not None and selection.width() > 0
-                                 and selection.height() > 0)
+                has_selection = self._ops.active_selection(doc) is not None
                 has_mark = self._ops.mark_bbox(doc, operation) is not None
             except Exception:  # noqa: BLE001 - a status line never breaks the panel
                 label.setText("")
@@ -3211,17 +4765,15 @@ class AtelierPanel(QWidget):
         self._clear_error()
         try:
             doc = self._document()
-            selection = doc.selection()
-            if selection is None or selection.width() <= 0 or selection.height() <= 0:
+            mask = self._ops.selection_image(doc)
+            if mask is None:
                 raise _InputError("error_no_reference_region")
         except _InputError as exc:
             options["region"].blockSignals(True)
             options["region"].setChecked(False)
             options["region"].blockSignals(False)
             return self._show_error(self._t(exc.key))
-        width, height = doc.width(), doc.height()
-        data = bytes(selection.pixelData(0, 0, width, height))
-        options["mask"] = QImage(data, width, height, width, QImage.Format_Grayscale8).copy()
+        options["mask"] = mask
 
     def reference_rows(self):
         return [(path, spin.value()) for path, spin, _, _ in self.reference_widgets]
@@ -3308,7 +4860,10 @@ class AtelierPanel(QWidget):
         return doc
 
     def _mask(self, doc, missing_key, operation):
-        """This operation's painted mark, else the active selection (operations.mark)."""
+        """This operation's painted mark, else the active selection (operations.mark); the pieces
+        touched with Touch to remove go out of the mark first, for every job."""
+        if "mark:" + operation in self.mask_panels:
+            self._apply_picks("mark:" + operation)
         selection = self._ops.mask_selection(doc, operation)
         if selection is None:
             raise _InputError(missing_key)
@@ -3324,10 +4879,12 @@ class AtelierPanel(QWidget):
         return False
 
     def _has_mask(self, missing_key, operation):
-        """Say at once that a mark or selection is missing, before any slow translation."""
+        """Say at once that a mark or selection is missing, before any job or slow translation
+        (the same message whichever model runs it)."""
         self._clear_error()
         try:
-            self._mask(self._document(), missing_key, operation)
+            if self._ops.mask_selection(self._document(), operation) is None:
+                raise _InputError(missing_key)
         except _InputError as exc:
             self._show_error(self._t(exc.key))
             return False
@@ -3345,10 +4902,9 @@ class AtelierPanel(QWidget):
             return False
         return True
 
-    @staticmethod
-    def _selection(doc, missing_key):
-        selection = doc.selection()
-        if selection is None or selection.width() <= 0 or selection.height() <= 0:
+    def _selection(self, doc, missing_key):
+        selection = self._ops.active_selection(doc)
+        if selection is None:
             raise _InputError(missing_key)
         return selection
 
@@ -3387,11 +4943,33 @@ class AtelierPanel(QWidget):
                     "_object_enhanced"),
             "expand": (self.expand_edit, self.expand_improve_button, "error_empty_prompt",
                        "_expand_enhanced"),
+            "photo": (self.photo_edit, self.photo_improve_button, "error_empty_prompt",
+                      "_photo_enhanced"),
         }[key]
 
+    # the tab whose model menu decides how each modifier's text is prepared
+    MODIFIER_TABS = {"replace": "replace", "modify": "modify", "add": "add", "expand": "expand",
+                     "photo": "photoreal"}
+
+    def _modifier_kind(self, key):
+        """("klein", its own store suffix) when the modifier's tab runs on Klein, else SDXL's."""
+        return ("klein", "_klein") if self._klein(self.MODIFIER_TABS[key]) else ("sdxl", "")
+
+    def _preparer(self, kind, text, style, client, about=""):
+        """The local model's preparation of `text` for SDXL, FLUX.2 Klein (about `about`, e.g.
+        "the new hairstyle") or a SAM 3 concept."""
+        if kind == "klein":
+            return lambda: prepare_for_klein(text, client=client, about=about)
+        if kind == "concept":
+            return lambda: prepare_concept(text, client=client)
+        return lambda: enhance_with_llm(text, style, client=client)
+
     def on_improve(self, key):
-        """Translate and improve a modifier's text with the local model or the rules."""
+        """Translate and improve a modifier's text with the local model or the rules, for the
+        model its tab runs on (FLUX.2 Klein's own phrasing, or SDXL's)."""
         field, button, empty_key, store = self._modifier(key)
+        kind, suffix = self._modifier_kind(key)
+        store += suffix
         self._clear_error()
         text = field.text().strip()
         if not text:
@@ -3400,27 +4978,36 @@ class AtelierPanel(QWidget):
             client = self._llm_client() if callable(self._llm_client) else self._llm_client
             button.setEnabled(False)
             self.result_label.setText(self._t("improving"))
-            start_async(lambda: enhance_with_llm(text, "photo", client=client),
-                        lambda enhanced, error: self._improved(field, button, store, enhanced, error))
+            start_async(self._preparer(kind, text, "photo", client),
+                        lambda enhanced, error: self._improved(field, button, store, enhanced,
+                                                               error, kind))
             return
-        try:
-            enhanced = self._enhance(text, "photo", ())
+        try:  # Klein has no rules: without the model its words stay as written
+            enhanced = (self._enhance(text, "photo", ()) if kind == "sdxl"
+                        else EnhancedPrompt(text, "", detect_language(text), [], "user"))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
-        self._improved(field, button, store, enhanced, None)
+        self._improved(field, button, store, enhanced, None, kind)
 
-    def _improved(self, field, button, store, enhanced, error):
+    def _improved(self, field, button, store, enhanced, error, kind="sdxl"):
         try:
             button.setEnabled(True)
             if error is not None or enhanced is None:
                 return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
-            self._apply_improved(field, store, enhanced, field.text())
+            self._apply_improved(field, store, enhanced, field.text(), kind)
         except RuntimeError:  # the panel was deleted while the model answered
             pass
 
-    def _apply_improved(self, field, store, enhanced, original):
+    def _apply_improved(self, field, store, enhanced, original, kind="sdxl"):
         field.setText(enhanced.positive)
         setattr(self, store, (enhanced.positive, enhanced, original))
+        if kind != "sdxl":  # Klein and SAM 3 have no rule-based enhancer: the words are kept
+            kept = enhanced.source != "llm"
+            self.notice_label.setText(self._t("notice_text_kept"))
+            self.notice_label.setVisible(kept)
+            if not kept:
+                self.result_label.setText(self._t("text_prepared"))
+            return
         fallback = self.llm_toggle.isChecked() and enhanced.source != "llm"
         untranslated = enhanced.source != "llm" and detect_language(original) != "en"
         self.notice_label.setText(self._t("notice_llm_fallback" if fallback else "notice_not_english"))
@@ -3428,36 +5015,52 @@ class AtelierPanel(QWidget):
         self.result_label.setText(self._t("enhanced_with",
                                           engine="llm" if enhanced.source == "llm" else "rules"))
 
-    def _prepare_modifier(self, field, store, empty_key, then, style="photo", job_key=None):
-        """Translate/improve a modifier text before its job when the user did not press Improve.
+    def _prepare_modifier(self, field, store, empty_key, then, style="photo", job_key=None,
+                          kind="sdxl", about=""):
+        """Prepare a free text before its job when the user did not press Improve: translated
+        when needed and improved for SDXL (`kind` "sdxl"), FLUX.2 Klein ("klein") or a SAM 3
+        concept ("concept").
 
-        With the local model on this runs off the GUI thread; without it the rules improve the text
-        and the non-English notice stays visible. When the text is already improved, the job starts
-        at once."""
+        With the local model on this runs off the GUI thread; without it the rules improve an
+        SDXL text (the non-English notice stays visible) and Klein and SAM 3 take the words as
+        written. An empty text is an error with `empty_key`, else the job runs without it. When
+        the text is already prepared, the job starts at once."""
         text = field.text().strip()
         if not text:
-            return self._show_error(self._t(empty_key))
+            return self._show_error(self._t(empty_key)) if empty_key else then()
         if self._improved_text(field, store) is not None:
             return then()
         if self.llm_toggle.isChecked():
             client = self._llm_client() if callable(self._llm_client) else self._llm_client
             self._set_preparing(True, "prepare.translate", job_key)
-            start_async(lambda: enhance_with_llm(text, style, client=client),
+            start_async(self._preparer(kind, text, style, client, about),
                         self._guarded(lambda enhanced, error: self._after_prepare(
-                            field, store, then, text, enhanced, error)))
+                            field, store, then, text, enhanced, error, kind)))
             return
+        if kind != "sdxl":
+            return then()
         try:
             enhanced = self._enhance(text, style, ())
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
             return self._show_error(payload.error_message(exc, self.lang))
         self._after_prepare(field, store, then, text, enhanced, None)
 
-    def _after_prepare(self, field, store, then, original, enhanced, error):
+    def _prepare_first(self, field, store, again, job_key, kind="klein", about=""):
+        """True while the local model prepares `field` for a Klein job (or a SAM 3 concept):
+        `again` runs the action once more with the prepared text. False when there is nothing to
+        prepare (empty, already prepared or kept, or the local model off)."""
+        if (not field.text().strip() or not self.llm_toggle.isChecked()
+                or self._improved_text(field, store) is not None):
+            return False
+        self._prepare_modifier(field, store, None, again, job_key=job_key, kind=kind, about=about)
+        return True
+
+    def _after_prepare(self, field, store, then, original, enhanced, error, kind="sdxl"):
         try:
             self._set_preparing(False)
             if error is not None or enhanced is None:
                 return self._show_error(payload.error_message(error or RuntimeError("no answer"), self.lang))
-            self._apply_improved(field, store, enhanced, original)
+            self._apply_improved(field, store, enhanced, original, kind)
             if self._confirm_translation("field", field, store, original, enhanced, then):
                 return
             then()
@@ -3465,9 +5068,11 @@ class AtelierPanel(QWidget):
             pass
 
     def _confirm_translation(self, kind, field, store, original, enhanced, then):
-        """A job is about to use a translation: show original and translation and wait for the
-        user the first time (a non-English text that the model translated)."""
-        if enhanced.source != "llm" or detect_language(original) == "en":
+        """A job is about to use a text the local model prepared: show the user's text and the
+        prepared one and wait for the user the first time, whatever the language, as long as
+        the model changed it."""
+        if enhanced.source != "llm" or " ".join(enhanced.positive.split()) == " ".join(
+                original.split()):
             return False
         job = self._last_prep_job
         self._pending_translation = (kind, field, store, original, enhanced, then)
@@ -3490,6 +5095,27 @@ class AtelierPanel(QWidget):
             then(enhanced)
         else:
             then()
+
+    def on_keep_text(self):
+        """Run the job with the user's own words and remember that choice for this exact text."""
+        pending = self._pending_translation
+        if pending is None:
+            return
+        kind, field, store, original, enhanced, then = pending
+        self._pending_translation = None
+        self.translation_box.hide()
+        self._set_preparing(False)
+        original = original.strip()
+        kept = EnhancedPrompt(positive=original, negative=enhanced.negative,
+                              language=enhanced.language, warnings=[], source="user")
+        if kind == "prompt":  # the positive field holds the user's words: used as they are
+            self.positive_edit.setPlainText(original)
+            self._last_enhanced = kept
+            return then(kept)
+        field.setText(original)
+        setattr(self, store, (original, kept, original))
+        self.notice_label.hide()
+        then()
 
     def on_edit_translation(self):
         pending = self._pending_translation
@@ -3589,6 +5215,11 @@ class AtelierPanel(QWidget):
 
     def on_generate(self):
         if self._klein("create"):
+            if not self._prompt(required=False):
+                return self._show_error(self._t("error_empty_prompt"))
+            if self._prepare_first(_PlainField(self.prompt_edit), "_prompt_klein",
+                                   self.on_generate, "generate", about="the picture to create"):
+                return
             return self._klein_generate()
 
         def job(enhanced):
@@ -3647,8 +5278,30 @@ class AtelierPanel(QWidget):
             pass
 
     def on_remove(self):
+        if not self._has_mask("error_no_selection_remove", "remove"):
+            return
+        if (self._klein("remove") and self.remove_fill_check.isChecked()
+                and not self.remove_fill_with_edit.text().strip()):
+            # nothing named: Klein erases the mark with erase-v1 when it is installed, else
+            # Clean up's MAT/LaMa fill continues the surroundings (Klein kept the flat grey patch
+            # as an object on a real photo)
+            def unnamed(doc, engine, progress):
+                selection = self._mask(doc, "error_no_selection_remove", "remove")
+                if self._ops.klein.can_erase(engine):
+                    return self._ops.klein.edit_marked(
+                        doc, selection, "remove", "", fill=True, seed=self._seed(),
+                        engine=engine, settings=self._settings, on_progress=progress)
+                return self._ops.cleanup(
+                    doc, selection, seed=self._seed(), engine=engine, settings=self._settings,
+                    on_progress=progress, fill=self.cleanup_fill_combo.currentData(),
+                    operation="remove", layer=REMOVED_LAYER)
+            return self._run("remove_object", unnamed)
         if self._klein("remove") and self.remove_fill_check.isChecked():
-            self._clear_error()  # nothing to name: the mark is covered and filled
+            self._clear_error()  # what goes there is named: the mark is covered and Klein fills it
+            if self._prepare_first(self.remove_fill_with_edit, "_remove_fill_klein",
+                                   self.on_remove, "remove_object",
+                                   about="what fills the removed area"):
+                return
             return self._klein_run("remove_object", lambda doc, engine, progress:
                                    self._ops.klein.edit_marked(
                                        doc, self._mask(doc, "error_no_selection_remove", "remove"),
@@ -3757,10 +5410,34 @@ class AtelierPanel(QWidget):
         self._update_area()
 
     def _forget_mark_pieces(self, operation):
-        """The mark is gone (cleared or used): nothing found in it is listed any more."""
-        if self._mark_pieces.pop(operation, None) is not None and "mark:" + operation in \
-                self.mask_panels:
+        """The mark is gone (cleared or used up): nothing found in it is listed any more, and
+        Refine edge and Touch to remove start again (an old base rewrote a consumed mark)."""
+        self._mark_pieces.pop(operation, None)
+        if "mark:" + operation in self.mask_panels:
             self._forget_refine("mark:" + operation)
+
+    def _sync_marks(self):
+        """After a job: the marks it used up forget their pieces and their Refine edge."""
+        doc = self._krita().activeDocument()
+        if doc is None:
+            return
+        for kind in [k for k in self.mask_panels if k.startswith("mark:")]:
+            operation = kind[len("mark:"):]
+            if self._ops.find_mark(doc, operation) is None:
+                self._forget_mark_pieces(operation)
+
+    def on_cleanup_klein(self):
+        """Klein removes the ticked kinds and the written things from the whole photo."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        categories = [key for key, check in self.cleanup_checks.items() if check.isChecked()]
+        other = self.cleanup_other_edit.text()
+        if not categories and not other.strip():
+            return self._show_error(self._t("error_cleanup_no_category"))
+        self._run("cleanup_klein", lambda doc, engine, progress: self._ops.cleanup_klein(
+            doc, categories, other, seed=self._seed(), engine=engine, settings=self._settings,
+            on_progress=progress))
 
     def on_cleanup(self):
         """Fill the cleanup mark (or the selection) with MAT; the pieces touched with Touch to
@@ -3821,6 +5498,9 @@ class AtelierPanel(QWidget):
             return
         if not self.integrate_what_edit.text().strip() and self.llm_toggle.isChecked():
             return self.on_describe_marked(then=self.on_integrate, operation="integrate")
+        if self._prepare_first(self.integrate_what_edit, "_integrate_what_concept",
+                               self.on_integrate, "integrate", kind="concept"):
+            return
         if klein:
             return self._klein_run("integrate", job)
         self._run("integrate", job)
@@ -3858,6 +5538,8 @@ class AtelierPanel(QWidget):
             doc = self._document()
             if self._ops.mark_from_selection(doc, operation) is None:
                 raise _InputError("error_no_selection_to_mark")
+            if "mark:" + operation in self.mask_panels:
+                self._forget_refine("mark:" + operation)  # Refine starts from the new mark
             self._ops.activate_brush(self._krita(), doc, operation)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
@@ -3970,6 +5652,7 @@ class AtelierPanel(QWidget):
             if layer is None or doc.nodeByUniqueID(layer.uniqueId()) is None:
                 raise _InputError("error_integrate_no_added")
             self._ops.integrate_mark_from_layer(doc, layer)
+            self._forget_mark_pieces("integrate")  # the mark was replaced
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
@@ -4010,17 +5693,34 @@ class AtelierPanel(QWidget):
         return QImage(bytes(data), mask.width(), mask.height(), mask.width(),
                       QImage.Format_Grayscale8).copy()
 
+    def _selection_bytes(self, doc):
+        """The active selection as document-sized gray bytes, or None without one."""
+        return self._ops.selection_bytes(doc)
+
     def _region_subject(self, doc):
         """The subject of "Per region": the active selection (drawn by hand, or Detect's "Make it
         the selection") as a document-sized mask, else the subject Find subject found."""
-        selection = doc.selection()
-        if selection is not None and selection.width() > 0 and selection.height() > 0:
+        data = self._selection_bytes(doc)
+        if data is not None:
             width, height = doc.width(), doc.height()
-            data = bytes(selection.pixelData(0, 0, width, height))
             return QImage(data, width, height, width, QImage.Format_Grayscale8).copy()
-        if self._subject_mask is None:
+        subject = self._subject(doc)
+        if subject is None:
             raise _InputError("error_no_region_subject")
-        return self._subject_mask
+        return subject
+
+    def _subject(self, doc):
+        """The subject Find subject(s) found, for `doc`: one found on another photo (another
+        size) is forgotten (it gave a size error) and the subject line says so."""
+        mask = self._subject_mask
+        if mask is None or doc is None:
+            return None
+        if (mask.width(), mask.height()) != (doc.width(), doc.height()):
+            self._subject_mask = None
+            if hasattr(self, "subject_label"):
+                self.subject_label.setText(self._t("subject_none"))
+            return None
+        return mask
 
     def _analysis_payload(self):
         return [{"path": analysis.path, "kind": analysis.kind, "data": analysis.data}
@@ -4146,7 +5846,20 @@ class AtelierPanel(QWidget):
         self._clear_error()
         if not self._chosen():
             return self._show_error(self._t("error_no_techniques"))
+        if not self.mix_regions_check.isChecked():  # Per region turned off after choosing
+            from ..catalog import style_clashes
+            from . import catalog_menu
+            chosen = [item for item, _ in self._chosen()]
+            for n, item in enumerate(chosen):
+                other = style_clashes.first_clash(item, chosen[:n])
+                if other is not None:
+                    return self._show_error(self._t("error_style_clash").format(
+                        new=catalog_menu.display_name(item, self.lang),
+                        old=catalog_menu.display_name(other, self.lang)))
         if self._klein("techniques"):
+            if self._prepare_first(self.technique_description_edit, "_technique_klein",
+                                   self.on_mix, "mix", about="what the picture shows"):
+                return
             return self._klein_mix()
         if not self.technique_description_edit.text().strip():
             # Without a description only the kept edges hold the subjects; without them the model
@@ -4250,7 +5963,8 @@ class AtelierPanel(QWidget):
         self._run("mix", job, done=self._mix_done)
 
     def _klein_generate(self):
-        """Create with Klein: the prompt as written, the chosen painters and styles after it."""
+        """Create with Klein: the prompt (prepared when the local model is on), the chosen painters
+        and styles after it."""
         self._clear_error()
 
         def job(doc, engine, progress):
@@ -4277,13 +5991,28 @@ class AtelierPanel(QWidget):
                                        masks=masks, references=self._klein_refs(),
                                        seed=self._seed(), engine=engine, settings=self._settings,
                                        on_progress=progress, lang=self.lang,
-                                       strength=round(self.technique_strength.value(), 2))
+                                       strength=round(self.technique_strength.value(), 2),
+                                       use_paintings=self.technique_paintings.isChecked())
         self._klein_run("mix", job, done=self._mix_done)
 
     def _mix_done(self, result):
         names = ", ".join(layer.name() for layer in result.layers)
         self.result_label.setText("\n".join([self._t("mix_done", layers=names)]
+                                             + self._painting_lines(result)
                                              + self._model_line(result)))
+
+    def _painting_lines(self, result):
+        """Which real painting each Klein painter was painted from (none for SDXL or a style)."""
+        recipe = getattr(result, "recipe", None)
+        techniques = recipe.params.get("techniques", []) if recipe is not None else []
+        out = []
+        for entry in techniques:
+            work = entry.get("painting")
+            if work:
+                painter = catalog.load().get(work["artist"]).display_name(self.lang)
+                out.append(self._t("painting_used", painter=painter, title=work["title"],
+                                   year=work["year"]))
+        return out
 
     def _model_line(self, result):
         """The checkpoint a sampled job used, as one result line (none for upscale)."""
@@ -4296,6 +6025,10 @@ class AtelierPanel(QWidget):
                                       self._t("result_recipe", path=str(result.recipe_path)))
 
     def on_find_subject(self):
+        if self._prepare_first(self.subject_edit, "_subject_concept", self.on_find_subject,
+                               "find_subject", kind="concept"):
+            return
+
         def job(doc, engine, progress):
             text = self.subject_edit.text().strip() or self._prompt(required=False)
             if not text:
@@ -4304,7 +6037,46 @@ class AtelierPanel(QWidget):
                                           on_progress=progress)
         self._run("find_subject", job, done=self._subject_found)
 
+    def on_find_subjects(self):
+        """Every person and object in the picture (Detect's job), listed to pick from; the subject
+        field, when filled, is what to look for."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        self.finish_tree.clear()
+        self._finish_detection = None
+        self._start_detect(self.subject_edit.text().strip(), self._subjects_found)
+
+    def _subjects_found(self, detection):
+        self._finish_detection = detection
+        self._fill_tree(self.finish_tree, detection)
+        key = "detect_found" if detection.items else "detect_nothing"
+        self.result_label.setText(self._t(key, count=len(detection.items)))
+
+    def _picked_subject_masks(self):
+        if self._finish_detection is None:
+            return []
+        return [self._finish_detection.masks[widget.data(0, Qt.UserRole)]
+                for widget in self.finish_tree.selectedItems()]
+
+    def _subjects_picked(self):
+        """The picked items, one or several, become the subject (their union)."""
+        masks = self._picked_subject_masks()
+        if masks:
+            first = masks[0]
+            self._subject_mask = self._ops.subject_union(masks, first.width(), first.height())
+            names = [widget.text(0) for widget in self.finish_tree.selectedItems()]
+            self.subject_label.setText(self._t("subjects_picked", names=", ".join(names)))
+        else:
+            self._subject_mask = None
+            self.subject_label.setText(self._t("subject_none"))
+        self._update_preview()
+
     def _subject_found(self, objects):
+        self.finish_tree.blockSignals(True)  # a search by name replaces the picks
+        self.finish_tree.clearSelection()
+        self.finish_tree.blockSignals(False)
+        self._update_preview()
         if not objects:
             self._subject_mask = None
             self.subject_label.setText(self._t("subject_none"))
@@ -4322,9 +6094,10 @@ class AtelierPanel(QWidget):
         self._clear_error()
         try:
             mode = self.colour_combo.currentData()
-            if mode == "per_object" and self._subject_mask is None:
+            subject = self._subject(self._document()) if mode == "per_object" else None
+            if mode == "per_object" and subject is None:
                 raise _InputError("error_no_subject")
-            masks = [self._subject_mask] if mode == "per_object" else []
+            masks = [subject] if mode == "per_object" else []
             layers = self._ops.apply_color(self._document(), mode, masks=masks)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
@@ -4335,10 +6108,29 @@ class AtelierPanel(QWidget):
     def _develop_values(self):
         return tone.Develop(**{key: slider.value() for key, slider in self.develop_sliders.items()})
 
-    def _run_develop(self, develop):
-        """Replace the develop group with these controls and report what it holds."""
+    def _run_develop(self, develop, rebuild=False):
+        """Replace the develop group with these controls and report what it holds; `rebuild`
+        builds it again for a new zone (the selection) or none."""
         try:
-            names = self._ops.develop_apply(self._document(), develop)
+            doc = self._document()
+            if self._develop_zone is not None and \
+                    len(self._develop_zone) != doc.width() * doc.height():
+                # another photo (or a resized one): the zone no longer fits, the whole photo again
+                self._develop_zone = None
+                self.develop_zone_check.blockSignals(True)
+                self.develop_zone_check.setChecked(False)
+                self.develop_zone_check.blockSignals(False)
+                self.develop_zone_button.setEnabled(False)
+                rebuild = True
+            elif self.develop_zone_check.isChecked():
+                # the zone follows the selection: Detect's next object, or an edited outline;
+                # with no selection (deselected to see the photo) the last zone stays
+                current = self._selection_bytes(doc)
+                if current is not None and current != self._develop_zone:
+                    self._develop_zone = current
+                    rebuild = True
+            names = self._ops.develop_apply(doc, develop, zone=self._develop_zone,
+                                            rebuild=rebuild)
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
         except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
@@ -4392,6 +6184,64 @@ class AtelierPanel(QWidget):
         if not self.error_label.text():
             self.result_label.setText(self._t("develop_hdr_done", look=self._t("hdr." + look)))
 
+    def _take_develop_zone(self):
+        """The active selection as the develop zone; False (and the error shown) without one."""
+        zone = self._selection_bytes(self._document())
+        if zone is None:
+            self._show_error(self._t("error_no_selection_zone"))
+            return False
+        self._develop_zone = zone
+        return True
+
+    def on_develop_zone(self, checked):
+        """Only in the selection, or the whole photo again: the develop group is built again."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        if checked and not self._take_develop_zone():
+            self.develop_zone_check.blockSignals(True)
+            self.develop_zone_check.setChecked(False)
+            self.develop_zone_check.blockSignals(False)
+            return
+        if not checked:
+            self._develop_zone = None
+        self.develop_zone_button.setEnabled(checked)
+        self._run_develop(self._develop_values(), rebuild=True)
+        if checked and not self.error_label.text():
+            self.result_label.setText(self._t("develop_zone_done"))
+
+    def on_develop_zone_update(self):
+        """The selection was edited (Krita's tools: Shift adds, Alt takes away): read it again."""
+        if self._job is not None or not self.develop_zone_check.isChecked():
+            return
+        self._clear_error()
+        if self._take_develop_zone():
+            self._run_develop(self._develop_values(), rebuild=True)
+            if not self.error_label.text():
+                self.result_label.setText(self._t("develop_zone_done"))
+
+    def on_develop_klein(self):
+        """Klein develops the photo as the ticked goals and the sliders ask; then the sliders it
+        took go back to zero (Detail stays: only Klein's light is kept) and fine-tune it live."""
+        if self._job is not None:
+            return
+        self._clear_error()
+        goals = [goal for goal, check in self.develop_klein_checks.items() if check.isChecked()]
+        develop = self._develop_values()
+        try:
+            klein_text.develop_instruction(goals, develop)
+        except ValueError:
+            return self._show_error(self._t("error_develop_klein_nothing"))
+
+        def done(_result):
+            self._set_develop_sliders(tone.Develop(detail=develop.detail))
+            self._run_develop(tone.Develop(detail=develop.detail))
+            if not self.error_label.text():
+                self.result_label.setText(self._t("develop_klein_done"))
+        self._run("develop_klein", lambda doc, engine, progress: self._ops.develop_klein(
+            doc, goals, develop=develop, seed=self._seed(), engine=engine,
+            settings=self._settings, on_progress=progress), done=done)
+
     def on_develop_reset(self):
         """Every control to zero and the develop group out (the next move reads the photo's
         dark and bright areas again, e.g. after it was retouched)."""
@@ -4415,25 +6265,24 @@ class AtelierPanel(QWidget):
         try:
             if not any(flags.values()):
                 raise _InputError("error_no_finishing")
-            if (flags["focus"] or flags["depth_of_field"]) and self._subject_mask is None:
+            if (flags["focus"] or flags["depth_of_field"]) and \
+                    self._subject(self._document()) is None:
                 raise _InputError("error_no_subject")
-            options = SimpleNamespace(**flags)
-            if not flags["depth_of_field"]:
-                layers = self._ops.apply_finishing(self._document(), options,
-                                                   subject_mask=self._subject_mask)
+            options = SimpleNamespace(**flags, strength={key: slider.value() for key, slider
+                                                         in self.finish_strengths.items()})
         except _InputError as exc:
             return self._show_error(self._t(exc.key))
-        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
-            return self._show_error(payload.error_message(exc, self.lang))
-        if not flags["depth_of_field"]:
-            return self.result_label.setText(self._t("finishing_done", count=len(layers)))
         mask = self._subject_mask
 
-        def job(doc, engine, progress):  # DA3's depth when the server has it (a ComfyUI job)
+        def job(doc, engine, progress):
+            # every finishing is a job: the job line says it started and ended, the bar names the
+            # effect being made (Grain took 22 s on a 12-megapixel photo with no sign of life);
+            # with Depth of field, DA3's depth when the server has it
+            depth = options.depth_of_field and self._ops.depth_ready(engine)
             area = (self._ops.depth_area(doc, mask, engine=engine, settings=self._settings)
-                    if self._ops.depth_ready(engine) else None)
-            return self._ops.apply_finishing(doc, options, subject_mask=mask,
-                                             depth_area=area), area is not None
+                    if depth else None)
+            return self._ops.apply_finishing(doc, options, subject_mask=mask, depth_area=area,
+                                             on_progress=progress, engine=engine), depth
 
         def done(result):
             layers, by_depth = result
@@ -4606,6 +6455,7 @@ class AtelierPanel(QWidget):
         Krita's exception dialog."""
         if self._job is not None:
             return
+        self._stop_polygon()  # a job may select: never painted into a mask
         self._clear_error()
         self._clear_preview()  # the Detect preview is only a view: it never reaches a job
         name = self._t(job_key)
@@ -4653,6 +6503,8 @@ class AtelierPanel(QWidget):
                 self._landscape_pending = False
                 QTimer.singleShot(0, self.on_landscape_live)
             self.job_label.setText(self._t(outcome, job=name))
+            self._sync_marks()  # the marks the job used up forget their pieces and refine
+            self._update_area()  # the area line says what is left (a used-up mark is gone)
             self.check_server()  # the server state can change around a job: refresh both labels
         except RuntimeError:  # the panel was deleted while the job ran
             self._job = None

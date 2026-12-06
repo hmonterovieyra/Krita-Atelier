@@ -8,6 +8,298 @@ All notable changes to Krita Atelier are documented here. The format follows
 
 ### Added
 
+- Develop > **Develop with Klein**: what no filter does (Real HDR, Recover the sky, Clear the
+  haze) is ticked, and the sliders go with it in words. FLUX.2 Klein develops the photo; only its
+  light is kept, with the photo's own detail, in an Atelier develop (Klein) group under the live
+  develop group. The sliders go back to zero (Detail stays) to fine-tune it live, and the group's
+  opacity says how much shows.
+- Back to photo with nothing written in "What it shows": with the local model on, gemma3 first
+  describes the picture (subjects, colours, setting, light, no medium or style) into the field,
+  and Back to photo runs with it, so the photo keeps what the picture shows.
+- Back to photo, Modify and Integrate with FLUX.2 Klein: the Strength is how much Klein changes,
+  through the keep LoRA when installed (the layer stays opaque for the fine tuning in Krita), else
+  the result layer's opacity. Modify's and Integrate's Strength now work with Klein (0.1 to 1,
+  starting at 1, the whole edit) and each model keeps its own value.
+- Painters and styles > Strength with FLUX.2 Klein: when the keep LoRA
+  (`f2k_4B_consist_20260314.safetensors`) is installed, the strength is said to Klein through it
+  (weight 1 - strength), so Klein itself paints less of the style and every value is a whole
+  picture; the layers stay at full opacity for the fine tuning in Krita. Without it, the strength
+  is still the opacity of the "Klein techniques" group.
+- Remove > Cover and fill with nothing named: when the erase-v1 LoRA
+  (`erase_v1/erase_v1_diffusers.safetensors`) is installed, Klein erases the marked object with the
+  mark as a second image, shadow and reflection included; without it, MAT or LaMa fills the mark
+  as before.
+- Landscape > Clean up the scene > Remove clutter: **Remove with Klein** comes first. The ticked
+  kinds (cables, poles, lamps, signs, trash, cones, antennas, people, cars) and an **Also remove**
+  field become a prompt, and FLUX.2 Klein takes them out of the whole photo with no mask. Only
+  what Klein changed goes on the Cleaned layer: its colours are matched to the photo's, so no
+  silhouette of a pole shows in the sky, and the rest keeps the photo's own pixels. Find, the cyan
+  mark and **Fill the mark** (formerly Clean up) stay for what is hard to name.
+- **Popular** / **Populares** tab in Painters and styles: 20 new styles in four groups, animation
+  (Pixar-style 3D, classic Disney, claymation, a TV cartoon like The Simpsons, Studio Ghibli),
+  comics (strips like Mafalda, Peanuts and Calvin and Hobbes), video games (GTA, Minecraft, Zelda:
+  Breath of the Wild, Fortnite, Borderlands, NES 8-bit, PlayStation 1 low-poly) and hand drawing
+  (coloured pencils, a child's crayons, markers, ballpoint, chalk on a blackboard), next to the
+  existing anime, manga, comics, pixel art and cel shading. Each style shows an example the plugin
+  rendered itself (`scripts/render_styles.py`); the painting uses only its words, because a whole
+  example as a reference leaked its scene into the picture. The two picker modes are now tabs.
+
+- **Fix limbs** / **Corregir extremidades** (People): paint the brown mark over a badly made
+  arm, leg or hand and write how it should be; the mark is erased with MAT and FLUX.2 Klein draws
+  the limb anew on a "Fixed limbs" layer. On real broken images (a three-legged gymnast, a
+  breakdancer's twisted legs) it drew two clean legs with their feet, from Spanish or English
+  words. A DWPose skeleton guiding SDXL was tried first and dropped: it fails on such bodies.
+- Humanize: **Mark which** / **Marcar cuál** picks which of several animals or objects change,
+  with a stroke on each one (the lime mark Wardrobe, Hair and Expression use for the person);
+  without strokes every one found changes, as before. With the local model on, the word can be
+  left empty: the vision model names what each stroke (or the selection) points at and writes it
+  in the field (on a real cat and teapot: "orange cat", "teapot"); strokes on different kinds are
+  refused.
+- Painters and styles does not offer together styles that FLUX.2 Klein cannot mix (on a real
+  portrait it kept only one of oil impasto + watercolour, grisaille + fauvism, pixel art + fresco,
+  charcoal + stained glass, photorealism + cubism); Per region still allows them, and painters
+  never clash.
+- Hair does not offer colours that need length (ombre, balayage; highlights on a buzz or crew
+  cut) with a short cut.
+- Wardrobe offers whole outfits only for all the clothes and each garment's own kinds otherwise
+  (shirts, jackets, coats, dresses, trousers, skirts, shoes, hats); a garment photo replaces the
+  catalogue look instead of being added to it with "and".
+- Expression is now two choices, the expression and its **Eyes and mouth** action; actions that
+  contradict or repeat the expression are not offered, the strength applies to the expression
+  only, and four mixes checked with FLUX.2 Klein (bittersweet, nervous smile, tears of joy,
+  menacing smile) are named "Mix: …". The details hint no longer suggests a smile.
+- Wardrobe, Hair and Expression: a "Mark who" brush dab picks the person to change when the photo
+  has several; it is only a reference, not a mask, and a dab that touches nobody says so.
+- Objects > Humanize: FLUX.2 Klein gives an animal or an object human traits from a 0-100 %
+  control that adds concrete changes in order (eyes, smile, face, arms and hands, standing
+  upright, proportions, skin, clothes), each of which can be switched off, keeping the animal's
+  fur and colours, ears and tail as chosen. Separate words for animals and objects, a tight crop
+  around the subject, and a note when its shape changes a lot.
+- Expression has a Strength control, from a barely visible hint to an exaggerated expression
+  (5 steps, Natural in the middle as before). FLUX.2 Klein's distilled model cannot change a face
+  part way, so the strength is said in words in its instruction and the steps are approximate;
+  the recipe keeps the chosen strength.
+- Hair shows a thumbnail of each hairstyle in its list and a larger preview of the chosen one;
+  the 27 thumbnails were painted once by FLUX.2 Klein on the same neutral head
+  (`scripts/render_hairstyles.py`, run again when the hairstyles change).
+- The painter and style picker marks with ◆ each painter that FLUX.2 Klein paints from a detail
+  of one of their real paintings; the tooltip names the painting, a painter without one says it
+  is painted from the name and description only, and a line under the list explains the mark.
+- A local quality judge for the variants of Wardrobe, Hair and Expression: the plugin's ComfyUI
+  node (`comfyui_nodes/atelier_judge`) measures the face's identity, the seam at the region's
+  edge and the change outside it; the best variant comes first and every layer shows its score.
+
+- Photo > Light Lab: a third engine, IC-Light (SD 1.5), with the photo's detail kept on the
+  subject; Keep the background uses the photo's own background. Optional: it needs
+  ComfyUI-IC-Light, its two models and Realistic Vision V5.1, and says which are missing.
+
+- A wide layout for the docker: floated or widened past 900 px, the groups go to a column on the
+  left and the job and status lines to a column on the right.
+
+- Photo > Light Lab: 42 lighting presets in six families fill the controls (direction,
+  elevation, intensity, hardness, kelvin or gel colour, ambient fill, shadow depth, fill and rim
+  lights); light layers without AI (editable, shaped by DA3 depth) or FLUX.2 Klein's relight with
+  the photo's detail kept by frequency separation; whole picture, subject, background or
+  selection; before / after and the user's own presets.
+
+- People > Wardrobe, Hair and Expression: FLUX.2 Klein changes only the clothes, the hair or the
+  face (the selection, or what SAM 3 finds, with room around it) to a catalogue look and/or the
+  user's words; Wardrobe takes a garment photo too and refuses words that remove or reduce
+  clothing; up to four variants, each on its own layer.
+
+- Objects > From another image: an object selected (or named, found by SAM 3) in another open
+  image is brought into the picture on its own layer, inside the picture's selection or low in
+  the middle, its edge optionally refined by BiRefNet; then Krita's Transform tool and Integrate
+  finish it.
+
+- Objects > Background: **Remove background** puts the subject (the selection, or Find
+  subject's) on its own layer over transparency, the other layers hidden, not changed;
+  **Change background** puts a colour, a gradient, the user's photo or one described in words
+  (SDXL or FLUX.2 Klein) behind it, with the subject's light matched to it and a contact shadow,
+  each on its own layer. **Refine the edge with BiRefNet** follows the photo's edge first.
+
+- Painters and styles with FLUX.2 Klein paints a public-domain painter from a detail of one of
+  their real paintings (Wikimedia Commons, public domain), read as image 2: closer brushwork and
+  palette. The whole painting leaked its content and the painter's face into the picture; a
+  detail with only paint did not. "Paint from a real painting" (on by default) turns it off, and
+  the result says which painting was used. 114 of the 163 public-domain painters have a work;
+  the others keep the text-only instruction.
+- Portrait: with Krita Atelier's face parsing node in ComfyUI (`comfyui_nodes/atelier_faceparse`,
+  BiSeNet, code MIT; its CelebAMask-HQ weights are non-commercial and user-downloaded) the eyes,
+  eyebrows, nose, lips and skin come from the parser, whose verdict wins for those parts; without
+  it SAM 3.1 finds them as before. On a real photo of two faces cut by the frame, SAM found only
+  skin (and "lips" around an eye); the parser found eyebrows, eyes and nose, and the under-eyes
+  followed.
+
+- Integrate: with Krita Atelier's PCT-Net node in ComfyUI (`comfyui_nodes/atelier_pctnet`,
+  PCT-Net CNN, MPL-2.0, 8.8 MB) the colour step harmonizes the object to the photo's light and
+  colour, dosed by Colour match; without it the colour match is used. On 12 objects recoloured on
+  purpose in real photos the error to the original was 14.1 against 26.0 for the colour match,
+  which left halos and once made the object worse; the recipe says which method ran.
+
+- Back to photo: **Passes** (1–10) run it again on its own result, a layer each; with
+  **Alternate SDXL and Klein** each pass runs both models, the chosen one first (5 is 5 SDXL and
+  5 Klein passes).
+
+- Finish: **Find subjects** lists every person and object in the picture with their parts, the
+  same search as Detect; click one or several and their union is the subject of Focus, Depth of
+  field and per-object colour, coloured on the canvas. Find subject by name still works and
+  replaces the picks.
+- Finish: a **strength** slider beside each effect (10–200 %, 100 % the effect as before), on
+  once its effect is chosen. It scales the filter itself: brighter shadows for Tone, more
+  sharpening for Focus, a wider blur for Depth of field, a darker Vignette, a stronger Grain.
+- Develop: **Only in the selection** limits every control to the selected part of the photo
+  (Detect → Make it the selection, or drawn; edited with Krita's selection tools); the next
+  slider move follows a new or edited selection; unticked, the whole photo again.
+- Painters and styles: **Per region** with one technique paints only the selection and keeps the
+  rest of the picture; its label and help now say so.
+- Masks: **Line** and **Polygon** in every mask panel (marks, Portrait, Landscape). Line takes
+  Krita's polyline in the mask's colour and brush (straight lines for cables and wires); Polygon
+  takes the polygonal selection tool and paints each closed polygon into the mask.
+- Photo: **Back to photo** repaints the whole picture or the selection as one real photograph
+  (SDXL image-to-image with a photo prompt and the canvas edges kept, or FLUX.2 Klein), so added,
+  drawn or changed parts stop looking painted or pasted; a strength and a "Back to photo" layer.
+
+### Changed
+
+- Wardrobe, Hair, Expression and Humanize: a find that fills almost the whole picture is kept
+  when the "who" mark points at it (a close-up cat), instead of being refused.
+- Humanize: the shape-changed warning and the kept traits (fur, ears, tail) come only with a
+  strong (51 %+) posture, proportions, skin or clothes; a word typed right after the model named
+  something stays; clearing the used strokes never touches another image.
+- Fix limbs: the user's words follow a colon ("Draw the person's missing limbs exactly as
+  described: ..."), so an order the local model keeps reads as well as a description (a real
+  breakdancer's "legs spread in a V" stayed a V).
+- Humanize: a word the vision model wrote from the strokes is used once. After the run the word
+  and the "who" strokes are cleared, so a new stroke makes the model look again instead of
+  keeping the previous animal or object; a word typed by the user stays.
+- Humanize: **Human traits to add** ticks which traits change (eyes, expression, face and arms
+  at first; legs and feet are new, for animals), and each trait has its own strength slider, in
+  four steps with concrete words per trait (Klein ignores "half human" or "strongly"). Before, one
+  slider added traits in a fixed order. Arms replace the front legs and legs the hind legs, so no extra
+  limbs appear. With the local model on, the picture's style is detected first and kept: a pencil
+  sketch, a watercolour or a photo (checked on real pictures at 50 and 100 %). The recipe stores
+  `strengths` (one per trait), `level` and `medium` instead of `percent`.
+- The typed texts follow the image in front: another image starts with empty fields (they kept
+  the first image's words until cleared by hand) and switching back brings its own texts again;
+  the seed, the save folder and the settings stay.
+- Humanize: from 50 % an animal is asked as one named character (a half-human cat, then an
+  anthropomorphic cat standing upright) with its human traits listed; on a real cat the separate
+  sentences hardly changed it at 50 and 75 %, the new words raised human hands at 50 % and stood
+  it upright at 75 % on two seeds. 100 % gives a clothed character standing on two legs.
+- Wardrobe, Hair, Expression and Humanize leave out what SAM 3 finds when it covers almost the
+  whole picture (it sometimes took all of it for "dress"); when that is all it found, the panel
+  asks to select the part instead of changing the whole photo.
+- The language guess weighs Spanish against English words, accents and endings, so short
+  fields such as "camisa azul" or "pelo corto rizado" are seen as Spanish (they passed as
+  English and went untranslated), while a Spanish name in an English text (Coyoacán) does not
+  turn it Spanish.
+- Landscape > Clean up the scene: its first section, Clean up the photo, is now Remove clutter
+  (Quitar estorbos), so it is no longer named like the tab that holds it.
+- The Create prompt and the Painters and styles description on FLUX.2 Klein are prepared like
+  every other free text when the local model is on.
+- One name per concept: the Find tab is Detect and Change is Modify (as the hints already said),
+  Enhance is Improve text like on every other tab, a tone's Intensity is Strength, Change face's
+  selection option says it means the faces in it; in Spanish, Peinado is Pelo (it also changes
+  the colour) and the expressions are nouns (Tristeza, Sorpresa…). The README lists the panel's
+  groups.
+- Every free text is prepared the same way, whatever its language, when the local model is on:
+  translated when needed and improved. FLUX.2 Klein texts (Replace, Modify, Remove, Add object,
+  Back to photo, the look details, the generated background, the Light Lab words) become one
+  English instruction, and the SAM 3 fields (what to find) a short English noun phrase; they used
+  to go as written. **Improve text** follows the tab's model. The check box now shows whenever the
+  model changed the text, English included, and its new **Keep my text** button runs your own
+  words and remembers that choice.
+
+### Fixed
+
+- Back to photo with Klein: words written as an order in the description ("Remove the vehicles")
+  reached Klein as "It shows Remove the vehicles"; they are now sent as "Also: ...".
+- Humanize no longer gives an animal a third front leg: on a cat lying on a table, "front legs lifted
+  and turned into arms" kept the paws and added a leg. The arms now hold open human hands with five
+  fingers in front of the chest at every level from moderate, which drew two hands and no front legs
+  on a lying cat, a lying pencil dog, a sitting cat and a watercolour cat. Clothes stay above the
+  waist (a shirt and a jacket, then a tie) unless the legs are human: trousers and shoes on an
+  animal that keeps its hind legs drew a second, standing body in front of it.
+- Back to photo with Klein (and every Klein edit) no longer leaves doubled, blurred edges once
+  blended over the photo: the picture being edited is encoded at the size of the result instead
+  of being rescaled to one megapixel, which made Klein shift edges by up to ~13 px of a 4032 px
+  photo (worst near the borders).
+- Light Lab no longer asks for a preset's mood ("red-orange sunset light") once the light
+  contradicts it (a cold 9000 K light, a gel, a high sun); Kelvin is off while a gel is on, and
+  Words and the depth are off for the engines that ignore them.
+- Wardrobe's new clothes did not match their mask: FLUX.2 Klein was told to change "the clothes"
+  whatever garment was chosen, so it repainted the whole outfit and the garment's outline kept a
+  cut piece of it, and a longer garment or hairstyle was cut by the old outline with a hard
+  edge. The instruction now names the garment ("Change only the skirt…"), and in Wardrobe and
+  Hair SAM 3 finds the new garment or hair in Klein's result and adds it to the mask (only the
+  pieces touching the region, softened like it).
+- Painters and styles with FLUX.2 Klein no longer paint new people into the picture when the
+  painter is painted from a detail of their painting: the painter's catalog phrase names what
+  they painted ("sensual stylized figures" for Klimt), and Klein filled a plain background with
+  those figures. The instruction now keeps only the clauses about the paint; the detail of the
+  painting already carries the brushwork and the palette. A painter described in words only can
+  still add figures of their own.
+- The Light Lab's AI relight lost focus and detail: Krita's blur radius is a third of its number
+  as a Gaussian's sigma, so the relit picture (about one megapixel, scaled up) brought its own
+  soft details and a halo formed at strong edges. The plugin's new light transfer node
+  (`comfyui_nodes/atelier_lighttransfer`, a guided filter on the GPU) splits the light and the
+  photo's detail along the photo's own edges, over a radius that grows with the scale up; Krita's
+  blur stays as the fallback. IC-Light's new background is no longer blurred.
+
+- Back to photo with Klein dressed nude figures of a drawing as it turned them into a photo: its
+  instruction now keeps exactly what each person wears, or does not wear. The SDXL prompt names
+  no clothing (naming it brings clothing in); a low strength keeps the picture closest.
+
+- Recipes cluttered the Pictures folder: every photo got a `<photo>.atelier` folder next to it.
+  They now go to `<Pictures>/Krita Atelier/Recipes/<document> · <tag>`; Save still exports the
+  old folders' recipes. The tests write to a temporary Pictures folder (`$ATELIER_PICTURES`).
+
+- Masks: a job that used the active selection left it selected, and the next job (Per region,
+  Develop) silently took it; it is now deselected. A mark hidden by the user was deleted by a job
+  that used the selection instead; it is now kept. SAM's points and the Portrait/Landscape mask
+  groups could reach the engine; every read of the photo now leaves out all of the plugin's
+  helper layers.
+- Marks: "Touch to remove" only worked for Clean up; every mark job now takes the touched pieces
+  out first. A mark that was used up, cleared or replaced forgets its pieces and its Refine edge
+  base (moving a Refine slider afterwards rewrote the old, consumed mark).
+- Polygon painted a selection already on the canvas into the mask at once and made its mask
+  layer active again four times a second; it now takes only new polygons and finds its mask
+  once. **Polygon −** takes a polygon out of a mask.
+- Mask panels: each colour chip showed a colour of its own table (the Smooth and Replace chips
+  did not match their marks); it now shows the colour the mask is painted in, from one table.
+  Enhance details has the same mask panel as every mark (Erase, Soften, Line, Polygon, points,
+  Refine edge).
+- The area line ("Uses: …") kept saying "the painted mark" after a job used the mark up; it is
+  refreshed after every job. Remove, and Klein's Remove, Replace and Add, said a missing mark or
+  selection only once their job had started; they now say it at once, like Replace with SDXL.
+- A Finish subject found on one photo was used on another and failed with a size error; it is
+  forgotten there. Enhance details left the regions it had done when a later one failed (a
+  retry repainted them twice); it now removes them. Integrate failed as a whole when only its
+  contact shadow failed, after its mark was used up; it keeps the integration and warns. A mark
+  moved into a group was not found: a second one was made and the moved one reached the engine.
+
+- Remove with Klein and "Cover and fill" left a grey band: the mark was covered by a flat grey
+  patch and Klein kept it as an object (on a real photo). With nothing named in "Fill with" the
+  mark is now filled by Clean up's MAT/LaMa fill, which continues the surroundings; Klein paints
+  only what is named there.
+- Polygon left an empty live selection after each polygon: the brush stopped painting and jobs
+  could take it as their area. It now deselects, and stops watching while a job runs.
+
+- Finish: **Focus blurred the subject instead of sharpening it**, whatever its strength: Krita's
+  Unsharp filter, applied from a script, ignores its amount and blurs. Focus now sharpens by
+  unsharp masking built from Krita's Gaussian blur and the Grain extract / Grain merge blend
+  modes (on a 4310×2080 photo, edge detail in the subject 3.5 → 5.1 at 100 %, 6.6 at 200 %; the
+  background unchanged).
+
+- Apply finishing gave no sign of life: Tone, Focus, Vignette and Grain ran outside the job
+  system, Krita froze (33 s on a 12-megapixel photo with all four) and only a last line said it
+  was done. Every finishing is now a job: the job line says it started and ended, and the bar
+  names each effect ("Grain, step 4 of 4"). Grain is built in one go (22 s → 0.2 s) and the
+  vignette's ramp at 512 px, scaled up (4 s → 0.3 s).
+
+### Added
+
 - Refine edge: **Follow the photo** in every mask panel. BiRefNet HR-matting (MIT), through the
   plugin's own ComfyUI node `comfyui_nodes/atelier_birefnet`, mattes the photo around the mask
   and the mask's edge takes the matte (hair included); the core and the far outside stay. It

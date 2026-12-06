@@ -83,15 +83,21 @@ def enhance_marked(doc, selection, kind, strength=plan.DEFAULT_DETAIL_STRENGTH, 
     spec = plan.DETAIL_KINDS[kind]
     prompt = EnhancedPrompt(positive=spec.positive, negative=spec.negative, language="en")
     layers, repainted = [], []
-    for box in plan.split_regions(width, height, alpha):
-        layer, params = masked.inpaint_selection(
-            doc, _region_selection(alpha, width, height, box), prompt, seed, strength, engine,
-            settings, OPERATION, LAYER_NAMES[kind], f"{LAYER_NAMES[kind]} area",
-            mark_operation=None, sharpen=True)
-        layers.append(layer)
-        repainted.append({"kind": kind, "bbox": list(box), **params})
+    try:
+        for box in plan.split_regions(width, height, alpha):
+            layer, params = masked.inpaint_selection(
+                doc, _region_selection(alpha, width, height, box), prompt, seed, strength,
+                engine, settings, OPERATION, LAYER_NAMES[kind], f"{LAYER_NAMES[kind]} area",
+                mark_operation=None, sharpen=True)
+            layers.append(layer)
+            repainted.append({"kind": kind, "bbox": list(box), **params})
+    except Exception:
+        for layer in layers:  # never half of it: a retry would repaint the first regions twice
+            layer.remove()
+        doc.refreshProjection()
+        raise
     if layers:
-        mark.discard_mark(doc, "details")  # the mark did its job (a Krita selection is kept)
+        mark.consume(doc, "details", selection)  # the area did its job
     recipe = jobs.build_recipe(OPERATION, kind, None, settings, seed,
                                {"mode": "marked", "kinds": [kind], "strength": strength,
                                 "details": repainted})

@@ -48,7 +48,8 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         s = self.steps[step]
         self.assertEqual(s["recipe_operation"], step)
         self.assertTrue(s["recipe_path"].endswith(f"-{step}.json"), s["recipe_path"])
-        self.assertIn(os.sep + "ops.atelier" + os.sep, s["recipe_path"])
+        self.assertIn(os.sep + "Krita Atelier" + os.sep + "Recipes" + os.sep + "ops · ",
+                      s["recipe_path"])  # in the Pictures folder, never next to the photo
         self.assertEqual(s["warnings"], [])
 
     def test_generate_adds_layer_at_document_size_with_references(self):
@@ -114,6 +115,47 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(e["pixel"], [30, 90, 200, 255])
         self.assertEqual(e["recipe"], {"operation": "edit", "seed": 4, "references": 3, "path": True})
 
+    def test_develop_with_klein_keeps_its_light_under_the_live_develop_group(self):
+        d = self.result["develop_klein"]
+        p = d["plain"]
+        self.assertEqual((p["top"], p["children"]),
+                         ("Atelier develop (Klein)", ["Relit light", "Original detail"]))
+        self.assertEqual((p["operation"], p["model"]), ("develop_klein", "flux-2-klein-4b-Q4_K_M.gguf"))
+        self.assertTrue(p["prompt"].startswith("Develop image 1 as a photograph: a natural HDR"))
+        u = d["under_live"]
+        # a new run replaces the last one; the live sliders stay on top to fine-tune it
+        self.assertEqual(u["order"][-2:], ["Atelier develop (Klein)", "Atelier develop"])
+        self.assertEqual(u["order"].count("Atelier develop (Klein)"), 1)
+        self.assertEqual(u["goals"], ["sky"])
+        self.assertIn("open up the shadows", u["prompt"])
+        self.assertNotIn("detail", u["prompt"].split(":")[1].split(".")[0])
+        self.assertTrue(d["nothing"].startswith("ValueError: developing with Klein needs"))
+
+    def test_cleanup_with_klein_is_told_what_to_remove_and_keeps_only_what_it_changed(self):
+        k = self.result["cleanup"]["klein"]
+        ch = k["change"]
+        self.assertEqual((ch["pole"], ch["cable"], ch["sky"], ch["far"]), (255, 255, 0, 0))
+        self.assertGreater(ch["edge"], 0)  # grown a little, so the pole's edge goes too
+        self.assertTrue(0.1 <= ch["share"] <= 0.25, ch)  # the pole and the cable, not the sky
+        # Klein's lighter sky is brought back to the photo's where it replaces the pole
+        for got in (ch["pole_colour"], ch["cable_colour"]):
+            self.assertTrue(all(abs(a - b) <= 4 for a, b in zip(got, [120, 160, 220])), ch)
+        self.assertEqual(k["unchanged"], 0.0)
+        r = k["result"]
+        self.assertEqual((r["layer"], r["children"]), ("Cleaned", ["Cleaned area"]))
+        self.assertEqual(r["pixel"], [30, 90, 200])  # the fake Klein's colour
+        self.assertEqual(r["area"], 255)  # it changed everything: the whole photo is kept
+        self.assertTrue(r["prompt"].startswith(
+            "Remove from the photo: the power lines, electric cables and wires; the utility "
+            "poles; a red kiosk. "), r["prompt"])
+        self.assertEqual((r["operation"], r["model"], r["seed"], r["changed"]),
+                         ("cleanup", "flux-2-klein-4b-Q4_K_M.gguf", 5, 1.0))
+        self.assertEqual(r["things"], ["the power lines, electric cables and wires",
+                                       "the utility poles", "a red kiosk"])
+        self.assertTrue(k["nothing_ticked"].startswith("ValueError: clean up needs at least one"))
+        self.assertEqual(k["same"]["layers_added"], 0)
+        self.assertTrue(k["same"]["error"].startswith("NothingChanged: "), k["same"])
+
     def test_cleanup_finds_clutter_into_its_mark_then_fills_it_with_mat_in_tiles(self):
         c = self.result["cleanup"]
         self.assertEqual(c["find_poles"], {"utility pole": 1})
@@ -153,6 +195,9 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(c["lama"], {"graph": "big-lama.pt", "recipe": "big-lama.pt",
                                      "filled": [90, 200, 120],
                                      "default_recipe": "MAT_Places512_G_fp16.safetensors"})
+        self.assertEqual(c["as_remove"], {"layer": "Removed object", "children": ["Removed area"],
+                                          "operation": "remove", "filled": [90, 200, 120],
+                                          "remove_mark_left": False})
         w = c["wide"]  # a large photo is filled at 2048 px and scaled back
         self.assertEqual(w["working_size"], [2048, 280])
         self.assertEqual(w["filled"], [90, 200, 120])
@@ -246,6 +291,19 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertIn("lighting from the right", s["positive"])
         self.assertIn("halo", s["negative"])
         self.assertEqual(s["recipe"], ["integrate", 1.0, "right", 0.4])
+        self.assertEqual(s["colour_method"], "match")  # no PCT-Net on this server
+
+    def test_integrate_harmonizes_with_pct_net_when_comfyui_has_it(self):
+        h = self.result["integrate"]["harmonize"]
+        self.assertEqual(h["full"]["inside"], [20, 100, 240])  # the harmonized crop
+        self.assertEqual((h["full"]["graph"], h["full"]["method"]), (True, "pct-net"))
+        # half the amount: halfway between the object (250, 220, 20) and the harmonized colour
+        for got, want in zip(h["half"]["inside"], (135, 160, 130)):
+            self.assertLessEqual(abs(got - want), 2, h["half"])
+        f = h["failed"]  # weights missing: the colour match, and the recipe says why
+        self.assertEqual(f["method"], "match")
+        self.assertIn("PCT-Net weights not found", f["fallback"])
+        self.assertGreater(f["inside"][2], 100)
         k = self.result["integrate"]["klein"]
         self.assertEqual(k["layer"], "Integrated object")
         self.assertNotIn("Integrated colour", k["top_level"])  # colour match 0: no colour layer
@@ -295,6 +353,29 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(lf["params"], {"fill": True, "remover": "lora",
                                         "instruction": kt.REMOVE_HIGHLIGHTED})
         self.assertEqual(lf["layers"], ["Removed object"])
+        le = k["remove_fill_erase"]  # erase-v1 installed: the mark as image 2, nothing covered
+        self.assertEqual(le["prompts"], [kt.ERASE_MASKED])
+        self.assertEqual((le["lora"]["lora_name"], le["lora"]["strength_model"]),
+                         ("erase_v1/erase_v1_diffusers.safetensors", 1.0))
+        self.assertEqual(le["uploads"], [[1120, 944], [1120, 944]])  # same size: it lines up
+        self.assertNotEqual(le["centre"], [128, 128, 128])  # the photo as it is
+        self.assertEqual(le["mask"], [255, 0])  # white on the mark, black around it
+        self.assertEqual(le["params"], {"fill": True, "remover": "erase",
+                                        "instruction": kt.ERASE_MASKED})
+        self.assertEqual(le["layers"], ["Removed object"])
+        self.assertEqual(le["can_erase"], [True, False, False])
+        lm = k["limbs"]  # Fix limbs: the crop and its mask, MAT erases, Klein draws from the text
+        self.assertEqual((lm["layers"], lm["children"]), (["Fixed limbs"], [["Fixed limbs area"]]))
+        self.assertEqual((lm["bounds"], lm["uploads"]), ([[68, 18, 124, 104]], [[1120, 944]] * 2))
+        self.assertEqual(lm["prompts"], [kt.limbs_instruction("both arms raised")])
+        self.assertEqual(lm["params"]["instruction"], kt.limbs_instruction("both arms raised"))
+        self.assertEqual((lm["mat"], lm["erased_with"]), ("MAT_Places512_G_fp16.safetensors",) * 2)
+        self.assertTrue(lm["hole"].startswith("atelier_limbs_") and lm["hole"].endswith("_mask.png"))
+        self.assertEqual(lm["recipe"][0], "limbs")
+        self.assertEqual(k["limbs_without_text"],
+                         "ValueError: fix limbs needs how the limb should be")
+        self.assertEqual(k["limbs_no_selection"],
+                         "ValueError: fix limbs needs a brush mark or a selection on the limb")
         w = k["remove_fill_with"]  # what goes there, named instead of what is removed
         self.assertEqual((w["prompts"], w["centres"]),
                          ([kt.fill_instruction("the green wall")], [[128, 128, 128]]))
@@ -311,6 +392,33 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
                                              "opacity": 153, "children": ["Technique: Watercolor"],
                                              "layer_opacity": 255, "recipe_strength": 0.6})
         self.assertTrue(k["bad_strength"].startswith("ValueError: "), k["bad_strength"])
+        # the keep LoRA installed: the strength is how much Klein keeps of the canvas
+        self.assertEqual(k["mix_keep"], {"parent": "root", "layer_opacity": 255,
+                                         "loras": [["f2k_4B_consist_20260314.safetensors", 0.4]],
+                                         "recipe": [0.6, 0.4, None]})
+        lora = "f2k_4B_consist_20260314.safetensors"
+        self.assertEqual(k["edit_keep"], {"loras": [[lora, 0.4]], "opacity": 255, "keep": 0.4,
+                                          "strength": 0.6})
+        self.assertEqual(k["edit_no_keep"], {"loras": [], "opacity": 153, "keep": None,
+                                             "strength": 0.6})
+        self.assertEqual(k["marked_keep"], {"loras": [[lora, 0.45]], "opacity": 255,
+                                            "keep": 0.45, "strength": 0.55})
+        self.assertEqual(k["marked_no_keep"], {"loras": [], "opacity": 140, "keep": None,
+                                               "strength": 0.55})
+        self.assertTrue(k["bad_edit_strength"].startswith("ValueError: "), k["bad_edit_strength"])
+        # Van Gogh: the canvas and a detail of The Starry Night, read as image 2
+        p = k["mix_painting"]
+        self.assertEqual(p["uploads"], [[1248, 832], p["detail_size"]])
+        self.assertEqual(p["loads"], 2)
+        self.assertTrue(p["prompt"].startswith("Image 2 is a detail of a painting."), p["prompt"])
+        self.assertEqual(p["painting"], {
+            "artist": "vincent_van_gogh", "title": "The Starry Night", "year": "1889",
+            "source": "https://commons.wikimedia.org/wiki/File:Van_Gogh_-_Starry_Night_-_"
+                      "Google_Art_Project.jpg"})
+        # off: the words alone, as before
+        n = k["mix_no_painting"]
+        self.assertEqual((n["uploads"], n["loads"], n["painting"]), ([[1248, 832]], 1, None))
+        self.assertTrue(n["prompt"].startswith("Repaint image 1 as "), n["prompt"])
         self.assertNotIn("Klein techniques", [n for n in k["mix"]["layers"]])
         f = k["face"]
         self.assertEqual((f["layers"], f["children"]), (["Swapped face"], [["Swapped face area"]]))
@@ -338,6 +446,21 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual((s["mask_inside"], s["mask_outside"]), (255, 0))
         self.assert_existing_layers_untouched("remove")
         self.assert_recipe("remove")
+
+    def test_a_job_consumes_only_the_area_it_used(self):
+        c = self.result["consume"]
+        # no visible mark: the selection was the area, it goes; the hidden mark stays
+        self.assertEqual(c["selection"], {"mark_left": True, "selection_left": False})
+        # the visible mark was the area, it goes; the selection it did not use stays
+        self.assertEqual(c["mark"], {"mark_left": False, "selection_left": True})
+
+    def test_failures_leave_nothing_half_done_and_marks_in_a_group_are_found(self):
+        b = self.result["small_bugs"]
+        self.assertIn("out of memory", b["details_error"])
+        self.assertEqual(b["details_layers_added"], [])  # the first region's layer went too
+        self.assertTrue(b["details_mark_kept"])  # to try again
+        self.assertEqual(b["integrate"], {"layer": "Integrated object", "warned": True})
+        self.assertEqual(b["group"], {"found": True, "area": True, "helper": True, "marks": 1})
 
     def test_remove_requires_a_selection(self):
         self.assertIn("selection", self.result["remove_without_selection"])

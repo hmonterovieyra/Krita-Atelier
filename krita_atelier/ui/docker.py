@@ -22,8 +22,9 @@ class AtelierDocker(DockWidget):
         scroll.setWidget(panel)
         self.setWidget(scroll)
 
-    def canvasChanged(self, canvas):  # required by DockWidget; the panel reads the active document
-        pass
+    def canvasChanged(self, canvas):
+        """Krita changed the image in front: each image keeps its own typed texts."""
+        find_panel(self).on_active_document()
 
 
 def find_panel(dock):

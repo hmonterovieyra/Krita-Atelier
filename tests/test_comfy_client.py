@@ -62,7 +62,11 @@ class FakeComfy(BaseHTTPRequestHandler):
             return self._send(200, {"system": {"comfyui_version": "0.3"}})
         if self.path == "/object_info/CheckpointLoaderSimple":
             return self._send(200, {"CheckpointLoaderSimple": {"input": {"required": {
-                "ckpt_name": [["a.safetensors", "b.safetensors"], {}]}}}})
+                "ckpt_name": [["a.safetensors", "b.safetensors"] + self.state.get("ckpts", []),
+                              {}]}}}})
+        if self.path == "/object_info/LoadAndApplyICLightUnet" and "iclight" in self.state:
+            return self._send(200, {"LoadAndApplyICLightUnet": {"input": {"required": {
+                "model": ["MODEL"], "model_path": [self.state["iclight"], {}]}}}})
         if self.path == "/object_info/ControlNetLoader":
             return self._send(200, {"ControlNetLoader": {"input": {"required": {
                 "control_net_name": [["union.safetensors"], {}]}}}})
@@ -162,6 +166,16 @@ class ComfyClientTest(unittest.TestCase):
         self.assertEqual(self.client.klein_missing(), ["qwen_3_4b_fp4_flux2.safetensors"])
         FakeComfy.state["klein"]["CLIPLoader"].append("qwen_3_4b_fp4_flux2.safetensors")
         self.assertEqual(self.client.klein_missing(), [])
+
+    def test_iclight_missing_names_the_files_the_server_lacks(self):
+        fc, fbc = "iclight_sd15_fc.safetensors", "iclight_sd15_fbc.safetensors"
+        rv = "Realistic_Vision_V5.1_fp16-no-ema.safetensors"
+        self.assertEqual(self.client.iclight_missing(), [fc, fbc, rv])  # no IC-Light node
+        FakeComfy.state["iclight"] = [fc]
+        self.assertEqual(self.client.iclight_missing(), [fbc, rv])
+        FakeComfy.state["iclight"].append(fbc)
+        FakeComfy.state["ckpts"] = [rv]
+        self.assertEqual(self.client.iclight_missing(), [])
 
     def test_rejected_prompt_raises(self):
         with self.assertRaises(ComfyError) as ctx:

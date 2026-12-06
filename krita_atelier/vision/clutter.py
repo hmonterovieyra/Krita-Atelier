@@ -1,7 +1,9 @@
-"""What dirties a photo, for Remove -> Clean up the photo (pure Python, stdlib only).
+"""What dirties a photo, for Landscape > Clean up the scene > Remove clutter (pure Python, stdlib only).
 
-Each category is looked for with SAM 3.1 through its concepts (English nouns SAM knows); the
-found masks become the cleanup mark, which the user retouches before the fill.
+Each category is named to FLUX.2 Klein (`said`), which removes it from the whole photo with no
+mask: checked on a real street, cables, poles and lamps went in one pass. What is hard to name is
+looked for with SAM 3.1 through its concepts (English nouns SAM knows) into the cleanup mark,
+which the user retouches before the fill.
 """
 import base64
 from dataclasses import dataclass
@@ -16,20 +18,26 @@ class Category:
     concepts: tuple
     ticked: bool = True  # ticked when the tab opens
     seen_as: str = ""  # what the vision model is asked to look for
+    said: str = ""  # how Klein is told to remove it
 
 
 CATEGORIES = (
-    Category("cables", ("power line", "cable"), seen_as="electric cables or power lines hanging outdoors between poles or buildings"),
-    Category("poles", ("utility pole",), seen_as="utility or electricity poles"),
-    Category("lamps", ("street lamp",), seen_as="street lamps"),
-    Category("signs", ("traffic sign", "signboard"), seen_as="traffic signs or street signboards outdoors"),
+    Category("cables", ("power line", "cable"), seen_as="electric cables or power lines hanging outdoors between poles or buildings",
+             said="the power lines, electric cables and wires"),
+    Category("poles", ("utility pole",), seen_as="utility or electricity poles", said="the utility poles"),
+    Category("lamps", ("street lamp",), seen_as="street lamps", said="the street lamps"),
+    Category("signs", ("traffic sign", "signboard"), seen_as="traffic signs or street signboards outdoors",
+             said="the traffic signs and street signboards"),
     Category("trash", ("trash", "trash bag", "plastic bottle"),
-             seen_as="litter, garbage bags or thrown away bottles"),
-    Category("cones", ("traffic cone", "barrier"), seen_as="traffic cones or road barriers"),
+             seen_as="litter, garbage bags or thrown away bottles", said="the litter and trash bags"),
+    Category("cones", ("traffic cone", "barrier"), seen_as="traffic cones or road barriers",
+             said="the traffic cones and road barriers"),
     Category("antennas", ("antenna", "air conditioner"),
-             seen_as="roof antennas or outdoor air conditioner units"),
-    Category("people", ("person",), ticked=False, seen_as="people"),  # often the subject
-    Category("cars", ("car",), ticked=False, seen_as="cars"),
+             seen_as="roof antennas or outdoor air conditioner units",
+             said="the roof antennas and air conditioner units"),
+    Category("people", ("person",), ticked=False, seen_as="people", said="the people"),  # often the subject
+    Category("cars", ("car",), ticked=False, seen_as="cars",
+             said="the vehicles: parked cars, vans and motorbikes"),  # "the cars" were left
 )
 _BY_KEY = {category.key: category for category in CATEGORIES}
 _BY_CONCEPT = {}
@@ -55,6 +63,36 @@ def concepts(keys):
     found = [concept for category in CATEGORIES if category.key in chosen
              for concept in category.concepts]
     return list(dict.fromkeys(found))
+
+
+def removal_things(keys, other=""):
+    """What Klein is told to remove: the chosen categories in catalog order, then the user's
+    own words (`other`). ValueError for an unknown category or when nothing is chosen."""
+    keys = list(keys)
+    unknown = [key for key in keys if key not in _BY_KEY]
+    if unknown:
+        raise ValueError(f"unknown clutter categories {unknown}; expected some of {tuple(_BY_KEY)}")
+    chosen = set(keys)
+    things = [category.said for category in CATEGORIES if category.key in chosen]
+    other = " ".join(str(other or "").split())
+    if other:
+        things.append(other)
+    if not things:
+        raise ValueError("clean up needs at least one thing to remove")
+    return things
+
+
+KEPT = ("the buildings",)  # always named as kept: Klein redrew them when nothing was named
+_KEPT_UNLESS_TICKED = (("people", "the people"), ("cars", "the cars"))  # "the vehicles"
+# kept made it add boats and a town to a beach
+
+
+def kept_things(keys):
+    """What Klein is told to keep: the buildings, and the people and vehicles unless they are
+    ticked. Naming nothing made it leave the cables and repaint the sky; naming "the cars" made
+    it keep the cars it was told to remove."""
+    keys = set(keys)
+    return list(KEPT) + [said for key, said in _KEPT_UNLESS_TICKED if key not in keys]
 
 
 _PRESENT_PROMPT = (

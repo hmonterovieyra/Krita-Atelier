@@ -342,6 +342,12 @@ KLEIN_FILES = {"UnetLoaderGGUF": ("unet_name", KLEIN_UNET),
 # filled the mark with the background where the grey patch made Klein draw a new stick.
 REMOVE_LORA = "flux-2-klein-4B-object-remove.safetensors"
 REMOVE_LORA_STRENGTH = 1.1
+ERASE_LORA = "erase_v1/erase_v1_diffusers.safetensors"  # slopshop's erase-v1 for Klein 4B: the
+# mask as image 2; checked on a real photo it removed what fal's box LoRA left (a figure, a rock)
+ERASE_LORA_STRENGTH = 1.0
+KEEP_LORA = "f2k_4B_consist_20260314.safetensors"  # a Klein 4B consistency LoRA: the higher its
+# weight, the more of image 1 Klein keeps; measured on Pixar, crayon and Minecraft, 0.3 still shows
+# the style strongly, 0.6 halfway and 1.0 is close to the photo, every step a whole picture
 
 
 @dataclass
@@ -357,11 +363,18 @@ class Klein:
     loras: tuple = ()  # ((file name in models/loras, strength), ...), applied in order
 
 
-def klein_edit(model, instruction, width, height, images, prefix="atelier_edit"):
+def klein_edit(model, instruction, width, height, images, prefix="atelier_edit", exact=0,
+               erase=None, erase_model=MAT_MODEL):
     """Edit with FLUX.2 Klein: `images` are uploaded names, the picture to edit first and then
-    the references; each is scaled to about one megapixel, encoded and chained as a reference
-    latent on both conditionings. Without images it is text to image. The result is
-    width x height (multiples of 16)."""
+    the references; each is encoded and chained as a reference latent on both conditionings.
+    The first `exact` images are already width x height and are encoded as they are; the others
+    are scaled to about one megapixel. Rescaled, the picture being edited landed on a grid 0.3 %
+    larger than the result and Klein moved every edge by up to ~13 px of a 4032 px photo (doubled
+    edges once blended back; checked on a real photo, 2026-12-04). With `erase` (an uploaded
+    mask, white where to erase, the size of the first image) the first image is filled there with
+    the inpaint model first, so Klein draws that part anew instead of copying it: editing a
+    deformed limb kept its three legs, erased it drew two clean ones (Fix limbs, 2026-12-04).
+    Without images it is text to image. The result is width x height (multiples of 16)."""
     if width % 16 or height % 16:
         raise ValueError(f"klein_edit needs a size in multiples of 16, got {width}x{height}")
     g = Graph()
@@ -370,10 +383,16 @@ def klein_edit(model, instruction, width, height, images, prefix="atelier_edit")
     vae = g.add("VAELoader", vae_name=model.vae)
     positive = g.out(g.add("CLIPTextEncode", clip=g.out(clip), text=instruction))
     negative = g.out(g.add("CLIPTextEncode", clip=g.out(clip), text=""))
-    for image in images:
+    for index, image in enumerate(images):
         loaded = g.add("LoadImage", image=image)
-        scaled = g.add("ImageScaleToTotalPixels", image=g.out(loaded), upscale_method="lanczos",
-                       megapixels=1.0, resolution_steps=1)
+        scaled = loaded if index < exact else g.add(
+            "ImageScaleToTotalPixels", image=g.out(loaded), upscale_method="lanczos",
+            megapixels=1.0, resolution_steps=1)
+        if erase is not None and index == 0:
+            filler = g.add("INPAINT_LoadInpaintModel", model_name=erase_model)
+            hole = g.add("LoadImageMask", image=erase, channel="red")
+            scaled = g.add("INPAINT_InpaintWithModel", inpaint_model=g.out(filler),
+                           image=g.out(scaled), mask=g.out(hole), seed=int(model.seed))
         latent = g.out(g.add("VAEEncode", pixels=g.out(scaled), vae=g.out(vae)))
         positive = g.out(g.add("ReferenceLatent", conditioning=positive, latent=latent))
         negative = g.out(g.add("ReferenceLatent", conditioning=negative, latent=latent))
@@ -540,6 +559,33 @@ def depth_map(image, prefix="atelier_depth", resolution=DEPTH3_RESOLUTION, check
     return g.nodes, saves
 
 
+FACE_PARSE_NODE = "AtelierFaceParse"  # comfyui_nodes/atelier_faceparse: BiSeNet (code MIT)
+
+
+def face_parse(image, prefix="atelier_face_parse"):
+    """A face crop's class map (Krita Atelier's face parsing node): each pixel's grey value is its
+    CelebAMask-HQ class (workbench.face_parts.PARSER_CLASSES)."""
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    out = g.add(FACE_PARSE_NODE, image=g.out(img))
+    g.add("SaveImage", images=g.out(out), filename_prefix=prefix)
+    return g.nodes
+
+
+HARMONIZE_NODE = "AtelierPCTNet"  # comfyui_nodes/atelier_pctnet: PCT-Net CNN (MPL-2.0)
+
+
+def harmonize(image, mask, prefix="atelier_harmonize"):
+    """The pasted object (`mask`, white) of the uploaded `image` takes the light and colour of
+    the rest of the picture (PCT-Net, Krita Atelier's node); the result has the image's size."""
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    msk = g.add("LoadImageMask", image=mask, channel="red")
+    out = g.add(HARMONIZE_NODE, image=g.out(img), mask=g.out(msk))
+    g.add("SaveImage", images=g.out(out), filename_prefix=prefix)
+    return g.nodes
+
+
 BIREFNET_NODE = "AtelierBiRefNet"  # comfyui_nodes/atelier_birefnet, BiRefNet_HR-matting (MIT)
 BIREFNET_RESOLUTION = 1024  # a multiple of 32; 2048 is the model's training size
 
@@ -577,3 +623,92 @@ def sam3_detect_many(image, texts, threshold=SAM3_DEFAULT_THRESHOLD, refine_iter
         saved = g.add("SaveImage", images=g.out(masks), filename_prefix=f"{prefix}_{index}")
         outputs[text] = [encoded, detected, masks, saved]
     return g.nodes, outputs
+
+
+ICLIGHT_NODE = "LoadAndApplyICLightUnet"  # kijai/ComfyUI-IC-Light (Apache-2.0)
+ICLIGHT_FC = "iclight_sd15_fc.safetensors"  # lllyasviel/ic-light, models/diffusion_models
+ICLIGHT_FBC = "iclight_sd15_fbc.safetensors"
+ICLIGHT_CHECKPOINT = "Realistic_Vision_V5.1_fp16-no-ema.safetensors"  # SD 1.5, models/checkpoints
+ICLIGHT_FILES = (("LoadAndApplyICLightUnet", "model_path", ICLIGHT_FC),
+                 ("LoadAndApplyICLightUnet", "model_path", ICLIGHT_FBC),
+                 ("CheckpointLoaderSimple", "ckpt_name", ICLIGHT_CHECKPOINT))
+ICLIGHT_NEGATIVE = "lowres, bad anatomy, bad hands, cropped, worst quality, blurry, deformed"
+ICLIGHT_GREY = 0x7F7F7F  # the foreground model's background
+
+
+def iclight_relight(image, prompt, position, colour, width, height, seed, keep_background=False,
+                    steps=25, cfg=2.0, prefix="atelier_iclight", checkpoint=ICLIGHT_CHECKPOINT):
+    """IC-Light (SD 1.5) relights the subject of `image` (already `width` x `height`, multiples of
+    64), found by BiRefNet and set on grey. New light (fc): the light's gradient from `position`
+    (an IC-Light LightSource value, None for none) in `colour` ("#rrggbb") is the start and the
+    background is invented to match; keep_background (fbc): the photo's own background conditions
+    the light. Returns (graph, {"relit": SaveImage id, "matte": SaveImage id})."""
+    g = Graph()
+    img = g.add("LoadImage", image=image)
+    matte = g.add(BIREFNET_NODE, image=g.out(img), resolution=BIREFNET_RESOLUTION)
+    grey = g.add("EmptyImage", width=int(width), height=int(height), batch_size=1,
+                 color=ICLIGHT_GREY)
+    subject = g.add("ImageCompositeMasked", destination=g.out(grey), source=g.out(img), x=0, y=0,
+                    resize_source=False, mask=g.out(matte))
+    ckpt = g.add("CheckpointLoaderSimple", ckpt_name=checkpoint)
+    model = g.add(ICLIGHT_NODE, model=g.out(ckpt),
+                  model_path=ICLIGHT_FBC if keep_background else ICLIGHT_FC)
+    pos = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=prompt)
+    neg = g.add("CLIPTextEncode", clip=g.out(ckpt, 1), text=ICLIGHT_NEGATIVE)
+    foreground = g.add("VAEEncode", pixels=g.out(subject), vae=g.out(ckpt, 2))
+    inputs = dict(positive=g.out(pos), negative=g.out(neg), vae=g.out(ckpt, 2),
+                  foreground=g.out(foreground), multiplier=0.18215)
+    if keep_background:
+        inputs["opt_background"] = g.out(g.add("VAEEncode", pixels=g.out(img), vae=g.out(ckpt, 2)))
+    cond = g.add("ICLightConditioning", **inputs)
+    if position is not None and not keep_background:
+        light = g.add("LightSource", light_position=position, multiplier=1.0, start_color=colour,
+                      end_color="#000000", width=int(width), height=int(height))
+        latent, denoise = g.out(g.add("VAEEncode", pixels=g.out(light), vae=g.out(ckpt, 2))), 0.9
+    else:
+        latent, denoise = g.out(cond, 2), 1.0
+    sampled = g.add("KSampler", model=g.out(model), seed=int(seed), steps=int(steps), cfg=float(cfg),
+                    sampler_name="dpmpp_2m", scheduler="karras", positive=g.out(cond, 0),
+                    negative=g.out(cond, 1), latent_image=latent, denoise=denoise)
+    decoded = g.add("VAEDecode", samples=g.out(sampled), vae=g.out(ckpt, 2))
+    saves = {"relit": g.add("SaveImage", images=g.out(decoded), filename_prefix=prefix)}
+    grey_matte = g.add("MaskToImage", mask=g.out(matte))
+    saves["matte"] = g.add("SaveImage", images=g.out(grey_matte), filename_prefix=prefix + "_matte")
+    return g.nodes, saves
+
+
+LIGHT_TRANSFER_NODE = "AtelierLightTransfer"  # comfyui_nodes/atelier_lighttransfer (torch only)
+LIGHT_TRANSFER_EPS = 0.004  # edges weaker than about 0.06 on 0..1 are smoothed over
+
+
+def light_transfer(photo, relit, radius, eps=LIGHT_TRANSFER_EPS, prefix="atelier_light"):
+    """One graph: the plugin's light transfer node splits the uploaded relit picture's light and
+    the uploaded photo's detail along the photo's edges. Returns (graph, {"light": SaveImage id,
+    "detail": SaveImage id}); the detail is around mid grey, for Krita's Grain merge."""
+    g = Graph()
+    split = g.add(LIGHT_TRANSFER_NODE, photo=g.out(g.add("LoadImage", image=photo)),
+                  relit=g.out(g.add("LoadImage", image=relit)), radius=int(radius),
+                  eps=float(eps))
+    saves = {"light": g.add("SaveImage", images=g.out(split, 0), filename_prefix=prefix),
+             "detail": g.add("SaveImage", images=g.out(split, 1),
+                             filename_prefix=prefix + "_detail")}
+    return g.nodes, saves
+
+
+JUDGE_NODE = "AtelierJudge"  # comfyui_nodes/atelier_judge (torch; InsightFace for identity)
+
+
+def judge(original, variants, mask):
+    """One graph: the quality judge's measures of each uploaded variant against the uploaded
+    original inside the uploaded grey region `mask`; the node shows them as JSON under
+    "measures"."""
+    if not variants:
+        raise ValueError("the judge needs at least one variant")
+    g = Graph()
+    base = g.add("LoadImage", image=original)
+    batch = g.out(g.add("LoadImage", image=variants[0]))
+    for name in variants[1:]:
+        batch = g.out(g.add("ImageBatch", image1=batch, image2=g.out(g.add("LoadImage", image=name))))
+    region = g.add("ImageToMask", image=g.out(g.add("LoadImage", image=mask)), channel="red")
+    g.add(JUDGE_NODE, original=g.out(base), candidates=batch, mask=g.out(region))
+    return g.nodes

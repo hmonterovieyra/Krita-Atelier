@@ -6,8 +6,15 @@ import os
 import traceback
 
 FAKE_COLORS = {"generate": (30, 90, 200), "remove": (200, 40, 40), "expand": (40, 200, 90),
-               "upscale": (250, 220, 20), "refine": (150, 60, 160), "cleanup": (90, 200, 120)}
+               "upscale": (250, 220, 20), "refine": (150, 60, 160), "cleanup": (90, 200, 120),
+               "harmonize": (20, 100, 240)}
 PAINTERS_COLOR = (10, 200, 200)  # anything painted by the people's painting model
+LIGHT_COLOR = (70, 50, 140)  # the light of Light Lab's light transfer node (its detail is grey)
+# the fake face parser's classes, as shares of the crop: eyebrows, eyes, nose, both lips
+FACE_LABELS = {2: (0.25, 0.28, 0.42, 0.31), 3: (0.58, 0.28, 0.75, 0.31),
+               4: (0.28, 0.35, 0.40, 0.40), 5: (0.60, 0.35, 0.72, 0.40),
+               10: (0.46, 0.42, 0.54, 0.60), 12: (0.38, 0.70, 0.62, 0.74),
+               13: (0.38, 0.74, 0.62, 0.78)}
 
 
 class FakeEngine:
@@ -18,6 +25,11 @@ class FakeEngine:
     def __init__(self):
         self.uploads, self.graphs, self._results, self._sizes = [], [], {}, {}
         self.sam_error = None  # e.g. SAM's no-match message: the detection graph fails with it
+        # SAM's objects as (x, y, w, h) fractions of the image; None: one box in the middle half
+        self.sam_boxes = None
+        self.nodes = set()  # the optional nodes this server has (has_node), e.g. AtelierPCTNet
+        self.harmonize_error = None  # the AtelierPCTNet graph fails with it (weights missing)
+        self.face_labels = FACE_LABELS  # what the fake face parser finds
         self.camera = {"roll": 10.0, "pitch": 0.0, "focal": 500.0, "vfov": 60.0}  # GeoCalib's
         self.text_error = None  # e.g. ComfyUI without the AtelierGeoCalib node
 
@@ -32,6 +44,13 @@ class FakeEngine:
 
     def depth3_models(self):
         return list(getattr(self, "depth3", []))  # no DA3, unless a test installs it
+
+    def has_node(self, node):
+        return node in getattr(self, "nodes", ())  # none, unless a test installs some
+
+    def iclight_missing(self):
+        from krita_atelier.comfyui import workflows as wf
+        return list(getattr(self, "iclight_absent", [f[2] for f in wf.ICLIGHT_FILES]))
 
     def upload(self, path, name=None):
         from PyQt5.QtGui import QImage
@@ -54,6 +73,8 @@ class FakeEngine:
                 self.on_step(step, steps)
         prompts = [n["inputs"]["text"] for n in graph.values() if n["class_type"] == "CLIPTextEncode"]
         self.graphs.append({"types": sorted(types), "prompts": prompts,
+                            "loads": [n["inputs"]["image"] for n in graph.values()
+                                      if n["class_type"] == "LoadImage"],
                             "inputs": {k: _plain(v) for k, v in types.items()},
                             "denoises": sorted(n["inputs"]["denoise"] for n in graph.values()
                                                if n["class_type"] == "KSampler")})
@@ -63,19 +84,44 @@ class FakeEngine:
         if "SAM3_Detect" in types:  # a white box in the middle, like a segmented subject
             from PyQt5.QtGui import QColor
             w, h = self._sizes[types["LoadImage"]["image"]]
-            mask = QImage(w, h, QImage.Format_Grayscale8)
-            mask.fill(QColor(0, 0, 0))
-            for yy in range(h // 4, h * 3 // 4):
-                for xx in range(w // 4, w * 3 // 4):
-                    mask.setPixelColor(xx, yy, QColor(255, 255, 255))
+            saved = []
+            for fx, fy, fw, fh in self.sam_boxes or [(0.25, 0.25, 0.5, 0.5)]:
+                mask = QImage(w, h, QImage.Format_Grayscale8)
+                mask.fill(QColor(0, 0, 0))
+                for yy in range(round(fy * h), round((fy + fh) * h)):
+                    for xx in range(round(fx * w), round((fx + fw) * w)):
+                        mask.setPixelColor(xx, yy, QColor(255, 255, 255))
+                data = QByteArray()
+                buf = QBuffer(data)
+                buf.open(QIODevice.WriteOnly)
+                mask.save(buf, "PNG")
+                key = f"fake-mask-{len(self._results)}.png"
+                self._results[key] = bytes(data)
+                saved.append({"filename": key})
+            return saved
+        if "AtelierFaceParse" in types:  # a face's class map at the crop's size (CelebAMask-HQ)
+            from PyQt5.QtGui import QColor
+            w, h = self._sizes[types["LoadImage"]["image"]]
+            labels = QImage(w, h, QImage.Format_Grayscale8)
+            labels.fill(QColor(1, 1, 1))  # skin
+            for cls, (x0, y0, x1, y1) in self.face_labels.items():
+                for yy in range(int(y0 * h), int(y1 * h)):
+                    for xx in range(int(x0 * w), int(x1 * w)):
+                        labels.setPixelColor(xx, yy, QColor(cls, cls, cls))
             data = QByteArray()
             buf = QBuffer(data)
             buf.open(QIODevice.WriteOnly)
-            mask.save(buf, "PNG")
-            key = f"fake-mask-{len(self._results)}.png"
+            labels.save(buf, "PNG")
+            key = f"fake-labels-{len(self._results)}.png"
             self._results[key] = bytes(data)
             return [{"filename": key}]
-        if "ReActorFaceSwap" in types:  # the target image keeps its size, the faces change
+        if "AtelierPCTNet" in types and self.harmonize_error:
+            from krita_atelier.comfyui.client import ComfyError
+            raise ComfyError(self.harmonize_error)
+        if "AtelierPCTNet" in types:  # the crop keeps its size; a flat colour marks the result
+            w, h = self._sizes[types["LoadImage"]["image"]]
+            kind = "harmonize"
+        elif "ReActorFaceSwap" in types:  # the target image keeps its size, the faces change
             target = next(n for n in graph.values() if n["class_type"] == "ReActorFaceSwap")
             w, h = self._sizes[graph[target["inputs"]["input_image"][0]]["inputs"]["image"]]
             kind = "refine"
@@ -122,6 +168,9 @@ class FakeEngine:
     def download(self, image):
         return self._results[image["filename"]]
 
+    def has_node(self, node):
+        return node in self.nodes
+
     def run_text(self, graph, key, timeout=600):
         """Like Krita Atelier's GeoCalib node: the camera as JSON under `key`."""
         import json as _json
@@ -133,6 +182,11 @@ class FakeEngine:
                                                                .get("image"), ()))})
         if self.text_error:
             raise ComfyError(self.text_error)
+        if "AtelierJudge" in types:  # the quality judge: `judge_identity` per variant
+            batch = sum(n["class_type"] == "LoadImage" for n in graph.values()) - 2
+            identity = list(getattr(self, "judge_identity", [0.5] * batch))
+            return [_json.dumps([{"identity": v, "seam": 0.0, "drift": 0.0}
+                                 for v in identity[:batch]])]
         return [_json.dumps(self.camera)]
 
     def run_nodes(self, graph, timeout=600):
@@ -141,6 +195,8 @@ class FakeEngine:
         if self.sam_error:
             detect = next(nid for nid, n in graph.items() if n["class_type"] == "SAM3_Detect")
             return NodeResults({}, (detect, self.sam_error))
+        if any(n["class_type"] == "AtelierLightTransfer" for n in graph.values()):
+            return NodeResults(self._light_transfer(graph))  # Light Lab: light and detail
         if any(n["class_type"] == "INPAINT_InpaintWithModel" for n in graph.values()):
             return NodeResults(self._mat(graph))  # Clean up: one filled image per tile
         images = self.run(graph, timeout)
@@ -168,6 +224,30 @@ class FakeEngine:
             buf.open(QIODevice.WriteOnly)
             img.save(buf, "PNG")
             key = f"fake-tile-{len(self._results)}.png"
+            self._results[key] = bytes(data)
+            outputs[nid] = [{"filename": key}]
+        return outputs
+
+    def _light_transfer(self, graph):
+        """The light is flat LIGHT_COLOR and the detail flat mid grey, at the photo's size."""
+        from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+        from PyQt5.QtGui import QColor, QImage
+        types = {n["class_type"]: n["inputs"] for n in graph.values()}
+        self.graphs.append({"types": sorted(types), "prompts": [], "denoises": [],
+                            "inputs": {k: _plain(v) for k, v in types.items()}})
+        node = types["AtelierLightTransfer"]
+        w, h = self._sizes[graph[node["photo"][0]]["inputs"]["image"]]
+        outputs = {}
+        for nid, save in graph.items():
+            if save["class_type"] != "SaveImage":
+                continue
+            img = QImage(w, h, QImage.Format_ARGB32)
+            img.fill(QColor(*(LIGHT_COLOR if save["inputs"]["images"][1] == 0 else (128,) * 3)))
+            data = QByteArray()
+            buf = QBuffer(data)
+            buf.open(QIODevice.WriteOnly)
+            img.save(buf, "PNG")
+            key = f"fake-light-{len(self._results)}.png"
             self._results[key] = bytes(data)
             outputs[nid] = [{"filename": key}]
         return outputs
@@ -201,7 +281,8 @@ def pixel(node, x, y):
 
 
 def recipes(kra):
-    folder = os.path.splitext(kra)[0] + ".atelier"
+    from krita_atelier import export_names
+    folder = str(export_names.recipe_folder(kra, export_names.pictures_dir()))
     if not os.path.isdir(folder):
         return []
     return [json.load(open(os.path.join(folder, f))) for f in sorted(os.listdir(folder))]
@@ -494,9 +575,44 @@ def build(out_dir):
         "reds": reds, "centre": lora_engine.uploads[0]["centre"],
         "params": {k: lora_result.recipe.params.get(k) for k in ("fill", "remover", "instruction")},
         "layers": [lora_result.layer.name()]}
+    # with slopshop's erase-v1 LoRA installed (preferred over fal's): the photo as it is and the
+    # mark as image 2, white where to erase; nothing named
+    class EraseKlein(LoraKlein):
+        def loras(self):
+            return [wf_mod.REMOVE_LORA, wf_mod.ERASE_LORA]
+
+    erase_engine = EraseKlein()
+    erase_result = kl.edit_marked(edit_doc, mark_sel, "remove", "", fill=True, seed=2,
+                                  engine=erase_engine, settings=settings)
+    second = erase_engine.images[1]
+    res["klein"]["remove_fill_erase"] = {
+        "prompts": [g["prompts"][0] for g in erase_engine.graphs],
+        "lora": erase_engine.graphs[0]["inputs"].get("LoraLoaderModelOnly"),
+        "uploads": [[i.width(), i.height()] for i in erase_engine.images],
+        "centre": erase_engine.uploads[0]["centre"],
+        "mask": [second.pixelColor(second.width() // 2, second.height() // 2).red(),
+                 second.pixelColor(2, 2).red()],
+        "params": {k: erase_result.recipe.params.get(k) for k in ("fill", "remover", "instruction")},
+        "layers": [erase_result.layer.name()],
+        "can_erase": [kl.can_erase(erase_engine), kl.can_erase(lora_engine),
+                      kl.can_erase(klein_engine)]}
     klein_step("remove_fill_with", lambda: kl.edit_marked(
         edit_doc, mark_sel, "remove", "the green wall", fill=True, seed=2, engine=klein_engine,
         settings=settings))
+    # Fix limbs: the mark is erased with MAT inside the Klein graph, then drawn from the text
+    limbs = []
+    klein_step("limbs", lambda: limbs.append(kl.fix_limbs(
+        edit_doc, mark_sel, "both arms raised", seed=2, engine=klein_engine,
+        settings=settings)) or limbs[-1])
+    limbs_graph = klein_engine.graphs[-1]["inputs"]
+    res["klein"]["limbs"].update(
+        mat=limbs_graph.get("INPAINT_LoadInpaintModel", {}).get("model_name"),
+        hole=limbs_graph.get("LoadImageMask", {}).get("image", ""),
+        erased_with=limbs[-1].recipe.params.get("erased_with"))
+    res["klein"]["limbs_without_text"] = capture(lambda: kl.fix_limbs(
+        edit_doc, mark_sel, "  ", engine=klein_engine, settings=settings))
+    res["klein"]["limbs_no_selection"] = capture(lambda: kl.fix_limbs(
+        edit_doc, None, "both arms raised", engine=klein_engine, settings=settings))
     klein_step("replace", lambda: kl.edit_marked(edit_doc, mark_sel, "replace", "a blue vase",
                                                  references=[red], seed=2, engine=klein_engine,
                                                  settings=settings))
@@ -580,6 +696,81 @@ def build(out_dir):
         "layer_opacity": soft.layers[0].opacity(),
         "recipe_strength": soft.recipe.params.get("strength")}
     group.setVisible(False)
+
+    # the keep LoRA installed: Klein itself paints less of the style (no group, full opacity)
+    class KeepKlein(FakeEngine):
+        def loras(self):
+            return [wf_mod.KEEP_LORA]
+
+    keep_engine = KeepKlein()
+    kept = kl.mix(edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0, region="")],
+                  seed=3, engine=keep_engine, settings=settings, strength=0.6)
+    for layer in kept.layers:
+        layer.setVisible(False)
+    edit_doc.refreshProjection()
+    full = kl.mix(edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0, region="")],
+                  seed=3, engine=keep_engine, settings=settings)
+    res["klein"]["mix_keep"] = {
+        "parent": kept.layers[0].parentNode().name() if kept.layers[0].parentNode() else None,
+        "layer_opacity": kept.layers[0].opacity(),
+        "loras": [(g["inputs"]["LoraLoaderModelOnly"]["lora_name"],
+                   g["inputs"]["LoraLoaderModelOnly"]["strength_model"])
+                  for g in keep_engine.graphs if "LoraLoaderModelOnly" in g["inputs"]],
+        "recipe": (kept.recipe.params.get("strength"), kept.recipe.params.get("keep_lora"),
+                   full.recipe.params.get("keep_lora"))}
+    for layer in full.layers:
+        layer.setVisible(False)
+    edit_doc.refreshProjection()
+
+    # Back to photo, Modify and Integrate: the same strength through the keep LoRA, else the
+    # result layer's opacity
+    def strength_probe(engine, call):
+        before = len(engine.graphs)
+        result = call()
+        node = "LoraLoaderModelOnly"
+        out = {"loras": [[g["inputs"][node]["lora_name"], g["inputs"][node]["strength_model"]]
+                         for g in engine.graphs[before:] if node in g["inputs"]],
+               "opacity": result.layer.opacity(),
+               "keep": result.recipe.params.get("keep_lora"),
+               "strength": result.recipe.params.get("strength")}
+        result.layer.setVisible(False)
+        edit_doc.refreshProjection()
+        return out
+
+    probe_sel = Selection()
+    probe_sel.select(100, 50, 60, 40, 255)
+    res["klein"]["edit_keep"] = strength_probe(keep_engine, lambda: kl.edit(
+        edit_doc, "make it a photo", seed=3, engine=keep_engine, settings=settings, strength=0.6))
+    res["klein"]["edit_no_keep"] = strength_probe(klein_engine, lambda: kl.edit(
+        edit_doc, "make it a photo", seed=3, engine=klein_engine, settings=settings, strength=0.6))
+    res["klein"]["marked_keep"] = strength_probe(keep_engine, lambda: kl.edit_marked(
+        edit_doc, probe_sel, "modify", "make it red", seed=3, engine=keep_engine,
+        settings=settings, strength=0.55))
+    res["klein"]["marked_no_keep"] = strength_probe(klein_engine, lambda: kl.edit_marked(
+        edit_doc, probe_sel, "modify", "make it red", seed=3, engine=klein_engine,
+        settings=settings, strength=0.55))
+    res["klein"]["bad_edit_strength"] = capture(lambda: kl.edit(
+        edit_doc, "x", engine=keep_engine, settings=settings, strength=0))
+    # a public-domain painter: a detail of their real painting goes in as image 2
+    from PyQt5.QtGui import QImage
+    from krita_atelier.catalog import paintings
+    detail = QImage(paintings.patch_path(paintings.for_technique("vincent_van_gogh")))
+
+    def painter_mix(**kwargs):
+        n_uploads = len(klein_engine.uploads)
+        result = kl.mix(edit_doc, [SimpleNamespace(technique="vincent_van_gogh", weight=1.0,
+                                                   region="")],
+                        seed=3, engine=klein_engine, settings=settings, **kwargs)
+        for layer in result.layers:
+            layer.setVisible(False)
+        edit_doc.refreshProjection()
+        return {"uploads": [u["size"] for u in klein_engine.uploads[n_uploads:]],
+                "loads": len(klein_engine.graphs[-1]["loads"]),
+                "prompt": klein_engine.graphs[-1]["prompts"][0],
+                "painting": result.recipe.params["techniques"][0].get("painting")}
+    res["klein"]["mix_painting"] = painter_mix()
+    res["klein"]["mix_painting"]["detail_size"] = [detail.width(), detail.height()]
+    res["klein"]["mix_no_painting"] = painter_mix(use_paintings=False)
     res["klein"]["bad_strength"] = capture(lambda: kl.mix(
         edit_doc, [SimpleNamespace(technique="watercolor", weight=1.0, region="")],
         engine=klein_engine, settings=settings, strength=0))
@@ -598,10 +789,13 @@ def build(out_dir):
     edit_doc.close()
     res["integrate"] = _integrate(settings)
     res["cleanup"] = _cleanup(settings)
+    res["develop_klein"] = _develop_klein(settings)
     res["points"] = _points(settings)
     res["straighten"] = _straighten(settings)
     res["remove_shadow"] = _remove_shadow()
     res["integrate_layer"] = _integrate_layer()
+    res["consume"] = _consume()
+    res["small_bugs"] = _small_bugs()
     return res
 
 
@@ -640,6 +834,28 @@ def _integrate(settings):
         "positive": graph["prompts"][0], "negative": graph["prompts"][1],
         "recipe": [result.recipe.operation, result.recipe.params.get("colour"),
                    result.recipe.params.get("light_from"), result.recipe.params.get("strength")]}
+    out["sdxl"]["colour_method"] = result.recipe.params.get("colour_method")
+    # PCT-Net in ComfyUI: the colour step is its harmonization, dosed by the colour amount; when
+    # it fails (weights missing) the colour match does it, and the recipe says why
+    harmonized = {}
+    for case, amount, error in (("full", 1.0, None), ("half", 0.5, None),
+                                ("failed", 1.0, "ComfyUI job failed: PCT-Net weights not found")):
+        hdoc = new_document(f"integrate-pct-{case}", 120, 100)
+        wb_nodes.add_paint_layer(hdoc, hdoc.rootNode(), "Object", square,
+                                 above=hdoc.rootNode().childNodes()[0])
+        hengine = FakeEngine()
+        hengine.nodes = {"AtelierPCTNet"}
+        hengine.harmonize_error = error
+        hresult = integrate(hdoc, sel, "a yellow box", light_from="right", colour=amount,
+                            strength=0.4, seed=5, engine=hengine, settings=settings)
+        hcolour = _named(hdoc, "Integrated colour")
+        harmonized[case] = {"inside": pixel(hcolour, 60, 40)[:3],
+                            "graph": [g["types"] for g in hengine.graphs
+                                      if "AtelierPCTNet" in g["types"]] != [],
+                            "method": hresult.recipe.params.get("colour_method"),
+                            "fallback": hresult.recipe.params.get("colour_fallback")}
+        hdoc.close()
+    out["harmonize"] = harmonized
     # a contact shadow: lit from the left, cast to the right on the ground, never on the object
     shaded = new_document("integrate-shadow", 200, 100)
     wb_nodes.add_paint_layer(shaded, shaded.rootNode(), "Object", square.copy(0, 0, 120, 100),
@@ -672,8 +888,97 @@ def _integrate(settings):
     return out
 
 
+def _develop_klein(settings):
+    """Develop with Klein: goals and sliders as a prompt; only Klein's light is kept, under the
+    live develop group, which then fine-tunes it."""
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.imaging.tone import Develop
+    from krita_atelier.operations import develop
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    doc = new_document("develop-klein", 600, 400)
+    photo = QImage(600, 400, QImage.Format_ARGB32)
+    photo.fill(QColor(90, 100, 110))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    engine = FakeEngine()
+    plain = develop.develop_klein(doc, ["hdr"], Develop(), seed=2, engine=engine,
+                                  settings=settings)
+    out["plain"] = {"top": top_names(doc)[-1], "children": [c.name() for c in plain.layer.childNodes()],
+                    "operation": plain.recipe.operation, "model": plain.recipe.checkpoint,
+                    "prompt": engine.graphs[0]["prompts"][0]}
+    develop.apply(doc, Develop(shadows=30))
+    again = develop.develop_klein(doc, ["sky"], Develop(shadows=40, detail=20), seed=3,
+                                  engine=engine, settings=settings)
+    out["under_live"] = {"order": top_names(doc), "goals": again.recipe.params["goals"],
+                         "prompt": [g for g in engine.graphs if g["prompts"]][-1]["prompts"][0]}
+    out["nothing"] = capture(lambda: develop.develop_klein(doc, [], Develop(detail=50),
+                                                           engine=engine, settings=settings))
+    doc.close()
+    return out
+
+
+def top_names(doc):
+    return [n.name() for n in doc.rootNode().childNodes() if n.type() != "selectionmask"]
+
+
+def _cleanup_klein(settings):
+    """Remove clutter with Klein: told what to remove, no mask; what it changed limits the layer."""
+    from PyQt5.QtGui import QColor, QImage
+    from krita_atelier.operations import cleanup
+    from krita_atelier.workbench import nodes as wb_nodes
+    out = {}
+    # the change mask: a dark pole and a faint 1 px cable Klein took away are in it, the sky is
+    # not, though Klein drew the whole sky a little lighter; its colour is matched to the photo's
+    before = QImage(400, 200, QImage.Format_ARGB32)
+    before.fill(QColor(120, 160, 220))
+    after = QImage(400, 200, QImage.Format_ARGB32)
+    after.fill(QColor(136, 174, 232))  # lighter: the pasted sky showed the pole's silhouette
+    for y in range(200):
+        for x in range(180, 220):
+            before.setPixelColor(x, y, QColor(40, 35, 30))
+    for x in range(400):
+        before.setPixelColor(x, 40, QColor(88, 122, 182))  # a faint thin cable
+    matched, mask, share = cleanup.changes(before, after)
+    value = lambda x, y: QColor(mask.pixel(x, y)).red()  # noqa: E731
+    colour = lambda x, y: list(QColor(matched.pixel(x, y)).getRgb()[:3])  # noqa: E731
+    out["change"] = {"pole": value(200, 100), "edge": value(178, 100), "sky": value(20, 120),
+                     "far": value(300, 120), "cable": value(60, 40), "share": round(share, 2),
+                     "pole_colour": colour(200, 100), "cable_colour": colour(60, 40)}
+    out["unchanged"] = cleanup.changes(before, before.copy())[2]
+    doc = new_document("cleanup-klein", 1200, 500)
+    photo = QImage(1200, 500, QImage.Format_ARGB32)
+    photo.fill(QColor(120, 160, 220))
+    wb_nodes.add_paint_layer(doc, doc.rootNode(), "Photo", photo)
+    engine = FakeEngine()
+    result = cleanup.remove_with_klein(doc, ["poles", "cables"], " a red kiosk ", seed=5,
+                                       engine=engine, settings=settings)
+    graph = engine.graphs[-1]
+    area = result.layer.childNodes()[0]
+    out["result"] = {"layer": result.layer.name(),
+                     "children": [c.name() for c in result.layer.childNodes()],
+                     "pixel": pixel(result.layer, 600, 250)[:3],
+                     "area": bytes(area.pixelData(600, 250, 1, 1))[0],
+                     "prompt": graph["prompts"][0], "operation": result.recipe.operation,
+                     "model": result.recipe.checkpoint, "things": result.recipe.params["things"],
+                     "changed": result.recipe.params["changed_share"], "seed": result.recipe.seed}
+    out["nothing_ticked"] = capture(lambda: cleanup.remove_with_klein(doc, [], " ", engine=engine,
+                                                                     settings=settings))
+    doc.close()
+    # Klein gave the photo back as it was: no layer, a readable refusal
+    same = new_document("cleanup-same", 300, 200)
+    flat = QImage(300, 200, QImage.Format_ARGB32)
+    flat.fill(QColor(*FAKE_COLORS["generate"]))  # the fake Klein's own colour
+    wb_nodes.add_paint_layer(same, same.rootNode(), "Photo", flat)
+    layers = len(same.rootNode().childNodes())
+    out["same"] = {"error": capture(lambda: cleanup.remove_with_klein(
+        same, ["poles"], engine=FakeEngine(), settings=settings)),
+        "layers_added": len(same.rootNode().childNodes()) - layers}
+    same.close()
+    return out
+
+
 def _cleanup(settings):
-    """Clean up the photo: find paints the cleanup mark, clean fills it with MAT in tiles."""
+    """Remove clutter: find paints the cleanup mark, clean fills it with MAT in tiles."""
     from krita import Selection
     from PyQt5.QtGui import QColor, QImage
     from krita_atelier.operations import cleanup, mark as mk
@@ -745,7 +1050,20 @@ def _cleanup(settings):
     out["lama"] = {"graph": engine.graphs[-1]["fill_model"], "recipe": lama.recipe.checkpoint,
                    "filled": pixel(lama.layer, 30, 30)[:3], "default_recipe": default.recipe.checkpoint}
     engine.fills = []
+    # Remove with Klein, "Cover and fill" and nothing named: Clean up's fill on the remove mark
+    # (Klein kept the flat grey patch as an object on a real photo)
+    doc.setSelection(corner)
+    mk.mark_from_selection(doc, "remove")
+    removed = cleanup.clean(doc, mk.mask_selection(doc, "remove"), engine=engine,
+                            settings=settings, operation="remove",
+                            layer=("Removed object", "Removed area"))
+    out["as_remove"] = {"layer": removed.layer.name(),
+                        "children": [c.name() for c in removed.layer.childNodes()],
+                        "operation": removed.recipe.operation,
+                        "filled": pixel(removed.layer, 30, 30)[:3],
+                        "remove_mark_left": mk.find_mark(doc, "remove") is not None}
     doc.close()
+    out["klein"] = _cleanup_klein(settings)
     wide = new_document("cleanup-wide", 2200, 300)
     wb_nodes.add_paint_layer(wide, wide.rootNode(), "Photo", photo.scaled(2200, 300))
     sel = Selection()
@@ -913,6 +1231,115 @@ def _bounds(node):
 
 def _named(doc, name):
     return next(n for n in doc.rootNode().childNodes() if n.name() == name)
+
+
+def _consume():
+    """A job consumes the area it used: its mark (deleted), or the selection when there was no
+    visible mark (deselected, the mark the user hid kept); the unused one stays."""
+    from krita import Selection
+    from krita_atelier.operations import mark as mk
+    from krita_atelier.operations.jobs import OperationSettings
+    from krita_atelier.operations.remove_object import remove
+    settings = OperationSettings(steps=3, save_recipes=False)
+    out = {}
+    for case in ("selection", "mark"):
+        doc = new_document(f"consume-{case}", 200, 160)
+        sel = Selection()
+        sel.select(20, 20, 40, 40, 255)
+        doc.setSelection(sel)
+        mk.mark_from_selection(doc, "remove")  # a painted mark (the selection is gone)
+        if case == "selection":
+            mk.find_mark(doc, "remove").setVisible(False)  # hidden: the selection is the area
+        other = Selection()
+        other.select(100, 60, 50, 50, 255)
+        doc.setSelection(other)
+        remove(doc, mk.mask_selection(doc, "remove"), seed=1, engine=FakeEngine(),
+               settings=settings)
+        left = mk.find_mark(doc, "remove")
+        out[case] = {"mark_left": left is not None,
+                     "selection_left": mk.mask_io.active_selection(doc) is not None}
+        doc.close()
+    return out
+
+
+def _small_bugs():
+    """Enhance details leaves nothing half done when a region fails; Integrate keeps its result
+    when only the contact shadow fails; a mark moved into a group is still the mark."""
+    from krita import Selection
+    from krita_atelier.operations import details, integrate, masked
+    from krita_atelier.operations import mark as mk
+    from krita_atelier.operations.jobs import OperationSettings
+    settings = OperationSettings(steps=3, save_recipes=False)
+    out = {}
+    doc = new_document("details-fail", 200, 160)
+    two = Selection()
+    two.select(10, 10, 30, 30, 255)
+    doc.setSelection(two)
+    mk.mark_from_selection(doc, "details")
+    two.select(140, 100, 30, 30, 255)
+    doc.setSelection(two)
+    mk.mark_from_selection(doc, "details")  # two separate painted areas: two regions
+    real = masked.inpaint_selection
+    calls = []
+
+    def second_fails(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("ComfyUI job failed: out of memory")
+        return real(*args, **kwargs)
+
+    masked.inpaint_selection = second_fails
+    before = [n.name() for n in doc.rootNode().childNodes()]
+    try:
+        details.enhance_marked(doc, mk.mask_selection(doc, "details"), "hand", engine=FakeEngine(),
+                               settings=settings)
+        out["details_error"] = None
+    except RuntimeError as exc:
+        out["details_error"] = str(exc)
+    finally:
+        masked.inpaint_selection = real
+    out["details_layers_added"] = [n.name() for n in doc.rootNode().childNodes()
+                                   if n.name() not in before]
+    out["details_mark_kept"] = mk.find_mark(doc, "details") is not None
+    doc.close()
+
+    doc = new_document("integrate-shadow", 200, 160)
+    area = Selection()
+    area.select(60, 40, 40, 80, 255)
+    doc.setSelection(area)
+    mk.mark_from_selection(doc, "integrate")
+    real_shadow = integrate._shadow_layer
+    integrate._shadow_layer = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no shadow"))
+    try:
+        result = integrate.integrate(doc, mk.mask_selection(doc, "integrate"), "a chair",
+                                     colour=0, engine=FakeEngine(), settings=settings,
+                                     contact_shadow=True)
+        out["integrate"] = {"layer": result.layer.name(),
+                            "warned": any("shadow" in w for w in result.warnings)}
+    except Exception as exc:  # noqa: BLE001 - reported to the test
+        out["integrate"] = {"error": str(exc)}
+    finally:
+        integrate._shadow_layer = real_shadow
+    doc.close()
+
+    doc = new_document("mark-in-group", 120, 80)
+    area = Selection()
+    area.select(10, 10, 20, 20, 255)
+    doc.setSelection(area)
+    node = mk.mark_from_selection(doc, "remove")
+    group = doc.createGroupLayer("My group")
+    doc.rootNode().addChildNode(group, None)
+    clone = node.duplicate()
+    node.remove()
+    group.addChildNode(clone, None)
+    doc.refreshProjection()
+    out["group"] = {"found": mk.find_mark(doc, "remove") is not None,
+                    "area": mk.mask_selection(doc, "remove") is not None,
+                    "helper": any(n.name() == clone.name() for n in mk.helpers(doc))}
+    mk.ensure_mark(doc, "remove")
+    out["group"]["marks"] = len(mk.marks(doc))  # no second mark made next to it
+    doc.close()
+    return out
 
 
 def __main__(args):

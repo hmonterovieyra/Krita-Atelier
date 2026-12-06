@@ -9,6 +9,10 @@ def by_type(graph, class_type):
     return [(nid, n) for nid, n in graph.items() if n["class_type"] == class_type]
 
 
+def node_id(graph, class_type):
+    return one(graph, class_type)[0]
+
+
 def one(graph, class_type):
     nodes = by_type(graph, class_type)
     assert len(nodes) == 1, f"expected one {class_type}, got {len(nodes)}"
@@ -143,6 +147,31 @@ class DepthGuideTest(unittest.TestCase):
                                  guides=[wf.DepthGuide("room.png", strength=strength)])
 
 
+class KleinEraseTest(unittest.TestCase):
+    def test_the_mark_is_erased_before_klein_sees_the_picture(self):
+        g = wf.klein_edit(wf.Klein(seed=5), "draw", 1024, 768, ["crop.png"], exact=1,
+                          erase="mask.png")
+        _, fill = one(g, "INPAINT_InpaintWithModel")
+        self.assertEqual(source(g, fill["inputs"]["inpaint_model"]), "INPAINT_LoadInpaintModel")
+        self.assertEqual(one(g, "INPAINT_LoadInpaintModel")[1]["inputs"]["model_name"],
+                         wf.MAT_MODEL)
+        self.assertEqual(g[fill["inputs"]["image"][0]]["inputs"]["image"], "crop.png")
+        mask = g[fill["inputs"]["mask"][0]]
+        self.assertEqual((mask["class_type"], mask["inputs"]["image"], mask["inputs"]["channel"]),
+                         ("LoadImageMask", "mask.png", "red"))
+        _, encode = one(g, "VAEEncode")
+        self.assertEqual(source(g, encode["inputs"]["pixels"]), "INPAINT_InpaintWithModel")
+
+    def test_only_the_picture_being_edited_is_erased(self):
+        g = wf.klein_edit(wf.Klein(seed=5), "draw", 1024, 768, ["crop.png", "ref.png"], exact=1,
+                          erase="mask.png")
+        self.assertEqual(len(by_type(g, "INPAINT_InpaintWithModel")), 1)
+
+    def test_without_erase_nothing_is_filled(self):
+        g = wf.klein_edit(wf.Klein(seed=5), "draw", 1024, 768, ["crop.png"], exact=1)
+        self.assertEqual(by_type(g, "INPAINT_InpaintWithModel"), [])
+
+
 class KleinEditTest(unittest.TestCase):
     def setUp(self):
         self.g = wf.klein_edit(wf.Klein(seed=5), "make it a watercolor", 1024, 768,
@@ -172,6 +201,18 @@ class KleinEditTest(unittest.TestCase):
             self.assertEqual(list(reversed(chain)), ["canvas.png", "ref_a.png", "ref_b.png"])
         texts = sorted(n["inputs"]["text"] for _, n in by_type(self.g, "CLIPTextEncode"))
         self.assertEqual(texts, ["", "make it a watercolor"])
+
+    def test_the_picture_being_edited_is_encoded_at_the_output_size(self):
+        # rescaled to one megapixel it landed on a grid 0.3 % larger than the output and Klein
+        # moved every edge by up to ~13 px of a 4032 px photo (doubled edges in Back to photo)
+        g = wf.klein_edit(wf.Klein(seed=5), "x", 1184, 880, ["canvas.png", "ref_a.png"], exact=1)
+        encoded = {}
+        for _, node in by_type(g, "VAEEncode"):
+            pixels = g[node["inputs"]["pixels"][0]]
+            loaded = pixels if pixels["class_type"] == "LoadImage" else g[pixels["inputs"]["image"][0]]
+            encoded[loaded["inputs"]["image"]] = pixels["class_type"]
+        self.assertEqual(encoded, {"canvas.png": "LoadImage", "ref_a.png": "ImageScaleToTotalPixels"})
+        self.assertEqual(len(by_type(self.g, "ImageScaleToTotalPixels")), 3)  # default: all scaled
 
     def test_distilled_sampling_at_the_requested_size(self):
         _, guider = one(self.g, "CFGGuider")
@@ -487,6 +528,21 @@ class Sam3Test(unittest.TestCase):
         self.assertEqual({g[saves[k]]["class_type"] for k in saves}, {"SaveImage"})
         self.assertEqual({n["inputs"]["image"] for _, n in by_type(g, "LoadImage")}, {"photo.png"})
 
+    def test_face_parse_labels_the_crop(self):
+        g = wf.face_parse("face.png")
+        node = one(g, "AtelierFaceParse")[1]["inputs"]
+        self.assertEqual(g[node["image"][0]]["inputs"]["image"], "face.png")
+        self.assertEqual(one(g, "SaveImage")[1]["inputs"]["images"][0],
+                         one(g, "AtelierFaceParse")[0])
+
+    def test_harmonize_runs_pct_net_on_the_crop_and_its_mask(self):
+        g = wf.harmonize("crop.png", "mask.png")
+        node = one(g, "AtelierPCTNet")[1]["inputs"]
+        self.assertEqual(g[node["image"][0]]["inputs"]["image"], "crop.png")
+        self.assertEqual(g[node["mask"][0]]["inputs"], {"image": "mask.png", "channel": "red"})
+        self.assertEqual(one(g, "SaveImage")[1]["inputs"]["images"][0],
+                         one(g, "AtelierPCTNet")[0])
+
     def test_birefnet_mattes_the_image_into_one_mask(self):
         g, save = wf.birefnet("crop.png")
         node = one(g, "AtelierBiRefNet")[1]["inputs"]
@@ -585,3 +641,79 @@ class FaceSwapTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IcLightWorkflowTest(unittest.TestCase):
+    def graph(self, **kw):
+        args = dict(image="photo.png", prompt="sunset light", position="Right Light",
+                    colour="#ff8a3c", width=1024, height=448, seed=7)
+        args.update(kw)
+        return wf.iclight_relight(**args)
+
+    def test_new_light_relights_the_subject_on_grey_from_its_gradient(self):
+        g, saves = self.graph()
+        self.assertEqual(one(g, "LoadAndApplyICLightUnet")[1]["inputs"]["model_path"],
+                         wf.ICLIGHT_FC)
+        self.assertEqual(one(g, "CheckpointLoaderSimple")[1]["inputs"]["ckpt_name"],
+                         wf.ICLIGHT_CHECKPOINT)
+        self.assertEqual(one(g, "AtelierBiRefNet")[1]["inputs"]["resolution"], 1024)
+        grey = one(g, "EmptyImage")[1]["inputs"]
+        self.assertEqual((grey["width"], grey["height"], grey["color"]), (1024, 448, 0x7F7F7F))
+        light = one(g, "LightSource")[1]["inputs"]
+        self.assertEqual((light["light_position"], light["start_color"], light["width"],
+                          light["height"]), ("Right Light", "#ff8a3c", 1024, 448))
+        cond = one(g, "ICLightConditioning")[1]["inputs"]
+        self.assertNotIn("opt_background", cond)
+        sampler = one(g, "KSampler")[1]["inputs"]
+        self.assertEqual((sampler["seed"], sampler["steps"], sampler["cfg"], sampler["denoise"]),
+                         (7, 25, 2.0, 0.9))
+        self.assertEqual(g[sampler["latent_image"][0]]["class_type"], "VAEEncode")
+        texts = [n["inputs"]["text"] for _, n in by_type(g, "CLIPTextEncode")]
+        self.assertIn("sunset light", texts)
+        self.assertEqual(sorted(saves), ["matte", "relit"])
+        self.assertEqual(g[g[saves["matte"]]["inputs"]["images"][0]]["class_type"], "MaskToImage")
+
+    def test_keep_background_uses_the_photo_s_background_and_starts_from_noise(self):
+        g, saves = self.graph(keep_background=True)
+        self.assertEqual(one(g, "LoadAndApplyICLightUnet")[1]["inputs"]["model_path"],
+                         wf.ICLIGHT_FBC)
+        self.assertIn("opt_background", one(g, "ICLightConditioning")[1]["inputs"])
+        self.assertEqual(by_type(g, "LightSource"), [])
+        sampler = one(g, "KSampler")[1]["inputs"]
+        self.assertEqual(sampler["denoise"], 1.0)
+        self.assertEqual(g[sampler["latent_image"][0]]["class_type"], "ICLightConditioning")
+
+    def test_a_front_or_back_light_has_no_gradient(self):
+        g, _ = self.graph(position=None)
+        self.assertEqual(by_type(g, "LightSource"), [])
+        self.assertEqual(one(g, "KSampler")[1]["inputs"]["denoise"], 1.0)
+
+
+class JudgeWorkflowTest(unittest.TestCase):
+    def test_the_variants_go_in_one_batch_with_the_original_and_the_region(self):
+        g = wf.judge("original.png", ["v1.png", "v2.png", "v3.png"], "mask.png")
+        node = one(g, "AtelierJudge")[1]["inputs"]
+        self.assertEqual(g[node["original"][0]]["inputs"]["image"], "original.png")
+        self.assertEqual(g[node["mask"][0]]["class_type"], "ImageToMask")
+        self.assertEqual(len(by_type(g, "ImageBatch")), 2)
+        loads = sorted(n["inputs"]["image"] for _, n in by_type(g, "LoadImage"))
+        self.assertEqual(loads, ["mask.png", "original.png", "v1.png", "v2.png", "v3.png"])
+
+    def test_one_variant_needs_no_batch_and_none_is_an_error(self):
+        g = wf.judge("o.png", ["v.png"], "m.png")
+        self.assertEqual(by_type(g, "ImageBatch"), [])
+        with self.assertRaises(ValueError):
+            wf.judge("o.png", [], "m.png")
+
+
+class LightTransferWorkflowTest(unittest.TestCase):
+    def test_the_relit_light_and_the_photo_s_detail_are_two_saves(self):
+        g, saves = wf.light_transfer("photo.png", "relit.png", 17)
+        node = g[node_id(g, wf.LIGHT_TRANSFER_NODE)]["inputs"]
+        loads = {g[node[key][0]]["inputs"]["image"] for key in ("photo", "relit")}
+        self.assertEqual(loads, {"photo.png", "relit.png"})
+        self.assertEqual((node["radius"], node["eps"]), (17, wf.LIGHT_TRANSFER_EPS))
+        self.assertEqual(sorted(saves), ["detail", "light"])
+        self.assertEqual(g[saves["light"]]["inputs"]["images"][1], 0)
+        self.assertEqual(g[saves["detail"]]["inputs"]["images"][1], 1)
+        self.assertEqual(len(by_type(g, "SaveImage")), 2)

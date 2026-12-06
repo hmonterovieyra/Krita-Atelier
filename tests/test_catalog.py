@@ -77,7 +77,10 @@ class CatalogSchemaTest(unittest.TestCase):
             for value in (style.name, style.name_es, style.period, style.description,
                           style.description_es, style.phrase):
                 self.assertText(value, where)
-            self.assertIn(style.category, ("movement", "technique"), where)
+            self.assertIn(style.category, ("movement", "technique", "popular"), where)
+            self.assertIn(style.group, ("",) + catalog.POPULAR_GROUPS, where)
+            if style.category == "popular":
+                self.assertTrue(style.group, where)
             self.assertTrue(style.keywords, where)
             for artist_id in style.artists:
                 self.assertIn(artist_id, self.cat.artists, where)
@@ -173,6 +176,25 @@ class CatalogCoverageTest(unittest.TestCase):
             self.assertEqual(self.cat.styles[technique_id].category, "technique", technique_id)
         self.assertIn("bande_dessinee", self.cat.artists["moebius"].movements)
         self.assertIn("halftone", self.cat.artists["roy_lichtenstein"].movements)
+
+    def test_popular_styles_by_group(self):
+        """The Popular tab's styles (odd/tasks/krita-atelier-popular-styles.md S1)."""
+        expected = {
+            "animation": ["pixar_3d", "disney_classic", "claymation", "tv_cartoon", "ghibli", "anime"],
+            "comics": ["american_comics", "bande_dessinee", "noir_comics", "manga", "argentine_strip",
+                       "peanuts_strip", "calvin_hobbes_strip"],
+            "games": ["gta_art", "minecraft", "zelda_botw", "fortnite", "borderlands", "nes_8bit",
+                      "ps1_lowpoly", "pixel_art", "cel_shading"],
+            "drawing": ["colored_pencil", "child_crayon", "felt_markers", "ballpoint_doodle",
+                        "chalkboard"],
+        }
+        for group, ids in expected.items():
+            for style_id in ids:
+                self.assertEqual(self.cat.styles[style_id].group, group, style_id)
+        for artist, style_id in (("herge", "bande_dessinee"), ("moebius", "bande_dessinee"),
+                                 ("jack_kirby", "american_comics"), ("frank_miller", "noir_comics"),
+                                 ("mike_mignola", "noir_comics"), ("akira_toriyama", "manga")):
+            self.assertIn(artist, self.cat.styles[style_id].artists)
 
     def test_load_is_cached(self):
         self.assertIs(catalog.load(), catalog.load())

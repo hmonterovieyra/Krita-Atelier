@@ -147,6 +147,31 @@ class DepthGuideTest(unittest.TestCase):
                                  guides=[wf.DepthGuide("room.png", strength=strength)])
 
 
+class KleinEraseTest(unittest.TestCase):
+    def test_the_mark_is_erased_before_klein_sees_the_picture(self):
+        g = wf.klein_edit(wf.Klein(seed=5), "draw", 1024, 768, ["crop.png"], exact=1,
+                          erase="mask.png")
+        _, fill = one(g, "INPAINT_InpaintWithModel")
+        self.assertEqual(source(g, fill["inputs"]["inpaint_model"]), "INPAINT_LoadInpaintModel")
+        self.assertEqual(one(g, "INPAINT_LoadInpaintModel")[1]["inputs"]["model_name"],
+                         wf.MAT_MODEL)
+        self.assertEqual(g[fill["inputs"]["image"][0]]["inputs"]["image"], "crop.png")
+        mask = g[fill["inputs"]["mask"][0]]
+        self.assertEqual((mask["class_type"], mask["inputs"]["image"], mask["inputs"]["channel"]),
+                         ("LoadImageMask", "mask.png", "red"))
+        _, encode = one(g, "VAEEncode")
+        self.assertEqual(source(g, encode["inputs"]["pixels"]), "INPAINT_InpaintWithModel")
+
+    def test_only_the_picture_being_edited_is_erased(self):
+        g = wf.klein_edit(wf.Klein(seed=5), "draw", 1024, 768, ["crop.png", "ref.png"], exact=1,
+                          erase="mask.png")
+        self.assertEqual(len(by_type(g, "INPAINT_InpaintWithModel")), 1)
+
+    def test_without_erase_nothing_is_filled(self):
+        g = wf.klein_edit(wf.Klein(seed=5), "draw", 1024, 768, ["crop.png"], exact=1)
+        self.assertEqual(by_type(g, "INPAINT_InpaintWithModel"), [])
+
+
 class KleinEditTest(unittest.TestCase):
     def setUp(self):
         self.g = wf.klein_edit(wf.Klein(seed=5), "make it a watercolor", 1024, 768,
@@ -176,6 +201,18 @@ class KleinEditTest(unittest.TestCase):
             self.assertEqual(list(reversed(chain)), ["canvas.png", "ref_a.png", "ref_b.png"])
         texts = sorted(n["inputs"]["text"] for _, n in by_type(self.g, "CLIPTextEncode"))
         self.assertEqual(texts, ["", "make it a watercolor"])
+
+    def test_the_picture_being_edited_is_encoded_at_the_output_size(self):
+        # rescaled to one megapixel it landed on a grid 0.3 % larger than the output and Klein
+        # moved every edge by up to ~13 px of a 4032 px photo (doubled edges in Back to photo)
+        g = wf.klein_edit(wf.Klein(seed=5), "x", 1184, 880, ["canvas.png", "ref_a.png"], exact=1)
+        encoded = {}
+        for _, node in by_type(g, "VAEEncode"):
+            pixels = g[node["inputs"]["pixels"][0]]
+            loaded = pixels if pixels["class_type"] == "LoadImage" else g[pixels["inputs"]["image"][0]]
+            encoded[loaded["inputs"]["image"]] = pixels["class_type"]
+        self.assertEqual(encoded, {"canvas.png": "LoadImage", "ref_a.png": "ImageScaleToTotalPixels"})
+        self.assertEqual(len(by_type(self.g, "ImageScaleToTotalPixels")), 3)  # default: all scaled
 
     def test_distilled_sampling_at_the_requested_size(self):
         _, guider = one(self.g, "CFGGuider")

@@ -31,6 +31,29 @@ class CategoriesTest(unittest.TestCase):
         self.assertEqual(clutter.category_of("barrier"), "cones")
         self.assertEqual(clutter.category_of("cloud"), "cloud")  # unknown: the concept itself
 
+    def test_klein_is_told_every_chosen_kind_and_the_users_own_words_in_catalog_order(self):
+        # Klein removes what it is told to over the whole photo, with no mask (checked on a real
+        # street: cables, poles and lamps went in one pass)
+        self.assertEqual(clutter.removal_things(["poles", "cables"], " the  red kiosk "),
+                         ["the power lines, electric cables and wires", "the utility poles",
+                          "the red kiosk"])
+        self.assertEqual(clutter.removal_things([], "a bin"), ["a bin"])
+        # "Remove the cars" left them; "vehicles" with what they are took them out
+        self.assertEqual(clutter.removal_things(["cars"]),
+                         ["the vehicles: parked cars, vans and motorbikes"])
+
+    def test_klein_is_told_to_keep_the_buildings_and_what_was_not_ticked(self):
+        # naming "the cars" as kept made Klein keep the cars it was told to remove
+        self.assertEqual(clutter.kept_things(["poles"]),
+                         ["the buildings", "the people", "the cars"])
+        self.assertEqual(clutter.kept_things(["people", "cars"]), ["the buildings"])
+
+    def test_klein_needs_something_to_remove(self):
+        with self.assertRaises(ValueError):
+            clutter.removal_things([], "  ")
+        with self.assertRaises(ValueError):
+            clutter.removal_things(["clouds"])
+
     def test_unknown_or_no_category_raises(self):
         with self.assertRaises(ValueError):
             clutter.concepts(["clouds"])

@@ -83,7 +83,7 @@ class KritaMarkAndProgressTest(unittest.TestCase):
                                         "details": [240, 140, 20],
                                         "integrate": [150, 70, 210],
                                         "cleanup": [0, 200, 220], "smooth": [255, 90, 170],
-                                        "who": [150, 230, 40]},
+                                        "who": [150, 230, 40], "limbs": [150, 90, 40]},
                              "names": {"remove": "Atelier mark: remove",
                                        "replace": "Atelier mark: replace",
                                        "modify": "Atelier mark: modify",
@@ -92,7 +92,8 @@ class KritaMarkAndProgressTest(unittest.TestCase):
                                        "integrate": "Atelier mark: integrate",
                                        "cleanup": "Atelier mark: cleanup",
                                        "smooth": "Atelier mark: smooth",
-                                       "who": "Atelier mark: who"}})
+                                       "who": "Atelier mark: who",
+                                       "limbs": "Atelier mark: limbs"}})
         self.assertEqual(self.ops["mark_selection"], L_BOX)
         self.assertEqual(self.ops["remove_bbox"], L_BOX)
 
@@ -123,8 +124,8 @@ class KritaMarkAndProgressTest(unittest.TestCase):
     def test_clear_mark_removes_only_that_operation(self):
         self.assertEqual(self.ops["clear_replace"], [True, True, True])
         self.assertEqual(self.ops["clear"], [True, False, True, True, False, False, False, False,
-                                            False])
-        self.assertEqual(self.ops["clear_again"], [False] * 9)
+                                            False, False])
+        self.assertEqual(self.ops["clear_again"], [False] * 10)
         self.assertEqual(self.ops["marks_left"], [])
 
     def test_failed_job_keeps_the_mark_and_adds_nothing(self):
@@ -215,10 +216,10 @@ class KritaMarkAndProgressTest(unittest.TestCase):
 
     def test_objects_marks_have_the_mask_panel(self):
         p = self.ui["mark_panels"]
-        # every mark, Enhance details included, has the same mask panel
-        self.assertEqual(p["ops"], ["add", "cleanup", "details", "integrate", "modify", "remove",
-                                    "replace", "smooth"])
-        self.assertEqual(p["add"], ["Mark with brush"] * 8)
+        # every mark, Enhance details and Fix limbs included, has the same mask panel
+        self.assertEqual(p["ops"], ["add", "cleanup", "details", "integrate", "limbs", "modify",
+                                    "remove", "replace", "smooth"])
+        self.assertEqual(p["add"], ["Mark with brush"] * 9)
         self.assertTrue(p["same_button"])  # Mark with brush is the panel's Add
         e = self.ui["mark_erase"]
         self.assertEqual((e["args"], e["error"]), (["modify", "erase"], ""))
@@ -229,8 +230,8 @@ class KritaMarkAndProgressTest(unittest.TestCase):
 
     def test_panel_has_mark_and_clear_buttons_in_every_section(self):
         b = self.ui["mark_buttons"]
-        self.assertEqual(b["remove"], ["Mark with brush"] * 8)
-        self.assertEqual(b["clear"], ["Clear mark"] * 8)
+        self.assertEqual(b["remove"], ["Mark with brush"] * 9)
+        self.assertEqual(b["clear"], ["Clear mark"] * 9)
         self.assertEqual(b["aliases"], [True, True])  # the old attributes point at the remove mark
 
     def test_the_add_mark_without_a_view_says_where_to_paint(self):

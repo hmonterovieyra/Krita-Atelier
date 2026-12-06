@@ -135,6 +135,40 @@ def analyze_image(source, client=None, kind="reference"):
     return ReferenceAnalysis(data=normalize(data), path=path, kind=kind)
 
 
+_PHOTO_SYSTEM = (
+    "You describe a picture so it can be turned into a real photograph that keeps it. In one "
+    "or two plain English sentences (at most 60 words) say: the subjects and what they do or "
+    "wear, their colours, the setting and the light (time of day, where it comes from). Name "
+    "colours with words. Describe only what is visible; do not invent anything. Do not name a "
+    "medium or a style (painting, drawing, sketch, cartoon, render, illustration). Answer with "
+    "the sentences only."
+)
+
+
+_LEAD_IN = re.compile(r"^(?:the|this)\s+(?:image|picture|painting|drawing|photo|scene)\s+"
+                      r"(?:shows|depicts|features)\s+", re.IGNORECASE)
+
+
+def describe_for_photo(source, client=None):
+    """Back to photo with nothing written: what the picture shows (subjects, colours, setting,
+    light) in plain words, with no medium or style; VisionError when the model gives none."""
+    client = client or OllamaClient()
+    raw, _path = _read(source)
+    message = {"role": "user", "content": "Describe this picture.",
+               "images": [base64.b64encode(raw).decode()]}
+    try:
+        content = client.chat([{"role": "system", "content": _PHOTO_SYSTEM}, message])
+    except LlmError as exc:
+        raise VisionError(f"vision model failed: {exc}") from exc
+    text = " ".join(str(content or "").split()).strip("\"' ")
+    # Back to photo says "It shows …": a lead-in like "The image shows" would be said twice
+    text = _LEAD_IN.sub("", text)
+    text = text[:1].upper() + text[1:]
+    if not text:
+        raise VisionError("the vision model gave no description")
+    return text
+
+
 def analyze_references(sources, client=None):
     """One analysis per reference image, in the order the user added them."""
     client = client or OllamaClient()
@@ -197,3 +231,71 @@ def describe_marked(source, client=None):
     if not name:
         raise VisionError("the vision model named nothing in the marked area")
     return name
+
+
+_POINTED_SYSTEM = {
+    "stroke": ("A bright green stroke is painted on the picture to point at something; the stroke "
+               "is not part of the picture."),
+    "outline": ("A bright green outline surrounds the area the user selected; the outline is not "
+                "part of the picture."),
+}
+_POINTED_ASK = (
+    " Name the animal or object it points at, as the short English noun an object detector looks "
+    "for (one to three words, e.g. 'cat', 'teapot', 'brown dog'). Never name the background, the "
+    "floor, a body part or the mark. Answer only with a JSON object: {\"object\": \"...\"}"
+)
+
+
+def name_pointed(source, client=None, pointer="stroke"):
+    """The animal or object a green stroke (Humanize's "who" mark) or outline (a selection)
+    points at, as a short English noun for SAM 3 and Klein; VisionError when the model fails or
+    names nothing. One stroke at a time: with strokes on a cat and a teapot it named one."""
+    if pointer not in _POINTED_SYSTEM:
+        raise ValueError(f"pointer must be one of {sorted(_POINTED_SYSTEM)}, got {pointer!r}")
+    client = client or OllamaClient()
+    raw, _ = _read(source)
+    message = {"role": "user", "content": f"What does the green {pointer} point at?",
+               "images": [base64.b64encode(raw).decode()]}
+    try:
+        system = {"role": "system", "content": _POINTED_SYSTEM[pointer] + _POINTED_ASK}
+        content = client.chat([system, message], json_mode=True)
+        name = _text(parse_json_object(content).get("object"))
+    except LlmError as exc:
+        raise VisionError(f"vision model failed: {exc}") from exc
+    name = " ".join(name.split()).strip(" .")
+    if not name:
+        raise VisionError("the vision model named nothing where the mark points")
+    return name
+
+
+_MEDIUM_SYSTEM = (
+    "You tell what kind of picture an image is. Answer only with a JSON object: "
+    '{"photo": true or false, "medium": "..."}. "photo" is true only for a real photograph '
+    "taken with a camera; false for any drawing, painting, illustration, cartoon or 3D render. "
+    '"medium" names the technique in two to four English words, e.g. "digital photo", '
+    '"pencil sketch", "watercolor painting", "oil painting", "cartoon illustration", '
+    '"ink drawing", "3D render".'
+)
+
+
+def picture_medium(source, client=None):
+    """(photo, technique) of a picture: whether it is a real photograph and its technique in a few
+    English words, lower case ("pencil sketch"), so Humanize keeps the picture's style; VisionError
+    when the model fails, answers no yes/no, or names no technique for a drawing."""
+    client = client or OllamaClient()
+    raw, _ = _read(source)
+    message = {"role": "user", "content": "Is this a real photograph? What is its technique?",
+               "images": [base64.b64encode(raw).decode()]}
+    try:
+        content = client.chat([{"role": "system", "content": _MEDIUM_SYSTEM}, message],
+                              json_mode=True)
+        data = parse_json_object(content)
+    except LlmError as exc:
+        raise VisionError(f"vision model failed: {exc}") from exc
+    photo = data.get("photo")
+    if not isinstance(photo, bool):
+        raise VisionError("the vision model did not say whether the picture is a photo")
+    words = " ".join(_text(data.get("medium")).lower().split()).strip(" .")
+    if not photo and not words:
+        raise VisionError("the vision model named no technique for the drawing")
+    return photo, words

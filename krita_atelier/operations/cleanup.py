@@ -1,4 +1,12 @@
-"""Remove -> Clean up the photo: find what dirties it into the cleanup mark, then fill the mark.
+"""Landscape > Clean up the scene > Remove clutter.
+
+`remove_with_klein` (the main way): FLUX.2 Klein is told what to remove (the ticked kinds and the
+user's words) and redraws the whole photo without it, with no mask; what it changed (the
+difference with the photo) limits the "Cleaned" layer, so the rest keeps the photo's own pixels.
+Checked on a real street: cables, poles and lamps went in one pass, the people and their faces
+stayed.
+
+For what is hard to name, find it into the cleanup mark, then fill the mark:
 
 1. `find`: SAM 3.1 looks for every chosen clutter category (vision.clutter) and paints what it
    finds into the "cleanup" mark, added to what is painted; the user retouches it.
@@ -14,6 +22,7 @@ from PyQt5.QtGui import QImage, QPainter
 from dataclasses import dataclass, field
 
 from ..comfyui import workflows as wf
+from ..prompting import klein_text
 from ..vision import clutter, detect, segment
 from ..workbench import cables as wires
 from ..workbench import nodes
@@ -34,6 +43,17 @@ LINE_BLUR = 100  # the surroundings: the working long side / this (wide: a line 
 LINE_THICK = 400  # thicker than the working long side / this is not a cable (a pole, a roof)
 LINE_LENGTH = 20  # a cable is at least the working long side / this long
 LINE_GROW = 2  # px at the working size around a line found, so the fill takes its edge
+KLEIN_STAGES = ("upload", "edit", "layers")
+CHANGE_THRESHOLD = 28  # grey difference over which Klein redrew a pixel (its noise stays under)
+CHANGE_FINE = 26  # ... once Klein's colours are matched: a faint 1 px cable is over it, most
+# of the texture Klein redraws a little differently (cobbles, facades) is not (18 took 12 %)
+CHANGE_GROW = 4  # the change grown by about this many px at the edit size, so it takes edges
+MATCH_PARTS = 24  # Klein's colours are matched to the photo's over 1/24 of the long side
+
+
+class NothingChanged(RuntimeError):
+    """Klein left the photo as it was: no layer is added (its readable text: ui_key)."""
+    ui_key = "cleanup_nothing_changed"
 
 
 @dataclass
@@ -117,6 +137,90 @@ def cable_lines(canvas, skies):
     box = (max(0, int((x0 - grow) * sx)), max(0, int((y0 - grow) * sy)),
            min(width, int((x1 + grow) * sx) + 1), min(height, int((y1 + grow) * sy) + 1))
     return mask, (box[0], box[1], box[2] - box[0], box[3] - box[1]), len(parts)
+
+
+def remove_with_klein(doc, categories, other="", seed=None, engine=None, settings=None,
+                      on_progress=None, steps=4):
+    """Klein removes the ticked `categories` (vision.clutter) and `other` (the user's words) from
+    the whole visible photo; the result goes on a "Cleaned" layer limited to what Klein changed
+    (changes), which the user retouches like any mask. NothingChanged (and no layer) when
+    Klein changed nothing."""
+    things = clutter.removal_things(categories, other)
+    text = klein_text.clean_instruction(things, clutter.kept_things(categories))
+    engine, settings = _krita.defaults(engine, settings)
+    seed = jobs.resolve_seed(seed)
+    stages = progress.Stages(on_progress, KLEIN_STAGES)
+    width, height = doc.width(), doc.height()
+    size = plan.klein_size(width, height)
+    small = _krita.scaled(mark.photo(doc), *size)
+    stages.start("upload")
+    with _krita.scratch() as folder:
+        name = _krita.upload(engine, small, folder, OPERATION, "canvas")
+    graph = wf.klein_edit(wf.Klein(seed=seed, steps=steps), text, size[0], size[1], [name], exact=1)
+    edited = _krita.run_image(engine, graph, settings, *size, progress=stages.start("edit"))
+    stages.start("layers")
+    edited, changed, share = _krita.off_gui(engine, changes, small, edited)
+    if not share:
+        raise NothingChanged("Klein left the photo as it was: nothing was removed")
+    params = {"things": things, "prompt_sent": text, "width": width, "height": height,
+              "edit_width": size[0], "edit_height": size[1], "steps": steps,
+              "changed_share": round(share, 4)}
+    recipe = jobs.build_recipe(OPERATION, ", ".join(things), None, settings, seed, params,
+                               model=wf.KLEIN_UNET)
+    layer = add_refine_layer(doc, _krita.scaled(edited, width, height),
+                             _krita.scaled(changed, width, height), name=LAYER[0],
+                             mask_name=LAYER[1])
+    return _krita.finish(doc, layer, recipe, [], settings)
+
+
+def changes(before, after):
+    """(after colour-matched to before, Grayscale8 mask, share of the picture) of what Klein
+    changed in `before` (same size). Pure work (QImage): it runs off the GUI thread.
+
+    Klein drew the whole sky a little lighter: pasted as it was, the sky where a pole stood showed
+    the pole's silhouette. So a first, coarse difference (over CHANGE_THRESHOLD after a light
+    blur) says what surely changed; Klein's colours are matched to the photo's around it, from
+    what did not change; the matched difference over CHANGE_FINE then takes faint thin cables
+    too. The mask is grown by about CHANGE_GROW px and softened."""
+    width, height = before.width(), before.height()
+    gray = lambda data: nodes.gray_image(data, width, height)  # noqa: E731
+    blur = lambda data, by: nodes.gray_bytes(nodes.blurred(gray(data), by))  # noqa: E731
+    over = lambda limit: bytes(255 if v > limit else 0 for v in range(256))  # noqa: E731
+    coarse = blur(nodes.difference(before, after), 2).translate(over(CHANGE_THRESHOLD))
+    if not coarse.count(255):
+        return after, gray(bytes(width * height)), 0.0
+    grown = blur(coarse, CHANGE_GROW).translate(bytes([0] + [255] * 255))
+    matched = colour_matched(before, after, gray(grown.translate(bytes(range(255, -1, -1)))))
+    hit = nodes.difference(before, matched).translate(over(CHANGE_FINE))
+    count = hit.count(255)
+    grown = blur(hit, CHANGE_GROW).translate(bytes([0] + [255] * 255))
+    return matched, gray(blur(grown, 2)), count / (width * height)
+
+
+def colour_matched(before, after, kept):
+    """`after` (ARGB32) shifted, around each pixel, by the mean colour difference between
+    `before` and `after` where `kept` (Grayscale8: what did not change) is; the overall shift
+    where nothing kept is near."""
+    width, height = before.width(), before.height()
+    scale = max(4, max(width, height) // MATCH_PARTS)
+    near_before = nodes._packed(nodes.masked_mean(before, kept, scale), 4)
+    near_after = nodes._packed(nodes.masked_mean(after, kept, scale), 4)
+    pixels = nodes._packed(after.convertToFormat(QImage.Format_ARGB32), 4)
+    weighted = [(i, near_before[i + 3]) for i in range(0, len(pixels), 4 * 64)
+                if near_before[i + 3] > 128]
+    overall = [round(sum(near_before[i + c] - near_after[i + c] for i, _ in weighted)
+                     / len(weighted)) if weighted else 0 for c in range(3)]
+    out = bytearray(pixels)
+    for i in range(0, len(pixels), 4):
+        if near_before[i + 3] > 32:
+            shift = (near_before[i] - near_after[i], near_before[i + 1] - near_after[i + 1],
+                     near_before[i + 2] - near_after[i + 2])
+        else:
+            shift = overall
+        for c in range(3):
+            v = pixels[i + c] + shift[c]
+            out[i + c] = 0 if v < 0 else 255 if v > 255 else v
+    return QImage(bytes(out), width, height, width * 4, QImage.Format_ARGB32).copy()
 
 
 def _covers(mask, box):

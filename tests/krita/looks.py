@@ -167,6 +167,46 @@ def build():
         marks.clear_mark(doc, "who")
     out["who"] = who
 
+    # Humanize: two cats; strokes on the "who" mark pick which ones change, none changes both
+    which = {}
+    for label, strokes in (("right", [(140, 50, 6, 6)]),
+                           ("both", [(40, 50, 6, 6), (140, 50, 6, 6)]),
+                           ("none", []), ("nobody", [(90, 5, 6, 6)])):
+        for stroke in strokes:
+            paint_who(*stroke)
+        engine = FakeEngine()
+        engine.sam_boxes = two
+        try:
+            result = looks.humanize(doc, "cat", "animal", 50, room=0, seed=3, engine=engine,
+                                    settings=settings)
+            which[label] = {"region": result.recipe.params["region"],
+                            "mark_kept": marks.find_mark(doc, "who") is not None}
+            result.layer.remove()
+        except Exception as exc:  # noqa: BLE001 - the message is the observed effect
+            which[label] = {"error": f"{type(exc).__name__}: {exc}",
+                            "ui_key": getattr(exc, "ui_key", None)}
+        marks.clear_mark(doc, "who")
+    out["humanize_which"] = which
+
+    # with the word empty, each thing the strokes point at becomes its own picture for the vision
+    # model (the stroke drawn in lime); a selection is one picture with an outline
+    paint_who(40, 50, 6, 6)
+    paint_who(140, 50, 6, 6)
+    lime = 0
+    pictures = looks.subject_pngs(doc)
+    for png, _pointer in pictures:
+        image = QImage.fromData(png)
+        lime += any(image.pixelColor(x, y).green() > 200 and image.pixelColor(x, y).red() < 180
+                    and image.pixelColor(x, y).blue() < 90
+                    for y in range(image.height()) for x in range(image.width()))
+    marks.clear_mark(doc, "who")
+    from krita import Selection
+    selection = Selection()
+    selection.select(20, 20, 40, 40, 255)
+    out["subject_pngs"] = {"pointers": [p for _png, p in pictures], "lime": lime,
+                           "selection": [p for _png, p in looks.subject_pngs(doc, selection)],
+                           "nothing": looks.subject_pngs(doc)}
+
     # a neighbour's garment in Klein's result that only grazes the region is not added
     engine = FakeEngine()
     engine.sam_boxes = [(0.25, 0.25, 0.5, 0.5), (0.6, 0.1, 0.4, 0.8)]
@@ -180,13 +220,17 @@ def build():
     out["neighbour"] = neighbour
     result.layer.remove()
 
-    engine = FakeEngine()  # humanize: SAM looks for the user's word, Klein gets the ladder
-    result = looks.humanize(doc, "cat", "animal", 75, seed=7, engine=engine, settings=settings)
+    engine = FakeEngine()  # humanize: SAM looks for the user's word, Klein gets the traits
+    from krita_atelier.workbench import humanize as hz
+    result = looks.humanize(doc, "cat", "animal",
+                            {"eyes": 75, "expression": 30, "face": 75, "limbs": 60, "posture": 55},
+                            medium=hz.Medium(False, "pencil sketch"), seed=7, engine=engine,
+                            settings=settings)
     out["humanize"] = {"tree": names(doc), "layer": result.layer.name(),
                        "operation": result.recipe.operation,
                        "params": {k: result.recipe.params.get(k)
-                                  for k in ("kind", "percent", "aspects", "keep", "room", "found", "context",
-                                            "instruction")},
+                                  for k in ("kind", "strengths", "level", "aspects", "keep", "room",
+                                            "found", "context", "instruction", "medium")},
                        "sam": [g["prompts"] for g in engine.graphs if "SAM3_Detect" in g["types"]],
                        "prompts": [p for g in engine.graphs if "SAM3_Detect" not in g["types"]
                                    for p in g["prompts"]],
@@ -200,7 +244,7 @@ def build():
                               "sam": sum("SAM3_Detect" in g["types"] for g in engine.graphs),
                               "warnings": list(result.warnings)}
     result.layer.remove()
-    out["humanize_nothing"] = failure(lambda: looks.humanize(doc, "cat", "animal", 5,
+    out["humanize_nothing"] = failure(lambda: looks.humanize(doc, "cat", "animal", 50, enabled=(),
                                                              engine=FakeEngine(),
                                                              settings=settings))
 
@@ -210,6 +254,20 @@ def build():
     engine = FakeEngine()
     engine.sam_error = segment.NO_MATCH
     out["no_region"] = failure(lambda: looks.hair(doc, "a bob", engine=engine, settings=settings))
+    engine = FakeEngine()  # SAM 3 sometimes takes the whole picture for a garment
+    engine.sam_boxes = [(0, 0, 1, 1)]
+    out["whole"] = failure(lambda: looks.find_region(doc, "dress", engine=engine,
+                                                     settings=settings))
+    engine = FakeEngine()  # beside a real find, the whole-picture one is left out
+    engine.sam_boxes = [(0, 0, 1, 1), (0.25, 0.25, 0.5, 0.5)]
+    found = looks.find_region(doc, "dress", engine=engine, settings=settings)
+    out["whole_beside"] = round(sum(1 for v in found if v > 127) / len(found), 2)
+    engine = FakeEngine()  # a close-up the user marked: the whole-picture find is the one
+    engine.sam_boxes = [(0, 0, 1, 1)]
+    near = bytes(doc.width() * doc.height())
+    near = near[:doc.width() * 10 + 10] + b"\xff" + near[doc.width() * 10 + 11:]
+    found = looks.find_region(doc, "cat", engine=engine, settings=settings, near=near)
+    out["whole_marked"] = round(sum(1 for v in found if v > 127) / len(found), 2)
     out["tree_after_refusals"] = names(doc) == before_tree
     out["photo_kept"] = digest(doc, "Photo") == before
     out["subject"] = list(SUBJECT)

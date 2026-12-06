@@ -46,8 +46,9 @@ GROWS = {WARDROBE, HAIR}
 # it and the region overlap: a neighbour's jacket that only touched the region was added before
 # (two people side by side, 2026-12-04)
 OVERLAP = 0.5
-# the operations that change one person among several: a stroke on the "who" mark picks them
-WHO = {WARDROBE, HAIR, EXPRESSION}
+# the operations that change one person, animal or object among several: strokes on the "who"
+# mark pick them
+WHO = {WARDROBE, HAIR, EXPRESSION, HUMANIZE}
 # the shape changes (standing upright, human proportions): only the kept traits and colours
 # still tell it is the same animal or object
 SHAPE_CHANGED = "humanize_shape_changed"
@@ -67,8 +68,27 @@ class NotMarked(ValueError):
     ui_key = "error_look_not_marked"
 
     def __init__(self, part):
-        super().__init__(f"the mark touches no {part}: paint it on the person to change, or "
-                         "clear it to change everyone")
+        super().__init__(f"the mark touches no {part}: paint it on the one to change, or clear "
+                         "it to change them all")
+
+
+class WholeImage(ValueError):
+    ui_key = "error_look_whole_image"
+
+    def __init__(self, part):
+        super().__init__(f"what was found for the {part} covers almost the whole picture: select "
+                         "it and try again")
+
+
+WHOLE = 0.9  # a find covering more of the picture than this is SAM 3 taking all of it (a "dress")
+
+
+def _covers(mask_bytes):
+    """The share of the picture a Grayscale8 mask covers, 0 to 1."""
+    return mask_bytes.translate(_ON).count(1) / max(1, len(mask_bytes))
+
+
+_ON = bytes(1 if v > 127 else 0 for v in range(256))
 
 
 class ReducesClothing(ValueError):
@@ -97,12 +117,62 @@ def who_marked(doc):
     return bytes(out)
 
 
+POINTED_MARGIN = 0.35  # context around a stroke for the vision model, a share of the short side
+POINTED_SIDE = 768  # long side of each picture the vision model names
+
+
+def _png(image):
+    from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.WriteOnly)
+    image.save(buffer, "PNG")
+    return bytes(data)
+
+
+def subject_pngs(doc, selection=None):
+    """[(png, pointer)] for the local vision model to name what Humanize changes when its word is
+    left empty: the selection as one picture with a green outline ("outline"; it wins, as in the
+    job), else one picture per thing the "who" mark's strokes point at, the photo around it with
+    the stroke drawn in green ("stroke"); [] with neither."""
+    from PyQt5.QtGui import QColor
+    from .klein_edit import OUTLINE_RGB, marked_png
+    if selection is not None and selection.width() > 0 and selection.height() > 0:
+        return [(marked_png(doc, selection, max_side=POINTED_SIDE), "outline")]
+    near = who_marked(doc)
+    if near is None:
+        return []
+    from ..workbench import strokes
+    width, height = doc.width(), doc.height()
+    photo = mark.photo(doc).convertToFormat(QImage.Format_ARGB32)
+    whole_mask = QImage(near, width, height, width, QImage.Format_Grayscale8)
+    margin = round(POINTED_MARGIN * min(width, height))
+    pictures = []
+    for box in strokes.stroke_boxes(near, width, height):
+        x, y, w, h = plan.crop_box(box, width, height, margin_ratio=0.5, min_margin=margin)
+        crop = photo.copy(x, y, w, h)
+        stroke = QImage(w, h, QImage.Format_ARGB32)
+        stroke.fill(QColor(*OUTLINE_RGB))
+        stroke.setAlphaChannel(whole_mask.copy(x, y, w, h))
+        painter = QPainter(crop)
+        painter.drawImage(0, 0, stroke)
+        painter.end()
+        if max(w, h) > POINTED_SIDE:
+            crop = _krita.scaled(crop, *plan.fit_long_side(w, h, POINTED_SIDE))
+        pictures.append((_png(crop), "stroke"))
+    return pictures
+
+
 def find_region(doc, part, engine=None, settings=None, on_progress=None, near=None):
     """Everything SAM 3 finds for `part`, as one document-sized Grayscale8 mask; with `near` (a
     document-sized bytes mask, the "who" mark), only what it touches."""
     objects = segment.find(doc, part, engine=engine, settings=settings, on_progress=on_progress)
     if not objects:
         raise NoRegion(part)
+    if near is None:  # a find the user marked is the subject, even a close-up filling the picture
+        objects = [obj for obj in objects if _covers(bytes(nodes.gray_bytes(obj.mask))) <= WHOLE]
+        if not objects:
+            raise WholeImage(part)
     if near is not None:
         objects = [obj for obj in objects
                    if any(a > 127 and b for a, b in zip(bytes(nodes.gray_bytes(obj.mask)), near))]
@@ -147,29 +217,38 @@ def hair(doc, words, region=None, room=None, variants=1, seed=None, engine=None,
 
 
 def expression(doc, words, region=None, room=None, variants=1, seed=None, engine=None,
-               settings=None, on_progress=None, intensity=3):
-    """A new facial expression on the face SAM finds (or the selection); `intensity` 1 (a hint)
-    to 5 (exaggerated), 3 the words as they are."""
-    return change(doc, EXPRESSION, klein_text.expression_instruction(words, intensity), words,
-                  part="face", region=region, room=room, variants=variants, seed=seed,
-                  engine=engine, settings=settings, on_progress=on_progress,
-                  extra={"intensity": intensity})
+               settings=None, on_progress=None, intensity=3, extra=""):
+    """A new facial expression on the face SAM finds (or the selection): the emotion `words`,
+    `intensity` 1 (a hint) to 5 (exaggerated), 3 the words as they are; `extra` (what the eyes
+    or the mouth do, the user's words) as it is."""
+    instruction = klein_text.expression_instruction(words, intensity, extra)
+    said = "; ".join(part for part in (words, extra) if part)
+    return change(doc, EXPRESSION, instruction, said, part="face", region=region, room=room,
+                  variants=variants, seed=seed, engine=engine, settings=settings,
+                  on_progress=on_progress, extra={"intensity": intensity, "also": extra})
 
 
-def humanize(doc, subject, kind="animal", percent=50, enabled=humanizing.ASPECTS,
-             keep=humanizing.TRAITS, region=None, room=None, variants=1, seed=None, engine=None,
-             settings=None, on_progress=None):
-    """Human traits for the animal or object `subject` (SAM finds it, or the selection): the
-    changes up to `percent` among the `enabled` aspects, the animal's `keep` traits kept."""
-    instruction = humanizing.instruction(subject, kind, percent, enabled, keep)
-    aspects = humanizing.included(percent, kind, enabled)
+def humanize(doc, subject, kind="animal", strength=50, enabled=humanizing.DEFAULT_ASPECTS,
+             keep=humanizing.TRAITS, medium=None, region=None, room=None, variants=1, seed=None,
+             engine=None, settings=None, on_progress=None):
+    """The `enabled` human traits for the animal or object `subject` (SAM finds it, or the
+    selection) at `strength` (1 to 100 %, or a {trait: strength} of its own), the animal's `keep` traits kept, in the picture's
+    `medium` (a humanize.Medium, None when unknown)."""
+    instruction = humanizing.instruction(subject, kind, strength, enabled, keep, medium)
+    each = humanizing.strengths(strength, kind, enabled)
+    aspects = list(each)
     result = change(doc, HUMANIZE, instruction, subject, part=subject, region=region, room=room,
                     variants=variants, seed=seed, engine=engine, settings=settings,
                     on_progress=on_progress,
-                    extra={"kind": kind, "percent": percent, "aspects": aspects,
+                    extra={"kind": kind, "strengths": each,
+                           "level": humanizing.LEVELS[max(map(humanizing.level,
+                                                              each.values())) - 1],
+                           "aspects": aspects,
                            "keep": [t for t in humanizing.TRAITS if t in keep]
-                           if kind == "animal" else []})
-    if {"posture", "proportions"} & set(aspects):
+                           if kind == "animal" else [],
+                           "medium": None if medium is None else
+                           {"photo": medium.photo, "words": medium.words}})
+    if humanizing.changes_shape(kind, each):
         result.warnings.append(SHAPE_CHANGED)
     return result
 
@@ -192,7 +271,12 @@ def change(doc, operation, instruction, words, part, region=None, room=None, ref
         found = part
         near = who_marked(doc) if operation in WHO else None  # read while it is shown
         with mark.hidden_marks(doc, None):  # the marks never reach SAM
-            region = find_region(doc, part, engine, settings, near=near)
+            try:
+                region = find_region(doc, part, engine, settings, near=near)
+            except NotMarked as exc:
+                if operation == HUMANIZE:  # the message names the animal or object, not a person
+                    exc.ui_key = "error_humanize_not_marked"
+                raise
     width, height = doc.width(), doc.height()
     selection = _selection(_mask_bytes(region), width, height)
     masked.check_selection(selection, f"{operation} needs the {part}: select it first")

@@ -142,6 +142,32 @@ class RelightTest(unittest.TestCase):
             lt.relight_instruction(" ")
 
 
+
+class MoodFitsTest(unittest.TestCase):
+    """A preset's mood words ("red-orange sunset light") go only while its key light still says
+    the same: a colder colour, a gel or a high sun would contradict them."""
+
+    def test_the_mood_stays_while_the_key_light_still_fits(self):
+        from krita_atelier.workbench import light as lt
+        base = lt.preset("time", "sunset")
+        key = base.key()
+        self.assertTrue(lt.mood_fits(base, base))
+        self.assertTrue(lt.mood_fits(base, lt.with_key(base, direction="right",
+                                                       intensity=0.5, hardness=0.2)))
+        self.assertTrue(lt.mood_fits(base, lt.with_key(base, kelvin=key.kelvin + 400,
+                                                       elevation=key.elevation + 10)))
+        for changes in ({"kelvin": 9000}, {"elevation": 90}, {"colour": (40, 90, 255)}):
+            self.assertFalse(lt.mood_fits(base, lt.with_key(base, **changes)), changes)
+
+    def test_a_mood_that_no_longer_fits_is_not_said(self):
+        from krita_atelier.workbench import light as lt
+        base = lt.preset("time", "sunset")
+        cold = lt.fitted_mood(base, lt.with_key(base, kelvin=9000))
+        self.assertEqual(cold.mood, "")
+        self.assertNotIn("sunset", lt.relight_phrase(cold))
+        self.assertEqual(lt.fitted_mood(base, base).mood, base.mood)
+
+
 if __name__ == "__main__":
     unittest.main()
 

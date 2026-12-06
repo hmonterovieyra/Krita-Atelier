@@ -102,7 +102,8 @@ def build():
         def edit(self, doc, instruction, **common):
             from krita_atelier.operations import _krita
             from PyQt5.QtGui import QColor, QImage
-            self.calls.append({"instruction": instruction, "common": sorted(common)})
+            self.calls.append({"instruction": instruction, "common": sorted(common),
+                               "strength": common.get("strength")})
             image = QImage(W, H, QImage.Format_ARGB32)
             image.fill(QColor(30, 200, 40))
             return jobs.OperationResult(layer=_krita.add_top_layer(doc, "Edited", image),

@@ -44,6 +44,24 @@ class KritaLooksTest(unittest.TestCase):
         self.assertEqual(w["none"]["region"][0], 10)  # no stroke: both jackets, as before
         self.assertEqual(w["none"]["region"][2], 170)
         self.assertIn("the mark touches no jacket", w["nobody"]["error"])
+        self.assertNotIn("humanize", w["nobody"].get("ui_key") or "")
+
+    def test_the_mark_picks_which_animals_or_objects_humanize_changes(self):
+        w = self.r["humanize_which"]
+        x, _y, width, _h = w["right"]["region"]
+        self.assertEqual((x, width), (120, 60))  # only the marked cat, whole
+        self.assertTrue(w["right"]["mark_kept"])
+        self.assertEqual((w["both"]["region"][0], w["both"]["region"][2]), (10, 170))
+        self.assertEqual((w["none"]["region"][0], w["none"]["region"][2]), (10, 170))
+        self.assertEqual(w["nobody"]["error"], "NotMarked: the mark touches no cat: paint it on "
+                         "the one to change, or clear it to change them all")
+        self.assertEqual(w["nobody"]["ui_key"], "error_humanize_not_marked")
+
+    def test_each_marked_thing_is_a_picture_for_the_vision_model(self):
+        s = self.r["subject_pngs"]
+        self.assertEqual((s["pointers"], s["lime"]), (["stroke", "stroke"], 2))
+        self.assertEqual(s["selection"], ["outline"])  # the selection wins, as in the job
+        self.assertEqual(s["nothing"], [])
 
     def test_the_new_clothes_and_hair_klein_painted_are_kept_whole(self):
         region = 20 * 20
@@ -57,24 +75,30 @@ class KritaLooksTest(unittest.TestCase):
         e = self.r["grown_expression"]  # a face keeps its place: no search on the result
         self.assertEqual((e["sam"], e["new_part"], e["added"]), ([], False, None))
 
-    def test_humanize_finds_the_subject_and_climbs_the_ladder(self):
+    def test_humanize_finds_the_subject_and_gives_the_ticked_traits_at_the_strength(self):
         from krita_atelier.workbench import humanize as hz
         h = self.r["humanize"]
         self.assertEqual((h["layer"], h["operation"]), ("Humanized", "humanize"))
         self.assertTrue(h["kept"])  # the photo is never painted on
         self.assertEqual(h["sam"], [["cat:8"]])  # the fake records text:max objects
         p = h["params"]
-        self.assertEqual((p["kind"], p["percent"], p["keep"], p["room"], p["found"]),
-                         ("animal", 75, ["fur", "ears", "tail"], 0.1, "cat"))
+        each = {"eyes": 75, "expression": 30, "face": 75, "limbs": 60, "posture": 55}
+        self.assertEqual((p["kind"], p["strengths"], p["level"], p["keep"], p["room"],
+                          p["found"]), ("animal", each, "strong", ["fur", "ears", "tail"], 0.1,
+                                        "cat"))
         self.assertEqual(p["aspects"], ["eyes", "expression", "face", "limbs", "posture"])
         self.assertEqual(p["context"], 0.08)  # a tight crop: the subject fills what Klein sees
-        self.assertEqual(p["instruction"], hz.instruction("cat", "animal", 75))
+        medium = hz.Medium(False, "pencil sketch")
+        self.assertEqual(p["medium"], {"photo": False, "words": "pencil sketch"})
+        self.assertEqual(p["instruction"], hz.instruction("cat", "animal", each, medium=medium))
+        self.assertIn(hz._ANIMAL["expression"][1], p["instruction"])  # its own, lower strength
+        self.assertIn("pencil sketch style", p["instruction"])
         self.assertEqual(h["prompts"], [p["instruction"], ""])  # and the empty negative
         self.assertEqual(h["warnings"], ["humanize_shape_changed"])
         o = self.r["humanize_object"]
         self.assertEqual((o["keep"], o["aspects"], o["sam"], o["warnings"]),
-                         ([], ["eyes", "expression"], 0, []))  # the selection: no SAM
-        self.assertIn("nothing changes at 5 %", self.r["humanize_nothing"])
+                         ([], ["eyes", "expression", "face", "limbs"], 0, []))  # the selection: no SAM
+        self.assertIn("humanize needs at least one trait to change", self.r["humanize_nothing"])
 
     def test_the_expression_s_intensity_reaches_klein_and_the_recipe(self):
         i = self.r["intensity"]
@@ -144,6 +168,13 @@ class KritaLooksTest(unittest.TestCase):
     def test_without_the_region_it_says_so(self):
         self.assertEqual(self.r["no_region"],
                          "NoRegion: the hair was not found: select it or describe it differently")
+
+    def test_a_find_that_takes_the_whole_picture_is_refused(self):
+        self.assertEqual(self.r["whole"],
+                         "WholeImage: what was found for the dress covers almost the whole "
+                         "picture: select it and try again")
+        self.assertEqual(self.r["whole_beside"], 0.25)  # only the real find, a quarter
+        self.assertEqual(self.r["whole_marked"], 1.0)  # marked by the user: it is the subject
 
     def test_the_photo_is_never_changed(self):
         self.assertTrue(self.r["photo_kept"])

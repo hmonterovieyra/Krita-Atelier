@@ -318,6 +318,11 @@ class AtelierPanel(QWidget):
         self.model_menus = {}  # tab key -> its model combo (SDXL or FLUX.2 Klein)
         self._sdxl_only = {}  # tab key -> the widgets that only work with SDXL
         self._klein_only = {}  # tab key -> the widgets that only work with FLUX.2 Klein
+        # Modify's and Integrate's Strength: SDXL's denoise or how much Klein changes, each
+        # model keeping its own value (Klein starts at 1, the whole edit)
+        self._strength_values = {"modify": {"sdxl": DEFAULT_MODIFY_STRENGTH, "klein": 1.0},
+                                 "integrate": {"sdxl": INTEGRATE_STRENGTH, "klein": 1.0}}
+        self._strength_model = {"modify": "sdxl", "integrate": "sdxl"}
         self._doc_family = {}  # document key -> model family of its last generation or technique
         self.reference_widgets = []  # (path, weight spin, remove button, row widget)
         self.reference_options = {}  # row widget -> its role combo, region check and region mask
@@ -976,7 +981,7 @@ class AtelierPanel(QWidget):
         self.modify_strength.setDecimals(2)
         self.modify_strength.setValue(DEFAULT_MODIFY_STRENGTH)
         form.addRow(self._t("modify_strength"), self.modify_strength)
-        self._sdxl_only["modify"] = [self.modify_strength]
+        self.modify_strength.setToolTip(self._t("modify_strength_tooltip"))
         layout.addLayout(form)
         layout.addLayout(self._mark_row("modify"))
         self.modify_button = self._primary(self._button("modify", self.on_modify))
@@ -1037,7 +1042,7 @@ class AtelierPanel(QWidget):
         self.integrate_strength.setValue(INTEGRATE_STRENGTH)
         self.integrate_strength.setToolTip(self._t("integrate_strength_tooltip"))
         form.addRow(self._t("modify_strength"), self.integrate_strength)
-        self._sdxl_only["integrate"] = [self.integrate_strength]
+
         self.integrate_shadow_check = QCheckBox(self._t("integrate_shadow"), page)
         self.integrate_shadow_check.setChecked(True)
         self.integrate_shadow_check.setToolTip(self._t("integrate_shadow_tooltip"))
@@ -2213,6 +2218,8 @@ class AtelierPanel(QWidget):
             widget.setEnabled(not klein)
         for widget in self._klein_only.get(key, ()):
             widget.setEnabled(klein)
+        if key in self._strength_model:
+            self._swap_strength(key, klein)
         if key == "techniques":
             # Klein's strength is how much of its full repaint shows, so it can reach 1
             self.technique_strength.setRange(*(KLEIN_STRENGTH_RANGE if klein
@@ -2222,6 +2229,21 @@ class AtelierPanel(QWidget):
             if not klein:  # the people option also needs its model installed
                 self._update_people_model()
             self._update_estimate()
+
+    def _swap_strength(self, key, klein):
+        """Modify's or Integrate's Strength for the model now chosen, keeping the other's value."""
+        box = self.modify_strength if key == "modify" else self.integrate_strength
+        model = "klein" if klein else "sdxl"
+        current = self._strength_model[key]
+        if model == current:
+            return
+        self._strength_values[key][current] = box.value()
+        box.setRange(*(KLEIN_STRENGTH_RANGE if klein else MODIFY_STRENGTH_RANGE))
+        box.setValue(self._strength_values[key][model])
+        box.setToolTip(self._t("klein_strength_tooltip" if klein else
+                               "integrate_strength_tooltip" if key == "integrate"
+                               else "modify_strength_tooltip"))
+        self._strength_model[key] = model
 
     def _show_klein(self):
         """Klein in the menus only when the server has its files; the missing ones are named."""
@@ -2311,6 +2333,8 @@ class AtelierPanel(QWidget):
                                                  settings=self._settings, on_progress=progress)
             common = dict(references=self._klein_refs(), seed=self._seed(), engine=engine,
                           settings=self._settings, on_progress=progress)
+            if kind == "modify":  # how much Klein changes (the keep LoRA, else the opacity)
+                common["strength"] = round(self.modify_strength.value(), 2)
             if kind == "modify" and self._ops.mask_selection(doc, "modify") is None:
                 return self._ops.klein.edit(doc, text, **common)
             area = self._mask(doc, missing_key, kind)

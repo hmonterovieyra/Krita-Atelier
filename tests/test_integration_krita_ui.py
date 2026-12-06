@@ -1235,8 +1235,10 @@ class KritaPanelTest(unittest.TestCase):
                          ("right", 0.5, 0.45, False))
         self.assertEqual(s["layers"], ["Integrated colour", "Integrated object"])
         self.assertEqual((s["shadow_ticked"], s["contact_shadow"]), (True, True))  # on by default
-        self.assertFalse(i["strength_with_klein"])  # Klein has no repaint strength
-        self.assertEqual(i["klein"], {"klein": True, "error": ""})
+        self.assertEqual(i["strength_with_klein"], {"enabled": True, "value": 1.0,
+                                                    "range": [0.1, 1.0]})
+        self.assertEqual(i["klein"], {"klein": True, "error": "", "strength": 0.7})
+        self.assertEqual(i["sdxl_strength_back"], 0.45)  # each model keeps its own value
         self.assertEqual(i["no_area"], tr("error_no_mask_integrate", "en"))
         self.assertEqual(i["describe_button"], {"text": "the yellow square", "error": "", "calls": 0})
         self.assertEqual(i["auto_described"], {"args": ["the yellow square"],
@@ -1362,7 +1364,8 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(list(erase["args"])[-2:], ["remove", ""])
         self.assertTrue(k["remove_fill_with_enabled"])
         self.assertEqual(k["remove_fill_with"], {"text": "la pared beige", "fill": True})
-        self.assertEqual(k["sdxl_only_disabled"], {"techniques": False, "modify": False,
+        self.assertEqual(k["sdxl_only_disabled"], {"techniques": False,
+                                                   "modify": [True, 1.0, 1.0],
                                                    "faceswap": False})
         self.assertEqual(k["sdxl_again_enabled"], True)
         # Intensity stays usable with Klein (the opacity of its repaint) and reaches 1 there only

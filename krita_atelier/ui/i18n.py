@@ -1451,6 +1451,12 @@ STRINGS = {
                                     "surroundings (0 = no colour layer).",
         "integrate_strength_tooltip": "How much the object is repainted: low keeps it, high fixes "
                                       "more but may change it.",
+        "modify_strength_tooltip": "How much the marked area is repainted: low keeps its shape, "
+                                   "high changes more.",
+        "klein_strength_tooltip": "With FLUX.2 Klein: how much Klein changes (1 = the whole edit). "
+                                  "With the keep LoRA (f2k_4B_consist) installed Klein itself keeps "
+                                  "more at lower values and the layer stays opaque for the fine "
+                                  "tuning in Krita; without it, this is the layer's opacity.",
         "error_no_mask_integrate": "Mark the object to integrate with the brush or select it first "
                                    "(no mark and no active selection).",
         "details_face": "Faces",
@@ -3020,6 +3026,12 @@ STRINGS = {
                                     "lo rodea (0 = sin capa de color).",
         "integrate_strength_tooltip": "Cuánto se repinta el objeto: bajo lo conserva, alto corrige "
                                       "más pero puede cambiarlo.",
+        "modify_strength_tooltip": "Cuánto se repinta el área marcada: bajo conserva su forma, "
+                                   "alto cambia más.",
+        "klein_strength_tooltip": "Con FLUX.2 Klein: cuánto cambia Klein (1 = la edición completa). "
+                                  "Con la LoRA de conservar (f2k_4B_consist) instalada, el propio "
+                                  "Klein conserva más con valores bajos y la capa queda opaca para "
+                                  "el ajuste fino en Krita; sin ella, es la opacidad de la capa.",
         "error_no_mask_integrate": "Marque con el pincel o seleccione primero el objeto a integrar "
                                    "(sin marca y sin selección activa).",
         "details_face": "Caras",

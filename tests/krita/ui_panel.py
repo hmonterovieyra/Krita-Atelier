@@ -1914,7 +1914,9 @@ def build(out_dir):
     klein["strength_with_klein"] = {"enabled": rp.technique_strength.isEnabled(),
                                     "max": rp.technique_strength.maximum()}
     klein["sdxl_only_disabled"] = {"techniques": rp.technique_fidelity.isEnabled(),
-                                   "modify": rp.modify_strength.isEnabled(),
+                                   "modify": (rp.modify_strength.isEnabled(),
+                                              rp.modify_strength.value(),
+                                              rp.modify_strength.maximum()),
                                    "faceswap": rp.faceswap_restore_check.isEnabled()}
     # Klein paints a public-domain painter from a detail of their real painting (on by default)
     klein["paintings_klein"] = {"enabled": rp.technique_paintings.isEnabled(),
@@ -1981,14 +1983,21 @@ def build(out_dir):
                          "klein": call.get("klein"), "error": rp.error_label.text(),
                          "layers": [n for n in top_level(roles_doc) if n.startswith("Integrated")]}
     rp.model_menus["integrate"].setCurrentIndex(1)
-    integ_res["strength_with_klein"] = rp.integrate_strength.isEnabled()
+    # with Klein the Strength is how much Klein changes: its own value, starting at 1
+    integ_res["strength_with_klein"] = {"enabled": rp.integrate_strength.isEnabled(),
+                                        "value": rp.integrate_strength.value(),
+                                        "range": [rp.integrate_strength.minimum(),
+                                                  rp.integrate_strength.maximum()]}
+    rp.integrate_strength.setValue(0.7)
     roles_doc.setSelection(integ)
     rp.integrate_button.click()
     process_events_until(lambda: len(roles_ops.integrate.calls) == 2)
     process_events_until(lambda: rp._job is None)
     call = roles_ops.integrate.calls[-1]
-    integ_res["klein"] = {"klein": call.get("klein"), "error": rp.error_label.text()}
+    integ_res["klein"] = {"klein": call.get("klein"), "error": rp.error_label.text(),
+                          "strength": call.get("strength")}
     rp.model_menus["integrate"].setCurrentIndex(0)
+    integ_res["sdxl_strength_back"] = rp.integrate_strength.value()
     roles_doc.setSelection(integ)
     rp.integrate_what_edit.clear()  # empty with the local model on: named first, then integrated
     rp.integrate_button.click()

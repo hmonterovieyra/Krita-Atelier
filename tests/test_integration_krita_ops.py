@@ -396,6 +396,16 @@ class KritaOperationsFakeEngineTest(unittest.TestCase):
         self.assertEqual(k["mix_keep"], {"parent": "root", "layer_opacity": 255,
                                          "loras": [["f2k_4B_consist_20260314.safetensors", 0.4]],
                                          "recipe": [0.6, 0.4, None]})
+        lora = "f2k_4B_consist_20260314.safetensors"
+        self.assertEqual(k["edit_keep"], {"loras": [[lora, 0.4]], "opacity": 255, "keep": 0.4,
+                                          "strength": 0.6})
+        self.assertEqual(k["edit_no_keep"], {"loras": [], "opacity": 153, "keep": None,
+                                             "strength": 0.6})
+        self.assertEqual(k["marked_keep"], {"loras": [[lora, 0.45]], "opacity": 255,
+                                            "keep": 0.45, "strength": 0.55})
+        self.assertEqual(k["marked_no_keep"], {"loras": [], "opacity": 140, "keep": None,
+                                               "strength": 0.55})
+        self.assertTrue(k["bad_edit_strength"].startswith("ValueError: "), k["bad_edit_strength"])
         # Van Gogh: the canvas and a detail of The Starry Night, read as image 2
         p = k["mix_painting"]
         self.assertEqual(p["uploads"], [[1248, 832], p["detail_size"]])

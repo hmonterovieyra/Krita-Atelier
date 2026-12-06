@@ -721,6 +721,36 @@ def build(out_dir):
     for layer in full.layers:
         layer.setVisible(False)
     edit_doc.refreshProjection()
+
+    # Back to photo, Modify and Integrate: the same strength through the keep LoRA, else the
+    # result layer's opacity
+    def strength_probe(engine, call):
+        before = len(engine.graphs)
+        result = call()
+        node = "LoraLoaderModelOnly"
+        out = {"loras": [[g["inputs"][node]["lora_name"], g["inputs"][node]["strength_model"]]
+                         for g in engine.graphs[before:] if node in g["inputs"]],
+               "opacity": result.layer.opacity(),
+               "keep": result.recipe.params.get("keep_lora"),
+               "strength": result.recipe.params.get("strength")}
+        result.layer.setVisible(False)
+        edit_doc.refreshProjection()
+        return out
+
+    probe_sel = Selection()
+    probe_sel.select(100, 50, 60, 40, 255)
+    res["klein"]["edit_keep"] = strength_probe(keep_engine, lambda: kl.edit(
+        edit_doc, "make it a photo", seed=3, engine=keep_engine, settings=settings, strength=0.6))
+    res["klein"]["edit_no_keep"] = strength_probe(klein_engine, lambda: kl.edit(
+        edit_doc, "make it a photo", seed=3, engine=klein_engine, settings=settings, strength=0.6))
+    res["klein"]["marked_keep"] = strength_probe(keep_engine, lambda: kl.edit_marked(
+        edit_doc, probe_sel, "modify", "make it red", seed=3, engine=keep_engine,
+        settings=settings, strength=0.55))
+    res["klein"]["marked_no_keep"] = strength_probe(klein_engine, lambda: kl.edit_marked(
+        edit_doc, probe_sel, "modify", "make it red", seed=3, engine=klein_engine,
+        settings=settings, strength=0.55))
+    res["klein"]["bad_edit_strength"] = capture(lambda: kl.edit(
+        edit_doc, "x", engine=keep_engine, settings=settings, strength=0))
     # a public-domain painter: a detail of their real painting goes in as image 2
     from PyQt5.QtGui import QImage
     from krita_atelier.catalog import paintings

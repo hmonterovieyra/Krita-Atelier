@@ -124,23 +124,28 @@ def _harmonized(region, mask, amount, engine, settings):
     return out
 
 
-def _check(selection, light_from, colour, strength):
+def _check(selection, light_from, colour, strength, klein=False):
     masked.check_selection(selection, "integrate needs a brush mark or a selection around the object")
     check_light_side(light_from)
     if not 0 <= colour <= 1:
         raise ValueError(f"colour match amount must be 0..1, got {colour}")
-    plan.check_strength(strength)
+    if klein:  # how much Klein changes (klein_edit.edit_marked), up to the whole repaint
+        if not 0 < strength <= 1:
+            raise ValueError(f"strength must be 0 < s <= 1, got {strength}")
+    else:
+        plan.check_strength(strength)
 
 
 def integrate(doc, selection, description="", light_from="left", colour=DEFAULT_COLOUR,
               strength=DEFAULT_STRENGTH, seed=None, engine=None, settings=None, on_progress=None,
               klein=False, references=(), contact_shadow=False):
     """Match the marked object's colour to its surroundings (skipped at `colour` 0), then repaint
-    it with room for contact shadows: SDXL at `strength`, or FLUX.2 Klein with `klein`; with
+    it with room for contact shadows: SDXL at `strength`, or FLUX.2 Klein with `klein` (then
+    `strength`, 0 < s <= 1, is how much Klein changes, as in klein_edit.edit_marked); with
     `contact_shadow` a "Contact shadow" layer on top casts it on the ground away from the light
     (workbench.shadow). A failed repaint leaves no colour layer behind; the integrate mark is
     discarded on success."""
-    _check(selection, light_from, colour, strength)
+    _check(selection, light_from, colour, strength, klein)
     engine, settings = _krita.defaults(engine, settings)
     seed = jobs.resolve_seed(seed)
     described = " ".join(str(description or "").split())
@@ -156,7 +161,7 @@ def integrate(doc, selection, description="", light_from="left", colour=DEFAULT_
                 doc, selection, OPERATION, described, references=references, seed=seed,
                 engine=engine, settings=settings, on_progress=on_progress,
                 instruction=klein_text.integrate_instruction(described, light_from),
-                extra_params=extra)
+                extra_params=extra, strength=strength)
             return _with_shadow(doc, result, area, light_from, engine)
         positive, negative = plan.integrate_prompt(described, light_from)
         prompt = EnhancedPrompt(positive=positive, negative=negative, language="en")

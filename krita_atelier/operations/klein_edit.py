@@ -89,16 +89,19 @@ def generate(doc, prompt, phrases=(), references=(), seed=None, engine=None, set
 
 
 def edit(doc, instruction, references=(), seed=None, engine=None, settings=None, on_progress=None,
-         steps=4):
+         steps=4, strength=1.0):
     """Klein edits the visible canvas following `instruction` (any language: Klein's text encoder
     reads it). `references`: paths or (path, weight); weights are kept in the recipe only, Klein
-    has none. The result, at the document size, goes on a new top layer."""
+    has none. The result, at the document size, goes on a new top layer. `strength` (0 < s <= 1)
+    is how much Klein changes: through the keep LoRA when installed (the layer stays opaque for
+    the fine tuning in Krita), else the layer's opacity."""
     text = " ".join(str(instruction).split())
     if not text:
         raise ValueError("editing needs an instruction")
     refs, warnings = _references(references)
     stages = progress.Stages(on_progress, STAGES)
     engine, settings = _krita.defaults(engine, settings)
+    keep = _keep(engine, strength)
     seed = jobs.resolve_seed(seed)
     width, height = doc.width(), doc.height()
     size = plan.klein_size(width, height)
@@ -110,19 +113,23 @@ def edit(doc, instruction, references=(), seed=None, engine=None, settings=None,
         canvas_name = _krita.upload(engine, _krita.scaled(canvas, *size), folder, OPERATION, "canvas")
     uploaded = _upload_references(engine, refs, OPERATION)
     image = _run(engine, settings, seed, steps, text, size, [canvas_name] + uploaded,
-                 (width, height), stages.start("edit"))
+                 (width, height), stages.start("edit"),
+                 loras=((wf.KEEP_LORA, keep),) if keep else ())
 
     stages.start("layers")
     layer = _krita.add_top_layer(doc, LAYER_NAME, image)
+    _soften(layer, strength, keep)
     recipe = jobs.build_recipe(OPERATION, text, None, settings, seed,
-                               _params(width, height, size, steps), _entries(refs, uploaded),
+                               _params(width, height, size, steps,
+                                       **_strength_params(strength, keep)),
+                               _entries(refs, uploaded),
                                model=wf.KLEIN_UNET)
     return _krita.finish(doc, layer, recipe, warnings, settings)
 
 
 def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=None,
                 settings=None, on_progress=None, steps=4, instruction=None, extra_params=None,
-                fill=False, light_from=None):
+                fill=False, light_from=None, strength=1.0):
     """Remove, replace, modify or add (`kind`) inside a mark or selection: the same crop and the
     same softened mask as the SDXL operations. Klein edits the crop, which is centred on
     the mark, from a plain instruction naming the thing (`text`: what to remove, what to put
@@ -134,7 +141,8 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
     or with `text` when given (what goes there). When nothing is named and erase-v1 is installed
     (can_erase), the photo goes as it is with the mark as a second image; else, with fal's
     object-remove LoRA, a red box frames the mark instead of the patch (_boxed). Add takes
-    `light_from` (where the light comes from, as the photo is seen; Add object's Light from)."""
+    `light_from` (where the light comes from, as the photo is seen; Add object's Light from).
+    `strength` (0 < s <= 1) is how much Klein changes, as in edit (Modify and Integrate)."""
     masked.check_selection(selection, f"{kind} needs a brush mark or a selection around the area")
     engine, settings = _krita.defaults(engine, settings)
     unnamed = fill and not text.strip()
@@ -143,6 +151,8 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
     boxed = not erased and wf.REMOVE_LORA in installed
     loras = ((wf.ERASE_LORA, wf.ERASE_LORA_STRENGTH),) if erased else \
         ((wf.REMOVE_LORA, wf.REMOVE_LORA_STRENGTH),) if boxed else ()
+    keep = _keep(engine, strength)
+    loras += ((wf.KEEP_LORA, keep),) if keep else ()
     if erased:
         instruction = klein_text.ERASE_MASKED
     elif boxed:
@@ -186,6 +196,7 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
             mask = _added(engine, settings, region, patch, mask)
         layer = add_refine_layer(doc, patch, mask, x=cx, y=cy, name=layer_name_,
                                  mask_name=mask_name)
+        _soften(layer, strength, keep)
     mark.consume(doc, kind, selection)
     recipe = jobs.build_recipe(
         kind, text, None, settings, seed,
@@ -195,7 +206,8 @@ def edit_marked(doc, selection, kind, text="", references=(), seed=None, engine=
                        **({"remover": "lora"} if boxed else {}),
                        **({"remover": "erase"} if erased else {}),
                        **({"kept": "added"} if kind == "add" else {}),
-                       **({"light_from": light_from} if light_from else {}))),
+                       **({"light_from": light_from} if light_from else {}),
+                       **_strength_params(strength, keep))),
         _entries(refs, uploaded), model=wf.KLEIN_UNET)
     return _krita.finish(doc, layer, recipe, warnings, settings)
 
@@ -333,6 +345,25 @@ def keep_weight(strength):
     return weight or None
 
 
+def _keep(engine, strength):
+    """The keep LoRA's weight for `strength` when the server has it installed, else None (the
+    caller then shows the result at the strength's opacity)."""
+    if not 0 < strength <= 1:
+        raise ValueError(f"strength must be 0 < s <= 1, got {strength}")
+    weight = keep_weight(strength)
+    return weight if weight and wf.KEEP_LORA in _loras(engine) else None
+
+
+def _soften(layer, strength, keep):
+    """Without the keep LoRA a strength below 1 is the result layer's opacity."""
+    if strength < 1 and keep is None:
+        nodes.style(layer, opacity=_opacity(strength))
+
+
+def _strength_params(strength, keep):
+    return {"strength": strength, "keep_lora": keep} if strength < 1 else {}
+
+
 def mix(doc, choices, description="", masks=None, references=(), seed=None, engine=None,
         settings=None, on_progress=None, lang="en", steps=4, strength=1.0, use_paintings=True):
     """Repaint the visible canvas once per technique (its catalog phrase as a Klein instruction),
@@ -372,7 +403,7 @@ def mix(doc, choices, description="", masks=None, references=(), seed=None, engi
         canvas_name = _krita.upload(engine, _krita.scaled(canvas, *size), folder, "mix", "canvas")
     uploaded = _upload_references(engine, refs, "mix")
     layers, per_choice, group = [], [], None
-    keep = keep_weight(strength) if wf.KEEP_LORA in _loras(engine) else None
+    keep = _keep(engine, strength)
     loras = ((wf.KEEP_LORA, keep),) if keep else ()
     if strength < 1 and keep is None:
         existing = doc.rootNode().childNodes()

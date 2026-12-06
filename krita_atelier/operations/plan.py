@@ -582,6 +582,52 @@ def split_regions(width, height, alpha, cell=8, min_side=MIN_DETAIL_SIDE):
 
 INTEGRATE_COLOUR = 0.7  # Integrate: how far the object's colour moves to its surroundings
 INTEGRATE_STRENGTH = 0.4  # Integrate with SDXL: repaint denoise (keeps the object, fixes its look)
+
+# Integrate cuts out a pasted object that still sits on its own rectangle of background
+CUTOUT_OPAQUE = 250  # alpha from which a pixel counts as opaque
+CUTOUT_OPAQUE_SHARE = 0.98  # of the layer's box opaque: a pasted rectangle, not a cut-out shape
+CUTOUT_MAX_SHARE = 0.9  # a layer covering this much of the picture is the photo, not a paste
+CUTOUT_MATTE_SHARE = (0.03, 0.97)  # BiRefNet found an object, and not the whole rectangle
+_OPAQUE = bytes(1 if v >= CUTOUT_OPAQUE else 0 for v in range(256))
+_INSIDE = bytes(1 if v >= 128 else 0 for v in range(256))
+
+
+def opaque_box(alpha, width, height):
+    """(x, y, w, h) of what a layer holds (`alpha`, width * height bytes) when it is an opaque
+    rectangle smaller than the picture: a pasted object still on its own background. None for
+    an empty, see-through or already shaped layer, or one about as big as the picture."""
+    rows = [y for y in range(height) if alpha[y * width:(y + 1) * width].count(0) != width]
+    if not rows:
+        return None
+    top, bottom = rows[0], rows[-1] + 1
+    left, right = width, 0
+    for y in range(top, bottom):
+        row = alpha[y * width:(y + 1) * width]
+        if row.count(0) != width:
+            left = min(left, width - len(row.lstrip(b"\0")))
+            right = max(right, len(row.rstrip(b"\0")))
+    w, h = right - left, bottom - top
+    if w * h > CUTOUT_MAX_SHARE * width * height:
+        return None
+    opaque = sum(alpha[y * width + left:y * width + right].translate(_OPAQUE).count(1)
+                 for y in range(top, bottom))
+    return (left, top, w, h) if opaque >= CUTOUT_OPAQUE_SHARE * w * h else None
+
+
+def matte_usable(matte):
+    """True when BiRefNet's matte (gray bytes over the pasted box) holds an object that is not
+    the whole box."""
+    if not matte:
+        return False
+    low, high = CUTOUT_MATTE_SHARE
+    return low <= bytes(matte).translate(_INSIDE).count(1) / len(matte) <= high
+
+
+def cut_mark(mark, matte):
+    """Integrate's mark limited to the cut-out object (both document-sized gray bytes)."""
+    if len(mark) != len(matte):
+        raise ValueError(f"mark and matte sizes differ: {len(mark)} != {len(matte)}")
+    return bytes(map(min, mark, matte))
 INTEGRATE_NEGATIVE = ("pasted, cutout, sticker, halo, glowing edges, mismatched lighting, "
                       "floating object, deformed, malformed, blurry, low quality")
 

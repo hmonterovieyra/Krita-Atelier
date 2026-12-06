@@ -13,6 +13,9 @@ All notable changes to Krita Atelier are documented here. The format follows
   light is kept, with the photo's own detail, in an Atelier develop (Klein) group under the live
   develop group. The sliders go back to zero (Detail stays) to fine-tune it live, and the group's
   opacity says how much shows.
+- Back to photo with nothing written in "What it shows": with the local model on, gemma3 first
+  describes the picture (subjects, colours, setting, light, no medium or style) into the field,
+  and Back to photo runs with it, so the photo keeps what the picture shows.
 - Back to photo, Modify and Integrate with FLUX.2 Klein: the Strength is how much Klein changes,
   through the keep LoRA when installed (the layer stays opaque for the fine tuning in Krita), else
   the result layer's opacity. Modify's and Integrate's Strength now work with Klein (0.1 to 1,

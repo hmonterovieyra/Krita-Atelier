@@ -107,7 +107,8 @@ def buttons_enabled(panel):
 
 def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, llm_client=None,
                llm_starter=None, analyzer=None, thumbnail_renderer=None, server_starter=None,
-               canvas_describer=None, server_startable=None, config_path=None, object_lister=None):
+               canvas_describer=None, server_startable=None, config_path=None, object_lister=None,
+               photo_describer=None):
     from krita_atelier.ui.panel import AtelierPanel, default_operations
     return AtelierPanel(engine_factory=lambda **kwargs: engine,
                         operations=ops or default_operations(),
@@ -117,7 +118,8 @@ def make_panel(doc, engine, language="en", ops=None, enhancer=None, krita=None, 
                         llm_starter=llm_starter or (lambda client=None: False), analyzer=analyzer,
                         thumbnail_renderer=thumbnail_renderer, server_starter=server_starter,
                         canvas_describer=canvas_describer, server_startable=server_startable,
-                        config_path=config_path, object_lister=object_lister)
+                        config_path=config_path, object_lister=object_lister,
+                        photo_describer=photo_describer)
 
 
 class FakeLlm:
@@ -3318,6 +3320,36 @@ def build(out_dir):
     back["passes"] = {"models": ["klein" if c["klein"] else "sdxl" for c in photo_calls[calls:]],
                       "layers": [n for n in top_level(back_doc) if n.startswith("Back to photo")],
                       "error": bp.error_label.text()}
+    # nothing written in "What it shows": the local vision model describes the picture first
+    # (subjects, colours, setting, light), the field shows it and Back to photo keeps it
+    asked = []
+    caption = "a red barn beside a green field under an orange sunset sky"
+    dpp = make_panel(back_doc, PanelEngine(), ops=back_ops,
+                     llm_client=lambda: FakeLlm(status="ready"),
+                     photo_describer=lambda png, client=None: asked.append(png[:8]) or caption)
+    process_events_until(lambda: dpp.llm_toggle.isChecked())
+    dpp.show_tab("photoreal")
+    dpp.model_menus["photoreal"].setCurrentIndex(dpp.model_menus["photoreal"].findData("klein"))
+    dpp._klein_missing = False
+    dpp.photo_edit.clear()
+    calls = len(photo_calls)
+    dpp.photo_button.click()
+    process_events_until(lambda: len(photo_calls) > calls or bool(dpp.error_label.text()))
+    process_events_until(lambda: dpp._job is None)
+    back["described"] = {"asked": len(asked), "png": asked[0] == b"\x89PNG\r\n\x1a\n" if asked
+                         else None, "field": dpp.photo_edit.text(),
+                         "description": photo_calls[-1]["description"]
+                         if len(photo_calls) > calls else None,
+                         "error": dpp.error_label.text()}
+    # the local model off: nothing is described, the photo goes as before
+    dpp.llm_toggle.setChecked(False)
+    dpp.photo_edit.clear()
+    calls = len(photo_calls)
+    dpp.photo_button.click()
+    process_events_until(lambda: len(photo_calls) > calls or bool(dpp.error_label.text()))
+    process_events_until(lambda: dpp._job is None)
+    back["not_described"] = {"asked": len(asked), "description": photo_calls[-1]["description"]
+                             if len(photo_calls) > calls else None}
     res["back_to_photo"] = back
     back_doc.setSelection(None)
     back_doc.close()

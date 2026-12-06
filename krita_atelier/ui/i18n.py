@@ -431,7 +431,8 @@ STRINGS = {
                            "colour, grain and focus, and stops looking painted or pasted. The "
                            "result is a new \"Back to photo\" layer.",
         "photoreal_description": "What it shows",
-        "photoreal_description_placeholder": "Optional, e.g. a woman on a beach at sunset",
+        "photoreal_description_placeholder": "e.g. a woman on a beach at sunset (left empty, the "
+                                             "local model describes the picture)",
         "photoreal_strength": "Strength",
         "photoreal_strength_tooltip": "Low only evens out what was added; high makes everything "
                                       "a photograph but changes more details (faces too). With "
@@ -1971,7 +1972,8 @@ STRINGS = {
                            "color, el grano y el foco de la foto, y deja de verse pintado o "
                            "pegado. El resultado es una capa nueva \"Back to photo\".",
         "photoreal_description": "Qué muestra",
-        "photoreal_description_placeholder": "Opcional, p. ej. una mujer en una playa al atardecer",
+        "photoreal_description_placeholder": "p. ej. una mujer en una playa al atardecer (vacío, el "
+                                             "modelo local describe la imagen)",
         "photoreal_strength": "Fuerza",
         "photoreal_strength_tooltip": "Baja solo empareja lo agregado; alta vuelve todo una "
                                       "fotografía pero cambia más detalles (también las caras). "

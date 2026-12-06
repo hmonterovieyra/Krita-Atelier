@@ -1551,6 +1551,11 @@ class KritaPanelTest(unittest.TestCase):
         self.assertEqual(b["passes"]["error"], "")
         self.assertEqual(b["passes"]["layers"][-6:],
                          [f"Back to photo (pass {n} of 6)" for n in range(1, 7)])
+        # "What it shows" left empty: the picture is described first and that text is used
+        caption = "a red barn beside a green field under an orange sunset sky"
+        self.assertEqual(b["described"], {"asked": 1, "png": True, "field": caption,
+                                          "description": caption, "error": ""})
+        self.assertEqual(b["not_described"], {"asked": 1, "description": ""})
 
     def test_a_mark_used_up_forgets_its_pieces_and_refine_edge(self):
         m = self.r["mark_life"]

@@ -240,6 +240,12 @@ def default_operations():
                            light_depth=light_lab.depth_field)
 
 
+def _describe_for_photo(png, client=None):
+    """What the canvas shows (subjects, colours, setting, light) for Back to photo."""
+    from ..vision.analyze import describe_for_photo
+    return describe_for_photo(png, client=client)
+
+
 def _describe_canvas(png, client):
     """One English sentence about the canvas, from the local vision model."""
     from ..vision.analyze import analyze_image
@@ -281,7 +287,8 @@ class AtelierPanel(QWidget):
                  krita_instance=_krita_instance, language=None, server_url=None,
                  llm_client=None, llm_starter=None, analyzer=None, thumbnail_renderer=None,
                  server_starter=None, canvas_describer=None, server_startable=None,
-                 config_path=None, object_lister=None, mood_describer=None):
+                 config_path=None, object_lister=None, mood_describer=None,
+                 photo_describer=None):
         super().__init__(parent)
         self.lang = language or pick_language(QLocale().name())
         self._config_path = config_path
@@ -298,6 +305,7 @@ class AtelierPanel(QWidget):
         self._server_startable = server_startable or can_start_comfy_server
         self._analyzer = analyzer
         self._canvas_describer = canvas_describer or _describe_canvas
+        self._photo_describer = photo_describer or _describe_for_photo
         self._object_lister = object_lister or inventory.list_objects
         self._detection = None  # the last Detect result (items and their masks)
         self._thumbnail_renderer = thumbnail_renderer
@@ -3747,6 +3755,8 @@ class AtelierPanel(QWidget):
         self._clear_error()
         if "klein" in families and self._klein_missing:
             return self._show_error(self._t("error_klein_missing"))
+        if not self.photo_edit.text().strip() and self.llm_toggle.isChecked():
+            return self._describe_for_photo()  # then Back to photo again, with the description
 
         def job(doc, engine, progress):
             zone = self._photo_zone(doc)  # read once: every pass works on the same area
@@ -3779,6 +3789,34 @@ class AtelierPanel(QWidget):
                                "back_to_photo"):
             return
         self._run("back_to_photo", job)
+
+    def _describe_for_photo(self):
+        """Nothing written in "What it shows": the local vision model describes the canvas
+        (subjects, colours, setting, light) into the field, then Back to photo runs with it."""
+        try:
+            png = self._ops.canvas_png(self._document())
+        except _InputError as exc:
+            return self._show_error(self._t(exc.key))
+        except Exception as exc:  # noqa: BLE001 - shown as text, never a traceback
+            return self._show_error(payload.error_message(exc, self.lang))
+        client = self._llm_client() if callable(self._llm_client) else self._llm_client
+        self._set_preparing(True, "prepare.describe", "back_to_photo")
+        start_async(lambda: self._photo_describer(png, client),
+                    self._guarded(self._photo_described))
+
+    def _photo_described(self, text, error):
+        try:
+            self._set_preparing(False)
+            text = " ".join((text or "").split()) if error is None else ""
+            if not text:
+                return self._show_error(self._t("error_describe_failed"))
+            self.photo_edit.setText(text)
+            # the vision model writes English for both models: used as it is, never re-prepared
+            prepared = EnhancedPrompt(positive=text, negative="", language="en", source="user")
+            self._photo_enhanced = self._photo_enhanced_klein = (text, prepared, text)
+            self.on_back_to_photo()
+        except RuntimeError:  # the panel was deleted while the model answered
+            pass
 
     def _build_upscale_tab(self, page, layout):
         row = QHBoxLayout()
